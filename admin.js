@@ -2785,3 +2785,19 @@ const AdminProducts = (() => {
     render
   };
 })();
+
+function restoreAdminTopbar() {
+  const topbar = document.querySelector('header.admin-topbar') || document.querySelector('.admin-topbar');
+  if (!topbar) return;
+
+  topbar.classList.remove('hidden');
+  topbar.style.setProperty('display', 'flex', 'important');
+  topbar.style.setProperty('visibility', 'visible', 'important');
+  topbar.style.setProperty('opacity', '1', 'important');
+  topbar.style.setProperty('position', 'sticky', 'important');
+  topbar.style.setProperty('top', '0', 'important');
+  topbar.style.setProperty('z-index', '30', 'important');
+}
+
+window.addEventListener('pageshow', restoreAdminTopbar);
+document.addEventListener('DOMContentLoaded', restoreAdminTopbar);
