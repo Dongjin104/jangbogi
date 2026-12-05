@@ -2685,7 +2685,41 @@ let editingProductContext = { campaignId: null, productId: null };
     editView.style.setProperty("display", "none", "important");
   }
 
-  // openCampaignProductEdit 호출 직후엔 바로 숨겨지지 않도록 보호
+  function restorePreviousProductListView() {
+    const detailView = document.getElementById("camp-detail-view");
+    const formView = document.getElementById("camp-form-view");
+    const listView = document.getElementById("camp-list-view");
+
+    if (detailView && detailView.dataset.wasActive === "true") {
+      if (listView) listView.style.setProperty("display", "none", "important");
+      if (formView) formView.style.setProperty("display", "none", "important");
+      detailView.style.removeProperty("display");
+      detailView.style.setProperty("display", "block", "important");
+      return;
+    }
+
+    if (formView && formView.dataset.wasActive === "true") {
+      if (listView) listView.style.setProperty("display", "none", "important");
+      if (detailView) detailView.style.setProperty("display", "none", "important");
+      formView.style.removeProperty("display");
+      formView.style.setProperty("display", "block", "important");
+      return;
+    }
+
+    // dataset.wasActive가 비어 있더라도 상품 목록 카드가 있는 뷰가 있으면 우선 복구
+    const prodCardInDetail = detailView && detailView.querySelector(".prod-item-card");
+    if (prodCardInDetail) {
+      if (listView) listView.style.setProperty("display", "none", "important");
+      detailView.style.removeProperty("display");
+      detailView.style.setProperty("display", "block", "important");
+      return;
+    }
+
+    if (typeof window.showView === "function") {
+      window.showView("list");
+    }
+  }
+
   const origOpenEdit = window.openCampaignProductEdit;
   if (typeof origOpenEdit === "function") {
     window.openCampaignProductEdit = function (...args) {
@@ -2698,7 +2732,6 @@ let editingProductContext = { campaignId: null, productId: null };
     };
   }
 
-  // showView 호출 시 상품 수정 화면은 항상 닫기
   if (typeof window.showView === "function") {
     const origShowView = window.showView;
     window.showView = function (...args) {
@@ -2710,7 +2743,6 @@ let editingProductContext = { campaignId: null, productId: null };
     };
   }
 
-  // 목록으로 버튼 및 다른 화면 이동/탭 클릭 시 상품 수정 화면 강제 숨김
   document.addEventListener("click", function (e) {
     const target = e.target;
     if (!target || typeof target.closest !== "function") return;
@@ -2720,23 +2752,16 @@ let editingProductContext = { campaignId: null, productId: null };
       e.preventDefault();
       e.stopPropagation();
       forceHideProductEditView();
-
-      const detailView = document.getElementById("camp-detail-view");
-      const formView = document.getElementById("camp-form-view");
-      if (detailView && detailView.dataset.wasActive === "true") {
-        detailView.style.setProperty("display", "block", "important");
-      } else if (formView && formView.dataset.wasActive === "true") {
-        formView.style.setProperty("display", "block", "important");
-      } else if (typeof window.showView === "function") {
-        window.showView("list");
-      }
-
+      restorePreviousProductListView();
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
 
-    // 상품 수정 화면 내부를 누르는 게 아니고, 상품 카드 여는 동작도 아니라면 다른 화면 이동으로 간주하고 숨김
-    if (!openingProductEditGuard && !target.closest("#camp-prod-edit-view") && !target.closest("[data-open-prod-edit]")) {
+    if (
+      !openingProductEditGuard &&
+      !target.closest("#camp-prod-edit-view") &&
+      !target.closest("[data-open-prod-edit]")
+    ) {
       setTimeout(() => {
         if (!openingProductEditGuard) {
           forceHideProductEditView();
