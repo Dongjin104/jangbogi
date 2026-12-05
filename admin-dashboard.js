@@ -329,7 +329,6 @@ window.AdminDashboard = (() => {
         font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Noto Sans KR", sans-serif;
       }
 
-      /* 상단 요약 스트립 */
       .d2-topbar {
         background: #0f172a;
         color: #ffffff;
@@ -387,7 +386,6 @@ window.AdminDashboard = (() => {
       .d2-pulse-v.alert { color: #fcd34d; }
       .d2-pulse-v.mint { color: #5eead4; }
 
-      /* 세그먼트 탭 바 */
       .d2-tab-bar {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
@@ -411,6 +409,15 @@ window.AdminDashboard = (() => {
         background: #ffffff;
         color: #0f172a;
         box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+      }
+
+      .d2-tab-pane {
+        display: none;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .d2-tab-pane.active {
+        display: flex;
       }
 
       .d2-panel {
@@ -439,7 +446,6 @@ window.AdminDashboard = (() => {
         padding: 2px 4px;
       }
 
-      /* 빠른 이동 타일 */
       .d2-nav-grid {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
@@ -462,7 +468,6 @@ window.AdminDashboard = (() => {
         color: #ffffff;
       }
 
-      /* 컴팩트 리스트 행 */
       .d2-row-item {
         display: flex;
         align-items: center;
@@ -524,7 +529,6 @@ window.AdminDashboard = (() => {
       .d2-row-amt { font-size: 13px; font-weight: 800; color: #0f172a; }
       .d2-row-time { font-size: 11px; color: #64748b; margin-top: 2px; }
 
-      /* 월간 매출 매트릭스 */
       .d2-metric-grid {
         display: grid;
         grid-template-columns: repeat(2, 1fr);
@@ -578,6 +582,20 @@ window.AdminDashboard = (() => {
       }
     `;
     document.head.appendChild(style);
+  }
+
+  function applyActiveTab(container) {
+    if (!container) return;
+    const validTabs = ['ops', 'sales', 'activity'];
+    if (!validTabs.includes(activeTab)) activeTab = 'ops';
+
+    container.querySelectorAll('[data-d2-tab]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.d2Tab === activeTab);
+    });
+
+    container.querySelectorAll('[data-d2-pane]').forEach((pane) => {
+      pane.classList.toggle('active', pane.dataset.d2Pane === activeTab);
+    });
   }
 
   function render() {
@@ -755,20 +773,22 @@ window.AdminDashboard = (() => {
         </div>
       `;
 
-      let tabBodyHtml = '';
-      if (activeTab === 'sales') {
-        tabBodyHtml = salesBlockHtml;
-      } else if (activeTab === 'activity') {
-        tabBodyHtml = campaignListHtml + recentOrderListHtml;
-      } else {
-        tabBodyHtml = quickNavHtml + campaignListHtml + recentOrderListHtml;
-      }
-
       container.innerHTML = `
         <div class="d2-shell">
           ${topBarHtml}
           ${tabBarHtml}
-          ${tabBodyHtml}
+          <div class="d2-tab-pane ${activeTab === 'ops' ? 'active' : ''}" data-d2-pane="ops">
+            ${quickNavHtml}
+            ${campaignListHtml}
+            ${recentOrderListHtml}
+          </div>
+          <div class="d2-tab-pane ${activeTab === 'sales' ? 'active' : ''}" data-d2-pane="sales">
+            ${salesBlockHtml}
+          </div>
+          <div class="d2-tab-pane ${activeTab === 'activity' ? 'active' : ''}" data-d2-pane="activity">
+            ${campaignListHtml}
+            ${recentOrderListHtml}
+          </div>
           <button type="button" class="d2-cta-btn" data-dash-nav="orders">전체 주문 화면 열기</button>
           <div class="d2-footer">
             <div>매장 운영 콘솔 · 실시간 주문/행사 현황</div>
@@ -778,18 +798,20 @@ window.AdminDashboard = (() => {
       `;
 
       container.querySelectorAll('[data-d2-tab]').forEach((btn) => {
-  btn.addEventListener('click', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const nextTab = btn.dataset.d2Tab;
-    if (!nextTab || activeTab === nextTab) return;
-    activeTab = nextTab;
-    render();
-  });
-});
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const nextTab = btn.dataset.d2Tab;
+          if (!nextTab || activeTab === nextTab) return;
+          activeTab = nextTab;
+          applyActiveTab(container);
+        });
+      });
 
       container.querySelectorAll('[data-period]').forEach((btn) => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
           trendPeriod = btn.dataset.period || 'daily';
           render();
         });
@@ -800,7 +822,9 @@ window.AdminDashboard = (() => {
         render();
       });
 
-      container.querySelector('#btnDashGuide')?.addEventListener('click', () => {
+      container.querySelector('#btnDashGuide')?.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
         if (window.UI && typeof UI.alert === 'function') {
           UI.alert({
             title: '운영 콘솔 안내',
@@ -811,18 +835,8 @@ window.AdminDashboard = (() => {
         }
       });
 
-      container.querySelectorAll('[data-d2-tab]').forEach((btn) => {
-        btn.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          const nextTab = btn.dataset.d2Tab;
-          if (!nextTab || activeTab === nextTab) return;
-          activeTab = nextTab;
-          render();
-        });
-      });
-
-      container.querySelectorAll('[data-dash-nav]:not([data-d2-tab])').forEach((btn) => {
+      container.querySelectorAll('[data-dash-nav]').forEach((btn) => {
+        if (btn.hasAttribute('data-d2-tab')) return;
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
           const target = btn.dataset.dashNav;
@@ -833,14 +847,15 @@ window.AdminDashboard = (() => {
       });
 
       container.querySelectorAll('[data-copy-url]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
+        btn.addEventListener('click', async (e) => {
+          e.stopPropagation();
           const url = btn.dataset.copyUrl || '';
           try {
             await navigator.clipboard.writeText(url);
             if (window.UI && typeof UI.toast === 'function') {
               UI.toast('행사 링크를 복사했습니다.', 'success');
             }
-          } catch (e) {
+          } catch (err) {
             if (window.UI && typeof UI.toast === 'function') {
               UI.toast('링크 복사에 실패했습니다.', 'error');
             }
@@ -859,6 +874,7 @@ window.AdminDashboard = (() => {
         render();
       } else {
         ensureDashboardContainer();
+        applyActiveTab(document.getElementById('view-dashboard'));
       }
     }, 250);
   }
