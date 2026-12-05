@@ -108,10 +108,10 @@ function formatDateFullText(ymdStr, campaignName) {
 
 function normalizeCampaignsData(rawCampaigns) {
   const activeCampaigns = (Array.isArray(rawCampaigns) ? rawCampaigns : []).filter((c) => {
-    if (!c) return false;
+    if (!c || typeof c !== 'object') return false;
     if (c.exposed === false) return false;
     const st = String(c.status || 'ACTIVE').toUpperCase();
-    return st !== 'HIDDEN' && st !== 'DRAFT' && st !== 'CLOSED';
+    return st !== 'HIDDEN' && st !== 'DRAFT' && st !== 'CLOSED' && st !== 'ENDED';
   });
 
   if (activeCampaigns.length === 0) {
@@ -162,20 +162,27 @@ function normalizeCampaignsData(rawCampaigns) {
           };
         });
       } else if (Array.isArray(p.options) && p.options.length > 0) {
-        options = p.options.map((optStr, oIdx) => {
-          const optName = typeof optStr === 'string' ? optStr : String(optStr.name || '기본 옵션');
-          const optPrice = typeof optStr === 'object' && optStr.price !== undefined ? Number(optStr.price) : basePrice;
+        options = p.options.map((opt, oIdx) => {
+          if (typeof opt === 'object' && opt !== null) {
+            return {
+              id: `${pid}__opt${oIdx}`,
+              name: String(opt.name || opt.label || '기본 옵션'),
+              price: Number(opt.price !== undefined ? opt.price : basePrice),
+              stock: isSoldOut ? 0 : Math.max(0, opt.unlimitedStock ? 9999 : (opt.stock !== undefined ? Number(opt.stock) : remainStock)),
+              unlimitedStock: Boolean(opt.unlimitedStock || unlimited)
+            };
+          }
           return {
             id: `${pid}__opt${oIdx}`,
-            name: optName,
-            price: optPrice,
+            name: String(opt),
+            price: basePrice,
             stock: isSoldOut ? 0 : remainStock,
             unlimitedStock: unlimited
           };
         });
       } else {
         options = [{
-          id: `${pid}__default`,
+          id: `${pid}__opt0`,
           name: '기본 구성',
           price: basePrice,
           stock: isSoldOut ? 0 : remainStock,
@@ -191,10 +198,9 @@ function normalizeCampaignsData(rawCampaigns) {
         dateId: rawDate,
         category: String(p.category || '오늘공구').trim() || '오늘공구',
         title: String(p.name || p.title || '상품명 없음').trim(),
-        image: String(p.image || 'https://via.placeholder.com/200x200?text=Gonggu').trim(),
-        desc: String(p.pitch || p.memo || p.desc || '매장 픽업 예약 상품입니다.').trim(),
-        unlimitedStock: unlimited,
-        isSoldOut,
+        image: String(p.image || '').trim() || 'https://via.placeholder.com/200x200?text=Gonggu',
+        desc: String(p.detailHtml || p.memo || p.pitch || '').replace(/<[^>]+>/g, ' ').trim() || `${campName} 공동구매 상품입니다.`,
+        soldOut: isSoldOut,
         options
       });
     });
@@ -213,10 +219,14 @@ async function fetchCampaignsAndProducts() {
   }
 
   try {
-    const res = await fetch(`${CAMPAIGN_API_URL}?action=getCampaigns`, { cache: 'no-store' });
+    const res = await fetch(`${CAMPAIGN_API_URL}?action=getCampaigns&_t=${Date.now()}`, { cache: 'no-store' });
     const data = await res.json();
-    if (data && data.ok && Array.isArray(data.campaigns)) {
-      const normalized = normalizeCampaignsData(data.campaigns);
+    const rawList = Array.isArray(data)
+      ? data
+      : (Array.isArray(data?.campaigns) ? data.campaigns : (Array.isArray(data?.data) ? data.data : null));
+
+    if (rawList) {
+      const normalized = normalizeCampaignsData(rawList);
       state.dates = normalized.dates;
       state.products = normalized.products;
       if (state.dates.length > 0 && !state.dates.some((d) => d.id === state.selectedDateId)) {
