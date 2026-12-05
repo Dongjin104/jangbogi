@@ -163,11 +163,15 @@ async function handleSubmitOrder() {
   const now = new Date();
   const orderId = `ORD-${now.getFullYear().toString().slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${Math.floor(1000 + Math.random() * 9000)}`;
 
+  const firstItem = orderState.items[0] || {};
   const newOrder = {
     orderId,
     userId: currentUser?.id || customerName,
     customerName,
     customerPhone,
+    campaignId: firstItem.campaignId || '',
+    campaignName: firstItem.campaignName || '',
+    pickupDate: firstItem.dateId || '',
     deliveryType,
     address,
     memo,
