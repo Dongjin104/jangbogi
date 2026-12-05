@@ -348,6 +348,75 @@
     if ($("camp-prod-register-view")) $("camp-prod-register-view").style.display = viewKey === "prodRegister" ? "" : "none";
   }
 
+  let isHandlingPopState = false;
+  let campViewHistoryDepth = 0;
+
+  function pushCampaignSubViewHistory(viewName) {
+    if (isHandlingPopState || !window.history || !window.history.pushState) return;
+    if (viewName && viewName !== "list") {
+      campViewHistoryDepth += 1;
+      try {
+        window.history.pushState({ campSubView: viewName }, "", window.location.href);
+      } catch (err) {}
+    }
+  }
+
+  const _origOpenEditForm = typeof openEditForm === "function" ? openEditForm : null;
+  if (_origOpenEditForm) {
+    openEditForm = function (campId) {
+      const res = _origOpenEditForm(campId);
+      pushCampaignSubViewHistory("form");
+      return res;
+    };
+  }
+
+  const _origOpenCreateForm = typeof openCreateForm === "function" ? openCreateForm : null;
+  if (_origOpenCreateForm) {
+    openCreateForm = function () {
+      const res = _origOpenCreateForm();
+      pushCampaignSubViewHistory("form");
+      return res;
+    };
+  }
+
+  const _origOpenReorderView = typeof openReorderView === "function" ? openReorderView : null;
+  if (_origOpenReorderView) {
+    openReorderView = function () {
+      const res = _origOpenReorderView();
+      pushCampaignSubViewHistory("reorder");
+      return res;
+    };
+  }
+
+  const _origOpenStockView = typeof openStockView === "function" ? openStockView : null;
+  if (_origOpenStockView) {
+    openStockView = function (campId) {
+      const res = _origOpenStockView(campId);
+      pushCampaignSubViewHistory("stock");
+      return res;
+    };
+  }
+
+  window.addEventListener("popstate", () => {
+    if (!$("campaigns-module")) return;
+    const formEl = $("camp-form-view") || $("campaign-form-view");
+    const reorderEl = $("camp-reorder-view") || $("campaign-reorder-view");
+    const stockEl = $("camp-stock-view") || $("campaign-stock-view");
+    const isSubViewVisible = [formEl, reorderEl, stockEl].some(
+      (el) => el && el.style.display !== "none" && !el.classList.contains("hidden")
+    );
+
+    if (campViewHistoryDepth > 0 || isSubViewVisible) {
+      isHandlingPopState = true;
+      campViewHistoryDepth = Math.max(0, campViewHistoryDepth - 1);
+      renderCampaignList();
+      showView("list");
+      setTimeout(() => {
+        isHandlingPopState = false;
+      }, 0);
+    }
+  });
+
   function updateDateRangeLabel() {
     if ($("date-range-text")) {
       $("date-range-text").textContent = `${fmtSlash(filterState.startDate)} - ${fmtSlash(filterState.endDate)}`;
