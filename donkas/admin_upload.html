@@ -199,8 +199,7 @@
 
         <button type="button" id="uploadBtn" class="submit-btn" onclick="uploadImages(false)" disabled>🚀 사진 일괄 업로드 및 시트
             등록</button>
-        <button type="button" id="retryFailedBtn" class="retry-btn" onclick="uploadImages(true)">🔁 실패한 사진만 다시
-            업로드</button>
+        <button type="button" id="retryFailedBtn" class="retry-btn" onclick="uploadImages(true)">🔁 실패한 사진만 다시 업로드</button>
 
         <div id="statusBox" class="status-box">
             <div id="statusText" style="font-weight: bold; color: #e65100;">준비 중...</div>
@@ -211,7 +210,7 @@
     </div>
 
     <script>
-        const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyKvuhElltd2F0V2SdH615cQr5Ax5qA0Dt5ShOpcjNstoCzfQydnUGrqZ9gX1DmlPRoNw/exec";
+        const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbwepevyIGuVc8gaBeuym7KZCTqk-TCxlnECsHR7UI2k1Y7ptrFlUfJ7iosYNQ-7ZqXD/exec";
         let selectedFiles = [];
         let failedFilesList = [];
         let isUploading = false;
@@ -229,7 +228,7 @@
         function clearPreviewObjectUrls() {
             if (previewObjectUrls.length > 0) {
                 previewObjectUrls.forEach(url => {
-                    try { URL.revokeObjectURL(url); } catch (e) { }
+                    try { URL.revokeObjectURL(url); } catch (e) {}
                 });
                 previewObjectUrls = [];
             }
@@ -237,48 +236,37 @@
 
         window.addEventListener('DOMContentLoaded', async function () {
             const select = document.getElementById('menuSelect');
-
-            function setMenuStatus(text, disable = true) {
-                if (!select) return;
-                select.innerHTML = `<option value="" disabled selected>${escapeHtml(text)}</option>`;
-                select.disabled = disable;
-            }
+            const endpoint = WEB_APP_URL + (WEB_APP_URL.includes('?') ? '&' : '?') + 'action=getSettings&_t=' + Date.now();
 
             try {
+                if (!select) {
+                    throw new Error('#menuSelect 요소를 찾지 못했습니다.');
+                }
                 if (typeof WEB_APP_URL !== 'string' || !WEB_APP_URL.trim()) {
                     throw new Error('WEB_APP_URL이 비어 있습니다.');
                 }
-                if (!select) {
-                    throw new Error('#menuSelect 요소를 찾을 수 없습니다.');
-                }
 
-                setMenuStatus('서버 연결 중...', true);
-
-                const endpoint = WEB_APP_URL + (WEB_APP_URL.includes('?') ? '&' : '?') + 'action=getSettings&_t=' + Date.now();
-                console.log('[메뉴 불러오기 요청]', endpoint);
-
-                const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 12000);
-
-                const res = await fetch(endpoint, {
-                    method: 'GET',
-                    signal: controller.signal
-                });
-                clearTimeout(timeoutId);
-
-                console.log('[메뉴 불러오기 응답 상태]', res.status, res.ok);
-                const text = await res.text();
-                console.log('[메뉴 불러오기 응답 본문 앞부분]', text.slice(0, 300));
+                const res = await fetch(endpoint, { method: 'GET' });
+                const rawText = await res.text();
 
                 if (!res.ok) {
-                    throw new Error(`HTTP ${res.status} 응답 오류`);
+                    throw new Error('HTTP 상태 오류: ' + res.status + ' / ' + rawText.slice(0, 200));
                 }
 
-                const data = JSON.parse(text);
+                let data;
+                try {
+                    data = JSON.parse(rawText);
+                } catch (parseErr) {
+                    throw new Error('JSON 파싱 실패: ' + parseErr.message + ' / 응답: ' + rawText.slice(0, 200));
+                }
+
+                if (data && data.result === 'error') {
+                    throw new Error('Apps Script 반환 오류: ' + (data.message || '알 수 없는 오류'));
+                }
 
                 select.innerHTML = '<option value="" disabled selected>-- 메뉴를 선택하세요 --</option>';
 
-                if (Array.isArray(data.menuList) && data.menuList.length > 0) {
+                if (data && Array.isArray(data.menuList) && data.menuList.length > 0) {
                     data.menuList.forEach(m => {
                         const opt = document.createElement('option');
                         opt.value = m.name;
@@ -287,11 +275,20 @@
                     });
                     select.disabled = false;
                 } else {
-                    setMenuStatus('등록된 메뉴가 없습니다', true);
+                    select.innerHTML = '<option value="">등록된 메뉴가 없습니다</option>';
+                    select.disabled = true;
                 }
             } catch (e) {
-                console.error('[getSettings 메뉴 불러오기 오류]', e);
-                setMenuStatus('메뉴 불러오기 실패 (콘솔 확인)', true);
+                console.error('[메뉴로드실패]', {
+                    name: e && e.name,
+                    message: e && e.message,
+                    endpoint: endpoint,
+                    stack: e && e.stack
+                });
+                if (select) {
+                    select.innerHTML = '<option value="">오류 발생 - 콘솔 확인</option>';
+                    select.disabled = true;
+                }
             }
         });
 
@@ -351,7 +348,7 @@
 
                 const cleanupSourceUrl = () => {
                     if (sourceUrl) {
-                        try { URL.revokeObjectURL(sourceUrl); } catch (e) { }
+                        try { URL.revokeObjectURL(sourceUrl); } catch (e) {}
                     }
                 };
 
