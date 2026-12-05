@@ -2724,40 +2724,64 @@ body.pr-modal-open {
   cursor: pointer;
 }
 
-/* ===== 관리자 메뉴 서랍(Drawer) 제대로 리디자인 ===== */
+/* ===== 관리자 메뉴 서랍(Drawer) 구조·형태 완전 개편 ===== */
 .drawer-backdrop.open,
 #drawerBackdrop.open {
-  background: rgba(24, 20, 18, 0.62) !important;
-  backdrop-filter: blur(3px);
+  background: rgba(24, 20, 18, 0.65) !important;
+  backdrop-filter: blur(4px);
 }
 
 #drawerPanel.drawer-panel,
 .drawer-panel,
 aside.drawer-panel {
-  background: #f7f3eb !important;
+  width: min(360px, 90vw) !important;
+  max-width: 90vw !important;
+  background: #f4efe6 !important;
   color: #181412 !important;
   border-right: 1px solid rgba(24, 20, 18, 0.14) !important;
-  box-shadow: 22px 0 54px rgba(24, 20, 18, 0.28) !important;
+  box-shadow: 24px 0 60px rgba(24, 20, 18, 0.32) !important;
   display: flex !important;
   flex-direction: column !important;
   justify-content: space-between !important;
   padding: 0 !important;
+  overflow: hidden !important;
 }
 
-/* 헤더 영역 및 안쪽 모든 텍스트/닫기버튼 강제 통일 */
+/* 1) 상단 다크 브랜드 헤더 */
 .drawer-panel .drawer-head,
 #drawerPanel .drawer-head,
 aside.drawer-panel .drawer-head {
   background: linear-gradient(155deg, #161311 0%, #261e18 100%) !important;
   color: #fbf8f3 !important;
-  border-bottom: 1px solid rgba(228, 183, 117, 0.22) !important;
-  padding: 16px !important;
+  border-bottom: 1px solid rgba(228, 183, 117, 0.25) !important;
+  padding: 18px 16px !important;
   margin: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+}
+
+.drawer-panel .drawer-head::before,
+#drawerPanel .drawer-head::before {
+  content: "STORE MENU";
+  position: absolute;
+  top: 7px;
+  left: 16px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #e4b775;
+}
+
+.drawer-panel .drawer-head,
+#drawerPanel .drawer-head {
+  position: relative !important;
+  padding-top: 24px !important;
 }
 
 .drawer-panel .drawer-head *,
-#drawerPanel .drawer-head *,
-aside.drawer-panel .drawer-head * {
+#drawerPanel .drawer-head * {
   color: #fbf8f3 !important;
 }
 
@@ -2766,18 +2790,22 @@ aside.drawer-panel .drawer-head * {
   background: rgba(251, 248, 243, 0.12) !important;
   color: #fbf8f3 !important;
   border: 1px solid rgba(251, 248, 243, 0.24) !important;
-  border-radius: 9px !important;
+  border-radius: 999px !important;
+  padding: 5px 12px !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
 }
 
-/* 메뉴 리스트 */
+/* 2) 메뉴 목록: 세로 1줄 나열 대신 2열 카드 그리드 형태로 전환 */
 .drawer-panel .drawer-nav-list,
 #drawerPanel .drawer-nav-list {
   flex: 1 1 auto !important;
   overflow-y: auto !important;
-  padding: 12px !important;
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 6px !important;
+  padding: 14px !important;
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  align-content: start !important;
 }
 
 .drawer-panel .drawer-nav-item,
@@ -2785,54 +2813,67 @@ aside.drawer-panel .drawer-head * {
 .drawer-panel button[data-menu],
 #drawerPanel button[data-menu] {
   width: 100% !important;
-  border-radius: 12px !important;
-  padding: 11px 14px !important;
+  min-height: 52px !important;
+  border-radius: 14px !important;
+  padding: 10px 12px !important;
   margin: 0 !important;
   background: #fcfaf6 !important;
-  color: #2c241f !important;
-  border: 1px solid rgba(24, 20, 18, 0.09) !important;
+  color: #261e18 !important;
+  border: 1px solid rgba(24, 20, 18, 0.1) !important;
+  box-shadow: 0 4px 12px rgba(24, 20, 18, 0.04) !important;
+  font-size: 13px !important;
   font-weight: 700 !important;
   text-align: left !important;
-  transition: all 0.15s ease;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  line-height: 1.3 !important;
+  transition: transform 0.14s ease, border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .drawer-panel .drawer-nav-item:hover,
 #drawerPanel .drawer-nav-item:hover,
 .drawer-panel button[data-menu]:hover,
 #drawerPanel button[data-menu]:hover {
-  background: #f2eadc !important;
-  border-color: rgba(184, 131, 58, 0.4) !important;
-  color: #181412 !important;
+  background: #fffdf9 !important;
+  border-color: #b8833a !important;
+  transform: translateY(-1px);
 }
 
-/* 활성 메뉴(대시보드 등) 파란색 제거 -> 골드·에스프레소 톤 */
+/* 활성 메뉴: 짙은 에스프레소 카드 + 골드 텍스트 */
 .drawer-panel .drawer-nav-item.active,
 .drawer-panel .drawer-nav-item.is-active,
 .drawer-panel .drawer-nav-item[aria-current="page"],
 #drawerPanel .drawer-nav-item.active,
 #drawerPanel .drawer-nav-item.is-active,
 #drawerPanel .drawer-nav-item[aria-current="page"] {
-  background: linear-gradient(135deg, #181412 0%, #2c241f 100%) !important;
+  background: linear-gradient(145deg, #161311 0%, #2b221b 100%) !important;
   color: #e4b775 !important;
-  border: 1px solid rgba(228, 183, 117, 0.45) !important;
+  border: 1px solid rgba(228, 183, 117, 0.55) !important;
   font-weight: 800 !important;
-  box-shadow: 0 8px 18px -10px rgba(24, 20, 18, 0.45) !important;
+  box-shadow: 0 10px 22px -10px rgba(24, 20, 18, 0.5) !important;
 }
 
-/* 모두보기 / 하단 로그아웃 영역 */
+/* 모두보기 버튼은 2열 전체 폭 차지 */
 .drawer-panel .drawer-more-btn,
 #drawerPanel .drawer-more-btn {
-  background: transparent !important;
-  color: #7c6e62 !important;
-  border: none !important;
+  grid-column: 1 / -1 !important;
+  width: 100% !important;
+  margin-top: 2px !important;
+  padding: 9px 12px !important;
+  border-radius: 11px !important;
+  background: #ebe3d5 !important;
+  color: #574c43 !important;
+  border: 1px solid rgba(24, 20, 18, 0.08) !important;
+  font-size: 12px !important;
   font-weight: 700 !important;
-  padding: 8px 12px !important;
-  text-align: left !important;
+  text-align: center !important;
 }
 
+/* 3) 하단 로그아웃 영역 분리 */
 .drawer-panel .drawer-footer,
-#drawerPanel .drawer-footer,
-.drawer-panel [class*="logout"],
-#drawerPanel [class*="logout"] {
-  border-color: rgba(24, 20, 18, 0.1) !important;
+#drawerPanel .drawer-footer {
+  background: #fcfaf6 !important;
+  border-top: 1px solid rgba(24, 20, 18, 0.12) !important;
+  padding: 12px 14px !important;
 }
