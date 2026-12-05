@@ -13,6 +13,7 @@ const mypageFilterState = {
   endDate: '',
   currentPage: 1,
   allOrdersCache: [],
+  productImageMap: {},
   expandedOrders: {}
 };
 
@@ -100,7 +101,62 @@ function saveLocalOrders(orders) {
   localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(orders));
 }
 
+async function loadProductImagesMap() {
+  const map = {};
+  const registerProd = (p) => {
+    if (!p) return;
+    const img = String(p.image || p.imageUrl || p.thumbUrl || p.thumbnail || '').trim();
+    if (!img) return;
+    const id = String(p.productId || p.id || '').trim();
+    const name = String(p.name || p.productTitle || p.title || '').trim();
+    if (id) map[`id:${id}`] = img;
+    if (name) map[`name:${name}`] = img;
+  };
+
+  try {
+    const cartRaw = JSON.parse(localStorage.getItem('gonggu_cart') || '{}');
+    const cartList = Array.isArray(cartRaw) ? cartRaw : Object.values(cartRaw || {});
+    cartList.forEach(registerProd);
+  } catch (e) {}
+
+  try {
+    const localOrders = getLocalOrders();
+    localOrders.forEach((o) => {
+      (o.items || []).forEach(registerProd);
+    });
+  } catch (e) {}
+
+  if (MYPAGE_GAS_URL) {
+    try {
+      const res = await fetch(`${MYPAGE_GAS_URL}?action=getCampaigns&_t=${Date.now()}`, { cache: 'no-store' });
+      const data = await res.json();
+      const camps = Array.isArray(data)
+        ? data
+        : (Array.isArray(data?.campaigns) ? data.campaigns : (Array.isArray(data?.data) ? data.data : []));
+      camps.forEach((c) => {
+        (c.products || []).forEach(registerProd);
+      });
+    } catch (e) {}
+  }
+
+  mypageFilterState.productImageMap = map;
+}
+
+function getOrderItemImageSrc(item) {
+  const direct = String((item && (item.imageUrl || item.image || item.thumbUrl || item.thumbnail)) || '').trim();
+  if (direct) return direct;
+
+  const map = mypageFilterState.productImageMap || {};
+  const pid = String((item && (item.productId || item.id)) || '').trim();
+  const title = String((item && (item.productTitle || item.name || item.title)) || '').trim();
+
+  if (pid && map[`id:${pid}`]) return map[`id:${pid}`];
+  if (title && map[`name:${title}`]) return map[`name:${title}`];
+  return '';
+}
+
 async function loadOrdersFromSheetOrLocal() {
+  await loadProductImagesMap();
   const localOrders = getLocalOrders();
   if (!MYPAGE_GAS_URL) return localOrders;
 
@@ -127,10 +183,21 @@ async function loadOrdersFromSheetOrLocal() {
         }
       }
 
+      const enrichedItems = parsedItems.map((it, idx) => {
+        const localIt = Array.isArray(localMatch?.items) ? localMatch.items[idx] : null;
+        const resolvedImg = it.imageUrl || it.image || it.thumbUrl || localIt?.imageUrl || localIt?.image || getOrderItemImageSrc(it);
+        return {
+          ...localIt,
+          ...it,
+          image: resolvedImg,
+          imageUrl: resolvedImg
+        };
+      });
+
       return {
         ...localMatch,
         ...sheetOrder,
-        items: parsedItems
+        items: enrichedItems
       };
     });
 
@@ -363,9 +430,9 @@ function renderMyOrders(allOrders) {
       const itemCanceled = item.itemStatus === '취소됨' || isCanceled;
       const itemPrice = Number(item.price || 0) * Number(item.qty || 0);
       const optionPart = item.optionName ? ` [${item.optionName}]` : '';
-      const imgSrc = item.imageUrl || item.image || item.thumbUrl || '';
+      const imgSrc = getOrderItemImageSrc(item);
       const thumbHtml = imgSrc
-        ? `<img src="${imgSrc}" alt="${item.productTitle}" class="mypage-item-thumb" />`
+        ? `<img src="${imgSrc}" alt="${item.productTitle}" class="mypage-item-thumb" style="width:56px;height:56px;border-radius:12px;object-fit:cover;flex-shrink:0;" onerror="this.outerHTML='<span class=\\'mypage-item-thumb-placeholder\\'>상품</span>';" />`
         : `<span class="mypage-item-thumb-placeholder">상품</span>`;
 
       return `
