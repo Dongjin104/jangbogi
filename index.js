@@ -243,6 +243,9 @@ function normalizeCampaignsData(rawCampaigns) {
     });
   });
 
+  // 날짜 오름차순 정렬: 오래된 날짜가 왼쪽, 최신 날짜가 오른쪽으로 배치
+  dates.sort((a, b) => String(a.id || '').localeCompare(String(b.id || '')));
+
   return { dates, products };
 }
 
