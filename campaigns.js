@@ -496,20 +496,37 @@
   }
 
   function getFilteredCampaigns() {
-    const sIso = fmtIso(filterState.startDate);
-    const eIso = fmtIso(filterState.endDate);
-    const qName = filterState.name.trim().toLowerCase();
-    const qProd = filterState.productName.trim().toLowerCase();
-    const st = filterState.status;
+    const hasStart = Boolean(filterState.startDate);
+    const hasEnd = Boolean(filterState.endDate);
+    const sIso = hasStart ? fmtIso(filterState.startDate) : "";
+    const eIso = hasEnd ? fmtIso(filterState.endDate) : "";
+    const qName = (filterState.name || "").trim().toLowerCase();
+    const qProd = (filterState.productName || "").trim().toLowerCase();
+    const st = filterState.status || "ACTIVE";
 
     return campaigns.filter((c) => {
-      const inDate = c.pickupDate >= sIso && c.pickupDate <= eIso;
-      const matchName = !qName || c.name.toLowerCase().includes(qName);
-      const matchProd = !qProd || (c.products || []).some((p) => p.name.toLowerCase().includes(qProd));
+      const pDate = String(c.pickupDate || "").slice(0, 10);
+
+      // 날짜가 지정된 경우에만 날짜 필터 적용 (미지정 시 날짜 제한 없음)
+      let inDate = true;
+      if (hasStart && hasEnd) {
+        inDate = Boolean(pDate) && pDate >= sIso && pDate <= eIso;
+      } else if (hasStart) {
+        inDate = Boolean(pDate) && pDate >= sIso;
+      } else if (hasEnd) {
+        inDate = Boolean(pDate) && pDate <= eIso;
+      }
+
+      const matchName = !qName || String(c.name || "").toLowerCase().includes(qName);
+      const matchProd = !qProd || (c.products || []).some((p) =>
+        String(p.name || "").toLowerCase().includes(qProd)
+      );
+
       let matchStatus = true;
       if (st === "ACTIVE") matchStatus = c.status === "ACTIVE";
-      else if (st === "EXPOSED") matchStatus = c.status === "ACTIVE" && c.exposed;
+      else if (st === "EXPOSED") matchStatus = c.status === "ACTIVE" && Boolean(c.exposed);
       else if (st === "ENDED") matchStatus = c.status === "ENDED";
+
       return inDate && matchName && matchProd && matchStatus;
     });
   }
