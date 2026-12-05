@@ -199,7 +199,8 @@
 
         <button type="button" id="uploadBtn" class="submit-btn" onclick="uploadImages(false)" disabled>🚀 사진 일괄 업로드 및 시트
             등록</button>
-        <button type="button" id="retryFailedBtn" class="retry-btn" onclick="uploadImages(true)">🔁 실패한 사진만 다시 업로드</button>
+        <button type="button" id="retryFailedBtn" class="retry-btn" onclick="uploadImages(true)">🔁 실패한 사진만 다시
+            업로드</button>
 
         <div id="statusBox" class="status-box">
             <div id="statusText" style="font-weight: bold; color: #e65100;">준비 중...</div>
@@ -228,56 +229,71 @@
         function clearPreviewObjectUrls() {
             if (previewObjectUrls.length > 0) {
                 previewObjectUrls.forEach(url => {
-                    try { URL.revokeObjectURL(url); } catch (e) {}
+                    try { URL.revokeObjectURL(url); } catch (e) { }
                 });
                 previewObjectUrls = [];
             }
         }
 
         window.addEventListener('DOMContentLoaded', async function () {
-    const select = document.getElementById('menuSelect');
+            const select = document.getElementById('menuSelect');
 
-    try {
-        if (typeof WEB_APP_URL !== 'string' || !WEB_APP_URL.trim()) {
-            throw new Error('WEB_APP_URL이 정의되지 않았거나 비어 있습니다.');
-        }
-        if (!select) {
-            throw new Error('#menuSelect 요소를 찾을 수 없습니다.');
-        }
+            function setMenuStatus(text, disable = true) {
+                if (!select) return;
+                select.innerHTML = `<option value="" disabled selected>${escapeHtml(text)}</option>`;
+                select.disabled = disable;
+            }
 
-        const endpoint = WEB_APP_URL + (WEB_APP_URL.includes('?') ? '&' : '?') + 'action=getSettings';
-        const res = await fetch(endpoint, { method: 'GET' });
-        const text = await res.text();
+            try {
+                if (typeof WEB_APP_URL !== 'string' || !WEB_APP_URL.trim()) {
+                    throw new Error('WEB_APP_URL이 비어 있습니다.');
+                }
+                if (!select) {
+                    throw new Error('#menuSelect 요소를 찾을 수 없습니다.');
+                }
 
-        if (!res.ok) {
-            throw new Error(`HTTP ${res.status}: ${text.slice(0, 120)}`);
-        }
+                setMenuStatus('서버 연결 중...', true);
 
-        const data = JSON.parse(text);
+                const endpoint = WEB_APP_URL + (WEB_APP_URL.includes('?') ? '&' : '?') + 'action=getSettings&_t=' + Date.now();
+                console.log('[메뉴 불러오기 요청]', endpoint);
 
-        select.innerHTML = '<option value="" disabled selected>-- 메뉴를 선택하세요 --</option>';
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 12000);
 
-        if (Array.isArray(data.menuList) && data.menuList.length > 0) {
-            data.menuList.forEach(m => {
-                const opt = document.createElement('option');
-                opt.value = m.name;
-                opt.textContent = m.name;
-                select.appendChild(opt);
-            });
-            select.disabled = false;
-        } else {
-            select.innerHTML = '<option value="">등록된 메뉴가 없습니다</option>';
-            select.disabled = true;
-        }
-    } catch (e) {
-        console.error('[getSettings 메뉴 불러오기 오류]', e);
-        if (select) {
-            select.innerHTML = '<option value="">메뉴 불러오기 실패</option>';
-            select.disabled = true;
-        }
-        alert("메뉴 목록을 불러오지 못했습니다. 새로고침해 주세요.");
-    }
-});
+                const res = await fetch(endpoint, {
+                    method: 'GET',
+                    signal: controller.signal
+                });
+                clearTimeout(timeoutId);
+
+                console.log('[메뉴 불러오기 응답 상태]', res.status, res.ok);
+                const text = await res.text();
+                console.log('[메뉴 불러오기 응답 본문 앞부분]', text.slice(0, 300));
+
+                if (!res.ok) {
+                    throw new Error(`HTTP ${res.status} 응답 오류`);
+                }
+
+                const data = JSON.parse(text);
+
+                select.innerHTML = '<option value="" disabled selected>-- 메뉴를 선택하세요 --</option>';
+
+                if (Array.isArray(data.menuList) && data.menuList.length > 0) {
+                    data.menuList.forEach(m => {
+                        const opt = document.createElement('option');
+                        opt.value = m.name;
+                        opt.textContent = m.name;
+                        select.appendChild(opt);
+                    });
+                    select.disabled = false;
+                } else {
+                    setMenuStatus('등록된 메뉴가 없습니다', true);
+                }
+            } catch (e) {
+                console.error('[getSettings 메뉴 불러오기 오류]', e);
+                setMenuStatus('메뉴 불러오기 실패 (콘솔 확인)', true);
+            }
+        });
 
         document.getElementById('fileInput').addEventListener('change', function (e) {
             if (isUploading) return;
@@ -335,7 +351,7 @@
 
                 const cleanupSourceUrl = () => {
                     if (sourceUrl) {
-                        try { URL.revokeObjectURL(sourceUrl); } catch (e) {}
+                        try { URL.revokeObjectURL(sourceUrl); } catch (e) { }
                     }
                 };
 
