@@ -2626,9 +2626,9 @@ window.AdminDashboard = (() => {
     });
 
     modal.querySelector('#qlModalListScroll')?.addEventListener('click', async (e) => {
-      const btn = e.target.closest('[data-ql-act]');
+      const btn = e.target.closest('[data-ql-act], .ql-item-restore-btn');
       if (!btn) return;
-      const act = btn.dataset.qlAct;
+      const act = btn.dataset.qlAct || (btn.classList.contains('ql-item-restore-btn') ? 'unpickItem' : '');
       const oid = btn.dataset.oid;
 
       if (act === 'editCustMemo') {
@@ -2723,123 +2723,146 @@ window.AdminDashboard = (() => {
       if (!target) return;
       const items = parseOrderItems(target);
 
-      if (act === 'toggleItemPrepay') {
-        const idx = Number(btn.dataset.idx);
-        if (Number.isNaN(idx)) return;
-        const metaMap = readOrderMetaMap();
-        const meta = metaMap[oid] || {};
-        const nextMap = { ...(meta.prepaidItems || {}) };
-        nextMap[String(idx)] = !Boolean(nextMap[String(idx)]);
-        writeOrderMeta(oid, { prepaidItems: nextMap });
-        refreshLookupModalList();
-      } else if (act === 'editDepositor') {
-        openDepositorEditModal(oid, target);
-      } else if (act === 'printSlip') {
-        const summaryTxt = buildSummaryFromItems(items);
-        const win = window.open('', '_blank', 'width=380,height=520');
-        if (win) {
-          win.document.write(`
-        <html><body style="font-family:sans-serif;padding:16px;">
-          <h3 style="margin:0 0 8px;">${escapeHtml(STORE_TITLE)} 주문 전표</h3>
-          <div>고객: ${escapeHtml(target.customerName || '')} (${escapeHtml(target.customerPhone || '')})</div>
-          <div>상품: ${escapeHtml(summaryTxt)}</div>
-          <div>합계: ${won(target.totalPrice)}</div>
-          <script>window.print();</script>
-        </body></html>
-      `);
-        }
-      } else if (act === 'copyNotice') {
-        const msg = `[${STORE_TITLE}] ${target.customerName || '고객'}님 예약하신 상품 픽업 준비 안내드립니다.`;
-        try {
-          await navigator.clipboard.writeText(msg);
-          if (window.UI && typeof UI.toast === 'function') UI.toast('픽업요청톡 문구를 복사했습니다.', 'success');
-        } catch (err) { }
-      } else if (act === 'askCancelItem') {
-        const idx = Number(btn.dataset.idx);
-        if (Number.isNaN(idx) || !items[idx]) return;
+      if (btn.disabled) return;
+      const prevBtnText = btn.textContent;
+      btn.disabled = true;
 
-        if (typeof openPartialCancelConfirm === 'function') {
-          openPartialCancelConfirm(oid, idx);
-          return;
-        }
+      try {
+        if (act === 'toggleItemPrepay') {
+          const idx = Number(btn.dataset.idx);
+          if (Number.isNaN(idx)) return;
+          const metaMap = readOrderMetaMap();
+          const meta = metaMap[oid] || {};
+          const nextMap = { ...(meta.prepaidItems || {}) };
+          nextMap[String(idx)] = !Boolean(nextMap[String(idx)]);
+          writeOrderMeta(oid, { prepaidItems: nextMap });
+          refreshLookupModalList();
+        } else if (act === 'editDepositor') {
+          openDepositorEditModal(oid, target);
+        } else if (act === 'printSlip') {
+          const summaryTxt = buildSummaryFromItems(items);
+          const win = window.open('', '_blank', 'width=380,height=520');
+          if (win) {
+            win.document.write(`
+          <html><body style="font-family:sans-serif;padding:16px;">
+            <h3 style="margin:0 0 8px;">${escapeHtml(STORE_TITLE)} 주문 전표</h3>
+            <div>고객: ${escapeHtml(target.customerName || '')} (${escapeHtml(target.customerPhone || '')})</div>
+            <div>상품: ${escapeHtml(summaryTxt)}</div>
+            <div>합계: ${won(target.totalPrice)}</div>
+            <script>window.print();</script>
+          </body></html>
+        `);
+          }
+        } else if (act === 'copyNotice') {
+          const msg = `[${STORE_TITLE}] ${target.customerName || '고객'}님 예약하신 상품 픽업 준비 안내드립니다.`;
+          try {
+            await navigator.clipboard.writeText(msg);
+            if (window.UI && typeof UI.toast === 'function') UI.toast('픽업요청톡 문구를 복사했습니다.', 'success');
+          } catch (err) { }
+        } else if (act === 'askCancelItem') {
+          const idx = Number(btn.dataset.idx);
+          if (Number.isNaN(idx) || !items[idx]) return;
 
-        const itemName = items[idx].productTitle || items[idx].name || '상품';
-        const ok = window.confirm(`"${itemName}" 항목을 매장취소 처리할까요?`);
-        if (!ok) return;
+          if (typeof openPartialCancelConfirm === 'function') {
+            openPartialCancelConfirm(oid, idx);
+            return;
+          }
 
-        const nextItems = items.map((it, i) => (i === idx ? { ...it, itemStatus: '취소됨' } : it));
-        const allCanceled = nextItems.every((it) => isItemCanceled(it));
-        if (allCanceled) {
-          writeOrderMeta(oid, { canceledAt: formatFullStamp(new Date()) });
-        }
-        await persistLookupOrderChange(oid, {
-          items: nextItems,
-          itemsJson: JSON.stringify(nextItems),
-          itemsSummary: buildSummaryFromItems(nextItems),
-          totalPrice: allCanceled ? 0 : calcActiveTotal(nextItems),
-          status: allCanceled ? '전체취소' : (isDoneOrder(target) ? '완료' : (isPrepOrder(target) ? '준비' : '주문접수'))
-        });
-      } else if (act === 'pickItem') {
-        const idx = Number(btn.dataset.idx);
-        if (!items[idx]) return;
-        items[idx] = { ...items[idx], itemStatus: '픽업완료' };
-        const allResolved = items.every((x) => isItemCanceled(x) || isItemPicked(x));
-        if (allResolved) {
+          const itemName = items[idx].productTitle || items[idx].name || '상품';
+          const ok = window.confirm(`"${itemName}" 항목을 매장취소 처리할까요?`);
+          if (!ok) return;
+
+          const nextItems = items.map((it, i) => (i === idx ? { ...it, itemStatus: '취소됨' } : it));
+          const allCanceled = nextItems.every((it) => isItemCanceled(it));
+          if (allCanceled) {
+            writeOrderMeta(oid, { canceledAt: formatFullStamp(new Date()) });
+          }
+          await persistLookupOrderChange(oid, {
+            items: nextItems,
+            itemsJson: JSON.stringify(nextItems),
+            itemsSummary: buildSummaryFromItems(nextItems),
+            totalPrice: allCanceled ? 0 : calcActiveTotal(nextItems),
+            status: allCanceled ? '전체취소' : (isDoneOrder(target) ? '완료' : (isPrepOrder(target) ? '준비' : '주문접수'))
+          });
+        } else if (act === 'pickItem') {
+          const idx = Number(btn.dataset.idx);
+          if (!items[idx]) return;
+          const nextItems = items.map((it, i) => (i === idx ? { ...it, itemStatus: '픽업완료' } : it));
+          const allResolved = nextItems.every((x) => isItemCanceled(x) || isItemPicked(x));
+          if (allResolved) {
+            writeOrderMeta(oid, { doneAt: formatFullStamp(new Date()) });
+          }
+          await persistLookupOrderChange(oid, {
+            items: nextItems,
+            itemsJson: JSON.stringify(nextItems),
+            itemsSummary: buildSummaryFromItems(nextItems),
+            totalPrice: calcActiveTotal(nextItems),
+            status: allResolved ? '완료' : '준비'
+          });
+        } else if (act === 'unpickItem') {
+          const idx = Number(btn.dataset.idx);
+          if (Number.isNaN(idx) || !items[idx]) return;
+          const nextItems = items.map((it, i) => (i === idx ? { ...it, itemStatus: '대기' } : it));
+          const anyPicked = nextItems.some((x) => isItemPicked(x));
+          const nextStatus = anyPicked ? '준비' : (isPrepOrder(target) ? '준비' : '주문접수');
+          writeOrderMeta(oid, { canceledAt: '' });
+          await persistLookupOrderChange(oid, {
+            items: nextItems,
+            itemsJson: JSON.stringify(nextItems),
+            itemsSummary: buildSummaryFromItems(nextItems),
+            totalPrice: calcActiveTotal(nextItems),
+            status: nextStatus
+          });
+          if (window.UI && typeof UI.toast === 'function') {
+            UI.toast('항목이 복구되었습니다.', 'success');
+          }
+        } else if (act === 'confirmOrder') {
+          await persistLookupOrderChange(oid, { status: '준비' });
+        } else if (act === 'completePickup') {
+          const nextItems = items.map((it) => (isItemCanceled(it) ? it : { ...it, itemStatus: '픽업완료' }));
           writeOrderMeta(oid, { doneAt: formatFullStamp(new Date()) });
+          await persistLookupOrderChange(oid, {
+            items: nextItems,
+            itemsJson: JSON.stringify(nextItems),
+            status: '완료'
+          });
+        } else if (act === 'revertPickup') {
+          const nextItems = items.map((it) => (isItemPicked(it) ? { ...it, itemStatus: '대기' } : it));
+          await persistLookupOrderChange(oid, {
+            items: nextItems,
+            itemsJson: JSON.stringify(nextItems),
+            status: '준비'
+          });
+        } else if (act === 'cancelOrder') {
+          const nextItems = items.map((it) => ({ ...it, itemStatus: '취소됨' }));
+          writeOrderMeta(oid, { canceledAt: formatFullStamp(new Date()) });
+          await persistLookupOrderChange(oid, {
+            items: nextItems,
+            itemsJson: JSON.stringify(nextItems),
+            totalPrice: 0,
+            status: '전체취소'
+          });
+        } else if (act === 'restoreOrder') {
+          const nextItems = items.map((it) => ({ ...it, itemStatus: '대기' }));
+          writeOrderMeta(oid, { canceledAt: '' });
+          await persistLookupOrderChange(oid, {
+            items: nextItems,
+            itemsJson: JSON.stringify(nextItems),
+            itemsSummary: buildSummaryFromItems(nextItems),
+            totalPrice: calcActiveTotal(nextItems),
+            status: '주문접수'
+          });
         }
-        await persistLookupOrderChange(oid, {
-          items,
-          itemsJson: JSON.stringify(items),
-          itemsSummary: buildSummaryFromItems(items),
-          totalPrice: calcActiveTotal(items),
-          status: allResolved ? '완료' : '준비'
-        });
-      } else if (act === 'unpickItem') {
-        const idx = Number(btn.dataset.idx);
-        if (!items[idx]) return;
-        items[idx] = { ...items[idx], itemStatus: '대기' };
-        await persistLookupOrderChange(oid, {
-          items,
-          itemsJson: JSON.stringify(items),
-          itemsSummary: buildSummaryFromItems(items),
-          totalPrice: calcActiveTotal(items),
-          status: '준비'
-        });
-      } else if (act === 'confirmOrder') {
-        await persistLookupOrderChange(oid, { status: '준비' });
-      } else if (act === 'completePickup') {
-        const nextItems = items.map((it) => (isItemCanceled(it) ? it : { ...it, itemStatus: '픽업완료' }));
-        writeOrderMeta(oid, { doneAt: formatFullStamp(new Date()) });
-        await persistLookupOrderChange(oid, {
-          items: nextItems,
-          itemsJson: JSON.stringify(nextItems),
-          status: '완료'
-        });
-      } else if (act === 'revertPickup') {
-        const nextItems = items.map((it) => (isItemPicked(it) ? { ...it, itemStatus: '대기' } : it));
-        await persistLookupOrderChange(oid, {
-          items: nextItems,
-          itemsJson: JSON.stringify(nextItems),
-          status: '준비'
-        });
-      } else if (act === 'cancelOrder') {
-        const nextItems = items.map((it) => ({ ...it, itemStatus: '취소됨' }));
-        writeOrderMeta(oid, { canceledAt: formatFullStamp(new Date()) });
-        await persistLookupOrderChange(oid, {
-          items: nextItems,
-          itemsJson: JSON.stringify(nextItems),
-          totalPrice: 0,
-          status: '전체취소'
-        });
-      } else if (act === 'restoreOrder') {
-        const nextItems = items.map((it) => ({ ...it, itemStatus: '대기' }));
-        await persistLookupOrderChange(oid, {
-          items: nextItems,
-          itemsJson: JSON.stringify(nextItems),
-          itemsSummary: buildSummaryFromItems(nextItems),
-          totalPrice: calcActiveTotal(nextItems),
-          status: '주문접수'
-        });
+      } catch (err) {
+        console.error('주문 처리 중 오류:', err);
+        if (window.UI && typeof UI.toast === 'function') {
+          UI.toast('처리 중 오류가 발생했습니다.', 'error');
+        }
+      } finally {
+        if (btn && btn.isConnected) {
+          btn.disabled = false;
+          btn.textContent = prevBtnText;
+        }
       }
     });
 
