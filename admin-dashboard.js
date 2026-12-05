@@ -1,6 +1,7 @@
 window.AdminDashboard = (() => {
   let latestOrders = [];
   let trendPeriod = 'daily';
+  let activeTab = 'ops'; // 'ops' | 'sales' | 'activity'
 
   function won(n) {
     return `${Number(n || 0).toLocaleString('ko-KR')}원`;
@@ -174,11 +175,11 @@ window.AdminDashboard = (() => {
 
   function renderSalesLineSvg(points) {
     const w = 340;
-    const h = 150;
+    const h = 136;
     const padL = 42;
     const padR = 14;
-    const padT = 16;
-    const padB = 26;
+    const padT = 14;
+    const padB = 24;
     const plotW = w - padL - padR;
     const plotH = h - padT - padB;
     const maxVal = Math.max(10000, ...points.map((p) => p.sales));
@@ -203,10 +204,10 @@ window.AdminDashboard = (() => {
         }).join('')}
         <polyline fill="none" stroke="#0f766e" stroke-width="2.4" points="${polylinePts}" />
         ${coords.map((c) => `
-          <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.4" fill="#0f766e" />
+          <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.3" fill="#0f766e" />
         `).join('')}
         ${coords.filter((_, i) => i % Math.max(1, Math.floor(coords.length / 6)) === 0 || i === coords.length - 1).map((c) => `
-          <text x="${c.x.toFixed(1)}" y="${h - 6}" text-anchor="middle" font-size="9" fill="#64748b">${c.label}</text>
+          <text x="${c.x.toFixed(1)}" y="${h - 5}" text-anchor="middle" font-size="9" fill="#64748b">${c.label}</text>
         `).join('')}
       </svg>
     `;
@@ -214,16 +215,16 @@ window.AdminDashboard = (() => {
 
   function renderOrderBarSvg(points) {
     const w = 340;
-    const h = 150;
+    const h = 136;
     const padL = 32;
     const padR = 14;
-    const padT = 16;
-    const padB = 26;
+    const padT = 14;
+    const padB = 24;
     const plotW = w - padL - padR;
     const plotH = h - padT - padB;
     const maxCount = Math.max(5, ...points.map((p) => p.count));
     const slotW = plotW / Math.max(1, points.length);
-    const barW = Math.max(6, Math.min(20, slotW * 0.58));
+    const barW = Math.max(6, Math.min(18, slotW * 0.56));
 
     return `
       <svg viewBox="0 0 ${w} ${h}" style="width:100%; height:auto; display:block; overflow:visible;">
@@ -238,13 +239,13 @@ window.AdminDashboard = (() => {
           const x = padL + idx * slotW + (slotW - barW) / 2;
           const y = padT + plotH - bh;
           return `
-            <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, bh).toFixed(1)}" rx="3" fill="#1e293b" />
+            <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, bh).toFixed(1)}" rx="3" fill="#0f172a" />
           `;
         }).join('')}
         ${points.filter((_, i) => i % Math.max(1, Math.floor(points.length / 6)) === 0 || i === points.length - 1).map((p) => {
           const origIdx = points.indexOf(p);
           const cx = padL + origIdx * slotW + slotW / 2;
-          return `<text x="${cx.toFixed(1)}" y="${h - 6}" text-anchor="middle" font-size="9" fill="#64748b">${p.label}</text>`;
+          return `<text x="${cx.toFixed(1)}" y="${h - 5}" text-anchor="middle" font-size="9" fill="#64748b">${p.label}</text>`;
         }).join('')}
       </svg>
     `;
@@ -316,197 +317,265 @@ window.AdminDashboard = (() => {
     style.id = 'adminDashboardStyles';
     style.textContent = `
       #view-dashboard.dash-active { display: block !important; visibility: visible !important; opacity: 1 !important; width: 100% !important; }
-      .dash-wrap { padding: 16px 16px 40px; display: flex; flex-direction: column; gap: 16px; background: #f8fafc; min-height: 70vh; box-sizing: border-box; color: #0f172a; }
+      .d2-shell {
+        padding: 14px 14px 40px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        background: #f1f5f9;
+        min-height: 75vh;
+        box-sizing: border-box;
+        color: #0f172a;
+        font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Noto Sans KR", sans-serif;
+      }
 
-      .dash-hero-banner {
-        background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      /* 상단 요약 스트립 */
+      .d2-topbar {
+        background: #0f172a;
         color: #ffffff;
-        border-radius: 18px;
-        padding: 16px;
-        box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14);
+        border-radius: 16px;
+        padding: 14px;
         display: flex;
         flex-direction: column;
         gap: 12px;
       }
-      .dash-hero-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-      .dash-title { margin: 0; font-size: 20px; font-weight: 800; color: #ffffff; letter-spacing: -0.02em; }
-      .dash-live-pill {
-        background: rgba(20, 184, 166, 0.18);
-        border: 1px solid rgba(94, 234, 212, 0.35);
-        color: #99f6e4;
+      .d2-topbar-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .d2-brand-group { display: flex; align-items: center; gap: 8px; }
+      .d2-title { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
+      .d2-date-chip {
         font-size: 11px;
-        font-weight: 800;
-        padding: 4px 10px;
+        font-weight: 700;
+        color: #99f6e4;
+        background: rgba(15, 118, 110, 0.28);
+        border: 1px solid rgba(94, 234, 212, 0.3);
+        padding: 3px 8px;
         border-radius: 999px;
       }
-      .dash-hero-sub { font-size: 12px; color: #cbd5e1; margin: 0; }
-      .dash-guide-btn {
-        background: rgba(255, 255, 255, 0.12);
-        border: 1px solid rgba(255, 255, 255, 0.22);
-        color: #ffffff;
-        border-radius: 9px;
-        padding: 6px 11px;
-        font-size: 12px;
+      .d2-guide-btn {
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        color: #f8fafc;
+        border-radius: 8px;
+        padding: 5px 10px;
+        font-size: 11px;
         font-weight: 700;
         cursor: pointer;
       }
-      .dash-guide-btn:hover { background: rgba(255, 255, 255, 0.2); }
+      .d2-pulse-strip {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
+      }
+      .d2-pulse-cell {
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 11px;
+        padding: 8px 8px;
+        text-align: left;
+        cursor: pointer;
+        color: #ffffff;
+        transition: background 0.14s ease;
+      }
+      .d2-pulse-cell:hover { background: rgba(255, 255, 255, 0.12); }
+      .d2-pulse-k { font-size: 10px; color: #94a3b8; font-weight: 600; margin-bottom: 3px; }
+      .d2-pulse-v { font-size: 13px; font-weight: 800; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .d2-pulse-v.alert { color: #fcd34d; }
+      .d2-pulse-v.mint { color: #5eead4; }
 
-      .dash-kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-      .dash-kpi-card {
+      /* 세그먼트 탭 바 */
+      .d2-tab-bar {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 4px;
+        background: #e2e8f0;
+        padding: 4px;
+        border-radius: 12px;
+      }
+      .d2-tab-btn {
+        border: none;
+        background: transparent;
+        color: #475569;
+        height: 36px;
+        border-radius: 9px;
+        font-size: 13px;
+        font-weight: 800;
+        cursor: pointer;
+        transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+      }
+      .d2-tab-btn.active {
+        background: #ffffff;
+        color: #0f172a;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+      }
+
+      .d2-panel {
         background: #ffffff;
         border: 1px solid #e2e8f0;
         border-radius: 16px;
         padding: 14px;
-        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
       }
-      .dash-kpi-label { font-size: 12px; color: #64748b; font-weight: 700; margin-bottom: 6px; }
-      .dash-kpi-val { font-size: 19px; font-weight: 800; color: #0f172a; margin-bottom: 6px; letter-spacing: -0.02em; }
-      .dash-kpi-sub { font-size: 11px; font-weight: 700; color: #64748b; }
-      .dash-kpi-sub.warn { color: #be123c; }
-      .dash-kpi-sub.amber { color: #b45309; }
-      .dash-kpi-sub.pos { color: #0f766e; }
+      .d2-panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .d2-panel-title { margin: 0; font-size: 14px; font-weight: 800; color: #0f172a; }
+      .d2-link-btn {
+        border: none;
+        background: transparent;
+        color: #0f766e;
+        font-size: 12px;
+        font-weight: 800;
+        cursor: pointer;
+        padding: 2px 4px;
+      }
 
-      .dash-quick-card {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
-        border-radius: 16px;
-        padding: 14px;
-        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+      /* 빠른 이동 타일 */
+      .d2-nav-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
       }
-      .dash-quick-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-      .dash-quick-btn {
+      .d2-nav-tile {
         background: #f8fafc;
         border: 1px solid #e2e8f0;
-        border-radius: 11px;
-        height: 40px;
-        font-size: 13px;
+        border-radius: 10px;
+        padding: 10px 6px;
+        font-size: 12px;
         font-weight: 700;
         color: #1e293b;
         cursor: pointer;
-        transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+        text-align: center;
       }
-      .dash-quick-btn:hover { background: #111827; border-color: #111827; color: #ffffff; }
-
-      .dash-card {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
-        border-radius: 16px;
-        padding: 16px;
-        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+      .d2-nav-tile:hover {
+        background: #0f172a;
+        border-color: #0f172a;
+        color: #ffffff;
       }
-      .dash-card-title { margin: 0 0 12px; font-size: 15px; font-weight: 800; color: #0f172a; letter-spacing: -0.015em; }
-      .dash-stat-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; font-size: 13px; }
-      .dash-stat-label { color: #64748b; font-weight: 600; }
-      .dash-stat-val { color: #0f172a; font-weight: 800; }
-      .dash-divider { border: 0; border-top: 1px solid #e2e8f0; margin: 8px 0; }
 
-      .dash-trend-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-      .dash-period-select {
-        border: 1px solid #cbd5e1;
-        border-radius: 9px;
-        padding: 6px 10px;
-        font-size: 12px;
-        font-weight: 700;
-        color: #0f172a;
-        background: #f8fafc;
-      }
-      .dash-chart-sub { font-size: 12px; font-weight: 800; margin: 10px 0 6px; letter-spacing: -0.01em; }
-      .dash-chart-sub.teal { color: #0f766e; }
-      .dash-chart-sub.slate { color: #1e293b; }
-
-      .dash-section-head { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
-      .dash-section-title { margin: 0; font-size: 16px; font-weight: 800; color: #0f172a; letter-spacing: -0.015em; }
-      .dash-more-link {
-        background: #ffffff;
-        border: 1px solid #cbd5e1;
-        border-radius: 8px;
-        color: #0f172a;
-        font-size: 12px;
-        font-weight: 700;
-        cursor: pointer;
-        padding: 5px 10px;
-      }
-      .dash-more-link:hover { background: #f1f5f9; }
-
-      .dash-camp-card {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
-        border-radius: 16px;
-        padding: 15px;
+      /* 컴팩트 리스트 행 */
+      .d2-row-item {
         display: flex;
-        flex-direction: column;
-        gap: 8px;
-        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 12px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
       }
-      .dash-camp-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-      .dash-camp-name { font-size: 15px; font-weight: 800; color: #0f172a; }
-      .dash-dday-pill {
+      .d2-row-main { min-width: 0; flex: 1; }
+      .d2-row-title-line { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; }
+      .d2-row-title {
+        font-size: 13px;
+        font-weight: 800;
+        color: #0f172a;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .d2-row-sub {
+        font-size: 12px;
+        color: #64748b;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .d2-dday {
+        flex-shrink: 0;
+        font-size: 10px;
+        font-weight: 800;
+        color: #0f766e;
         background: #f0fdfa;
         border: 1px solid #99f6e4;
-        color: #0f766e;
-        font-size: 11px;
-        font-weight: 800;
-        padding: 3px 9px;
+        padding: 2px 7px;
         border-radius: 999px;
       }
-      .dash-kv-line { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
-      .dash-kv-k { color: #64748b; font-weight: 600; }
-      .dash-kv-v { color: #0f172a; font-weight: 700; text-align: right; }
-      .dash-camp-btns { display: flex; gap: 8px; margin-top: 6px; }
-      .dash-btn-outline {
-        flex: 1;
+      .d2-row-actions { display: flex; gap: 5px; flex-shrink: 0; }
+      .d2-mini-btn {
+        height: 30px;
+        padding: 0 9px;
+        border-radius: 8px;
+        font-size: 11px;
+        font-weight: 800;
+        cursor: pointer;
+      }
+      .d2-mini-btn.ghost {
         background: #ffffff;
         border: 1px solid #cbd5e1;
         color: #0f172a;
-        border-radius: 10px;
-        height: 36px;
-        font-size: 12px;
-        font-weight: 800;
-        cursor: pointer;
       }
-      .dash-btn-outline:hover { background: #f1f5f9; }
-      .dash-btn-primary {
-        flex: 1;
-        background: #111827;
-        border: 1px solid #111827;
+      .d2-mini-btn.dark {
+        background: #0f172a;
+        border: 1px solid #0f172a;
         color: #ffffff;
-        border-radius: 10px;
-        height: 36px;
-        font-size: 12px;
-        font-weight: 800;
-        cursor: pointer;
       }
-      .dash-btn-primary:hover { background: #1f2937; }
+      .d2-row-right { text-align: right; flex-shrink: 0; }
+      .d2-row-amt { font-size: 13px; font-weight: 800; color: #0f172a; }
+      .d2-row-time { font-size: 11px; color: #64748b; margin-top: 2px; }
 
-      .dash-recent-card {
-        background: #ffffff;
+      /* 월간 매출 매트릭스 */
+      .d2-metric-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 8px;
+      }
+      .d2-metric-box {
+        background: #f8fafc;
         border: 1px solid #e2e8f0;
-        border-radius: 16px;
-        padding: 15px;
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
-      }
-      .dash-recent-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 2px; }
-      .dash-recent-customer { font-size: 14px; font-weight: 800; color: #0f172a; }
-      .dash-recent-time { font-size: 11px; color: #64748b; font-weight: 600; }
-      .dash-recent-amount { font-size: 14px; font-weight: 800; color: #0f766e; }
-
-      .dash-full-btn {
-        width: 100%;
-        background: #111827;
-        border: 1px solid #111827;
-        color: #ffffff;
         border-radius: 12px;
-        height: 44px;
-        font-size: 14px;
+        padding: 11px 12px;
+      }
+      .d2-metric-k { font-size: 11px; color: #64748b; font-weight: 700; margin-bottom: 4px; }
+      .d2-metric-v { font-size: 15px; font-weight: 800; color: #0f172a; }
+      .d2-period-pills { display: flex; gap: 4px; }
+      .d2-pill-btn {
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #334155;
+        border-radius: 8px;
+        padding: 4px 9px;
+        font-size: 11px;
         font-weight: 800;
         cursor: pointer;
       }
-      .dash-full-btn:hover { background: #1f2937; }
-      .dash-footer-box { text-align: center; color: #94a3b8; font-size: 11px; line-height: 1.6; padding: 10px 6px 4px; }
+      .d2-pill-btn.active {
+        background: #0f172a;
+        border-color: #0f172a;
+        color: #ffffff;
+      }
+      .d2-chart-label { font-size: 12px; font-weight: 800; margin: 6px 0 4px; }
+      .d2-chart-label.teal { color: #0f766e; }
+      .d2-chart-label.slate { color: #0f172a; }
+
+      .d2-cta-btn {
+        width: 100%;
+        height: 42px;
+        border-radius: 12px;
+        border: 1px solid #0f172a;
+        background: #0f172a;
+        color: #ffffff;
+        font-size: 13px;
+        font-weight: 800;
+        cursor: pointer;
+      }
+      .d2-footer {
+        text-align: center;
+        color: #94a3b8;
+        font-size: 11px;
+        line-height: 1.5;
+        padding-top: 4px;
+      }
     `;
     document.head.appendChild(style);
   }
@@ -539,139 +608,188 @@ window.AdminDashboard = (() => {
       const trendPoints = buildTrendSeries(orders, trendPeriod);
       const recentOrders = orders.slice(0, 6);
 
-      container.innerHTML = `
-        <div class="dash-wrap">
-          <div class="dash-hero-banner">
-            <div class="dash-hero-top">
-              <div style="display:flex; align-items:center; gap:8px;">
-                <h2 class="dash-title">대시보드</h2>
-                <span class="dash-live-pill">실시간 집계</span>
-              </div>
-              <button type="button" id="btnDashGuide" class="dash-guide-btn">안내</button>
+      const topBarHtml = `
+        <div class="d2-topbar">
+          <div class="d2-topbar-head">
+            <div class="d2-brand-group">
+              <h2 class="d2-title">운영 콘솔</h2>
+              <span class="d2-date-chip">${monthKey} 실시간</span>
             </div>
-            <p class="dash-hero-sub">${monthKey} 기준 오늘 접수·매출 및 진행중 행사 요약</p>
+            <button type="button" id="btnDashGuide" class="d2-guide-btn">도움말</button>
           </div>
-
-          <div class="dash-kpi-grid">
-            <div class="dash-kpi-card">
-              <div class="dash-kpi-label">오늘 주문</div>
-              <div class="dash-kpi-val">${todayOrdersCount}건</div>
-              <div class="dash-kpi-sub">오늘 접수 기준</div>
-            </div>
-            <div class="dash-kpi-card">
-              <div class="dash-kpi-label">오늘 매출</div>
-              <div class="dash-kpi-val">${won(todaySales)}</div>
-              <div class="dash-kpi-sub pos">취소 제외 집계</div>
-            </div>
-            <div class="dash-kpi-card">
-              <div class="dash-kpi-label">오늘 미처리 주문</div>
-              <div class="dash-kpi-val">${todayUnprocessed}건</div>
-              <div class="dash-kpi-sub amber">대기 + 준비</div>
-            </div>
-            <div class="dash-kpi-card">
-              <div class="dash-kpi-label">진행중 행사</div>
-              <div class="dash-kpi-val">${campaigns.length}개</div>
-              <div class="dash-kpi-sub amber">${campaigns[0] ? `마감 ${campaigns[0].dDayText}` : '예정 없음'}</div>
-            </div>
+          <div class="d2-pulse-strip">
+            <button type="button" class="d2-pulse-cell" data-dash-nav="orders">
+              <div class="d2-pulse-k">오늘 주문</div>
+              <div class="d2-pulse-v">${todayOrdersCount}건</div>
+            </button>
+            <button type="button" class="d2-pulse-cell" data-dash-nav="orders">
+              <div class="d2-pulse-k">오늘 매출</div>
+              <div class="d2-pulse-v mint">${won(todaySales)}</div>
+            </button>
+            <button type="button" class="d2-pulse-cell" data-dash-nav="orders">
+              <div class="d2-pulse-k">미처리</div>
+              <div class="d2-pulse-v alert">${todayUnprocessed}건</div>
+            </button>
+            <button type="button" class="d2-pulse-cell" data-dash-nav="campaigns">
+              <div class="d2-pulse-k">진행 행사</div>
+              <div class="d2-pulse-v">${campaigns.length}개</div>
+            </button>
           </div>
+        </div>
+      `;
 
-          <div class="dash-quick-card">
-            <h3 class="dash-card-title">빠른 이동</h3>
-            <div class="dash-quick-grid">
-              <button type="button" class="dash-quick-btn" data-dash-nav="orders">실시간주문</button>
-              <button type="button" class="dash-quick-btn" data-dash-nav="campaigns">행사 관리</button>
-              <button type="button" class="dash-quick-btn" data-dash-nav="orders">주문 관리</button>
-              <button type="button" class="dash-quick-btn" data-dash-nav="products">상품 관리</button>
-              <button type="button" class="dash-quick-btn" data-dash-nav="category">카테고리</button>
-              <button type="button" class="dash-quick-btn" data-dash-nav="phrases">판매문구</button>
-              <button type="button" class="dash-quick-btn" data-dash-nav="notices">공지사항</button>
-              <button type="button" class="dash-quick-btn" data-dash-nav="billings">요금</button>
-              <button type="button" class="dash-quick-btn" data-dash-nav="settings">설정</button>
-            </div>
+      const tabBarHtml = `
+        <div class="d2-tab-bar" role="tablist">
+          <button type="button" class="d2-tab-btn ${activeTab === 'ops' ? 'active' : ''}" data-d2-tab="ops">오늘 운영</button>
+          <button type="button" class="d2-tab-btn ${activeTab === 'sales' ? 'active' : ''}" data-d2-tab="sales">매출·추이</button>
+          <button type="button" class="d2-tab-btn ${activeTab === 'activity' ? 'active' : ''}" data-d2-tab="activity">행사·주문</button>
+        </div>
+      `;
+
+      const quickNavHtml = `
+        <div class="d2-panel">
+          <div class="d2-panel-head">
+            <h3 class="d2-panel-title">메뉴 바로가기</h3>
           </div>
-
-          <div class="dash-card">
-            <h3 class="dash-card-title">이번 달 매출</h3>
-            <div class="dash-stat-row">
-              <span class="dash-stat-label">총 매출</span>
-              <span class="dash-stat-val">${won(monthSales)}</span>
-            </div>
-            <div class="dash-stat-row">
-              <span class="dash-stat-label">총 주문</span>
-              <span class="dash-stat-val">${monthOrderCount}건</span>
-            </div>
-            <div class="dash-stat-row">
-              <span class="dash-stat-label">평균 단가</span>
-              <span class="dash-stat-val">${won(avgOrderPrice)}</span>
-            </div>
-            <div class="dash-stat-row">
-              <span class="dash-stat-label">취소</span>
-              <span class="dash-stat-val">${monthCanceled.length}건</span>
-            </div>
-            <hr class="dash-divider" />
-            <div class="dash-stat-row">
-              <span class="dash-stat-label">집계 기준</span>
-              <span class="dash-stat-val" style="color:#0f766e;">${monthKey} 실시간</span>
-            </div>
+          <div class="d2-nav-grid">
+            <button type="button" class="d2-nav-tile" data-dash-nav="orders">실시간주문</button>
+            <button type="button" class="d2-nav-tile" data-dash-nav="campaigns">행사 관리</button>
+            <button type="button" class="d2-nav-tile" data-dash-nav="orders">주문 관리</button>
+            <button type="button" class="d2-nav-tile" data-dash-nav="products">상품 관리</button>
+            <button type="button" class="d2-nav-tile" data-dash-nav="category">카테고리</button>
+            <button type="button" class="d2-nav-tile" data-dash-nav="phrases">판매문구</button>
+            <button type="button" class="d2-nav-tile" data-dash-nav="notices">공지사항</button>
+            <button type="button" class="d2-nav-tile" data-dash-nav="billings">요금</button>
+            <button type="button" class="d2-nav-tile" data-dash-nav="settings">설정</button>
           </div>
+        </div>
+      `;
 
-          <div class="dash-card">
-            <div class="dash-trend-head">
-              <h3 class="dash-card-title" style="margin:0;">매출-주문 추이</h3>
-              <select id="dashTrendPeriod" class="dash-period-select">
-                <option value="daily" ${trendPeriod === 'daily' ? 'selected' : ''}>일별</option>
-                <option value="weekly" ${trendPeriod === 'weekly' ? 'selected' : ''}>주별</option>
-                <option value="monthly" ${trendPeriod === 'monthly' ? 'selected' : ''}>월별</option>
-              </select>
-            </div>
-            <div class="dash-chart-sub teal">매출</div>
-            ${renderSalesLineSvg(trendPoints)}
-            <div class="dash-chart-sub slate">주문</div>
-            ${renderOrderBarSvg(trendPoints)}
-          </div>
-
-          <div class="dash-section-head">
-            <h3 class="dash-section-title">진행중 행사</h3>
-            <button type="button" class="dash-more-link" data-dash-nav="campaigns">더보기</button>
+      const campaignListHtml = `
+        <div class="d2-panel">
+          <div class="d2-panel-head">
+            <h3 class="d2-panel-title">진행중 행사</h3>
+            <button type="button" class="d2-link-btn" data-dash-nav="campaigns">전체 보기 →</button>
           </div>
           ${campaigns.map((c) => `
-            <div class="dash-camp-card">
-              <div class="dash-camp-top">
-                <span class="dash-camp-name">${c.name}</span>
-                <span class="dash-dday-pill">${c.dDayText}</span>
+            <div class="d2-row-item">
+              <div class="d2-row-main">
+                <div class="d2-row-title-line">
+                  <span class="d2-dday">${c.dDayText}</span>
+                  <span class="d2-row-title">${c.name}</span>
+                </div>
+                <div class="d2-row-sub">${c.orderCount}건 · ${won(c.amount)}</div>
               </div>
-              <div class="dash-kv-line"><span class="dash-kv-k">주문 현황</span><span class="dash-kv-v">${c.orderCount}건 · ${won(c.amount)}</span></div>
-              <div class="dash-camp-btns">
-                <button type="button" class="dash-btn-outline" data-copy-url="${c.url}">링크 복사</button>
-                <button type="button" class="dash-btn-primary" data-dash-nav="campaigns">행사 이동</button>
+              <div class="d2-row-actions">
+                <button type="button" class="d2-mini-btn ghost" data-copy-url="${c.url}">복사</button>
+                <button type="button" class="d2-mini-btn dark" data-dash-nav="campaigns">이동</button>
               </div>
             </div>
           `).join('')}
+        </div>
+      `;
 
-          <div class="dash-section-head">
-            <h3 class="dash-section-title">최근 주문</h3>
+      const recentOrderListHtml = `
+        <div class="d2-panel">
+          <div class="d2-panel-head">
+            <h3 class="d2-panel-title">최근 주문</h3>
+            <button type="button" class="d2-link-btn" data-dash-nav="orders">주문 관리 →</button>
           </div>
           ${recentOrders.length === 0
-            ? `<div class="dash-recent-card" style="text-align:center; color:#64748b;">최근 주문 내역이 없습니다.</div>`
+            ? `<div class="d2-row-sub" style="text-align:center; padding:12px 0;">최근 주문 내역이 없습니다.</div>`
             : recentOrders.map((o) => `
-              <div class="dash-recent-card">
-                <div class="dash-recent-head">
-                  <span class="dash-recent-customer">${(o && o.customerName) || '고객'}</span>
-                  <span class="dash-recent-time">${toShortDotDate(o && o.createdAt)}</span>
+              <div class="d2-row-item">
+                <div class="d2-row-main">
+                  <div class="d2-row-title-line">
+                    <span class="d2-row-title">${(o && o.customerName) || '고객'}</span>
+                  </div>
+                  <div class="d2-row-sub">${getOrderItemsText(o)}</div>
                 </div>
-                <div class="dash-kv-line"><span class="dash-kv-k">상품</span><span class="dash-kv-v">${getOrderItemsText(o)}</span></div>
-                <div class="dash-kv-line"><span class="dash-kv-k">금액</span><span class="dash-recent-amount">${won(isCanceledOrder(o) ? 0 : (o && o.totalPrice))}</span></div>
+                <div class="d2-row-right">
+                  <div class="d2-row-amt">${won(isCanceledOrder(o) ? 0 : (o && o.totalPrice))}</div>
+                  <div class="d2-row-time">${toShortDotDate(o && o.createdAt)}</div>
+                </div>
               </div>
             `).join('')}
+        </div>
+      `;
 
-          <button type="button" class="dash-full-btn" data-dash-nav="orders">전체 주문 보기</button>
+      const salesBlockHtml = `
+        <div class="d2-panel">
+          <div class="d2-panel-head">
+            <h3 class="d2-panel-title">이번 달 집계 (${monthKey})</h3>
+          </div>
+          <div class="d2-metric-grid">
+            <div class="d2-metric-box">
+              <div class="d2-metric-k">총 매출</div>
+              <div class="d2-metric-v">${won(monthSales)}</div>
+            </div>
+            <div class="d2-metric-box">
+              <div class="d2-metric-k">총 주문</div>
+              <div class="d2-metric-v">${monthOrderCount}건</div>
+            </div>
+            <div class="d2-metric-box">
+              <div class="d2-metric-k">평균 단가</div>
+              <div class="d2-metric-v">${won(avgOrderPrice)}</div>
+            </div>
+            <div class="d2-metric-box">
+              <div class="d2-metric-k">취소 건수</div>
+              <div class="d2-metric-v">${monthCanceled.length}건</div>
+            </div>
+          </div>
+        </div>
 
-          <div class="dash-footer-box">
-            <div>매장 운영 대시보드 · 실시간 주문/행사 현황</div>
+        <div class="d2-panel">
+          <div class="d2-panel-head">
+            <h3 class="d2-panel-title">매출·주문 추이</h3>
+            <div class="d2-period-pills">
+              <button type="button" class="d2-pill-btn ${trendPeriod === 'daily' ? 'active' : ''}" data-period="daily">일별</button>
+              <button type="button" class="d2-pill-btn ${trendPeriod === 'weekly' ? 'active' : ''}" data-period="weekly">주별</button>
+              <button type="button" class="d2-pill-btn ${trendPeriod === 'monthly' ? 'active' : ''}" data-period="monthly">월별</button>
+            </div>
+          </div>
+          <div class="d2-chart-label teal">매출 추이</div>
+          ${renderSalesLineSvg(trendPoints)}
+          <div class="d2-chart-label slate">주문 건수</div>
+          ${renderOrderBarSvg(trendPoints)}
+        </div>
+      `;
+
+      let tabBodyHtml = '';
+      if (activeTab === 'sales') {
+        tabBodyHtml = salesBlockHtml;
+      } else if (activeTab === 'activity') {
+        tabBodyHtml = campaignListHtml + recentOrderListHtml;
+      } else {
+        tabBodyHtml = quickNavHtml + campaignListHtml + recentOrderListHtml;
+      }
+
+      container.innerHTML = `
+        <div class="d2-shell">
+          ${topBarHtml}
+          ${tabBarHtml}
+          ${tabBodyHtml}
+          <button type="button" class="d2-cta-btn" data-dash-nav="orders">전체 주문 화면 열기</button>
+          <div class="d2-footer">
+            <div>매장 운영 콘솔 · 실시간 주문/행사 현황</div>
             <div>Copyright © 2026 All Rights Reserved.</div>
           </div>
         </div>
       `;
+
+      container.querySelectorAll('[data-d2-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeTab = btn.dataset.d2Tab || 'ops';
+          render();
+        });
+      });
+
+      container.querySelectorAll('[data-period]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          trendPeriod = btn.dataset.period || 'daily';
+          render();
+        });
+      });
 
       container.querySelector('#dashTrendPeriod')?.addEventListener('change', (e) => {
         trendPeriod = e.target.value || 'daily';
@@ -681,11 +799,11 @@ window.AdminDashboard = (() => {
       container.querySelector('#btnDashGuide')?.addEventListener('click', () => {
         if (window.UI && typeof UI.alert === 'function') {
           UI.alert({
-            title: '대시보드',
-            message: '상단 요약과 빠른 이동 메뉴로 각 관리 화면에 바로 이동할 수 있고, 오늘 주문·매출·미처리 현황과 진행중 행사·최근 주문을 한눈에 확인할 수 있습니다.'
+            title: '운영 콘솔 안내',
+            message: '상단 요약 바에서 오늘 주문·매출·미처리·행사 수를 확인하고, 탭으로 오늘 운영 / 매출·추이 / 행사·주문을 전환할 수 있습니다.'
           });
         } else if (window.UI && typeof UI.toast === 'function') {
-          UI.toast('빠른 이동 메뉴와 카드에서 각 관리 화면으로 바로 이동할 수 있습니다.', 'info');
+          UI.toast('상단 요약과 탭으로 운영 현황·매출 추이·행사/주문을 전환할 수 있습니다.', 'info');
         }
       });
 
@@ -721,7 +839,7 @@ window.AdminDashboard = (() => {
   function init() {
     render();
     setTimeout(() => {
-      if (!document.querySelector('#view-dashboard .dash-wrap')) {
+      if (!document.querySelector('#view-dashboard .d2-shell')) {
         render();
       } else {
         ensureDashboardContainer();
