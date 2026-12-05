@@ -517,7 +517,7 @@ function renderDateTabs() {
     els.selectedDateTitle.textContent = current ? current.fullText : '';
     if (els.pickupSub) els.pickupSub.textContent = current ? current.subText : '';
   }
-}
+
 
 function renderCategoryTabs() {
   const dateItems = getDateProducts(state.selectedDateId);
