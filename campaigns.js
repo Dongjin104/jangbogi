@@ -117,9 +117,13 @@
     try {
       const res = await fetch(`${CAMPAIGN_GAS_URL}?action=getCampaigns&_t=${Date.now()}`, { cache: "no-store" });
       const data = await res.json();
-      if (data && data.ok && Array.isArray(data.campaigns)) {
-        campaigns = data.campaigns.map((c, idx) => ({
-          id: String(c.id || `c-${idx}`),
+      const rawList = Array.isArray(data)
+        ? data
+        : (Array.isArray(data && data.campaigns) ? data.campaigns : (Array.isArray(data && data.data) ? data.data : null));
+
+      if (rawList) {
+        campaigns = rawList.map((c, idx) => ({
+          id: String(c.id || c.campaignId || `c-${idx}`),
           name: String(c.name || "공동구매 행사"),
           pickupDate: String(c.pickupDate || c.dateId || "").slice(0, 10) || fmtIso(new Date()),
           status: String(c.status || "ACTIVE"),
@@ -136,9 +140,9 @@
           notice: String(c.notice || ""),
           manualOrders: [],
           products: Array.isArray(c.products) ? c.products.map((p, pIdx) => ({
-            id: String(p.id || `p-${idx}-${pIdx}`),
-            campaignId: String(c.id || `c-${idx}`),
-            name: String(p.name || ""),
+            id: String(p.id || p.productId || `p-${idx}-${pIdx}`),
+            campaignId: String(c.id || c.campaignId || `c-${idx}`),
+            name: String(p.name || p.title || ""),
             category: String(p.category || "오늘공구"),
             price: Number(p.price || 0),
             stock: Number(p.stock || 0),
@@ -2207,7 +2211,9 @@
     bindEvents();
     currentPage = 1;
     showView("list");
-    renderCampaignList();
+    if ($("camp-list-body")) {
+      $("camp-list-body").innerHTML = `<div class="camp-empty-box">행사 목록을 불러오는 중입니다...</div>`;
+    }
     await fetchCampaignsFromSheet();
     renderCampaignList();
   }
