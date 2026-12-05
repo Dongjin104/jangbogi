@@ -807,30 +807,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   dom.navButtons = Array.from(document.querySelectorAll('#drawerPanel .drawer-nav-btn[data-menu]'));
 
-  const moreGroupEl = document.getElementById('drawerMoreMenus');
-  const moreToggleBtn = document.getElementById('btnToggleMoreMenus');
-  const extraCount = moreGroupEl
-    ? moreGroupEl.querySelectorAll('.drawer-nav-btn[data-menu]').length
-    : 8;
-
-  if (moreGroupEl) {
-    moreGroupEl.classList.add('hidden');
-    moreGroupEl.style.display = 'none';
-  }
-  if (moreToggleBtn) {
-    moreToggleBtn.setAttribute('aria-expanded', 'false');
-    moreToggleBtn.textContent = `∨ 모두보기(${extraCount}개)`;
-    moreToggleBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (!moreGroupEl) return;
-      const willOpen = moreGroupEl.style.display === 'none' || moreGroupEl.classList.contains('hidden');
-      moreGroupEl.classList.toggle('hidden', !willOpen);
-      moreGroupEl.style.display = willOpen ? 'flex' : 'none';
-      moreToggleBtn.setAttribute('aria-expanded', String(willOpen));
-      moreToggleBtn.textContent = willOpen ? '∧ 접기' : `∨ 모두보기(${extraCount}개)`;
-    });
-  }
+  // 숨김 없이 모든 관리자 메뉴를 처음부터 노출
+  document.querySelectorAll('#drawerPanel .drawer-nav-btn[data-menu]').forEach((btn) => {
+    btn.classList.remove('hidden');
+    btn.style.removeProperty('display');
+  });
 
   dom.btnOpenDrawer?.addEventListener('click', openDrawer);
   dom.btnCloseDrawer?.addEventListener('click', closeDrawer);

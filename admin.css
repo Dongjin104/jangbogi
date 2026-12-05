@@ -2724,7 +2724,7 @@ body.pr-modal-open {
   cursor: pointer;
 }
 
-/* ===== 관리자 메뉴 서랍(Drawer) 빈칸 없는 2열 밸런스 리디자인 ===== */
+/* ===== 관리자 메뉴 서랍(Drawer) 15개 전체 노출 2열 리디자인 ===== */
 .drawer-backdrop.open,
 #drawerBackdrop.open {
   background: rgba(24, 20, 18, 0.68) !important;
@@ -2761,6 +2761,7 @@ aside.drawer-panel .drawer-head {
   align-items: center !important;
   justify-content: space-between !important;
   gap: 10px !important;
+  flex-shrink: 0 !important;
 }
 
 .drawer-panel .drawer-head::before,
@@ -2795,20 +2796,15 @@ aside.drawer-panel .drawer-head {
 .drawer-panel .drawer-nav-list,
 #drawerPanel .drawer-nav-list {
   flex: 1 1 auto !important;
+  min-height: 0 !important;
   overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
   padding: 14px !important;
   display: grid !important;
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  grid-auto-rows: 52px !important;
-  gap: 10px !important;
+  grid-auto-rows: 48px !important;
+  gap: 8px !important;
   align-content: start !important;
-}
-
-.drawer-panel .drawer-more-btn,
-#drawerPanel .drawer-more-btn,
-.drawer-panel .drawer-nav-list > button:not([data-menu]),
-#drawerPanel .drawer-nav-list > button:not([data-menu]) {
-  display: none !important;
 }
 
 .drawer-panel .drawer-nav-item,
@@ -2817,31 +2813,24 @@ aside.drawer-panel .drawer-head {
 #drawerPanel button[data-menu] {
   position: relative !important;
   width: 100% !important;
-  height: 52px !important;
-  min-height: 52px !important;
-  max-height: 52px !important;
-  border-radius: 14px !important;
-  padding: 0 14px !important;
+  height: 48px !important;
+  min-height: 48px !important;
+  max-height: 48px !important;
+  border-radius: 12px !important;
+  padding: 0 12px !important;
   margin: 0 !important;
   background: #fcfaf6 !important;
   color: #241c17 !important;
   border: 1px solid rgba(24, 20, 18, 0.1) !important;
-  box-shadow: 0 4px 12px rgba(24, 20, 18, 0.04) !important;
-  font-size: 13px !important;
+  box-shadow: 0 3px 10px rgba(24, 20, 18, 0.04) !important;
+  font-size: 12.5px !important;
   font-weight: 700 !important;
   text-align: left !important;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
+  gap: 4px !important;
   transition: transform 0.14s ease, border-color 0.15s ease, background-color 0.15s ease;
-}
-
-/* 첫 번째 항목은 전체 폭으로 두어 7개 메뉴일 때 짝을 맞춤 */
-.drawer-panel .drawer-nav-list > button[data-menu]:first-of-type,
-#drawerPanel .drawer-nav-list > button[data-menu]:first-of-type {
-  grid-column: 1 / -1 !important;
-  background: linear-gradient(135deg, #fcfaf6 0%, #f7f1e5 100%) !important;
-  border-color: rgba(184, 131, 58, 0.35) !important;
 }
 
 .drawer-panel .drawer-nav-item::after,
@@ -2849,8 +2838,9 @@ aside.drawer-panel .drawer-head {
 .drawer-panel button[data-menu]::after,
 #drawerPanel button[data-menu]::after {
   content: "›";
-  font-size: 16px;
+  font-size: 15px;
   color: #a8998a;
+  flex-shrink: 0;
 }
 
 .drawer-panel .drawer-nav-item:hover,
@@ -2878,11 +2868,13 @@ aside.drawer-panel .drawer-head {
   background: #f4efe6 !important;
   border-top: 1px solid rgba(24, 20, 18, 0.1) !important;
   padding: 12px 14px !important;
+  flex-shrink: 0 !important;
 }
 
 #btnAdminLogout,
 .drawer-panel .drawer-logout-btn,
 #drawerPanel .drawer-logout-btn {
+  margin-top: 0 !important;
   width: 100% !important;
   height: 40px !important;
   border-radius: 12px !important;
