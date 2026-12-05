@@ -395,13 +395,27 @@
             <div class="badge-row">${renderBadges(c)}</div>
             <button type="button" class="btn-stock" data-stock-id="${c.id}">재고조정</button>
           </div>
-          <div class="camp-meta-row"><span class="camp-meta-key">행사명</span><span class="camp-meta-val">${c.name}</span></div>
-          <div class="camp-meta-row"><span class="camp-meta-key">수령일</span><span class="camp-meta-val">${fmtKoreanDate(c.pickupDate)}</span></div>
-          <div class="camp-meta-row"><span class="camp-meta-key">판매상품</span><span class="camp-meta-val">${st.productCount}개</span></div>
-          <div class="camp-meta-row"><span class="camp-meta-key">판매매출</span><span class="camp-meta-val">${st.sales.toLocaleString()}원</span></div>
-          <div class="camp-meta-row"><span class="camp-meta-key">배송매출</span><span class="camp-meta-val">${st.deliverySales.toLocaleString()}원</span></div>
-          <div class="camp-meta-row"><span class="camp-meta-key">주문건수</span><span class="camp-meta-val">${st.orderCount}개</span></div>
-          <div class="camp-meta-row"><span class="camp-meta-key">주문수량</span><span class="camp-meta-val">${st.orderQty}개</span></div>
+          <div class="camp-card-split">
+            <div>
+              <div class="camp-card-main-name">${c.name}</div>
+              <div class="camp-card-sub-date">수령 ${fmtKoreanDate(c.pickupDate)}</div>
+              <div class="camp-card-prod-pill">상품 ${st.productCount}개</div>
+            </div>
+            <div class="camp-card-stats-col">
+              <div class="camp-stat-line highlight">
+                <span>판매매출</span>
+                <strong>${st.sales.toLocaleString()}원</strong>
+              </div>
+              <div class="camp-stat-line">
+                <span>배송매출</span>
+                <strong>${st.deliverySales.toLocaleString()}원</strong>
+              </div>
+              <div class="camp-stat-line">
+                <span>주문현황</span>
+                <strong>${st.orderCount}건 · ${st.orderQty}개</strong>
+              </div>
+            </div>
+          </div>
         </article>
       `;
     }).join("");
