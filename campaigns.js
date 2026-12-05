@@ -1614,59 +1614,78 @@
       if ($("f-auto-end-time-val")) $("f-auto-end-time-val").style.display = $("f-auto-end-time").checked ? "block" : "none";
     });
 
-    on("btn-form-save", "onclick", async () => {
-      const name = $("f-name") ? $("f-name").value.trim() : "";
-      const pickupDate = $("f-pickup-date") ? String($("f-pickup-date").value || "").slice(0, 10) : "";
-      if (!name || !pickupDate) {
-        showToast("행사명과 수령일을 입력해 주세요.");
-        return;
-      }
-      const checkedFulfillment = document.querySelector('input[name="f-fulfillment"]:checked');
-      const fulfillment = checkedFulfillment ? checkedFulfillment.value : "PICKUP";
+    on("btn-form-save", "onclick", async (e) => {
+        const btn = e?.currentTarget || document.getElementById("btn-form-save");
+        if (btn?.dataset.saving === "1") return;
 
-      if (editingId) {
-        const c = getEditingCampaign();
-        if (c) {
-          c.name = name;
-          c.pickupDate = pickupDate;
-          c.fulfillment = fulfillment;
-          if ($("f-two-col")) c.twoCol = $("f-two-col").checked;
-          if ($("f-min-order")) c.minOrder = $("f-min-order").checked;
-          if ($("f-min-order-amt")) c.minOrderAmt = Number($("f-min-order-amt").value) || 0;
-          if ($("f-chat-order")) c.chatOrder = $("f-chat-order").checked;
-          if ($("f-show-sheet")) c.showSheet = $("f-show-sheet").checked;
-          if ($("f-show-stock")) c.showStock = $("f-show-stock").checked;
-          if ($("f-show-sold")) c.showSold = $("f-show-sold").checked;
-          await syncCampaignToSheet(c);
+        const name = $("f-name") ? $("f-name").value.trim() : "";
+        const pickupDate = $("f-pickup-date") ? String($("f-pickup-date").value || "").slice(0, 10) : "";
+        if (!name || !pickupDate) {
+          showToast("행사명과 수령일을 입력해 주세요.");
+          return;
         }
-        showToast("행사 정보가 저장되었습니다.");
-      } else {
-        const newCamp = {
-          id: "c-" + Date.now(),
-          name,
-          pickupDate,
-          status: "ACTIVE",
-          exposed: true,
-          manualOrder: 0,
-          fulfillment,
-          twoCol: $("f-two-col") ? $("f-two-col").checked : false,
-          minOrder: $("f-min-order") ? $("f-min-order").checked : false,
-          minOrderAmt: $("f-min-order-amt") ? (Number($("f-min-order-amt").value) || 0) : 0,
-          chatOrder: $("f-chat-order") ? $("f-chat-order").checked : false,
-          showSheet: $("f-show-sheet") ? $("f-show-sheet").checked : true,
-          showStock: $("f-show-stock") ? $("f-show-stock").checked : true,
-          showSold: $("f-show-sold") ? $("f-show-sold").checked : false,
-          notice: "",
-          manualOrders: [],
-          products: []
-        };
-        campaigns.unshift(newCamp);
-        await syncCampaignToSheet(newCamp);
-        showToast("새 행사가 등록되었습니다.");
-        renderCampaignList();
-        showView("list");
-      }
-    });
+
+        const origText = btn ? btn.textContent : "";
+        if (btn) {
+          btn.dataset.saving = "1";
+          btn.disabled = true;
+          btn.textContent = "저장 중...";
+        }
+
+        try {
+          const checkedFulfillment = document.querySelector('input[name="f-fulfillment"]:checked');
+          const fulfillment = checkedFulfillment ? checkedFulfillment.value : "PICKUP";
+
+          if (editingId) {
+            const c = getEditingCampaign();
+            if (c) {
+              c.name = name;
+              c.pickupDate = pickupDate;
+              c.fulfillment = fulfillment;
+              if ($("f-two-col")) c.twoCol = $("f-two-col").checked;
+              if ($("f-min-order")) c.minOrder = $("f-min-order").checked;
+              if ($("f-min-order-amt")) c.minOrderAmt = Number($("f-min-order-amt").value) || 0;
+              if ($("f-chat-order")) c.chatOrder = $("f-chat-order").checked;
+              if ($("f-show-sheet")) c.showSheet = $("f-show-sheet").checked;
+              if ($("f-show-stock")) c.showStock = $("f-show-stock").checked;
+              if ($("f-show-sold")) c.showSold = $("f-show-sold").checked;
+              await syncCampaignToSheet(c);
+            }
+            showToast("행사 정보가 저장되었습니다.");
+          } else {
+            const newCamp = {
+              id: "c-" + Date.now(),
+              name,
+              pickupDate,
+              status: "ACTIVE",
+              exposed: true,
+              manualOrder: 0,
+              fulfillment,
+              twoCol: $("f-two-col") ? $("f-two-col").checked : false,
+              minOrder: $("f-min-order") ? $("f-min-order").checked : false,
+              minOrderAmt: $("f-min-order-amt") ? (Number($("f-min-order-amt").value) || 0) : 0,
+              chatOrder: $("f-chat-order") ? $("f-chat-order").checked : false,
+              showSheet: $("f-show-sheet") ? $("f-show-sheet").checked : true,
+              showStock: $("f-show-stock") ? $("f-show-stock").checked : true,
+              showSold: $("f-show-sold") ? $("f-show-sold").checked : false,
+              notice: "",
+              manualOrders: [],
+              products: []
+            };
+            campaigns.unshift(newCamp);
+            await syncCampaignToSheet(newCamp);
+            showToast("새 행사가 등록되었습니다.");
+          }
+          renderCampaignList();
+          showView("list");
+        } finally {
+          if (btn) {
+            btn.disabled = false;
+            btn.dataset.saving = "0";
+            btn.textContent = origText || "저장";
+          }
+        }
+      });
 
     on("btn-act-publish", "onclick", async () => {
       const c = getEditingCampaign();
