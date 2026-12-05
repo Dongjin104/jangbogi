@@ -2,7 +2,7 @@ const AdminLiveOrders = (() => {
   const LOCAL_CONFIRMED_KEY = 'admin_live_confirmed_ids_v1';
   const LOCAL_SOUND_KEY = 'admin_live_sound_enabled_v1';
   const SOUND_FILE_PATH = './sound/live-orders.mp3';
-  const AUTO_REFRESH_MS = 30000;
+  const AUTO_REFRESH_MS = 15000;
 
   let state = {
     orders: [],
@@ -147,42 +147,53 @@ const AdminLiveOrders = (() => {
   }
 
   async function refreshOrdersSilent() {
-    if (state.refreshing) return;
-    state.refreshing = true;
-    try {
-      if (typeof fetchOrdersFromSheet === 'function') {
-        const fetched = await fetchOrdersFromSheet();
-        if (Array.isArray(fetched)) {
-          state.orders = fetched;
+  if (state.refreshing) return;
+  state.refreshing = true;
+  try {
+    if (typeof fetchOrdersFromSheet === 'function') {
+      const fetched = await fetchOrdersFromSheet();
+      if (Array.isArray(fetched)) {
+        state.orders = fetched;
+        if (typeof cachedOrders !== 'undefined') {
+          cachedOrders = fetched;
+        }
+      }
+    } else {
+      const url = getApiUrlSafe();
+      if (url) {
+        const sep = url.includes('?') ? '&' : '?';
+        const res = await fetch(`${url}${sep}action=getOrders&_t=${Date.now()}`);
+        const data = await res.json();
+        if (data && Array.isArray(data.orders)) {
+          state.orders = data.orders;
           if (typeof cachedOrders !== 'undefined') {
-            cachedOrders = fetched;
-          }
-        }
-      } else {
-        const url = getApiUrlSafe();
-        if (url) {
-          const sep = url.includes('?') ? '&' : '?';
-          const res = await fetch(`${url}${sep}action=getOrders&_t=${Date.now()}`);
-          const data = await res.json();
-          if (data && Array.isArray(data.orders)) {
-            state.orders = data.orders;
-            if (typeof cachedOrders !== 'undefined') {
-              cachedOrders = data.orders;
-            }
+            cachedOrders = data.orders;
           }
         }
       }
-      await syncConfirmedFromSheet();
-      state.lastUpdatedText = formatNowTime();
-      const view = document.getElementById('view-live-orders');
-      if (view && window.getComputedStyle(view).display !== 'none') {
-        render();
-      }
-    } catch (e) {
-    } finally {
-      state.refreshing = false;
     }
+
+    if (typeof syncConfirmedFromSheet === 'function') {
+      await syncConfirmedFromSheet();
+    }
+
+    state.lastUpdatedText = formatNowTime();
+
+    const view = document.getElementById('view-live-orders');
+    if (view && window.getComputedStyle(view).display !== 'none') {
+      render();
+    }
+
+    // 고객 주문 조회 모달이 열려 있는 경우 최신 주문 데이터로 다시 그리기
+    if (typeof refreshLookupModalIfOpen === 'function') {
+      refreshLookupModalIfOpen(state.orders);
+    }
+  } catch (e) {
+    console.error('[refreshOrdersSilent] 자동 갱신 오류:', e);
+  } finally {
+    state.refreshing = false;
   }
+}
 
   function startAutoRefresh() {
     if (state.timerId) return;
