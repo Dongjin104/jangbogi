@@ -2677,7 +2677,9 @@ let editingProductContext = { campaignId: null, productId: null };
 })();
 
 document.addEventListener("click", function (e) {
-  const backBtn = e.target && e.target.closest ? e.target.closest("#btn-prod-edit-back") : null;
+  const backBtn = e.target && typeof e.target.closest === "function"
+    ? e.target.closest("#btn-prod-edit-back, [data-back-to-prod-list]")
+    : null;
   if (!backBtn) return;
 
   e.preventDefault();
@@ -2685,6 +2687,7 @@ document.addEventListener("click", function (e) {
 
   const editView = document.getElementById("camp-prod-edit-view");
   if (editView) {
+    editView.style.removeProperty("display");
     editView.style.setProperty("display", "none", "important");
   }
 
