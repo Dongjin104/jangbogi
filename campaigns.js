@@ -579,7 +579,6 @@
   }
 
   function renderCampaignList() {
-    const listEl = $("camp-list") || $("camp-list-body");
     const filtered = getFilteredCampaigns();
     const activeCount = campaigns.filter((c) => c.status === "ACTIVE").length;
     const totalOrders = filtered.reduce((sum, c) => sum + (c.manualOrders ? c.manualOrders.length : 0), 0);
@@ -593,16 +592,33 @@
     if ($("stat-sales-sum")) $("stat-sales-sum").textContent = `${totalSales.toLocaleString()}원`;
     if ($("camp-result-count")) $("camp-result-count").textContent = `검색결과 ${filtered.length}`;
 
+    let listEl = $("camp-list") || $("camp-list-body") || $("campaign-list");
+    if (!listEl && $("camp-result-count")) {
+      const headerRow = $("camp-result-count").closest("div");
+      if (headerRow && headerRow.nextElementSibling) {
+        listEl = headerRow.nextElementSibling;
+      }
+    }
     if (!listEl) return;
 
+    const emptyHtml = `
+      <div class="camp-empty-box" style="padding:28px 16px;text-align:center;color:#6b7280;background:#fff;border-radius:12px;">
+        등록된 행사나 상품이 없습니다.
+      </div>
+    `;
+
     if (isLoadingCampaigns && campaigns.length === 0) {
-      listEl.innerHTML = `<div class="camp-empty-box">행사 목록을 불러오는 중입니다...</div>`;
+      listEl.innerHTML = `
+        <div class="camp-empty-box" style="padding:28px 16px;text-align:center;color:#6b7280;background:#fff;border-radius:12px;">
+          행사 목록을 불러오는 중입니다...
+        </div>
+      `;
       if ($("camp-pagination")) $("camp-pagination").innerHTML = "";
       return;
     }
 
     if (!filtered.length) {
-      listEl.innerHTML = `<div class="camp-empty-box">조건에 맞는 행사가 없습니다.</div>`;
+      listEl.innerHTML = emptyHtml;
       if ($("camp-pagination")) $("camp-pagination").innerHTML = "";
       return;
     }
