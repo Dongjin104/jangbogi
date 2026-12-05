@@ -1236,7 +1236,7 @@ window.AdminDashboard = (() => {
       background: #f0fdf4;
       color: #15803d;
     }
-      .ql-confirm-backdrop,
+    .ql-confirm-backdrop,
     #qlPartialCancelPopup {
       position: fixed !important;
       inset: 0 !important;
@@ -1244,37 +1244,92 @@ window.AdminDashboard = (() => {
       display: flex !important;
       align-items: center !important;
       justify-content: center !important;
-      background: rgba(15, 23, 42, 0.62) !important;
-      padding: 16px !important;
+      background: rgba(15, 23, 42, 0.65) !important;
+      backdrop-filter: blur(3px);
+      padding: 18px !important;
       box-sizing: border-box !important;
     }
     .ql-confirm-box {
       width: 100%;
-      max-width: 360px;
+      max-width: 370px;
       background: #ffffff;
-      border-radius: 16px;
-      padding: 18px 16px;
-      box-shadow: 0 20px 45px rgba(15, 23, 42, 0.28);
+      border: 1px solid #e2e8f0;
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
       box-sizing: border-box;
     }
     .ql-confirm-head {
-      font-size: 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 18px;
+      background: #0f172a;
+      color: #ffffff;
+      font-size: 14px;
       font-weight: 800;
-      color: #0f172a;
-      margin-bottom: 8px;
+      letter-spacing: -0.01em;
+    }
+    .ql-confirm-head button,
+    .ql-confirm-head .ql-close-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      font-size: 15px;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
     }
     .ql-confirm-body {
-      font-size: 13px;
-      line-height: 1.5;
+      padding: 18px 18px 14px;
+      font-size: 13.5px;
+      line-height: 1.55;
       color: #334155;
-      margin-bottom: 14px;
+      font-weight: 600;
       word-break: keep-all;
+      background: #f8fafc;
+      margin: 14px 16px 0;
+      border-radius: 12px;
+      border: 1px solid #e2e8f0;
     }
     .ql-confirm-btns {
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
+      grid-template-columns: 1fr 1.15fr;
+      gap: 10px;
+      padding: 16px;
+      background: #ffffff;
     }
+    .ql-confirm-btns button {
+      height: 40px;
+      border-radius: 11px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .ql-confirm-btns button:first-child {
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #475569;
+    }
+    .ql-confirm-btns button:first-child:hover {
+      background: #f1f5f9;
+      color: #0f172a;
+    }
+    .ql-confirm-btns button:last-child {
+      border: none;
+      background: linear-gradient(135deg, #ea580c 0%, #dc2626 100%);
+      color: #ffffff;
+      box-shadow: 0 6px 16px rgba(220, 38, 38, 0.25);
+    }
+    .ql-confirm-btns button:last-child:hover {
+      filter: brightness(1.05);
+    }  
   `;
 }
 
