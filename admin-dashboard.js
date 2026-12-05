@@ -3,6 +3,16 @@ window.AdminDashboard = (() => {
   let trendPeriod = 'daily';
   let activeTab = 'ops'; // 'ops' | 'sales' | 'activity'
 
+  // 빠른 조회 모달 상태
+  const ORDER_META_KEY = 'gonggu_order_admin_meta';
+  let lookupState = {
+    isOpen: false,
+    query: '',
+    dateMode: 'all', // 'today' | 'date' | 'all'
+    selectedDate: '',
+    statusFilter: 'all' // 'all' | 'pending' | 'done'
+  };
+
   function won(n) {
     return `${Number(n || 0).toLocaleString('ko-KR')}원`;
   }
@@ -23,6 +33,33 @@ window.AdminDashboard = (() => {
     return `${String(dt.getFullYear()).slice(-2)}.${pad2(dt.getMonth() + 1)}.${pad2(dt.getDate())}. ${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`;
   }
 
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function readOrderMetaMap() {
+    try {
+      const raw = localStorage.getItem(ORDER_META_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function writeOrderMeta(orderId, patch) {
+    if (!orderId) return;
+    const all = readOrderMetaMap();
+    all[orderId] = { ...(all[orderId] || {}), ...patch };
+    try {
+      localStorage.setItem(ORDER_META_KEY, JSON.stringify(all));
+    } catch (e) {}
+  }
+
   function getOrderDateYmd(ord) {
     const firstItem = Array.isArray(ord && ord.items) && ord.items[0] ? ord.items[0] : null;
     if (firstItem && firstItem.dateId) return String(firstItem.dateId).slice(0, 10);
@@ -34,9 +71,22 @@ window.AdminDashboard = (() => {
     return st === '전체취소' || st === '취소' || st === '취소됨';
   }
 
+  function isDoneOrder(ord) {
+    const st = String((ord && ord.status) || '').trim();
+    return st === '픽업완료' || st === '완료';
+  }
+
   function isPendingOrder(ord) {
     const st = String((ord && ord.status) || '').trim();
-    return st === '주문접수' || st === '대기' || st === '미확인' || st === '준비';
+    return st === '주문접수' || st === '주문대기' || st === '대기' || st === '미확인' || st === '준비';
+  }
+
+  function getNormalizedStatusLabel(ord) {
+    if (isCanceledOrder(ord)) return '취소';
+    if (isDoneOrder(ord)) return '완료';
+    const st = String((ord && ord.status) || '').trim();
+    if (st === '준비') return '준비';
+    return '대기';
   }
 
   function getOrderItemsText(ord) {
@@ -386,6 +436,54 @@ window.AdminDashboard = (() => {
       .d2-pulse-v.alert { color: #fcd34d; }
       .d2-pulse-v.mint { color: #5eead4; }
 
+      /* 대시보드 빠른 주문 조회 한 줄 바 */
+      .d2-quick-lookup-bar {
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 14px;
+        padding: 8px 8px 8px 12px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+      }
+      .d2-ql-icon {
+        font-size: 14px;
+        color: #0f766e;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+      }
+      .d2-ql-input {
+        flex: 1;
+        min-width: 0;
+        border: none;
+        background: transparent;
+        font-size: 14px;
+        font-weight: 700;
+        color: #0f172a;
+        outline: none;
+        height: 34px;
+      }
+      .d2-ql-input::placeholder {
+        color: #94a3b8;
+        font-weight: 500;
+      }
+      .d2-ql-btn {
+        height: 36px;
+        padding: 0 14px;
+        border: none;
+        border-radius: 10px;
+        background: #0f172a;
+        color: #ffffff;
+        font-size: 13px;
+        font-weight: 800;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: background 0.14s ease;
+      }
+      .d2-ql-btn:hover { background: #1e293b; }
+
       .d2-tab-bar {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
@@ -477,6 +575,12 @@ window.AdminDashboard = (() => {
         background: #f8fafc;
         border: 1px solid #e2e8f0;
         border-radius: 12px;
+        cursor: pointer;
+        transition: border-color 0.14s ease, background 0.14s ease;
+      }
+      .d2-row-item:hover {
+        border-color: #94a3b8;
+        background: #f1f5f9;
       }
       .d2-row-main { min-width: 0; flex: 1; }
       .d2-row-title-line { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; }
@@ -580,8 +684,705 @@ window.AdminDashboard = (() => {
         line-height: 1.5;
         padding-top: 4px;
       }
+
+      /* 빠른 주문 조회 전용 모달 시트 */
+      .ql-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.62);
+        backdrop-filter: blur(4px);
+        z-index: 99996;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 12px;
+        box-sizing: border-box;
+      }
+      .ql-modal-sheet {
+        width: 100%;
+        max-width: 430px;
+        height: 88dvh;
+        max-height: 760px;
+        background: #f8fafc;
+        border-radius: 22px;
+        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.34);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+      }
+      .ql-sheet-header {
+        background: #0f172a;
+        color: #ffffff;
+        padding: 14px 16px 12px;
+        flex-shrink: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .ql-header-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .ql-header-title-wrap {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .ql-header-title {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+      }
+      .ql-count-pill {
+        padding: 2px 9px;
+        border-radius: 999px;
+        background: rgba(94, 234, 212, 0.16);
+        border: 1px solid rgba(94, 234, 212, 0.35);
+        color: #5eead4;
+        font-size: 12px;
+        font-weight: 800;
+      }
+      .ql-close-btn {
+        width: 32px;
+        height: 32px;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        background: rgba(255, 255, 255, 0.08);
+        color: #ffffff;
+        font-size: 18px;
+        line-height: 1;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .ql-close-btn:hover { background: rgba(255, 255, 255, 0.18); }
+
+      .ql-search-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        background: #ffffff;
+        border-radius: 12px;
+        padding: 4px 6px 4px 12px;
+      }
+      .ql-modal-input {
+        flex: 1;
+        min-width: 0;
+        height: 36px;
+        border: none;
+        background: transparent;
+        font-size: 15px;
+        font-weight: 800;
+        color: #0f172a;
+        outline: none;
+      }
+      .ql-modal-input::placeholder {
+        color: #94a3b8;
+        font-weight: 500;
+        font-size: 13px;
+      }
+      .ql-clear-btn {
+        height: 30px;
+        padding: 0 10px;
+        border: none;
+        border-radius: 8px;
+        background: #f1f5f9;
+        color: #475569;
+        font-size: 12px;
+        font-weight: 800;
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+      .ql-clear-btn:hover { background: #e2e8f0; color: #0f172a; }
+
+      .ql-filter-strip {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        flex-wrap: wrap;
+      }
+      .ql-chip-btn {
+        height: 29px;
+        padding: 0 10px;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        background: rgba(255, 255, 255, 0.07);
+        color: #cbd5e1;
+        font-size: 11px;
+        font-weight: 800;
+        cursor: pointer;
+      }
+      .ql-chip-btn.is-active {
+        background: #0f766e;
+        border-color: #14b8a6;
+        color: #ffffff;
+      }
+      .ql-date-input {
+        height: 29px;
+        padding: 0 8px;
+        border-radius: 8px;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        background: rgba(255, 255, 255, 0.12);
+        color: #ffffff;
+        font-size: 11px;
+        font-weight: 700;
+        outline: none;
+        color-scheme: dark;
+      }
+      .ql-status-seg {
+        margin-left: auto;
+        display: inline-flex;
+        background: rgba(255, 255, 255, 0.08);
+        padding: 2px;
+        border-radius: 8px;
+        gap: 2px;
+      }
+      .ql-seg-btn {
+        height: 25px;
+        padding: 0 8px;
+        border: none;
+        border-radius: 6px;
+        background: transparent;
+        color: #94a3b8;
+        font-size: 11px;
+        font-weight: 800;
+        cursor: pointer;
+      }
+      .ql-seg-btn.is-active {
+        background: #ffffff;
+        color: #0f172a;
+      }
+
+      .ql-list-scroll {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 12px 14px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      /* 모달 내부 주문 카드: 품목 중심 계층화 */
+      .ql-order-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        padding: 14px;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .ql-order-card.is-prep {
+        background: #f4f9ff;
+        border-color: #bfdbfe;
+      }
+      .ql-order-card.is-done {
+        background: #f3fbf6;
+        border-color: #bbf7d0;
+      }
+      .ql-order-card.is-cancel {
+        background: #f8fafc;
+        opacity: 0.78;
+      }
+      .ql-card-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .ql-buyer-main {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .ql-buyer-name {
+        font-size: 16px;
+        font-weight: 800;
+        color: #0f172a;
+      }
+      .ql-buyer-phone {
+        font-size: 13px;
+        font-weight: 700;
+        color: #475569;
+      }
+      .ql-card-right-meta {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+      .ql-status-badge {
+        padding: 3px 8px;
+        border-radius: 7px;
+        font-size: 11px;
+        font-weight: 800;
+        background: #eff6ff;
+        color: #1d4ed8;
+      }
+      .ql-status-badge.is-prep { background: #ccfbf1; color: #0f766e; }
+      .ql-status-badge.is-done { background: #dcfce7; color: #15803d; }
+      .ql-status-badge.is-cancel { background: #fef3c7; color: #b45309; }
+      .ql-total-price {
+        font-size: 15px;
+        font-weight: 800;
+        color: #0f172a;
+      }
+
+      /* 1순위 강조 영역: 주문 품목 리스트 */
+      .ql-items-box {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 10px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .ql-item-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 15px;
+        font-weight: 800;
+        color: #0f172a;
+        line-height: 1.4;
+      }
+      .ql-item-row.is-canceled-item {
+        text-decoration: line-through;
+        color: #94a3b8;
+        font-weight: 600;
+      }
+      .ql-item-qty-pill {
+        flex-shrink: 0;
+        padding: 2px 8px;
+        border-radius: 6px;
+        background: #0f172a;
+        color: #ffffff;
+        font-size: 12px;
+        font-weight: 800;
+      }
+
+      /* 2순위 보조 메타: 픽업일 · 결제 · 메모 · 전표 */
+      .ql-meta-bar {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 5px;
+        font-size: 11px;
+        color: #64748b;
+        font-weight: 700;
+      }
+      .ql-meta-tag {
+        padding: 2px 7px;
+        border-radius: 6px;
+        background: #f1f5f9;
+        color: #475569;
+      }
+      .ql-prepay-btn {
+        padding: 2px 8px;
+        border-radius: 6px;
+        border: 1px solid #93c5fd;
+        background: #eff6ff;
+        color: #1d4ed8;
+        font-size: 11px;
+        font-weight: 800;
+        cursor: pointer;
+      }
+      .ql-prepay-btn.is-paid {
+        border-color: #86efac;
+        background: #f0fdf4;
+        color: #15803d;
+      }
+      .ql-memo-banner {
+        background: #fffbeb;
+        border: 1px solid #fde68a;
+        color: #92400e;
+        border-radius: 8px;
+        padding: 6px 10px;
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      /* 하단 원터치 액션 */
+      .ql-card-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .ql-act-btn {
+        height: 38px;
+        border-radius: 10px;
+        font-size: 13px;
+        font-weight: 800;
+        cursor: pointer;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #0f172a;
+      }
+      .ql-act-btn.primary {
+        background: #0f172a;
+        border-color: #0f172a;
+        color: #ffffff;
+      }
+      .ql-act-btn.teal {
+        background: #0f766e;
+        border-color: #0f766e;
+        color: #ffffff;
+      }
+      .ql-act-btn.done {
+        background: #dcfce7;
+        border-color: #86efac;
+        color: #15803d;
+        cursor: default;
+      }
     `;
     document.head.appendChild(style);
+  }
+
+  function getFilteredLookupOrders() {
+    const orders = Array.isArray(latestOrders) ? latestOrders : [];
+    const q = String(lookupState.query || '').trim().toLowerCase();
+    const qDigits = q.replace(/\D/g, '');
+    const todayYmd = toYmd(new Date());
+
+    return orders.filter((ord) => {
+      // 1. 날짜 조건
+      const ordDate = getOrderDateYmd(ord);
+      if (lookupState.dateMode === 'today') {
+        if (ordDate !== todayYmd) return false;
+      } else if (lookupState.dateMode === 'date' && lookupState.selectedDate) {
+        if (ordDate !== lookupState.selectedDate) return false;
+      }
+
+      // 2. 상태 조건
+      if (lookupState.statusFilter === 'pending') {
+        if (!isPendingOrder(ord) || isCanceledOrder(ord)) return false;
+      } else if (lookupState.statusFilter === 'done') {
+        if (!isDoneOrder(ord)) return false;
+      }
+
+      // 3. 검색어 조건 (고객명 / 연락처 / 뒷번호 / 상품명 / 메모)
+      if (!q) return true;
+      const name = String((ord && ord.customerName) || '').toLowerCase();
+      const phone = String((ord && ord.customerPhone) || '');
+      const phoneDigits = phone.replace(/\D/g, '');
+      const memo = String((ord && (ord.memo || ord.customerMemo || ord.requestNote)) || '').toLowerCase();
+      const itemsTxt = Array.isArray(ord && ord.items)
+        ? ord.items.map((it) => `${it.productTitle || ''} ${it.optionName || ''}`).join(' ').toLowerCase()
+        : String((ord && ord.itemsSummary) || '').toLowerCase();
+
+      if (name.includes(q) || phone.toLowerCase().includes(q) || itemsTxt.includes(q) || memo.includes(q)) {
+        return true;
+      }
+      if (qDigits && phoneDigits.includes(qDigits)) {
+        return true;
+      }
+      return false;
+    });
+  }
+
+  function renderLookupCardsHtml(orders) {
+    if (!orders.length) {
+      return `
+        <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:36px 16px;text-align:center;color:#64748b;font-size:13px;font-weight:700;">
+          조건에 일치하는 주문 내역이 없습니다.<br/>
+          <span style="font-size:12px;font-weight:500;color:#94a3b8;">상단에서 번호를 수정하거나 '전체' 기간으로 확인해 보세요.</span>
+        </div>
+      `;
+    }
+
+    const metaMap = readOrderMetaMap();
+
+    return orders.map((ord) => {
+      const oid = String((ord && ord.orderId) || '');
+      const meta = metaMap[oid] || {};
+      const stLabel = getNormalizedStatusLabel(ord);
+      const isDone = isDoneOrder(ord);
+      const isCancel = isCanceledOrder(ord);
+      const isPrep = stLabel === '준비';
+      const cardStateCls = isCancel ? 'is-cancel' : (isDone ? 'is-done' : (isPrep ? 'is-prep' : ''));
+      const badgeCls = isCancel ? 'is-cancel' : (isDone ? 'is-done' : (isPrep ? 'is-prep' : ''));
+
+      const isPrepaid = Boolean(meta.prepaid || ord.prepaid || ord.isPaid);
+      const deliveryType = (ord && ord.deliveryType) || '픽업';
+      const pickupYmd = getOrderDateYmd(ord);
+      const memoText = String(meta.customerMemo || meta.orderMemo || ord.memo || ord.customerMemo || '').trim();
+
+      const items = Array.isArray(ord && ord.items) && ord.items.length > 0
+        ? ord.items
+        : [{ productTitle: (ord && ord.itemsSummary) || '주문 상품', optionName: '', qty: 1 }];
+
+      const itemsHtml = items.map((it) => {
+        const canceledIt = it.itemStatus === '취소됨';
+        const title = escapeHtml(it.productTitle || it.name || '상품');
+        const opt = it.optionName ? ` <span style="color:#0f766e;font-size:13px;">[${escapeHtml(it.optionName)}]</span>` : '';
+        const qty = Number(it.qty || 1);
+        return `
+          <div class="ql-item-row ${canceledIt ? 'is-canceled-item' : ''}">
+            <span>${title}${opt}</span>
+            <span class="ql-item-qty-pill">${qty}개</span>
+          </div>
+        `;
+      }).join('');
+
+      let actionButtonsHtml = '';
+      if (isCancel) {
+        actionButtonsHtml = `<button type="button" class="ql-act-btn done" style="grid-column:1/-1;background:#f1f5f9;border-color:#e2e8f0;color:#64748b;" disabled>취소된 주문</button>`;
+      } else if (isDone) {
+        actionButtonsHtml = `
+          <button type="button" class="ql-act-btn done" disabled>픽업 완료됨</button>
+          <button type="button" class="ql-act-btn" data-ql-act="revert" data-oid="${escapeHtml(oid)}">대기로 되돌리기</button>
+        `;
+      } else {
+        actionButtonsHtml = `
+          <button type="button" class="ql-act-btn" data-ql-act="prep" data-oid="${escapeHtml(oid)}">${isPrep ? '준비중 ✓' : '주문확인(준비)'}</button>
+          <button type="button" class="ql-act-btn teal" data-ql-act="done" data-oid="${escapeHtml(oid)}">픽업완료 처리</button>
+        `;
+      }
+
+      return `
+        <article class="ql-order-card ${cardStateCls}">
+          <div class="ql-card-head">
+            <div class="ql-buyer-main">
+              <span class="ql-buyer-name">${escapeHtml((ord && ord.customerName) || '고객')}</span>
+              ${ord && ord.customerPhone ? `<span class="ql-buyer-phone">${escapeHtml(ord.customerPhone)}</span>` : ''}
+            </div>
+            <div class="ql-card-right-meta">
+              <span class="ql-status-badge ${badgeCls}">${stLabel}</span>
+              <span class="ql-total-price">${won(isCancel ? 0 : (ord && ord.totalPrice))}</span>
+            </div>
+          </div>
+
+          <div class="ql-items-box">
+            ${itemsHtml}
+          </div>
+
+          ${memoText ? `<div class="ql-memo-banner">요청/메모: ${escapeHtml(memoText)}</div>` : ''}
+
+          <div class="ql-meta-bar">
+            <span class="ql-meta-tag">${escapeHtml(deliveryType)} · ${escapeHtml(pickupYmd || '-')}</span>
+            <button type="button" class="ql-prepay-btn ${isPrepaid ? 'is-paid' : ''}" data-ql-act="togglePrepay" data-oid="${escapeHtml(oid)}">
+              ${isPrepaid ? '사전결제 완료' : '미결제 (클릭시 결제)'}
+            </button>
+            <span style="margin-left:auto;color:#94a3b8;">${toShortDotDate(ord && ord.createdAt)}</span>
+          </div>
+
+          <div class="ql-card-actions">
+            ${actionButtonsHtml}
+          </div>
+        </article>
+      `;
+    }).join('');
+  }
+
+  async function persistLookupOrderChange(orderId, patch) {
+    const target = latestOrders.find((o) => String(o.orderId) === String(orderId));
+    if (!target) return;
+
+    Object.assign(target, patch);
+
+    try {
+      if (typeof saveLocalOrders === 'function') {
+        saveLocalOrders(latestOrders);
+      } else {
+        localStorage.setItem('gonggu_orders', JSON.stringify(latestOrders));
+      }
+    } catch (e) {}
+
+    if (typeof AdminOrders !== 'undefined' && typeof AdminOrders.setOrders === 'function') {
+      AdminOrders.setOrders(latestOrders);
+    }
+
+    render();
+    refreshLookupModalList();
+
+    if (typeof updateOrderInSheet === 'function') {
+      try {
+        await updateOrderInSheet({
+          orderId: target.orderId,
+          status: target.status,
+          totalPrice: target.totalPrice,
+          items: target.items
+        });
+        if (window.UI && typeof UI.toast === 'function') {
+          UI.toast(`'${target.status}' 상태로 반영되었습니다.`, 'success');
+        }
+      } catch (err) {
+        if (window.UI && typeof UI.toast === 'function') {
+          UI.toast('화면에는 반영됐으나 시트 동기화에 실패했습니다.', 'error');
+        }
+      }
+    }
+  }
+
+  function refreshLookupModalList() {
+    const modal = document.getElementById('dashQuickLookupModal');
+    if (!modal) return;
+    const matched = getFilteredLookupOrders();
+    const countEl = modal.querySelector('#qlModalCountPill');
+    const listEl = modal.querySelector('#qlModalListScroll');
+    if (countEl) countEl.textContent = `${matched.length}건`;
+    if (listEl) listEl.innerHTML = renderLookupCardsHtml(matched);
+  }
+
+  function closeLookupModal() {
+    lookupState.isOpen = false;
+    const modal = document.getElementById('dashQuickLookupModal');
+    if (modal) modal.remove();
+    document.documentElement.classList.remove('modal-scroll-locked');
+    document.body.classList.remove('modal-scroll-locked');
+  }
+
+  function openLookupModal(initialQuery) {
+    if (typeof initialQuery === 'string') {
+      lookupState.query = initialQuery;
+    }
+    if (!lookupState.selectedDate) {
+      lookupState.selectedDate = toYmd(new Date());
+    }
+    lookupState.isOpen = true;
+
+    const existing = document.getElementById('dashQuickLookupModal');
+    if (existing) existing.remove();
+
+    const matched = getFilteredLookupOrders();
+    const modal = document.createElement('div');
+    modal.id = 'dashQuickLookupModal';
+    modal.className = 'ql-modal-backdrop';
+    modal.innerHTML = `
+      <div class="ql-modal-sheet" role="dialog" aria-modal="true" aria-label="고객 주문 빠른 조회">
+        <div class="ql-sheet-header">
+          <div class="ql-header-top">
+            <div class="ql-header-title-wrap">
+              <h3 class="ql-header-title">고객 주문 빠른 조회</h3>
+              <span id="qlModalCountPill" class="ql-count-pill">${matched.length}건</span>
+            </div>
+            <button type="button" id="qlBtnCloseModal" class="ql-close-btn" aria-label="닫기">&times;</button>
+          </div>
+
+          <div class="ql-search-row">
+            <input
+              type="text"
+              id="qlModalSearchInput"
+              class="ql-modal-input"
+              value="${escapeHtml(lookupState.query)}"
+              placeholder="고객명, 뒷번호 4자리 또는 상품명"
+              autocomplete="off"
+            />
+            <button type="button" id="qlBtnClearSearch" class="ql-clear-btn">지우기</button>
+          </div>
+
+          <div class="ql-filter-strip">
+            <button type="button" class="ql-chip-btn ${lookupState.dateMode === 'all' ? 'is-active' : ''}" data-ql-datemode="all">전체</button>
+            <button type="button" class="ql-chip-btn ${lookupState.dateMode === 'today' ? 'is-active' : ''}" data-ql-datemode="today">오늘</button>
+            <input type="date" id="qlModalDateInput" class="ql-date-input" value="${escapeHtml(lookupState.selectedDate)}" aria-label="수령일 선택" />
+
+            <div class="ql-status-seg">
+              <button type="button" class="ql-seg-btn ${lookupState.statusFilter === 'all' ? 'is-active' : ''}" data-ql-status="all">전체</button>
+              <button type="button" class="ql-seg-btn ${lookupState.statusFilter === 'pending' ? 'is-active' : ''}" data-ql-status="pending">미완료</button>
+              <button type="button" class="ql-seg-btn ${lookupState.statusFilter === 'done' ? 'is-active' : ''}" data-ql-status="done">완료</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="qlModalListScroll" class="ql-list-scroll">
+          ${renderLookupCardsHtml(matched)}
+        </div>
+      </div>
+    `;
+
+    document.documentElement.classList.add('modal-scroll-locked');
+    document.body.classList.add('modal-scroll-locked');
+    document.body.appendChild(modal);
+
+    const searchInput = modal.querySelector('#qlModalSearchInput');
+    if (searchInput) {
+      searchInput.focus();
+      const len = searchInput.value.length;
+      searchInput.setSelectionRange(len, len);
+      searchInput.addEventListener('input', () => {
+        lookupState.query = searchInput.value;
+        const dashInput = document.getElementById('d2QuickLookupInput');
+        if (dashInput) dashInput.value = lookupState.query;
+        refreshLookupModalList();
+      });
+    }
+
+    modal.querySelector('#qlBtnCloseModal')?.addEventListener('click', closeLookupModal);
+
+    modal.querySelector('#qlBtnClearSearch')?.addEventListener('click', () => {
+      lookupState.query = '';
+      if (searchInput) {
+        searchInput.value = '';
+        searchInput.focus();
+      }
+      const dashInput = document.getElementById('d2QuickLookupInput');
+      if (dashInput) dashInput.value = '';
+      refreshLookupModalList();
+    });
+
+    modal.querySelectorAll('[data-ql-datemode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        lookupState.dateMode = btn.dataset.qlDatemode || 'all';
+        modal.querySelectorAll('[data-ql-datemode]').forEach((b) => {
+          b.classList.toggle('is-active', b.dataset.qlDatemode === lookupState.dateMode);
+        });
+        refreshLookupModalList();
+      });
+    });
+
+    modal.querySelector('#qlModalDateInput')?.addEventListener('change', (e) => {
+      const val = e.target.value;
+      if (!val) return;
+      lookupState.selectedDate = val;
+      lookupState.dateMode = 'date';
+      modal.querySelectorAll('[data-ql-datemode]').forEach((b) => b.classList.remove('is-active'));
+      refreshLookupModalList();
+    });
+
+    modal.querySelectorAll('[data-ql-status]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        lookupState.statusFilter = btn.dataset.qlStatus || 'all';
+        modal.querySelectorAll('[data-ql-status]').forEach((b) => {
+          b.classList.toggle('is-active', b.dataset.qlStatus === lookupState.statusFilter);
+        });
+        refreshLookupModalList();
+      });
+    });
+
+    modal.querySelector('#qlModalListScroll')?.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-ql-act]');
+      if (!btn) return;
+      const act = btn.dataset.qlAct;
+      const oid = btn.dataset.oid;
+      if (!oid) return;
+
+      if (act === 'togglePrepay') {
+        const metaMap = readOrderMetaMap();
+        const cur = Boolean((metaMap[oid] || {}).prepaid);
+        writeOrderMeta(oid, { prepaid: !cur });
+        refreshLookupModalList();
+        if (window.UI && typeof UI.toast === 'function') {
+          UI.toast(!cur ? '사전결제 완료로 표시했습니다.' : '미결제 상태로 변경했습니다.', 'success');
+        }
+      } else if (act === 'prep') {
+        await persistLookupOrderChange(oid, { status: '준비' });
+      } else if (act === 'done') {
+        await persistLookupOrderChange(oid, { status: '픽업완료' });
+      } else if (act === 'revert') {
+        await persistLookupOrderChange(oid, { status: '주문접수' });
+      }
+    });
   }
 
   function applyActiveTab(container) {
@@ -656,6 +1457,20 @@ window.AdminDashboard = (() => {
         </div>
       `;
 
+      const quickLookupBarHtml = `
+        <form id="d2QuickLookupForm" class="d2-quick-lookup-bar" autocomplete="off">
+          <span class="d2-ql-icon" aria-hidden="true">🔍</span>
+          <input
+            type="text"
+            id="d2QuickLookupInput"
+            class="d2-ql-input"
+            value="${escapeHtml(lookupState.query)}"
+            placeholder="고객명 · 뒷번호 4자리 바로 조회"
+          />
+          <button type="submit" class="d2-ql-btn">조회</button>
+        </form>
+      `;
+
       const tabBarHtml = `
         <div class="d2-tab-bar" role="tablist">
           <button type="button" class="d2-tab-btn ${activeTab === 'ops' ? 'active' : ''}" data-d2-tab="ops">오늘 운영</button>
@@ -716,12 +1531,12 @@ window.AdminDashboard = (() => {
           ${recentOrders.length === 0
             ? `<div class="d2-row-sub" style="text-align:center; padding:12px 0;">최근 주문 내역이 없습니다.</div>`
             : recentOrders.map((o) => `
-              <div class="d2-row-item">
+              <div class="d2-row-item" data-open-customer-modal="${escapeHtml((o && (o.customerPhone || o.customerName)) || '')}">
                 <div class="d2-row-main">
                   <div class="d2-row-title-line">
-                    <span class="d2-row-title">${(o && o.customerName) || '고객'}</span>
+                    <span class="d2-row-title">${escapeHtml((o && o.customerName) || '고객')}</span>
                   </div>
-                  <div class="d2-row-sub">${getOrderItemsText(o)}</div>
+                  <div class="d2-row-sub">${escapeHtml(getOrderItemsText(o))}</div>
                 </div>
                 <div class="d2-row-right">
                   <div class="d2-row-amt">${won(isCanceledOrder(o) ? 0 : (o && o.totalPrice))}</div>
@@ -776,6 +1591,7 @@ window.AdminDashboard = (() => {
       container.innerHTML = `
         <div class="d2-shell">
           ${topBarHtml}
+          ${quickLookupBarHtml}
           ${tabBarHtml}
           <div class="d2-tab-pane ${activeTab === 'ops' ? 'active' : ''}" data-d2-pane="ops">
             ${quickNavHtml}
@@ -797,6 +1613,25 @@ window.AdminDashboard = (() => {
         </div>
       `;
 
+      const qlForm = container.querySelector('#d2QuickLookupForm');
+      const qlInput = container.querySelector('#d2QuickLookupInput');
+      qlInput?.addEventListener('input', () => {
+        lookupState.query = qlInput.value;
+      });
+      qlForm?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openLookupModal(qlInput ? qlInput.value : '');
+      });
+
+      container.querySelectorAll('[data-open-customer-modal]').forEach((row) => {
+        row.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const key = row.dataset.openCustomerModal || '';
+          openLookupModal(key);
+        });
+      });
+
       container.querySelectorAll('[data-d2-tab]').forEach((btn) => {
         btn.addEventListener('click', (e) => {
           e.preventDefault();
@@ -817,21 +1652,16 @@ window.AdminDashboard = (() => {
         });
       });
 
-      container.querySelector('#dashTrendPeriod')?.addEventListener('change', (e) => {
-        trendPeriod = e.target.value || 'daily';
-        render();
-      });
-
       container.querySelector('#btnDashGuide')?.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
         if (window.UI && typeof UI.alert === 'function') {
           UI.alert({
             title: '운영 콘솔 안내',
-            message: '상단 요약 바에서 오늘 주문·매출·미처리·행사 수를 확인하고, 탭으로 오늘 운영 / 매출·추이 / 행사·주문을 전환할 수 있습니다.'
+            message: '상단 검색창에 고객명이나 뒷번호 4자리를 입력하고 조회를 누르면 품목 중심 주문 창이 바로 열립니다.'
           });
         } else if (window.UI && typeof UI.toast === 'function') {
-          UI.toast('상단 요약과 탭으로 운영 현황·매출 추이·행사/주문을 전환할 수 있습니다.', 'info');
+          UI.toast('상단 검색창에 고객명이나 뒷번호 4자리를 입력해 바로 조회할 수 있습니다.', 'info');
         }
       });
 
@@ -862,6 +1692,10 @@ window.AdminDashboard = (() => {
           }
         });
       });
+
+      if (lookupState.isOpen) {
+        refreshLookupModalList();
+      }
     } catch (err) {
       console.error('[AdminDashboard render error]', err);
     }
@@ -900,5 +1734,5 @@ window.AdminDashboard = (() => {
     }
   }
 
-  return { init, setOrders, render };
+  return { init, setOrders, render, openLookupModal };
 })();
