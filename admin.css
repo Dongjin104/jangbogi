@@ -2724,7 +2724,7 @@ body.pr-modal-open {
   cursor: pointer;
 }
 
-/* ===== 관리자 메뉴 서랍(Drawer) 2열 균형·고급화 리디자인 ===== */
+/* ===== 관리자 메뉴 서랍(Drawer) 겹침 없는 2열 풀노출 리디자인 ===== */
 .drawer-backdrop.open,
 #drawerBackdrop.open {
   background: rgba(24, 20, 18, 0.68) !important;
@@ -2794,7 +2794,7 @@ aside.drawer-panel .drawer-head {
   font-weight: 700 !important;
 }
 
-/* 2) 메뉴 리스트: 2열 타일 + 빈칸 방지 */
+/* 2) 메뉴 목록: 겹침·빈칸 없는 깔끔한 2열 그리드 */
 .drawer-panel .drawer-nav-list,
 #drawerPanel .drawer-nav-list {
   flex: 1 1 auto !important;
@@ -2807,12 +2807,23 @@ aside.drawer-panel .drawer-head {
   align-content: start !important;
 }
 
+/* 접기/펴기 버튼은 겹침 방지를 위해 숨김 */
+.drawer-panel .drawer-more-btn,
+#drawerPanel .drawer-more-btn,
+.drawer-panel .drawer-nav-list > button:not([data-menu]),
+#drawerPanel .drawer-nav-list > button:not([data-menu]) {
+  display: none !important;
+}
+
 /* 일반 메뉴 타일 */
 .drawer-panel .drawer-nav-item,
 #drawerPanel .drawer-nav-item,
 .drawer-panel button[data-menu],
 #drawerPanel button[data-menu] {
   position: relative !important;
+  grid-column: auto !important;
+  grid-row: auto !important;
+  z-index: 1 !important;
   width: 100% !important;
   height: 48px !important;
   min-height: 48px !important;
@@ -2870,46 +2881,6 @@ aside.drawer-panel .drawer-head {
   border: 1px solid rgba(228, 183, 117, 0.6) !important;
   font-weight: 800 !important;
   box-shadow: 0 10px 22px -10px rgba(24, 20, 18, 0.55) !important;
-}
-
-/* 모두보기 / 접기 버튼: 파란색 제거 + 크림·골드 톤 + 전체 폭 띠 처리 */
-.drawer-panel .drawer-more-btn,
-#drawerPanel .drawer-more-btn,
-.drawer-panel .drawer-nav-list > button:not([data-menu]),
-#drawerPanel .drawer-nav-list > button:not([data-menu]) {
-  grid-column: 1 / -1 !important;
-  width: 100% !important;
-  height: 38px !important;
-  min-height: 38px !important;
-  max-height: 38px !important;
-  margin-top: 4px !important;
-  padding: 0 14px !important;
-  border-radius: 11px !important;
-  background: #eae2d3 !important;
-  color: #4f443b !important;
-  border: 1px solid rgba(24, 20, 18, 0.12) !important;
-  box-shadow: none !important;
-  font-size: 12px !important;
-  font-weight: 800 !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-}
-
-.drawer-panel .drawer-more-btn::after,
-#drawerPanel .drawer-more-btn::after,
-.drawer-panel .drawer-nav-list > button:not([data-menu])::after,
-#drawerPanel .drawer-nav-list > button:not([data-menu])::after {
-  content: none !important;
-}
-
-.drawer-panel .drawer-more-btn:hover,
-#drawerPanel .drawer-more-btn:hover,
-.drawer-panel .drawer-nav-list > button:not([data-menu]):hover,
-#drawerPanel .drawer-nav-list > button:not([data-menu]):hover {
-  background: #e2d6c1 !important;
-  border-color: rgba(184, 131, 58, 0.45) !important;
-  color: #181412 !important;
 }
 
 /* 3) 하단 로그아웃 영역 */
