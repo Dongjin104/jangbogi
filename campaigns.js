@@ -299,21 +299,24 @@
     options: [{ label: "", priceAdj: "-", stock: "" }]
   };
 
-  const initRange = getDefaultRange(new Date());
+const initRange = getDefaultRange(new Date());
   let filterState = {
-    startDate: initRange.start,
-    endDate: initRange.end,
+    startDate: initRange.start || null,
+    endDate: initRange.end || null,
     name: "",
     productName: "",
     status: "ALL"
   };
 
-  let calCursor = new Date(initRange.start.getFullYear(), initRange.start.getMonth(), 1);
+  const baseCalInit = filterState.startDate || filterState.endDate || new Date();
+  const safeCalInit = baseCalInit instanceof Date && !Number.isNaN(baseCalInit.getTime())
+    ? baseCalInit
+    : new Date();
+  let calCursor = new Date(safeCalInit.getFullYear(), safeCalInit.getMonth(), 1);
   let pickStep = 0;
   let tempStart = null;
 
   const $ = (id) => document.getElementById(id);
-
   function on(id, event, handler) {
     const el = $(id);
     if (el) el[event] = handler;
