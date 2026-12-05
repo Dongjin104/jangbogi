@@ -122,7 +122,7 @@ function normalizeCampaignsData(rawCampaigns) {
       id: rawDate,
       label: formatDateTabLabel(rawDate),
       fullText: formatDateFullText(rawDate, campName),
-      subText: formatEventSubText(rawDate),
+      subText: typeof formatEventSubText === 'function' ? formatEventSubText(rawDate) : `${campName} · ${rawDate}`,
       campaignId: campId,
       campaignName: campName,
       fulfillment: String(camp.fulfillment || 'PICKUP').toUpperCase(),
@@ -186,6 +186,15 @@ function normalizeCampaignsData(rawCampaigns) {
         }];
       }
 
+      const rawDesc = String(p.detailHtml || p.memo || p.pitch || '');
+      const formattedDesc = rawDesc
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<\/(div|p|li|tr|h[1-6])>/gi, '\n')
+        .replace(/<[^>]+>/g, '')
+        .replace(/\r\n/g, '\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+
       products.push({
         id: pid,
         productId: pid,
@@ -195,7 +204,7 @@ function normalizeCampaignsData(rawCampaigns) {
         category: String(p.category || '오늘공구').trim() || '오늘공구',
         title: String(p.name || p.title || '상품명 없음').trim(),
         image: String(p.image || '').trim() || 'https://via.placeholder.com/200x200?text=Gonggu',
-        desc: String(p.detailHtml || p.memo || p.pitch || '').replace(/<[^>]+>/g, ' ').trim() || `${campName} 공동구매 상품입니다.`,
+        desc: formattedDesc || `${campName} 공동구매 상품입니다.`,
         soldOut: isSoldOut,
         options
       });

@@ -730,8 +730,10 @@ body {
 .detail-desc {
   margin: 0;
   font-size: 15px;
+  line-height: 1.55;
   color: var(--text-main);
   white-space: pre-line;
+  word-break: break-word;
 }
 
 .cart-item-box {
