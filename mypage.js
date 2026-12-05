@@ -595,8 +595,181 @@ async function handleFullCancel(orderId) {
   }
 }
 
+function renderOrderListSkeleton() {
+  if (!mypageEls.orderList) return;
+  mypageEls.orderList.innerHTML = `
+    <div style="
+      background: linear-gradient(180deg, #fffdf9 0%, #faf5ea 100%);
+      border: 1px solid #e7decb;
+      border-radius: 22px;
+      padding: 24px 18px;
+      box-shadow: 0 10px 28px rgba(29, 26, 22, 0.06);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    ">
+      <div style="
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 12px;
+        border-radius: 999px;
+        background: #f3ead6;
+        border: 1px solid #e3d2af;
+        color: #8a5a14;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+      ">
+        <span>✦</span>
+        <span>MY ORDER HISTORY</span>
+      </div>
+
+      <div style="
+        position: relative;
+        width: 68px;
+        height: 68px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      ">
+        <div style="
+          position: absolute;
+          inset: 0;
+          border-radius: 50%;
+          border: 4px solid #ece3d0;
+          border-top-color: #9a6712;
+          border-right-color: #1d1a16;
+          animation: mypageSpinRing 1s linear infinite;
+        "></div>
+        <div style="
+          width: 44px;
+          height: 44px;
+          border-radius: 50%;
+          background: #f5ebd6;
+          border: 1px solid #e4d4b2;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 18px;
+        ">🧾</div>
+      </div>
+
+      <div style="text-align: center;">
+        <div style="
+          font-size: 17px;
+          font-weight: 800;
+          color: #1d1a16;
+          letter-spacing: -0.02em;
+          margin-bottom: 5px;
+        ">주문내역과 최신 현황을 불러오고 있습니다</div>
+        <div style="
+          font-size: 12.5px;
+          color: #7c7468;
+          line-height: 1.45;
+        ">접수·픽업·취소 내역을 실시간으로 확인 중입니다.</div>
+      </div>
+
+      <div style="
+        width: 100%;
+        height: 6px;
+        border-radius: 999px;
+        background: #ece3d0;
+        overflow: hidden;
+      ">
+        <div style="
+          width: 42%;
+          height: 100%;
+          border-radius: 999px;
+          background: linear-gradient(90deg, #1d1a16 0%, #b37b1c 100%);
+          animation: mypageBarSlide 1.3s ease-in-out infinite;
+        "></div>
+      </div>
+
+      <div style="
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 7px 14px;
+        border-radius: 999px;
+        background: #fcf8ef;
+        border: 1px solid #e7d8b7;
+        color: #7c5819;
+        font-size: 12px;
+        font-weight: 700;
+      ">
+        <span style="
+          width: 7px;
+          height: 7px;
+          border-radius: 50%;
+          background: #b37b1c;
+          display: inline-block;
+        "></span>
+        <span>잠시만 기다려 주세요 · 최신 내역 반영 중</span>
+      </div>
+
+      <div style="width: 100%; display: flex; flex-direction: column; gap: 10px; margin-top: 2px;">
+        <div style="
+          background: #fffdf9;
+          border: 1px solid #ece3d2;
+          border-radius: 16px;
+          padding: 14px;
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        ">
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <div style="width: 52px; height: 52px; border-radius: 12px; background: #efe7d6; flex-shrink: 0; animation: mypagePulse 1.4s ease-in-out infinite;"></div>
+            <div style="flex: 1; display: flex; flex-direction: column; gap: 7px;">
+              <div style="height: 12px; width: 62%; border-radius: 6px; background: #efe7d6; animation: mypagePulse 1.4s ease-in-out infinite;"></div>
+              <div style="height: 12px; width: 84%; border-radius: 6px; background: #f4ede0; animation: mypagePulse 1.4s ease-in-out infinite;"></div>
+              <div style="height: 11px; width: 42%; border-radius: 6px; background: #f4ede0; animation: mypagePulse 1.4s ease-in-out infinite;"></div>
+            </div>
+          </div>
+          <div style="height: 24px; width: 100%; border-radius: 10px; background: #f3ece0; animation: mypagePulse 1.4s ease-in-out infinite;"></div>
+        </div>
+
+        <div style="
+          background: #fffdf9;
+          border: 1px solid #ece3d2;
+          border-radius: 16px;
+          padding: 14px;
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        ">
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <div style="width: 52px; height: 52px; border-radius: 12px; background: #efe7d6; flex-shrink: 0; animation: mypagePulse 1.4s ease-in-out infinite;"></div>
+            <div style="flex: 1; display: flex; flex-direction: column; gap: 7px;">
+              <div style="height: 12px; width: 54%; border-radius: 6px; background: #efe7d6; animation: mypagePulse 1.4s ease-in-out infinite;"></div>
+              <div style="height: 12px; width: 78%; border-radius: 6px; background: #f4ede0; animation: mypagePulse 1.4s ease-in-out infinite;"></div>
+            </div>
+          </div>
+          <div style="height: 24px; width: 100%; border-radius: 10px; background: #f3ece0; animation: mypagePulse 1.4s ease-in-out infinite;"></div>
+        </div>
+      </div>
+    </div>
+    <style>
+      @keyframes mypageSpinRing {
+        to { transform: rotate(360deg); }
+      }
+      @keyframes mypageBarSlide {
+        0% { transform: translateX(-60%); }
+        50% { transform: translateX(130%); }
+        100% { transform: translateX(-60%); }
+      }
+      @keyframes mypagePulse {
+        0%, 100% { opacity: 0.55; }
+        50% { opacity: 1; }
+      }
+    </style>
+  `;
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
   renderMyInfoModal();
+  renderOrderListSkeleton();
   const initialOrders = await loadOrdersFromSheetOrLocal();
   renderMyOrders(initialOrders);
 
