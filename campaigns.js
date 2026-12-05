@@ -2396,31 +2396,66 @@ let editingProductContext = { campaignId: null, productId: null };
     const currentEditing =
       typeof getEditingCampaign === "function" ? getEditingCampaign() : null;
 
-    const camp =
+    let camp =
       (currentEditing && String(currentEditing.id ?? currentEditing.campaignId ?? "") === String(campaignId)
         ? currentEditing
         : null) ||
       allCampaigns.find((c) => String(c.id ?? c.campaignId ?? "") === String(campaignId)) ||
-      currentEditing;
+      currentEditing ||
+      null;
 
     const prodList = camp?.products || camp?.items || [];
-    const prod = prodList.find(
-      (p) => String(p.id ?? p.productId ?? p.prodId ?? "") === String(productId)
-    );
+    let prod =
+      prodList.find(
+        (p) => String(p.id ?? p.productId ?? p.prodId ?? "") === String(productId)
+      ) || null;
 
-    if (!camp || !prod) {
-      console.warn("상품 정보를 찾지 못했습니다:", {
-        campaignId,
-        productId,
-        allCampaigns,
-        currentEditing,
-        prodList
+    // 배열이 비어 있거나 스코프가 달라도 화면 카드에서 기본값 추출
+    if (!prod) {
+      const cardEl =
+        document.querySelector(`.prod-item-card[data-prod-id="${CSS.escape(String(productId))}"]`) ||
+        document.querySelector(`[data-open-prod-edit="${CSS.escape(String(productId))}"]`)?.closest(".prod-item-card");
+
+      if (!cardEl) {
+        console.warn("상품 정보를 찾지 못했습니다:", { campaignId, productId });
+        return;
+      }
+
+      const nameText = cardEl.querySelector(".prod-title-line strong")?.textContent?.trim() || "";
+      const catText = cardEl.querySelector(".prod-cat-label")?.textContent?.trim() || "오늘공구";
+      const thumbSrc = cardEl.querySelector(".prod-thumb")?.getAttribute("src") || "";
+
+      let priceNum = 0;
+      let stockNum = 0;
+      let isUnlimited = false;
+
+      cardEl.querySelectorAll(".camp-meta-row").forEach((row) => {
+        const key = row.querySelector(".camp-meta-key")?.textContent?.trim() || "";
+        const val = row.querySelector(".camp-meta-val")?.textContent?.trim() || "";
+        if (key === "가격") {
+          priceNum = Number(val.replace(/[^0-9]/g, "")) || 0;
+        } else if (key === "판매재고") {
+          if (val.includes("무제한") || val.includes("제한 없음")) {
+            isUnlimited = true;
+          } else {
+            stockNum = Number(val.replace(/[^0-9]/g, "")) || 0;
+          }
+        }
       });
-      return;
+
+      prod = {
+        id: productId,
+        name: nameText,
+        category: catText,
+        image: thumbSrc,
+        price: priceNum,
+        stock: stockNum,
+        unlimitedStock: isUnlimited
+      };
     }
 
     editingProductContext = {
-      campaignId: camp.id ?? camp.campaignId ?? campaignId,
+      campaignId: camp?.id ?? camp?.campaignId ?? campaignId,
       productId: prod.id ?? prod.productId ?? prod.prodId ?? productId
     };
 
