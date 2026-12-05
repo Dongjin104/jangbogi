@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>로그인 - 우리동네 공동구매</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    .login-wrap {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 24px 20px;
+      max-width: 460px;
+      margin: 0 auto;
+    }
+    .login-card {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px 22px;
+      text-align: center;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+    }
+    .login-badge {
+      display: inline-block;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      font-size: 13px;
+      font-weight: 800;
+      margin-bottom: 12px;
+    }
+    .login-title {
+      margin: 0 0 8px;
+      font-size: 24px;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+    .login-sub {
+      margin: 0 0 28px;
+      font-size: 15px;
+      color: var(--text-sub);
+      word-break: keep-all;
+    }
+    .kakao-login-btn {
+      width: 100%;
+      height: 54px;
+      border: none;
+      border-radius: 12px;
+      background: #fee500;
+      color: #191919;
+      font-size: 17px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+    .phone-toggle-btn {
+      margin-top: 14px;
+      background: none;
+      border: none;
+      color: var(--text-sub);
+      font-size: 14px;
+      font-weight: 700;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+    .phone-box {
+      margin-top: 18px;
+      padding-top: 18px;
+      border-top: 1px dashed var(--border);
+      text-align: left;
+    }
+    .form-label {
+      display: block;
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: var(--text-main);
+    }
+    .form-input {
+      width: 100%;
+      height: 48px;
+      padding: 0 14px;
+      font-size: 16px;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 12px;
+    }
+    .form-input:focus {
+      border-color: var(--primary);
+      outline: none;
+    }
+  </style>
+</head>
+<body style="padding-bottom: 0;">
+  <main class="login-wrap">
+    <div class="login-card">
+      <span class="login-badge">매장 픽업 주문서</span>
+      <h1 class="login-title">우리동네 공동구매</h1>
+      <p class="login-sub">간편하게 로그인하고<br />오늘의 공구 상품을 쉽고 빠르게 주문해 보세요.</p>
+
+      <label style="display:flex; align-items:flex-start; gap:8px; text-align:left; font-size:13px; color:var(--text-sub); margin-bottom:16px; cursor:pointer;">
+        <input type="checkbox" id="agreeRequired" checked style="width:18px; height:18px; margin-top:2px; flex-shrink:0;" />
+        <span><strong>[필수]</strong> 주문 접수, 주문내역 조회 및 매장 픽업 안내를 위한 닉네임·연락처 이용에 동의합니다.</span>
+      </label>
+
+      <button type="button" id="btnKakaoLogin" class="kakao-login-btn">
+        <span>💬</span>
+        <span>카카오톡으로 1초 로그인</span>
+      </button>
+
+      <button type="button" id="btnShowPhoneLogin" class="phone-toggle-btn">
+        전화번호로 간편 로그인하기
+      </button>
+
+      <form id="phoneLoginForm" class="phone-box hidden">
+        <label class="form-label" for="loginName">닉네임 또는 이름 (필수)</label>
+        <input type="text" id="loginName" class="form-input" placeholder="예: 햇살맘 / 김민지" required />
+
+        <label class="form-label" for="loginPhone">휴대폰 번호 (필수)</label>
+        <input type="tel" id="loginPhone" class="form-input" placeholder="010-1234-5678" required />
+
+        <button type="submit" class="primary-order-btn full-btn">로그인하고 상품 보기</button>
+      </form>
+    </div>
+  </main>
+
+  <!-- 카카오 JS SDK (실제 앱 키 연결 시 활성화) -->
+  <script src="https://t1.kakaocdn.net/kakao_js_sdk/2.7.2/kakao.min.js"></script>
+  <script src="ui.js"></script>
+  <script src="auth.js"></script>
+</body>
+</html>

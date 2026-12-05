@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>주문하기 - 우리동네 공동구매</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    .page-main {
+      padding: 14px 16px 40px;
+      max-width: 540px;
+      margin: 0 auto;
+    }
+    .section-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+    .section-title {
+      margin: 0 0 12px;
+      font-size: 17px;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+    .order-item-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 0;
+      border-bottom: 1px dashed var(--border);
+    }
+    .order-item-row:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+    .order-item-name {
+      font-size: 15px;
+      font-weight: 800;
+    }
+    .order-item-sub {
+      font-size: 13px;
+      color: var(--text-sub);
+      margin-top: 2px;
+    }
+    .order-item-price {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--primary-dark);
+      white-space: nowrap;
+    }
+    .pickup-fixed-box {
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background: var(--primary-soft);
+      color: var(--primary-dark);
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .form-group {
+      margin-bottom: 12px;
+    }
+    .form-group:last-child {
+      margin-bottom: 0;
+    }
+    .form-label {
+      display: block;
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: var(--text-main);
+    }
+    .form-input {
+      width: 100%;
+      height: 46px;
+      padding: 0 14px;
+      font-size: 16px;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: #ffffff;
+    }
+    .form-input:focus {
+      border-color: var(--primary);
+      outline: none;
+    }
+    .summary-total {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 17px;
+      font-weight: 800;
+      margin-bottom: 14px;
+    }
+    .summary-total strong {
+      font-size: 22px;
+      color: var(--primary-dark);
+    }
+
+    /* 완료 영수증 스타일 */
+    .receipt-header {
+      text-align: center;
+      padding-bottom: 14px;
+      border-bottom: 1px dashed var(--border);
+      margin-bottom: 14px;
+    }
+    .receipt-badge {
+      display: inline-block;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: #dcfce7;
+      color: #166534;
+      font-size: 13px;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+    .receipt-title {
+      margin: 0 0 4px;
+      font-size: 21px;
+      font-weight: 800;
+    }
+    .receipt-no {
+      font-size: 13px;
+      color: var(--text-sub);
+    }
+    .receipt-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px dashed var(--border);
+      margin-bottom: 12px;
+    }
+    .receipt-meta-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .receipt-meta-label {
+      color: var(--text-sub);
+    }
+    .receipt-meta-val {
+      font-weight: 700;
+      text-align: right;
+    }
+    .kakao-save-btn {
+      width: 100%;
+      height: 50px;
+      border: none;
+      border-radius: var(--radius-md);
+      background: #fee500;
+      color: #191919;
+      font-size: 16px;
+      font-weight: 800;
+      cursor: pointer;
+      margin-bottom: 10px;
+    }
+    .btn-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+  </style>
+</head>
+<body style="padding-bottom: 24px;">
+  <header class="top-header">
+    <div class="store-brand">
+      <a href="index.html" class="header-btn">← 목록</a>
+      <h1 class="store-name">주문서 작성</h1>
+    </div>
+    <nav class="top-actions">
+      <a href="mypage.html" class="header-btn">주문내역</a>
+    </nav>
+  </header>
+
+  <!-- 주문 작성 화면 -->
+  <main id="orderFormView" class="page-main">
+    <section class="section-card">
+      <h2 class="section-title">수령 방법</h2>
+      <div class="pickup-fixed-box">
+        🏪 매장 직접 픽업 (현재 매장 픽업만 진행 중)
+      </div>
+      <!-- 나중 배송 확장용 뼈대 (현재 숨김) -->
+      <div id="futureDeliveryFields" class="hidden" style="margin-top: 12px;">
+        <label class="form-label" for="deliveryAddress">배송 주소</label>
+        <input type="text" id="deliveryAddress" class="form-input" placeholder="나중에 배송 오픈 시 사용" />
+      </div>
+    </section>
+
+    <section class="section-card">
+      <h2 class="section-title">주문자 정보</h2>
+      <div class="pickup-fixed-box" style="margin-bottom: 12px; background: var(--bg-soft); color: var(--text-main);">
+        <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:6px;">
+          <span style="color:var(--text-sub); font-size:14px;">닉네임</span>
+          <strong id="displayCustomerName" style="font-size:15px;">확인 중...</strong>
+        </div>
+        <div style="display:flex; justify-content:space-between; gap:8px;">
+          <span style="color:var(--text-sub); font-size:14px;">전화번호</span>
+          <strong id="displayCustomerPhone" style="font-size:15px;">확인 중...</strong>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="orderMemo">매장 요청사항 (선택)</label>
+        <input type="text" id="orderMemo" class="form-input" placeholder="예: 오후 5시쯤 픽업할게요" />
+      </div>
+    </section>
+
+    <section class="section-card">
+      <h2 class="section-title">담은 상품</h2>
+      <div id="orderItemList"></div>
+    </section>
+
+    <section class="section-card">
+      <div class="summary-total">
+        <span>총 결제예정금액</span>
+        <strong id="orderTotalPrice">0원</strong>
+      </div>
+      <button type="button" id="btnSubmitOrder" class="primary-order-btn full-btn">
+        주문 완료하기
+      </button>
+    </section>
+  </main>
+
+  <!-- 주문 완료 영수증 화면 -->
+  <main id="receiptView" class="page-main hidden">
+    <section class="section-card">
+      <div class="receipt-header">
+        <span class="receipt-badge">접수 완료</span>
+        <h2 class="receipt-title">주문이 정상 접수되었습니다!</h2>
+        <div id="receiptOrderNo" class="receipt-no"></div>
+      </div>
+
+      <div class="receipt-meta">
+        <div class="receipt-meta-row">
+          <span class="receipt-meta-label">주문자</span>
+          <span id="receiptCustomer" class="receipt-meta-val"></span>
+        </div>
+        <div class="receipt-meta-row">
+          <span class="receipt-meta-label">수령 방식</span>
+          <span id="receiptDelivery" class="receipt-meta-val">매장 직접 픽업</span>
+        </div>
+        <div class="receipt-meta-row">
+          <span class="receipt-meta-label">요청사항</span>
+          <span id="receiptMemo" class="receipt-meta-val">-</span>
+        </div>
+      </div>
+
+      <div id="receiptItemList" style="margin-bottom: 12px;"></div>
+
+      <div class="summary-total" style="margin-bottom: 0;">
+        <span>총 주문금액</span>
+        <strong id="receiptTotalPrice">0원</strong>
+      </div>
+    </section>
+
+    <button type="button" id="btnSaveToKakao" class="kakao-save-btn">
+      💬 내 카톡에 주문내역 저장하기
+    </button>
+
+    <div class="btn-stack">
+      <a href="mypage.html" class="primary-order-btn full-btn" style="display:flex; align-items:center; justify-content:center; text-decoration:none;">
+        나의 주문내역 보기
+      </a>
+      <a href="index.html" class="secondary-btn full-btn" style="display:flex; align-items:center; justify-content:center; text-decoration:none;">
+        상품 목록으로 돌아가기
+      </a>
+    </div>
+  </main>
+
+  <script src="https://t1.kakaocdn.net/kakao_js_sdk/2.7.2/kakao.min.js"></script>
+  <script src="ui.js"></script>
+  <script src="auth.js"></script>
+  <script src="order-sheet.js"></script>
+  <script src="order.js"></script>
+</body>
+</html>

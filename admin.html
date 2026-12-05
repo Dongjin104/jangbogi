@@ -1,0 +1,1112 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>매장 관리자 - 우리동네 공동구매</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="admin.css" />
+  <script>
+    (function () {
+      try {
+        if (sessionStorage.getItem('admin_last_active_view_v1') === 'live-orders') {
+          const s = document.createElement('style');
+          s.id = 'prehide-dashboard-live';
+          s.textContent = '#view-dashboard { display: none !important; visibility: hidden !important; }';
+          document.head.appendChild(s);
+        }
+      } catch (e) { }
+    })();
+  </script>
+  <style>
+    body {
+      margin: 0;
+      background: #f1f5f9;
+      color: #0f172a;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    }
+
+    .admin-shell {
+      max-width: 440px;
+      min-height: 100dvh;
+      margin: 0 auto;
+      background: #ffffff;
+      box-shadow: 0 0 28px rgba(15, 23, 42, 0.08);
+      position: relative;
+      padding-bottom: 48px;
+    }
+
+    /* 상단 헤더 */
+    .admin-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 12px 14px;
+      background: #ffffff;
+      border-bottom: 1px solid #e2e8f0;
+    }
+
+    .admin-topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .hamburger-btn {
+      width: 34px;
+      height: 34px;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      background: #ffffff;
+      color: #0f172a;
+      font-size: 16px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .admin-brand-title {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 800;
+      color: #0f172a;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .openroom-pill {
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: #eff6ff;
+      color: #2563eb;
+      font-size: 12px;
+      font-weight: 800;
+      text-decoration: none;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* 사이드 드로어 메뉴 */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.45);
+      z-index: 50;
+      display: none;
+    }
+
+    .drawer-backdrop.open {
+      display: block;
+    }
+
+    .drawer-panel {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 260px;
+      background: #ffffff;
+      z-index: 60;
+      transform: translateX(-100%);
+      transition: transform 0.22s ease;
+      padding: 18px 14px;
+      box-shadow: 8px 0 24px rgba(15, 23, 42, 0.14);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      overflow-y: auto;
+    }
+
+    .drawer-panel.open {
+      transform: translateX(0);
+    }
+
+    .drawer-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 12px;
+      margin-bottom: 6px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+
+    .drawer-head-title {
+      font-size: 15px;
+      font-weight: 800;
+    }
+
+    .drawer-nav-btn {
+      width: 100%;
+      text-align: left;
+      padding: 11px 12px;
+      border: none;
+      border-radius: 10px;
+      background: transparent;
+      color: #334155;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .drawer-nav-btn.active {
+      background: #eff6ff;
+      color: #2563eb;
+      font-weight: 800;
+    }
+
+    .drawer-logout-btn {
+      margin-top: auto;
+      width: 100%;
+      height: 42px;
+      border: 1px solid #fecaca;
+      border-radius: 10px;
+      background: #fff5f5;
+      color: #dc2626;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    /* 본문 영역 */
+    .admin-body {
+      padding: 18px 16px;
+    }
+
+    .page-heading-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .page-main-title {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 800;
+      color: #0f172a;
+      letter-spacing: -0.02em;
+    }
+
+    .page-sub-caption {
+      font-size: 12px;
+      color: #64748b;
+      margin-top: 4px;
+    }
+
+    .live-badge {
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: #eff6ff;
+      color: #2563eb;
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    /* 카드 & 폼 요소 */
+    .box-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+
+    .soft-box {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: #475569;
+      margin-bottom: 5px;
+    }
+
+    .field-input,
+    .field-select {
+      width: 100%;
+      height: 42px;
+      padding: 0 12px;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      background: #f8fafc;
+      color: #0f172a;
+      font-size: 14px;
+      box-sizing: border-box;
+    }
+
+    .field-input:focus,
+    .field-select:focus {
+      outline: none;
+      border-color: #2563eb;
+      background: #ffffff;
+    }
+
+    .btn-row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .btn-outline {
+      height: 42px;
+      border: 1px solid #2563eb;
+      border-radius: 10px;
+      background: #ffffff;
+      color: #2563eb;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .btn-primary {
+      height: 42px;
+      border: none;
+      border-radius: 10px;
+      background: #2563eb;
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .btn-sm-blue {
+      height: 32px;
+      padding: 0 12px;
+      border: none;
+      border-radius: 8px;
+      background: #2563eb;
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .btn-sm-outline {
+      height: 32px;
+      padding: 0 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      background: #ffffff;
+      color: #334155;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-sm-danger {
+      height: 32px;
+      padding: 0 10px;
+      border: 1px solid #fecaca;
+      border-radius: 8px;
+      background: #fff5f5;
+      color: #dc2626;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .summary-strip {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      margin: 10px 0;
+    }
+
+    .order-row-card {
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      background: #ffffff;
+    }
+
+    .order-row-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    .order-time-txt {
+      font-size: 12px;
+      font-weight: 800;
+      color: #0f172a;
+    }
+
+    .order-status-pill {
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 800;
+      background: #eff6ff;
+      color: #2563eb;
+    }
+
+    .order-prod-title {
+      font-size: 14px;
+      font-weight: 800;
+      color: #0f172a;
+      margin: 4px 0;
+    }
+
+    .order-bottom-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 800;
+      margin-top: 4px;
+    }
+
+    .cat-item-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .cat-item-row .field-input {
+      flex: 1;
+      height: 38px;
+      background: #ffffff;
+    }
+
+    .prod-card-row {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+
+    .prod-thumb-box {
+      width: 64px;
+      height: 64px;
+      border-radius: 10px;
+      background: #f1f5f9;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      color: #64748b;
+      font-weight: 700;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .prod-thumb-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="admin-shell">
+    <!-- 상단 헤더 -->
+    <header class="admin-topbar">
+      <div class="admin-topbar-left">
+        <button type="button" id="btnOpenDrawer" class="hamburger-btn" aria-label="메뉴 열기">☰</button>
+        <h1 id="adminBrandHomeBtn" class="admin-brand-title" title="대시보드로 이동" style="cursor:pointer;">(파트너) 우리동네 공동구매
+        </h1>
+      </div>
+      <a href="index.html" class="openroom-pill">오픈특방</a>
+    </header>
+
+    <!-- 사이드 메뉴 -->
+    <div id="drawerBackdrop" class="drawer-backdrop"></div>
+    <aside id="drawerPanel" class="drawer-panel">
+      <div class="drawer-head">
+        <span class="drawer-head-title">관리자 메뉴</span>
+        <button type="button" id="btnCloseDrawer" class="btn-sm-outline">닫기</button>
+      </div>
+      <nav id="drawerNavList" class="drawer-nav-list">
+        <button type="button" class="drawer-nav-btn" data-menu="campaigns">행사</button>
+        <button type="button" class="drawer-nav-btn" data-menu="products">상품</button>
+        <button type="button" class="drawer-nav-btn" data-menu="orders">주문</button>
+        <button type="button" class="drawer-nav-btn active" data-menu="dashboard">대시보드</button>
+        <button type="button" class="drawer-nav-btn" data-menu="phrases">판매문구</button>
+        <button type="button" class="drawer-nav-btn" data-menu="templates">나의 문구 서식</button>
+        <button type="button" class="drawer-nav-btn" data-menu="notices">공지사항</button>
+
+        <div id="drawerMoreMenus" class="drawer-more-list" style="display: none;">
+          <button type="button" class="drawer-nav-btn" data-menu="category">카테고리</button>
+          <button type="button" class="drawer-nav-btn" data-menu="orderOptions">주문서 선택옵션</button>
+          <button type="button" class="drawer-nav-btn" data-menu="billings">요금</button>
+          <button type="button" class="drawer-nav-btn" data-menu="customers">고객</button>
+          <button type="button" class="drawer-nav-btn" data-menu="alimtalk">알림톡</button>
+          <button type="button" class="drawer-nav-btn" data-menu="kakaoChat">카카오 채팅</button>
+          <button type="button" class="drawer-nav-btn" data-menu="sales">매출</button>
+          <button type="button" class="drawer-nav-btn" data-menu="settings">설정</button>
+        </div>
+
+        <button type="button" id="btnToggleMoreMenus" class="drawer-nav-btn drawer-more-toggle" aria-expanded="false">
+          ∨ 모두보기(8개)
+        </button>
+      </nav>
+      <button type="button" id="btnAdminLogout" class="drawer-logout-btn">로그아웃</button>
+    </aside>
+
+    <!-- 본문 -->
+    <main class="admin-body">
+      <!-- 1. 실시간 주문 -->
+      <section id="view-realtime">
+        <div class="page-heading-row">
+          <div>
+            <h2 class="page-main-title">실시간 주문</h2>
+            <div class="page-sub-caption">최근 접수 주문 기준</div>
+          </div>
+          <span class="live-badge">자동 갱신 중</span>
+        </div>
+
+        <div class="soft-box" style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <div>
+            <div style="font-size:13px; font-weight:800;">소리 알림</div>
+            <div style="font-size:11px; color:#64748b;">새 주문이 들어오면 알려드려요</div>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <input type="checkbox" id="soundAlertToggle" />
+            <button type="button" id="btnRefreshRealtime" class="btn-sm-outline">새로고침</button>
+          </div>
+        </div>
+
+        <div class="soft-box" style="display:flex; justify-content:space-between; align-items:center;">
+          <span id="unconfirmedCountText" style="font-size:13px; font-weight:800;">미확인 0건</span>
+          <button type="button" id="btnMarkAllConfirmed" class="btn-sm-blue">미확인 주문 확인</button>
+        </div>
+
+        <div id="realtimeOrderList"></div>
+      </section>
+
+      <!-- 2. 주문 관리 (외주 기능 동일 + 고급 UI) -->
+      <section id="view-orders" class="hidden">
+        <div class="orders-hero-head">
+          <div>
+            <h2 class="orders-main-title">주문</h2>
+            <p class="orders-sub-desc">수령일·상태별 주문 조회 및 픽업/취소 처리</p>
+          </div>
+          <label class="group-toggle-wrap" for="orderGroupByCustomer">
+            <span class="group-toggle-label">고객별 묶어보기</span>
+            <input type="checkbox" id="orderGroupByCustomer" class="ios-switch" />
+          </label>
+        </div>
+
+        <!-- 검색 & 필터 패널 -->
+        <div class="luxury-filter-card" style="position:relative;">
+          <div class="filter-field-block">
+            <span class="filter-caption">수령일</span>
+            <div class="inline-control-row">
+              <div id="orderDateRangeTrigger" class="date-range-box" role="button" tabindex="0" aria-label="수령일 기간 선택"
+                style="cursor:pointer;">
+                <span id="orderDateRangeText" class="clean-date-input"
+                  style="display:flex;align-items:center;">11/30/2026 - 12/12/2026</span>
+                <span aria-hidden="true">📅</span>
+              </div>
+              <input type="hidden" id="orderDateFrom" />
+              <input type="hidden" id="orderDateTo" />
+              <button type="button" id="btnOrderDateToday" class="btn-soft-navy">오늘</button>
+            </div>
+            <div id="orderDateCalendarPopover" class="camp-calendar-popover"
+              style="display:none;top:76px;left:16px;z-index:80;"></div>
+          </div>
+
+          <div class="filter-field-block">
+            <span class="filter-caption">고객정보/메모</span>
+            <div class="inline-control-row">
+              <input type="text" id="orderSearchBuyer" class="clean-input flex-1" placeholder="고객명, 연락처 또는 메모 검색" />
+              <button type="button" id="btnClearBuyerSearch" class="btn-soft-navy">지우기</button>
+            </div>
+          </div>
+
+          <div class="filter-field-block">
+            <input type="text" id="orderSearchProd" class="clean-input full-w" placeholder="상품명" />
+          </div>
+
+          <div class="filter-field-block">
+            <span class="filter-caption">행사명</span>
+            <div class="inline-control-row">
+              <input type="text" id="orderSearchCampaign" class="clean-input flex-1" placeholder="행사명 (선택 또는 직접 입력)" />
+              <button type="button" id="btnSelectCampaign" class="btn-soft-navy">선택</button>
+            </div>
+          </div>
+
+          <div class="filter-field-block">
+            <label class="filter-caption" for="orderSearchDelivery">배송유형</label>
+            <select id="orderSearchDelivery" class="clean-select full-w">
+              <option value="전체">전체</option>
+              <option value="배송">배송</option>
+              <option value="픽업">픽업</option>
+            </select>
+          </div>
+
+          <div class="filter-field-block">
+            <label class="filter-caption" for="orderSearchStatus">주문상태</label>
+            <select id="orderSearchStatus" class="clean-select full-w">
+              <option value="전체">전체</option>
+              <option value="주문대기">주문대기</option>
+              <option value="준비">준비</option>
+              <option value="완료">완료</option>
+              <option value="취소">취소</option>
+            </select>
+          </div>
+
+          <label class="checkbox-row" for="orderOnlyMemo">
+            <input type="checkbox" id="orderOnlyMemo" />
+            <span>고객 요청사항 있는 주문만 보기</span>
+          </label>
+
+          <div class="filter-action-grid">
+            <button type="button" id="btnResetOrderFilter" class="btn-luxury-outline">초기화</button>
+            <button type="button" id="btnApplyOrderFilter" class="btn-luxury-solid">검색</button>
+          </div>
+        </div>
+
+        <!-- 결과 집계 & 출력/다운로드 -->
+        <div class="orders-summary-panel">
+          <div class="summary-top-line">
+            <div id="orderResultCountText" class="result-total-count">검색결과 0건</div>
+            <button type="button" id="btnRefreshOrdersView" class="btn-mini-ghost">새로고침</button>
+          </div>
+
+          <div id="orderStatusCounters" class="status-counter-bar"></div>
+
+          <div class="export-btn-grid">
+            <button type="button" id="btnPrintAllSlips" class="btn-export-secondary">전체 전표 출력</button>
+            <button type="button" id="btnExportOrdersCsv" class="btn-export-secondary">엑셀 다운로드</button>
+          </div>
+        </div>
+
+        <!-- 주문 카드 목록 -->
+        <div id="manageOrderList" class="order-cards-stack"></div>
+      </section>
+
+      <!-- 3. 상품 관리 (행사 추가용 프리셋 카탈로그 + 고급 UI) -->
+      <section id="view-products" class="hidden">
+        <div class="products-hero-head">
+          <div>
+            <h2 class="products-main-title">상품</h2>
+            <p class="products-sub-desc">행사 수정의 '추가'에서 불러올 상품 프리셋 관리</p>
+          </div>
+          <button type="button" id="btnOpenNewProductModal" class="btn-luxury-solid btn-compact-cta">+ 등록</button>
+        </div>
+
+        <!-- 상품 필터 패널 -->
+        <div class="luxury-filter-card">
+          <div class="filter-field-block">
+            <input type="text" id="prodFilterName" class="clean-input full-w" placeholder="상품명" />
+          </div>
+
+          <div class="filter-field-block">
+            <label class="filter-caption" for="prodFilterCategory">카테고리</label>
+            <select id="prodFilterCategory" class="clean-select full-w">
+              <option value="전체">전체</option>
+              <option value="오늘공구">오늘공구</option>
+              <option value="과일 🍎">과일 🍎</option>
+              <option value="야채 🥬">야채 🥬</option>
+            </select>
+          </div>
+
+          <div class="filter-field-block">
+            <label class="filter-caption" for="prodFilterRegType">등록유형</label>
+            <select id="prodFilterRegType" class="clean-select full-w">
+              <option value="전체">전체</option>
+              <option value="점포등록">점포등록</option>
+              <option value="본사등록">본사등록</option>
+            </select>
+          </div>
+
+          <div class="filter-action-grid" style="margin-top:14px;">
+            <button type="button" id="btnResetProductFilter" class="btn-luxury-outline">초기화</button>
+            <button type="button" id="btnApplyProductFilter" class="btn-luxury-solid">검색</button>
+          </div>
+        </div>
+
+        <!-- 검색 결과 헤더 -->
+        <div class="products-summary-row">
+          <div id="productResultCountText" class="result-total-count">검색결과 0</div>
+          <button type="button" id="btnRefreshProductsView" class="btn-mini-ghost">새로고침</button>
+        </div>
+
+        <!-- 상품 프리셋 목록 -->
+        <div id="manageProductList" class="product-cards-stack"></div>
+
+        <!-- 페이지네이션 -->
+        <div id="productPaginationBar" class="product-pagination-bar"></div>
+
+        <!-- 상품관리 하단 에디터 영역 -->
+        <div id="productBottomEditorWrap" class="prod-bottom-editor-card">
+          <div class="prod-editor-shell" data-rich-editor="view" style="margin-top:0;">
+            <div class="prod-editor-toolbar">
+              <div class="prod-ed-control-wrap">
+                <button type="button" class="prod-ed-size-btn" data-ed-size-toggle="1">
+                  <span data-ed-size-label="1">12px</span>
+                  <span style="font-size:9px;line-height:1;color:#475569;">▲<br />▼</span>
+                </button>
+                <div class="prod-ed-size-menu" data-ed-size-menu="1">
+                  <button type="button" class="prod-ed-size-option is-selected" data-ed-px="12">12px</button>
+                  <button type="button" class="prod-ed-size-option" data-ed-px="14">14px</button>
+                  <button type="button" class="prod-ed-size-option" data-ed-px="16">16px</button>
+                  <button type="button" class="prod-ed-size-option" data-ed-px="18">18px</button>
+                  <button type="button" class="prod-ed-size-option" data-ed-px="20">20px</button>
+                  <button type="button" class="prod-ed-size-option" data-ed-px="24">24px</button>
+                  <button type="button" class="prod-ed-size-option" data-ed-px="32">32px</button>
+                </div>
+              </div>
+
+              <div class="prod-ed-control-wrap">
+                <button type="button" class="prod-editor-tool-btn" data-ed-color-toggle="1" title="글자 색상">
+                  <span style="display:inline-flex;flex-direction:column;align-items:center;line-height:1;">
+                    <span style="font-size:15px;font-weight:600;color:#64748b;">A</span>
+                    <span style="width:16px;height:3px;background:#94a3b8;margin-top:1px;"></span>
+                  </span>
+                </button>
+                <div class="prod-ed-color-menu" data-ed-color-menu="1"></div>
+              </div>
+
+              <button type="button" class="prod-editor-tool-btn" data-ed-toggle-cmd="bold" title="굵게">
+                <span style="font-size:15px;font-weight:800;">B</span>
+              </button>
+
+              <button type="button" class="prod-editor-tool-btn" data-ed-toggle-cmd="insertUnorderedList" title="목록">
+                <span style="font-size:15px;line-height:1;">≡</span>
+              </button>
+
+              <div class="prod-ed-control-wrap">
+                <button type="button" class="prod-editor-tool-btn" data-ed-align-toggle="1" title="정렬">
+                  <span data-ed-align-icon="1" style="font-size:14px;line-height:1;">≣</span>
+                </button>
+                <div class="prod-ed-align-menu" data-ed-align-menu="1">
+                  <button type="button" class="prod-ed-align-option" data-ed-align="justifyLeft"
+                    title="왼쪽 정렬">≣</button>
+                  <button type="button" class="prod-ed-align-option" data-ed-align="justifyCenter"
+                    title="가운데 정렬">≡</button>
+                  <button type="button" class="prod-ed-align-option" data-ed-align="justifyRight"
+                    title="오른쪽 정렬">≣</button>
+                  <button type="button" class="prod-ed-align-option" data-ed-align="justifyFull"
+                    title="양쪽 정렬">☰</button>
+                </div>
+              </div>
+
+              <button type="button" class="prod-editor-tool-btn is-img-btn" data-ed-img-btn="1">
+                <span>🖼</span>
+                <span>이미지 추가</span>
+              </button>
+              <input type="file" accept="image/*" style="display:none;" data-ed-img-input="1" />
+            </div>
+            <div id="viewProductEditorBody" class="prod-editor-area" contenteditable="true"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. 카테고리 관리 -->
+      <section id="view-category" class="hidden">
+        <div class="page-heading-row">
+          <h2 class="page-main-title">카테고리</h2>
+          <button type="button" id="btnAddCategory" class="btn-sm-blue">추가하기</button>
+        </div>
+
+        <div class="box-card">
+          <div id="categoryListContainer"></div>
+        </div>
+      </section>
+
+      <!-- 5~9. 추후 확장 메뉴 틀 -->
+      <section id="view-campaigns" class="hidden">
+        <div class="page-heading-row">
+          <h2 class="page-main-title">행사</h2>
+        </div>
+        <div class="box-card" style="color:#64748b; font-size:14px;">
+          행사 기간·수령일별 기획전 관리 메뉴입니다. 기본 주문/상품/카테고리 세팅 후 이어서 구성합니다.
+        </div>
+      </section>
+
+      <!-- 판매문구 화면 -->
+      <section id="view-promo" class="admin-view hidden">
+        <div class="pr-page-wrap">
+          <div class="pr-head-row">
+            <h2 class="pr-page-title">판매문구</h2>
+            <button type="button" id="btnOpenReserveModal" class="pr-btn-primary">등록</button>
+          </div>
+
+          <div class="pr-search-row">
+            <div class="pr-date-range-box">
+              <span class="pr-soft-label">예약일</span>
+              <div class="pr-date-range-inputs">
+                <input type="date" id="filterStartDate" />
+                <span>~</span>
+                <input type="date" id="filterEndDate" />
+              </div>
+            </div>
+            <button type="button" id="btnTodayRange" class="pr-btn-today">오늘</button>
+          </div>
+
+          <div class="pr-soft-field">
+            <input type="text" id="filterReserveName" class="pr-soft-input" placeholder="예약명" />
+          </div>
+
+          <div class="pr-filter-btn-grid">
+            <button type="button" id="btnResetFilter" class="pr-btn-outline-blue">초기화</button>
+            <button type="button" id="btnSearchFilter" class="pr-btn-primary pr-h44">검색</button>
+          </div>
+
+          <h3 id="resultCountTitle" class="pr-result-title">검색결과 0</h3>
+          <div id="reserveListContainer"></div>
+
+          <footer class="pr-page-footer">
+            <div>(주) 로지스트 통신판매의 당사자가 아니며, 상품·거래 정보 및 거래에 관한 책임은 판매자에게 있습니다.</div>
+            <div class="pr-footer-block">
+              <strong>우리동네주문서 제휴문의 : 1661-6515</strong><br />
+              <strong>(주) 로지스트 대표자 : 정동명</strong>
+            </div>
+            <div class="pr-footer-block">사업자 정보 &nbsp;개인정보 처리방침 &nbsp;서비스 이용약관</div>
+            <div>Copyright © 2024 로지스트 All Rights Reserved</div>
+          </footer>
+        </div>
+      </section>
+
+      <!-- 판매문구 예약 모달 -->
+      <div id="reserveModalBackdrop" class="pr-modal-backdrop" role="dialog" aria-modal="true">
+        <div class="pr-modal-panel">
+          <div class="pr-modal-header">
+            <h3 class="pr-modal-title">판매문구 예약</h3>
+            <button type="button" id="btnCloseReserveModal" class="pr-modal-close" aria-label="닫기">&times;</button>
+          </div>
+
+          <div class="pr-modal-scroll">
+            <div class="pr-soft-field">
+              <span class="pr-soft-label">예약명<span class="pr-req">*</span></span>
+              <input type="text" id="resName" class="pr-soft-input" placeholder="예약명을 입력하세요" />
+            </div>
+
+            <div class="pr-soft-field">
+              <span class="pr-soft-label">행사명<span class="pr-req">*</span></span>
+              <select id="resEventSelect" class="pr-soft-select">
+                <option value="">행사를 선택하세요</option>
+              </select>
+            </div>
+
+            <div class="pr-link-copy-row">
+              <div class="pr-soft-field pr-flex1">
+                <span class="pr-soft-label">행사링크</span>
+                <input type="text" id="resEventLink" class="pr-soft-input" placeholder="행사 선택시 자동 입력됩니다." readonly />
+              </div>
+              <button type="button" id="btnCopyEventLink" class="pr-btn-outline-blue pr-h-auto">복사</button>
+            </div>
+
+            <h4 class="pr-section-sub-title">문구 예약</h4>
+
+            <div class="pr-soft-field">
+              <span class="pr-soft-label">발송일</span>
+              <input type="date" id="resSendDate" class="pr-soft-input" />
+            </div>
+
+            <div class="pr-soft-field">
+              <span class="pr-soft-label">발송시간</span>
+              <input type="time" id="resSendTime" class="pr-soft-input" />
+            </div>
+
+            <div class="pr-soft-field">
+              <div class="pr-inline-label">
+                <span class="pr-soft-label pr-m0">발송간격</span>
+                <span class="pr-chip-pill">5분 ~ 60분</span>
+              </div>
+              <select id="resIntervalMin" class="pr-soft-select pr-mt4">
+                <option value="5" selected>5분</option>
+                <option value="10">10분</option>
+                <option value="15">15분</option>
+                <option value="20">20분</option>
+                <option value="30">30분</option>
+                <option value="60">60분</option>
+              </select>
+            </div>
+
+            <div class="pr-soft-field">
+              <div class="pr-inline-label">
+                <span class="pr-soft-label pr-m0">발송횟수</span>
+                <span class="pr-chip-pill">최대 6번</span>
+              </div>
+              <select id="resRepeatCount" class="pr-soft-select pr-mt4">
+                <option value="1" selected>1번</option>
+                <option value="2">2번</option>
+                <option value="3">3번</option>
+                <option value="4">4번</option>
+                <option value="5">5번</option>
+                <option value="6">6번</option>
+              </select>
+            </div>
+
+            <div>
+              <div class="pr-field-caption">예약 리스트</div>
+              <div id="resSchedulePreview" class="pr-schedule-list-box">
+                발송 날짜와 시간을 설정하면 예약 시간이 표시됩니다
+              </div>
+            </div>
+
+            <div>
+              <div class="pr-field-caption">대표사진</div>
+              <div class="pr-thumb-upload-row">
+                <div id="resThumbPreview" class="pr-thumb-square">미리보기</div>
+                <button type="button" id="btnPickThumb" class="pr-btn-light-gray pr-btn-sm-gray">이미지 등록</button>
+                <input type="file" id="resThumbInput" accept="image/*" style="display:none;" />
+              </div>
+            </div>
+
+            <div>
+              <div class="pr-field-caption">상품사진 (최대 15장)</div>
+              <div id="resGalleryBox" class="pr-gallery-grid-box">
+                <button type="button" id="btnPickGallery" class="pr-gallery-add-tile" title="상품사진 추가">+</button>
+              </div>
+              <input type="file" id="resGalleryInput" accept="image/*" multiple style="display:none;" />
+            </div>
+
+            <div>
+              <div class="pr-field-caption">판매문구<span class="pr-req">*</span></div>
+              <div class="pr-soft-field">
+                <textarea id="resPromoContent" class="pr-soft-textarea" placeholder="판매문구를 직접 수정해주세요."></textarea>
+              </div>
+            </div>
+
+            <div class="pr-modal-footer-btns">
+              <button type="button" id="btnCancelReserveModal" class="pr-btn-light-gray">취소</button>
+              <button type="button" id="btnSubmitReserve" class="pr-btn-primary pr-h44">예약</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <section id="view-notices" class="hidden">
+        <div class="page-heading-row">
+          <h2 class="page-main-title">공지사항</h2>
+        </div>
+        <div class="box-card" style="color:#64748b; font-size:14px;">
+          매장 공지 및 픽업 안내 관리 메뉴입니다.
+        </div>
+      </section>
+
+      <section id="view-billings" class="hidden">
+        <div class="page-heading-row">
+          <h2 class="page-main-title">요금</h2>
+        </div>
+        <div class="box-card" style="color:#64748b; font-size:14px;">
+          매장 정산 및 이용요금 확인 메뉴입니다.
+        </div>
+      </section>
+
+      <section id="view-settings" class="hidden">
+        <div class="page-heading-row">
+          <h2 class="page-main-title">설정</h2>
+        </div>
+        <div class="box-card" style="color:#64748b; font-size:14px;">
+          매장 기본 정보(상호·연락처·픽업 안내) 설정 메뉴입니다.
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 판매문구 팝업 -->
+<div id="cpr-pitch-modal" class="camp-modal-backdrop" style="display:none;">
+  <div class="cpr-pitch-sheet" role="dialog" aria-modal="true" aria-labelledby="cpr-pitch-modal-title">
+    <div class="cpr-pitch-top">
+      <span id="cpr-pitch-modal-title" class="cpr-pitch-top-title">판매문구</span>
+      <button type="button" id="btn-cpr-pitch-close" class="cpr-pitch-close" aria-label="닫기">✕</button>
+    </div>
+
+    <div class="cpr-pitch-sec">
+      <div class="cpr-pitch-sec-head">
+        <strong>등록된 판매문구</strong>
+        <button type="button" id="btn-cpr-pitch-copy" class="cpr-pitch-copy-btn">복사</button>
+      </div>
+      <textarea id="cpr-pitch-text" class="cpr-pitch-textarea" placeholder="상품의 판매문구를 입력해주세요."></textarea>
+    </div>
+
+    <div class="cpr-pitch-tpl-card">
+      <div class="cpr-pitch-sec-head">
+        <strong>판매문구 생성 서식</strong>
+        <button type="button" id="btn-cpr-new-template" class="cpr-pitch-new-tpl">+ 새 서식 만들기</button>
+      </div>
+      <select id="cpr-pitch-select" class="cpr-pitch-select">
+        <option value="">판매문구 생성을 위한 서식을 선택해주세요.</option>
+        <option value="BASIC">오늘공구 기본 서식</option>
+        <option value="PICKUP">픽업 한정수량 서식</option>
+      </select>
+      <p class="cpr-pitch-hint">💡 서식을 선택해야 판매문구 생성이 가능해요.</p>
+      <button type="button" id="btn-cpr-pitch-generate" class="cpr-pitch-gen-btn" disabled>판매문구 생성하기</button>
+    </div>
+
+    <div class="cpr-pitch-actions">
+      <button type="button" id="btn-cpr-pitch-cancel" class="cpr-pitch-cancel-btn">닫기</button>
+      <button type="button" id="btn-cpr-pitch-save" class="cpr-pitch-save-btn">저장</button>
+    </div>
+  </div>
+</div>
+
+  <script src="ui.js"></script>
+  <script src="admin-login.js"></script>
+  <script src="admin-orders.js"></script>
+  <script src="admin-dashboard.js"></script>
+  <script src="admin-live-orders.js"></script>
+  <script src="admin.js"></script>
+  <script src="admin-promo-reserve.js"></script>
+  <script>
+  (() => {
+    const pitchTemplates = {
+      BASIC: ({ campaignName, productName, priceText }) =>
+        `🔥 [${campaignName}] ${productName}\n가격: ${priceText}\n예약 수량 마감 전에 꼭 확인해 주세요!`,
+      PICKUP: ({ campaignName, productName, priceText }) =>
+        `📦 [${campaignName}] ${productName}\n특가: ${priceText}\n픽업 당일 수령 가능 수량으로 준비했어요!`
+    };
+
+    let savedPitch = "";
+
+    function openPitchModal() {
+      const modal = document.getElementById("cpr-pitch-modal");
+      if (!modal) {
+        alert("cpr-pitch-modal을 못 찾았습니다. HTML에 팝업 div가 있는지 확인해 주세요.");
+        return;
+      }
+      const ta = document.getElementById("cpr-pitch-text");
+      const sel = document.getElementById("cpr-pitch-select");
+      const gen = document.getElementById("btn-cpr-pitch-generate");
+      if (ta) ta.value = savedPitch;
+      if (sel) sel.value = "";
+      if (gen) gen.disabled = true;
+
+      modal.style.setProperty("display", "flex", "important");
+      modal.style.setProperty("position", "fixed", "important");
+      modal.style.setProperty("inset", "0", "important");
+      modal.style.setProperty("z-index", "999999", "important");
+      modal.style.setProperty("background", "rgba(15, 23, 42, 0.45)", "important");
+      modal.style.setProperty("align-items", "flex-end", "important");
+      modal.style.setProperty("justify-content", "center", "important");
+    }
+
+    function closePitchModal() {
+      const modal = document.getElementById("cpr-pitch-modal");
+      if (modal) modal.style.setProperty("display", "none", "important");
+    }
+
+    document.addEventListener("change", (e) => {
+      if (e.target && e.target.id === "cpr-pitch-select") {
+        const gen = document.getElementById("btn-cpr-pitch-generate");
+        if (gen) gen.disabled = !e.target.value;
+      }
+    });
+
+    document.addEventListener("click", (e) => {
+    const t = e.target;
+    if (!t) return;
+
+    const btn = t.closest("button, [role='button'], a");
+    const isProductPitchBtn =
+      btn &&
+      (btn.textContent || "").trim() === "판매문구" &&
+      Boolean(
+        btn.closest("#view-products, #product-modal, #productRegisterModal, .product-form, .prod-form, [data-view='products']") ||
+        Array.from(document.querySelectorAll("h1, h2, h3, h4, .modal-title, .page-title")).some(
+          (el) => (el.textContent || "").includes("상품 등록") && el.offsetParent !== null
+        )
+      );
+
+    if (t.closest("#btn-cpr-open-pitch-modal") || isProductPitchBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      openPitchModal();
+      return;
+    }
+
+    if (
+      t.closest("#btn-cpr-pitch-close") ||
+      t.closest("#btn-cpr-pitch-cancel") ||
+      t.id === "cpr-pitch-modal"
+    ) {
+      closePitchModal();
+      return;
+    }
+
+    if (t.closest("#btn-cpr-pitch-copy")) {
+      const text = document.getElementById("cpr-pitch-text")?.value || "";
+      if (!text) return;
+      navigator.clipboard?.writeText(text).catch(() => {});
+      return;
+    }
+
+    if (t.closest("#btn-cpr-new-template")) {
+      const sel = document.getElementById("cpr-pitch-select");
+      const gen = document.getElementById("btn-cpr-pitch-generate");
+      if (!sel) return;
+      const idx = Object.keys(pitchTemplates).length + 1;
+      const key = "CUSTOM_" + idx;
+      const label = "내 서식 " + idx;
+      pitchTemplates[key] = ({ campaignName, productName, priceText }) =>
+        `✨ [${campaignName}] ${productName} (${priceText})\n주문서에서 수량 확인 후 예약해 주세요!`;
+      const opt = document.createElement("option");
+      opt.value = key;
+      opt.textContent = label;
+      sel.appendChild(opt);
+      sel.value = key;
+      if (gen) gen.disabled = false;
+      return;
+    }
+
+    if (t.closest("#btn-cpr-pitch-generate")) {
+      const sel = document.getElementById("cpr-pitch-select");
+      const ta = document.getElementById("cpr-pitch-text");
+      const key = sel?.value;
+      if (!key || !pitchTemplates[key] || !ta) return;
+      const productName =
+        (document.getElementById("cpr-name")?.value ||
+          document.querySelector("input[placeholder*='상품명']")?.value ||
+          "").trim() || "오늘의 행사상품";
+      const rawPrice = Number(
+        document.getElementById("cpr-price")?.value ||
+          document.querySelector("input[placeholder*='가격']")?.value ||
+          0
+      );
+      const priceText = rawPrice > 0 ? `${rawPrice.toLocaleString()}원` : "행사특가";
+      const campaignName = (document.getElementById("cpr-campaign-sub")?.textContent || "").trim() || "행사공구";
+      ta.value = pitchTemplates[key]({ campaignName, productName, priceText });
+      return;
+    }
+
+    if (t.closest("#btn-cpr-pitch-save")) {
+      const ta = document.getElementById("cpr-pitch-text");
+      savedPitch = (ta?.value || "").trim();
+      closePitchModal();
+    }
+  }, true);
+})();
+  </script>
+  
+</body>
+
+</html>

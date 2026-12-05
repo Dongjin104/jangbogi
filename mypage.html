@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>나의 주문내역 - 우리동네 공동구매</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    .page-main {
+      padding: 14px 16px 40px;
+      max-width: 540px;
+      margin: 0 auto;
+    }
+    .top-icon-btn {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      min-width: 52px;
+      height: 44px;
+      padding: 4px 8px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg-soft);
+      color: var(--text-main);
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .top-icon-btn svg {
+      width: 17px;
+      height: 17px;
+      stroke: var(--primary-dark);
+    }
+    .mypage-filter-box {
+      background: var(--bg-card);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 12px;
+      margin-bottom: 14px;
+      box-shadow: 0 6px 18px rgba(122, 92, 42, 0.06);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .mypage-search-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .mypage-search-input {
+      flex: 1;
+      height: 42px;
+      padding: 0 12px;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      background: #fffdf9;
+      color: var(--text-main);
+      font-size: 14px;
+      outline: none;
+    }
+    .mypage-search-input:focus {
+      border-color: var(--primary);
+    }
+    .detail-filter-toggle-btn {
+      height: 42px;
+      padding: 0 13px;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg-card);
+      color: var(--text-main);
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .detail-filter-toggle-btn.active {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      color: var(--primary-dark);
+    }
+    .detail-search-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-top: 4px;
+    }
+    .detail-search-panel.hidden {
+      display: none;
+    }
+    .event-date-row {
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+    }
+    .event-date-box {
+      flex: 1;
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+    }
+    .event-date-caption {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-sub);
+      margin-bottom: 4px;
+    }
+    .event-date-inputs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .event-date-inputs input[type="date"] {
+      border: none;
+      background: transparent;
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text-main);
+      font-family: inherit;
+      padding: 0;
+      min-width: 0;
+      flex: 1;
+    }
+    .btn-today-pill {
+      padding: 0 14px;
+      border: 1.5px solid var(--primary);
+      border-radius: 10px;
+      background: var(--bg-card);
+      color: var(--primary-dark);
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .detail-action-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .btn-filter-reset {
+      height: 40px;
+      border: 1.5px solid var(--primary);
+      border-radius: 10px;
+      background: var(--bg-card);
+      color: var(--primary-dark);
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .btn-filter-apply {
+      height: 40px;
+      border: none;
+      border-radius: 10px;
+      background: var(--primary);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .status-filter-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      background: var(--bg-soft);
+      padding: 4px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+    .status-tab {
+      min-height: 36px;
+      border: none;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--text-sub);
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .status-tab.active {
+      background: var(--primary);
+      color: #ffffff;
+    }
+    .order-card {
+      background: var(--bg-card);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 6px 18px rgba(122, 92, 42, 0.06);
+    }
+    .order-card.is-canceled {
+      opacity: 0.78;
+      background: var(--bg-soft);
+    }
+    .order-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .order-store-name {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+    .order-top-badges {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .pickup-chip {
+      padding: 4px 8px;
+      border-radius: 7px;
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+      color: var(--text-sub);
+      font-size: 12px;
+      font-weight: 800;
+    }
+    .status-badge {
+      padding: 4px 9px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .status-active {
+      background: var(--primary-soft);
+      color: var(--primary-dark);
+      border: 1px solid #e6d3ad;
+    }
+    .status-done {
+      background: #dcfce7;
+      color: #166534;
+    }
+    .status-cancel {
+      background: #fdecec;
+      color: #c92a2a;
+    }
+    .order-pickup-line {
+      font-size: 13px;
+      color: var(--text-sub);
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+    .mypage-item-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 0;
+      border-bottom: 1px solid #f0e6d2;
+    }
+    .mypage-item-row:last-child {
+      border-bottom: none;
+    }
+    .mypage-item-thumb {
+      width: 58px;
+      height: 58px;
+      border-radius: 10px;
+      object-fit: cover;
+      border: 1px solid var(--border);
+      background: var(--bg-soft);
+      flex-shrink: 0;
+    }
+    .mypage-item-thumb-placeholder {
+      width: 58px;
+      height: 58px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-soft);
+      color: var(--text-muted);
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .mypage-item-info {
+      flex: 1;
+      min-width: 0;
+    }
+    .mypage-item-title {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--text-main);
+      line-height: 1.35;
+    }
+    .mypage-item-title.canceled-text {
+      text-decoration: line-through;
+      color: var(--text-sub);
+    }
+    .mypage-item-meta {
+      font-size: 13px;
+      color: var(--text-sub);
+      margin-top: 3px;
+    }
+    .item-cancel-btn {
+      padding: 6px 12px;
+      border: 1.5px solid var(--primary);
+      border-radius: 999px;
+      background: var(--bg-card);
+      color: var(--primary-dark);
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .item-canceled-tag {
+      font-size: 12px;
+      font-weight: 800;
+      color: #c92a2a;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .detail-toggle-wrap {
+      margin-top: 10px;
+    }
+    .detail-toggle-link {
+      padding: 0;
+      border: none;
+      background: transparent;
+      color: var(--text-sub);
+      font-size: 13px;
+      font-weight: 700;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+    .order-detail-panel {
+      margin-top: 12px;
+      padding: 12px 0;
+      border-top: 1px solid #f0e6d2;
+      border-bottom: 1px solid #f0e6d2;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 13px;
+    }
+    .order-detail-row {
+      display: flex;
+      gap: 14px;
+      align-items: baseline;
+    }
+    .order-detail-label {
+      min-width: 58px;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+    .order-detail-val {
+      color: var(--text-main);
+      font-weight: 700;
+      word-break: break-all;
+    }
+    .order-card-bottom {
+      margin-top: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .order-total-label {
+      font-size: 14px;
+      color: var(--text-sub);
+      font-weight: 700;
+    }
+    .order-total-val {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+    .full-cancel-btn {
+      width: 100%;
+      height: 44px;
+      margin-top: 12px;
+      border: 1.5px solid var(--primary);
+      border-radius: var(--radius-md);
+      background: var(--bg-card);
+      color: var(--primary-dark);
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .empty-card {
+      background: var(--bg-card);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 36px 20px;
+      text-align: center;
+      box-shadow: 0 6px 18px rgba(122, 92, 42, 0.06);
+    }
+    .empty-card p {
+      margin: 0 0 16px;
+      font-size: 16px;
+      color: var(--text-sub);
+      font-weight: 700;
+    }
+    .mypage-pagination {
+      display: flex;
+      justify-content: center;
+      gap: 6px;
+      margin-top: 14px;
+    }
+    .page-btn {
+      min-width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-main);
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .page-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+    .myinfo-modal-card {
+      border-radius: 22px 22px 0 0;
+      padding-bottom: 18px;
+    }
+    .myinfo-handle {
+      width: 40px;
+      height: 4px;
+      border-radius: 999px;
+      background: #ddd2be;
+      margin: 10px auto 0;
+    }
+    .myinfo-list-box {
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 4px 14px;
+    }
+    .myinfo-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 14px 0;
+      border-bottom: 1px solid #ebe1ce;
+    }
+    .myinfo-row:last-child {
+      border-bottom: none;
+    }
+    .myinfo-row-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+    }
+    .myinfo-circle-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      flex-shrink: 0;
+    }
+    .myinfo-label {
+      width: 58px;
+      font-size: 13px;
+      color: var(--text-sub);
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .myinfo-value {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--text-main);
+      word-break: break-all;
+    }
+    .myinfo-edit-btn {
+      border: none;
+      background: transparent;
+      color: var(--primary-dark);
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    /* 커스텀 주문 취소 확인 모달 */
+    .cancel-confirm-card {
+      align-self: center;
+      max-width: 360px;
+      margin: 16px;
+      border-radius: 20px;
+    }
+    .cancel-confirm-body {
+      padding: 22px 20px;
+      text-align: center;
+    }
+    .cancel-confirm-msg {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-main);
+      line-height: 1.5;
+    }
+    .cancel-confirm-footer {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding: 0 18px 18px;
+      border-top: none;
+    }
+    .btn-cancel-close {
+      height: 44px;
+      border: none;
+      border-radius: 12px;
+      background: var(--bg-soft);
+      color: var(--text-sub);
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .btn-cancel-execute {
+      height: 44px;
+      border: none;
+      border-radius: 12px;
+      background: var(--primary);
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body style="padding-bottom: 24px;">
+  <header class="top-header">
+    <div class="store-brand">
+      <a href="index.html" class="header-btn">← 상품목록</a>
+      <h1 class="store-name">나의 주문내역</h1>
+    </div>
+    <nav class="top-actions" style="display:flex; gap:6px;">
+      <button type="button" id="btnOpenMyInfo" class="top-icon-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="8" r="4"></circle>
+          <path d="M5 20c1.5-4 12.5-4 14 0"></path>
+        </svg>
+        <span>나의정보</span>
+      </button>
+      <button type="button" id="btnLogout" class="top-icon-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+          <polyline points="16 17 21 12 16 7"></polyline>
+          <line x1="21" y1="12" x2="9" y2="12"></line>
+        </svg>
+        <span>로그아웃</span>
+      </button>
+    </nav>
+  </header>
+
+  <main class="page-main">
+    <section class="mypage-filter-box" aria-label="주문내역 검색 및 필터">
+      <div class="mypage-search-row">
+        <input
+          type="search"
+          id="orderSearchInput"
+          class="mypage-search-input"
+          placeholder="주문한 상품을 검색해보세요"
+          autocomplete="off"
+        />
+        <button type="button" id="btnToggleDetailSearch" class="detail-filter-toggle-btn">상세 검색</button>
+      </div>
+
+      <div id="detailSearchPanel" class="detail-search-panel hidden">
+        <div class="event-date-row">
+          <div class="event-date-box">
+            <span class="event-date-caption">행사일</span>
+            <div class="event-date-inputs">
+              <input type="date" id="filterStartDate" aria-label="행사 시작일" />
+              <span>-</span>
+              <input type="date" id="filterEndDate" aria-label="행사 종료일" />
+            </div>
+          </div>
+          <button type="button" id="btnFilterToday" class="btn-today-pill">오늘</button>
+        </div>
+
+        <div class="detail-action-grid">
+          <button type="button" id="btnResetDetailSearch" class="btn-filter-reset">초기화</button>
+          <button type="button" id="btnApplyDetailSearch" class="btn-filter-apply">검색</button>
+        </div>
+      </div>
+
+      <div id="statusFilterTabs" class="status-filter-tabs" role="tablist">
+        <button type="button" class="status-tab active" data-status="접수">
+          접수 <span id="count-접수">0</span>
+        </button>
+        <button type="button" class="status-tab" data-status="완료">
+          완료 <span id="count-완료">0</span>
+        </button>
+        <button type="button" class="status-tab" data-status="취소">
+          취소 <span id="count-취소">0</span>
+        </button>
+        <button type="button" class="status-tab" data-status="전체">
+          전체 <span id="count-전체">0</span>
+        </button>
+      </div>
+    </section>
+
+    <div id="myOrderList"></div>
+    <nav id="orderPagination" class="mypage-pagination" aria-label="주문내역 페이지 이동"></nav>
+  </main>
+
+  <!-- 나의 정보 모달 -->
+  <div id="myInfoModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="myInfoModalTitle">
+    <div class="modal-card myinfo-modal-card">
+      <div class="myinfo-handle"></div>
+      <div class="modal-header" style="border-bottom:none; padding-bottom:6px;">
+        <h2 id="myInfoModalTitle" class="modal-title" style="width:100%; text-align:center;">나의 정보</h2>
+        <button type="button" id="btnCloseMyInfoTop" class="modal-close-btn" aria-label="닫기">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="myinfo-list-box">
+          <div class="myinfo-row">
+            <div class="myinfo-row-left">
+              <span class="myinfo-circle-icon">👤</span>
+              <span class="myinfo-label">고객명</span>
+              <span id="infoCustomerName" class="myinfo-value">-</span>
+            </div>
+            <button type="button" id="btnEditCustomerName" class="myinfo-edit-btn">수정</button>
+          </div>
+          <div id="editCustomerNameBox" class="hidden" style="padding: 12px 0; border-bottom: 1px solid #ebe1ce;">
+            <div style="display:flex; gap:8px; align-items:center;">
+              <input
+                type="text"
+                id="inputEditCustomerName"
+                class="mypage-search-input"
+                placeholder="변경할 고객명을 입력하세요"
+                maxlength="20"
+              />
+              <button type="button" id="btnCancelCustomerName" class="btn-filter-reset" style="padding:0 12px; white-space:nowrap;">취소</button>
+              <button type="button" id="btnSaveCustomerName" class="btn-filter-apply" style="padding:0 14px; white-space:nowrap;">저장</button>
+            </div>
+          </div>
+          <div class="myinfo-row">
+            <div class="myinfo-row-left">
+              <span class="myinfo-circle-icon">📞</span>
+              <span class="myinfo-label">전화번호</span>
+              <span id="infoCustomerPhone" class="myinfo-value">-</span>
+            </div>
+          </div>
+          <div class="myinfo-row">
+            <div class="myinfo-row-left">
+              <span class="myinfo-circle-icon">📍</span>
+              <span class="myinfo-label">주소</span>
+              <span id="infoCustomerAddress" class="myinfo-value">-</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer" style="border-top:none;">
+        <button type="button" id="btnCloseMyInfoBottom" class="primary-order-btn full-btn">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 주문 취소 커스텀 모달 -->
+  <div id="customCancelModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cancelModalTitle">
+    <div class="modal-card cancel-confirm-card">
+      <div class="modal-header" style="border-bottom:none; padding-bottom:4px;">
+        <h2 id="cancelModalTitle" class="modal-title">주문 취소</h2>
+        <button type="button" id="btnCloseCancelModal" class="modal-close-btn" aria-label="닫기">✕</button>
+      </div>
+      <div class="cancel-confirm-body">
+        <p id="cancelModalMessage" class="cancel-confirm-msg">취소 처리하시겠습니까?</p>
+      </div>
+      <div class="cancel-confirm-footer">
+        <button type="button" id="btnCancelModalClose" class="btn-cancel-close">닫기</button>
+        <button type="button" id="btnCancelModalConfirm" class="btn-cancel-execute">취소하기</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="ui.js"></script>
+  <script src="auth.js"></script>
+  <script src="mypage.js"></script>
+</body>
+</html>

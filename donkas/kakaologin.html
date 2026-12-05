@@ -1,0 +1,1295 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <link rel="icon" href="data:,">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>장날동천 카카오 회원 인증</title>
+    <link rel="stylesheet" as="style" crossorigin
+        href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css" />
+    <script src="https://t1.kakaocdn.net/kakao_js_sdk/2.7.2/kakao.min.js" crossorigin="anonymous"></script>
+    <style>
+        :root {
+            --bg-color: #F6F4EF;
+            --surface-color: #FFFFFF;
+            --surface-sub: #F4F1EA;
+            --text-main: #1A1916;
+            --text-sub: #5E5A52;
+            --text-muted: #8E897E;
+            --border-color: #E5E0D5;
+            --accent-dark: #1A1916;
+            --accent-gold: #B89246;
+            --accent-gold-soft: #E5D4AE;
+            --accent-gold-bg: #FAF6EC;
+            --kakao-yellow: #FEE500;
+            --kakao-brown: #191919;
+            --radius-lg: 22px;
+            --radius-md: 16px;
+            --radius-sm: 12px;
+            --shadow-card: 0 18px 44px -14px rgba(26, 25, 22, 0.12), 0 4px 12px -4px rgba(26, 25, 22, 0.04);
+            --shadow-float: 0 22px 48px -12px rgba(26, 25, 22, 0.18);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 16px 12px;
+            color: var(--text-main);
+            font-size: 15px;
+            letter-spacing: -0.02em;
+            line-height: 1.5;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        #kakaoGateOverlay {
+            display: flex;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100vh;
+            background:
+                radial-gradient(circle at 50% 0%, rgba(184, 146, 70, 0.11) 0%, rgba(246, 244, 239, 0) 58%),
+                linear-gradient(180deg, #F8F6F1 0%, #F2EFE8 100%);
+            z-index: 99995;
+            justify-content: center;
+            align-items: center;
+            padding: 18px 14px;
+            overflow-y: auto;
+        }
+
+        .kakao-gate-card {
+            position: relative;
+            background: #FFFFFF;
+            border-radius: 26px;
+            padding: 34px 24px 28px 24px;
+            max-width: 420px;
+            width: 100%;
+            box-shadow: var(--shadow-card);
+            border: 1px solid var(--border-color);
+            text-align: center;
+            word-break: keep-all;
+        }
+
+        .kakao-gate-ribbon {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 13px;
+            border-radius: 999px;
+            background: #FAF6EC;
+            color: #7E5F1B;
+            border: 1px solid var(--accent-gold-soft);
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            margin-bottom: 16px;
+        }
+
+        .kakao-gate-ribbon-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--accent-gold);
+            flex-shrink: 0;
+        }
+
+        .kakao-gate-title {
+            font-size: 22px;
+            font-weight: 800;
+            color: var(--text-main);
+            margin: 0 0 10px 0;
+            letter-spacing: -0.03em;
+            line-height: 1.32;
+        }
+
+        .kakao-gate-desc {
+            font-size: 13.5px;
+            color: var(--text-sub);
+            line-height: 1.62;
+            margin: 0 0 20px 0;
+            font-weight: 400;
+        }
+
+        .kakao-gate-desc b {
+            color: var(--text-main);
+            font-weight: 700;
+        }
+
+        .kakao-gate-perks {
+            background: #FAF8F4;
+            border: 1px solid #ECE7DC;
+            border-radius: 16px;
+            padding: 15px 15px;
+            margin-bottom: 20px;
+            text-align: left;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .kakao-gate-perk-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            font-size: 13px;
+            color: var(--text-sub);
+            font-weight: 500;
+            line-height: 1.48;
+        }
+
+        .kakao-gate-perk-item b {
+            color: var(--text-main);
+            font-weight: 700;
+        }
+
+        .kakao-gate-perk-icon {
+            flex-shrink: 0;
+            width: 22px;
+            height: 22px;
+            border-radius: 7px;
+            background: #FFFFFF;
+            border: 1px solid #E2D5B8;
+            color: #85641E;
+            font-size: 11px;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-top: 1px;
+            box-shadow: 0 1px 2px rgba(26, 25, 22, 0.04);
+        }
+
+        .kakao-gate-btn {
+            width: 100%;
+            background: var(--kakao-yellow);
+            color: var(--kakao-brown);
+            border: 1px solid #E6CF00;
+            padding: 15px 18px;
+            border-radius: 14px;
+            font-size: 15px;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 9px;
+            box-shadow: 0 8px 20px -6px rgba(26, 25, 22, 0.14);
+            transition: background-color 0.18s ease, transform 0.16s ease, box-shadow 0.18s ease;
+            font-family: inherit;
+        }
+
+        .kakao-gate-btn:hover:not(:disabled) {
+            background: #F6DC00;
+            transform: translateY(-1px);
+            box-shadow: 0 12px 24px -8px rgba(26, 25, 22, 0.18);
+        }
+
+        .kakao-gate-btn:active:not(:disabled) {
+            transform: translateY(0);
+            background: #EDD400;
+        }
+
+        .kakao-gate-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .kakao-gate-footnote {
+            margin-top: 12px;
+            font-size: 11.5px;
+            color: var(--text-muted);
+            line-height: 1.45;
+        }
+
+        .kakao-phone4-panel {
+            display: none;
+            margin-top: 14px;
+            text-align: left;
+            background: linear-gradient(180deg, #FFFDF8 0%, #FAF6EC 100%);
+            border: 1.5px solid #D9C08B;
+            border-radius: 18px;
+            padding: 18px 16px;
+            box-shadow: 0 12px 28px -10px rgba(28, 27, 24, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+        }
+
+        .kakao-phone4-lock-notice {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            margin-top: 10px;
+            padding: 12px 13px;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #1E1D1A 0%, #2D2A24 100%);
+            border: 1px solid #C5A059;
+            box-shadow: 0 6px 16px -6px rgba(28, 27, 24, 0.24);
+            word-break: keep-all;
+        }
+
+        .kakao-phone4-lock-icon {
+            flex-shrink: 0;
+            width: 24px;
+            height: 24px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: 800;
+            background: rgba(246, 223, 164, 0.16);
+            color: #F6DFA4;
+            border: 1px solid rgba(246, 223, 164, 0.35);
+            margin-top: 1px;
+        }
+
+        .kakao-phone4-lock-content {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .kakao-phone4-lock-title {
+            font-size: 12.5px;
+            font-weight: 800;
+            color: #F6DFA4;
+            letter-spacing: -0.01em;
+            line-height: 1.3;
+            margin-bottom: 3px;
+        }
+
+        .kakao-phone4-lock-desc {
+            font-size: 12px;
+            font-weight: 500;
+            color: #EAE4D7;
+            line-height: 1.48;
+        }
+
+        .kakao-phone4-lock-desc strong {
+            color: #FFFFFF;
+            font-weight: 800;
+            text-decoration: underline;
+            text-decoration-color: rgba(246, 223, 164, 0.65);
+            text-underline-offset: 2px;
+        }
+
+        .kakao-phone4-badge {
+            display: inline-block;
+            font-size: 11.5px;
+            font-weight: 700;
+            color: #7E5F1B;
+            background: #FFFFFF;
+            border: 1px solid #E2D5B8;
+            padding: 4px 10px;
+            border-radius: 999px;
+            margin-bottom: 10px;
+        }
+
+        .kakao-phone4-input {
+            width: 100%;
+            padding: 13px 14px;
+            font-size: 20px;
+            font-weight: 800;
+            letter-spacing: 0.34em;
+            text-align: center;
+            border: 1.5px solid var(--border-color);
+            border-radius: 12px;
+            background: #FFFFFF;
+            color: var(--text-main);
+            outline: none;
+            font-family: inherit;
+            transition: border-color 0.18s ease, box-shadow 0.18s ease;
+        }
+
+        .kakao-phone4-input:focus {
+            border-color: var(--accent-gold);
+            box-shadow: 0 0 0 3px rgba(184, 146, 70, 0.18);
+        }
+
+        .kakao-phone4-submit {
+            width: 100%;
+            margin-top: 12px;
+            padding: 14px 16px;
+            border-radius: 12px;
+            border: 1px solid #2A2823;
+            background: var(--accent-dark);
+            color: #F7E7C1;
+            font-size: 14.5px;
+            font-weight: 700;
+            cursor: pointer;
+            font-family: inherit;
+            box-shadow: 0 8px 18px -6px rgba(26, 25, 22, 0.22);
+            transition: background-color 0.18s ease, transform 0.16s ease;
+        }
+
+        .kakao-phone4-submit:hover:not(:disabled) {
+            background: #2C2A25;
+            transform: translateY(-1px);
+        }
+
+        .kakao-phone4-submit:active:not(:disabled) {
+            transform: translateY(0);
+        }
+
+        .kakao-phone4-submit:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .kakao-gate-status {
+            margin-top: 10px;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #9F1239;
+            min-height: 18px;
+            line-height: 1.45;
+        }
+
+        .kakao-verified-summary {
+            display: none;
+            margin-top: 14px;
+            padding: 16px;
+            border-radius: 16px;
+            background: #FAF8F4;
+            border: 1px solid #E2D5B8;
+            text-align: left;
+        }
+
+        .kakao-verified-summary-title {
+            font-size: 13.5px;
+            font-weight: 800;
+            color: var(--text-main);
+            margin-bottom: 6px;
+        }
+
+        .kakao-verified-summary-desc {
+            font-size: 12.5px;
+            color: var(--text-sub);
+            line-height: 1.5;
+        }
+
+        .kakao-btn {
+            background-color: var(--kakao-yellow);
+            color: var(--kakao-brown);
+            border: 1px solid #E6CF00;
+            padding: 12px 14px;
+            font-size: 14px;
+            border-radius: var(--radius-sm);
+            font-weight: 700;
+            cursor: pointer;
+            margin-top: 8px;
+            width: 100%;
+            display: block;
+            text-decoration: none;
+            text-align: center;
+            box-shadow: 0 6px 16px -6px rgba(26, 25, 22, 0.12);
+            transition: background-color 0.18s ease, transform 0.16s ease;
+        }
+
+        .kakao-btn:hover {
+            background-color: #F6DC00;
+            transform: translateY(-1px);
+        }
+    </style>
+</head>
+
+<body>
+    <div id="kakaoGateOverlay">
+        <div class="kakao-gate-card">
+            <div class="kakao-gate-ribbon">
+                <span class="kakao-gate-ribbon-dot" aria-hidden="true"></span>
+                <span>장날동천 예약</span>
+            </div>
+            <h2 class="kakao-gate-title">카카오로 간편 예약</h2>
+            <p class="kakao-gate-desc">
+                예약 확인과 픽업 안내를 위해<br>
+                <b>카카오 인증</b>이 필요합니다.
+            </p>
+
+            <div class="kakao-gate-perks">
+                <div class="kakao-gate-perk-item">
+                    <span class="kakao-gate-perk-icon">1</span>
+                    <span><b>단골 내역 연동</b> · 내 예약 확인과 빠른 재주문</span>
+                </div>
+                <div class="kakao-gate-perk-item">
+                    <span class="kakao-gate-perk-icon">2</span>
+                    <span><b>기기 변경 유지</b> · 다른 폰에서도 동일 이용</span>
+                </div>
+                <div class="kakao-gate-perk-item">
+                    <span class="kakao-gate-perk-icon">3</span>
+                    <span><b>정확한 픽업</b> · 중복 방지 및 픽업 시간 준수</span>
+                </div>
+            </div>
+
+            <button type="button" id="kakaoGateLoginBtn" class="kakao-gate-btn" onclick="window.startKakaoLoginFlow()">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path fill-rule="evenodd" clip-rule="evenodd"
+                        d="M12 3C6.477 3 2 6.463 2 10.734c0 2.742 1.825 5.149 4.573 6.515-.153.547-.986 3.52-1.02 3.744 0 0-.02.167.088.23.108.063.235.014.235.014.31-.043 3.59-2.35 4.157-2.753.635.093 1.29.142 1.974.142 5.523 0 10-3.463 10-7.734C22 6.463 17.523 3 12 3Z"
+                        fill="#191919" />
+                </svg>
+                <span>카카오톡으로 1초 로그인</span>
+            </button>
+            <div class="kakao-gate-footnote" id="kakaoGateFootnote">첫 방문만 번호 뒷자리 4자리를 입력합니다.</div>
+
+            <div id="kakaoPhone4Panel" class="kakao-phone4-panel">
+                <div class="kakao-phone4-badge" id="kakaoVerifiedNickBadge">카카오 닉네임 확인됨</div>
+                <label for="kakaoPhone4Input"
+                    style="display:block; font-size: 13.5px; font-weight: 700; color: var(--text-main); margin-bottom: 8px;">
+                    픽업 안내를 위해 휴대폰 번호 뒷자리 4자리를 입력해 주세요 *
+                </label>
+                <input type="text" id="kakaoPhone4Input" class="kakao-phone4-input" inputmode="numeric" maxlength="4"
+                    placeholder="0000" autocomplete="off">
+                <div id="kakaoPreviewIdentText"
+                    style="margin-top: 9px; font-size: 12.5px; font-weight: 800; color: #7A5C18;">
+                    등록될 예약 식별명: -
+                </div>
+                <div class="kakao-phone4-lock-notice" role="note" aria-label="번호 변경 불가 안내">
+                    <div class="kakao-phone4-lock-icon">🔒</div>
+                    <div class="kakao-phone4-lock-content">
+                        <div class="kakao-phone4-lock-title">한 번 등록하신 4자리 번호는 변경할 수 없습니다</div>
+                        <div class="kakao-phone4-lock-desc">
+                            동명이인 구분과 <strong>픽업 시 본인 확인</strong>을 위해 최초 등록 번호가 그대로 유지됩니다. 신중히 입력해 주세요.
+                        </div>
+                    </div>
+                </div>
+                <button type="button" id="kakaoPhone4SubmitBtn" class="kakao-phone4-submit"
+                    onclick="window.completeKakaoRegistration()">
+                    회원 등록 완료하고 예약하기
+                </button>
+            </div>
+
+            <div id="kakaoVerifiedSummary" class="kakao-verified-summary">
+                <div class="kakao-verified-summary-title" id="kakaoVerifiedSummaryTitle">✓ 회원 인증 완료</div>
+                <div class="kakao-verified-summary-desc" id="kakaoVerifiedSummaryDesc">예약 식별명이 정상 등록되어 있습니다.</div>
+            </div>
+
+            <div id="kakaoGateStatus" class="kakao-gate-status"></div>
+        </div>
+    </div>
+
+    <div id="blockedOverlay"
+        style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100vh; background: var(--bg-color); z-index: 999999; justify-content: center; align-items: center; padding: 16px; box-sizing: border-box; text-align: center;">
+        <div
+            style="background: #ffffff; border-radius: var(--radius-lg); padding: 34px 22px; max-width: 420px; width: 100%; box-shadow: var(--shadow-float); border: 1px solid #F3C6CF;">
+            <div style="font-size: 42px; margin-bottom: 14px;">🌿</div>
+            <h2 style="font-size: 19.5px; color: #9F1239; font-weight: 800; margin: 0 0 10px 0; word-break: keep-all;">
+                예약
+                페이지 이용 안내가 필요합니다</h2>
+            <p id="blockedReasonText"
+                style="font-size: 13.5px; color: var(--text-sub); line-height: 1.62; margin: 0 0 18px 0; word-break: keep-all;">
+                장기간 미이용 또는 매장 운영 기준에 따라 현재 온라인 예약 이용이 제한되어 있습니다.
+            </p>
+            <div
+                style="background: #FFF7F8; border: 1px solid #FDE2E7; border-radius: var(--radius-sm); padding: 14px; font-size: 13px; color: #881337; margin-bottom: 18px; line-height: 1.55; font-weight: 600;">
+                이용이 필요하신 경우 아래 버튼으로 삼촌에게 편하게 문의해 주세요. 확인 후 정성껏 안내해 드리겠습니다.
+            </div>
+            <a href="https://open.kakao.com/o/s5cl8IRi" target="_blank" class="kakao-btn"
+                style="margin-top: 0; padding: 13px; font-size: 14.5px;">
+                💬 삼촌한테 1:1 문의하기
+            </a>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            const KAKAO_WEB_APP_URL = window.KAKAO_WEB_APP_URL || window.WEB_APP_URL || "https://script.google.com/macros/s/AKfycbyKvuhElltd2F0V2SdH615cQr5Ax5qA0Dt5ShOpcjNstoCzfQydnUGrqZ9gX1DmlPRoNw/exec";
+            const KAKAO_JS_KEY = window.KAKAO_JS_KEY || window.DONKATSU_KAKAO_JS_KEY || "db06049bca3d739bbf1d8d9d0cad1b5b";
+
+            window.KAKAO_WEB_APP_URL = KAKAO_WEB_APP_URL;
+            window.KAKAO_JS_KEY = KAKAO_JS_KEY;
+
+            function normalizePhone4(raw) {
+                if (raw === null || raw === undefined) return "";
+                const digits = String(raw).replace(/[^0-9]/g, "");
+                return /^\d{4}$/.test(digits) ? digits : "";
+            }
+
+            const existingStorage = window.KakaoTripleStorage || window.TripleStorage;
+            const storageImpl = (existingStorage && typeof existingStorage.save === "function" && typeof existingStorage.load === "function")
+                ? existingStorage
+                : {
+                    dbName: 'DonkatsuBackupDB',
+                    storeName: 'backupStore',
+
+                    setCookie: function (name, value, days = 365) {
+                        try {
+                            const date = new Date();
+                            date.setTime(date.getTime() + (days * 24 * 60 * 60 * 1000));
+                            document.cookie = `${name}=${encodeURIComponent(value)};expires=${date.toUTCString()};path=/;SameSite=Lax`;
+                        } catch (e) { }
+                    },
+                    getCookie: function (name) {
+                        try {
+                            const nameEQ = name + "=";
+                            const ca = document.cookie.split(';');
+                            for (let i = 0; i < ca.length; i++) {
+                                let c = ca[i];
+                                while (c.charAt(0) === ' ') c = c.substring(1, c.length);
+                                if (c.indexOf(nameEQ) === 0) return decodeURIComponent(c.substring(nameEQ.length, c.length));
+                            }
+                        } catch (e) { }
+                        return null;
+                    },
+                    removeCookie: function (name) {
+                        try {
+                            document.cookie = `${name}=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;SameSite=Lax`;
+                        } catch (e) { }
+                    },
+                    openDB: function () {
+                        return new Promise((resolve) => {
+                            if (!window.indexedDB) return resolve(null);
+                            try {
+                                const request = indexedDB.open(this.dbName, 1);
+                                request.onupgradeneeded = (e) => {
+                                    const db = e.target.result;
+                                    if (!db.objectStoreNames.contains(this.storeName)) {
+                                        db.createObjectStore(this.storeName);
+                                    }
+                                };
+                                request.onsuccess = (e) => resolve(e.target.result);
+                                request.onerror = () => resolve(null);
+                            } catch (e) {
+                                resolve(null);
+                            }
+                        });
+                    },
+                    setIDB: async function (key, value) {
+                        try {
+                            const db = await this.openDB();
+                            if (!db) return;
+                            const tx = db.transaction(this.storeName, 'readwrite');
+                            tx.objectStore(this.storeName).put(value, key);
+                        } catch (e) { }
+                    },
+                    removeIDB: async function (key) {
+                        try {
+                            const db = await this.openDB();
+                            if (!db) return;
+                            const tx = db.transaction(this.storeName, 'readwrite');
+                            tx.objectStore(this.storeName).delete(key);
+                        } catch (e) { }
+                    },
+                    getIDB: async function (key) {
+                        try {
+                            const db = await this.openDB();
+                            if (!db) return null;
+                            return new Promise((resolve) => {
+                                const tx = db.transaction(this.storeName, 'readonly');
+                                const req = tx.objectStore(this.storeName).get(key);
+                                req.onsuccess = () => resolve(req.result || null);
+                                req.onerror = () => resolve(null);
+                            });
+                        } catch (e) {
+                            return null;
+                        }
+                    },
+                    getItem: function (key) {
+                        try {
+                            const lsVal = localStorage.getItem(key);
+                            if (lsVal !== null && lsVal !== undefined) return lsVal;
+                        } catch (e) { }
+                        return typeof this.getCookie === "function" ? this.getCookie(key) : null;
+                    },
+                    save: function (key, value) {
+                        if (value === null || value === undefined || value === "") {
+                            this.remove(key);
+                            return;
+                        }
+                        try { localStorage.setItem(key, value); } catch (e) { }
+                        if (typeof this.setCookie === "function") this.setCookie(key, value);
+                        if (typeof this.setIDB === "function") this.setIDB(key, value);
+                    },
+                    remove: function (key) {
+                        try { localStorage.removeItem(key); } catch (e) { }
+                        if (typeof this.removeCookie === "function") this.removeCookie(key);
+                        if (typeof this.removeIDB === "function") this.removeIDB(key);
+                    },
+                    load: async function (key) {
+                        let val = null;
+                        try { val = localStorage.getItem(key); } catch (e) { }
+                        if (val) {
+                            if (typeof this.setCookie === "function") this.setCookie(key, val);
+                            if (typeof this.setIDB === "function") this.setIDB(key, val);
+                            return val;
+                        }
+                        if (typeof this.getCookie === "function") {
+                            val = this.getCookie(key);
+                            if (val) {
+                                try { localStorage.setItem(key, val); } catch (e) { }
+                                if (typeof this.setIDB === "function") this.setIDB(key, val);
+                                return val;
+                            }
+                        }
+                        if (typeof this.getIDB === "function") {
+                            val = await this.getIDB(key);
+                            if (val) {
+                                try { localStorage.setItem(key, val); } catch (e) { }
+                                if (typeof this.setCookie === "function") this.setCookie(key, val);
+                                return val;
+                            }
+                        }
+                        return null;
+                    }
+                };
+
+            if (typeof storageImpl.getItem !== "function") {
+                storageImpl.getItem = function (key) {
+                    try {
+                        const lsVal = localStorage.getItem(key);
+                        if (lsVal !== null && lsVal !== undefined) return lsVal;
+                    } catch (e) { }
+                    return typeof this.getCookie === "function" ? this.getCookie(key) : null;
+                };
+            }
+
+            window.KakaoTripleStorage = storageImpl;
+            window.TripleStorage = storageImpl;
+
+            const prevAuth = window.KakaoAuthManager || {};
+            const authImpl = {
+                sdkReady: false,
+                sdkLoadingPromise: null,
+                session: Object.assign({
+                    kakaoId: "",
+                    kakaoNickname: "",
+                    phone4: "",
+                    identifier: ""
+                }, prevAuth.session || {}),
+
+                isMobileDevice: function () {
+                    const ua = navigator.userAgent || "";
+                    return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) && !/Windows|Macintosh|Linux x86_64|CrOS/i.test(ua);
+                },
+
+                ensureSDKLoaded: function () {
+                    if (window.Kakao && typeof window.Kakao.init === "function") {
+                        this.initSDK();
+                        return Promise.resolve(true);
+                    }
+                    if (this.sdkLoadingPromise) {
+                        return this.sdkLoadingPromise;
+                    }
+                    this.sdkLoadingPromise = new Promise((resolve) => {
+                        const existingScript = document.querySelector('script[src*="kakao_js_sdk"]');
+                        const onReady = () => {
+                            this.sdkLoadingPromise = null;
+                            resolve(this.initSDK());
+                        };
+                        const onFailed = () => {
+                            this.sdkLoadingPromise = null;
+                            resolve(false);
+                        };
+
+                        if (existingScript) {
+                            existingScript.addEventListener("load", onReady, { once: true });
+                            existingScript.addEventListener("error", onFailed, { once: true });
+                            setTimeout(() => {
+                                if (window.Kakao && typeof window.Kakao.init === "function") {
+                                    onReady();
+                                }
+                            }, 300);
+                            return;
+                        }
+
+                        const script = document.createElement("script");
+                        script.src = "https://t1.kakaocdn.net/kakao_js_sdk/2.7.2/kakao.min.js";
+                        script.async = true;
+                        script.crossOrigin = "anonymous";
+                        script.onload = onReady;
+                        script.onerror = onFailed;
+                        document.head.appendChild(script);
+                    });
+                    return this.sdkLoadingPromise;
+                },
+
+                initSDK: function () {
+                    if (!window.Kakao || typeof window.Kakao.init !== "function") return false;
+                    try {
+                        if (!window.Kakao.isInitialized()) {
+                            window.Kakao.init(KAKAO_JS_KEY);
+                        }
+                        this.sdkReady = window.Kakao.isInitialized();
+                        return this.sdkReady;
+                    } catch (e) {
+                        return false;
+                    }
+                },
+
+                normalizeId: function (raw) {
+                    if (raw === null || raw === undefined) return "";
+                    let s = String(raw).trim();
+                    if (!s) return "";
+                    if (s.startsWith("kakao_")) {
+                        s = s.slice(6).trim();
+                    }
+                    return s;
+                },
+
+                formatClientId: function (raw) {
+                    const norm = this.normalizeId(raw);
+                    if (!norm) return "";
+                    return /^\d+$/.test(norm) ? ("kakao_" + norm) : norm;
+                },
+
+                isPhone4Registered: function (sess) {
+                    const target = sess || this.session;
+                    const p4 = normalizePhone4(target && target.phone4);
+                    return Boolean(target && target.kakaoId && p4.length === 4);
+                },
+
+                saveSession: function (data) {
+                    const normId = this.normalizeId(data.kakaoId !== undefined ? data.kakaoId : this.session.kakaoId);
+                    const kNick = (data.kakaoNickname !== undefined ? String(data.kakaoNickname).trim() : this.session.kakaoNickname);
+                    const rawP4 = data.phone4 !== undefined ? data.phone4 : this.session.phone4;
+                    const p4 = normalizePhone4(rawP4);
+                    const ident = p4
+                        ? (data.identifier !== undefined && String(data.identifier).trim()
+                            ? String(data.identifier).trim()
+                            : (kNick ? (kNick + p4) : ""))
+                        : "";
+
+                    this.session = {
+                        kakaoId: normId,
+                        kakaoNickname: kNick,
+                        phone4: p4,
+                        identifier: ident
+                    };
+
+                    if (normId) {
+                        storageImpl.save("donkatsu_kakao_id", normId);
+                        storageImpl.save("donkatsu_client_id", this.formatClientId(normId));
+                    }
+                    if (kNick) storageImpl.save("donkatsu_kakao_nick", kNick);
+
+                    if (p4) {
+                        storageImpl.save("donkatsu_phone4", p4);
+                    } else if (typeof storageImpl.remove === "function") {
+                        storageImpl.remove("donkatsu_phone4");
+                    }
+
+                    if (ident && p4) {
+                        storageImpl.save("savedNickname", ident);
+                        window.globalUserNickname = ident;
+                    } else {
+                        if (typeof storageImpl.remove === "function") {
+                            storageImpl.remove("savedNickname");
+                        }
+                        window.globalUserNickname = "";
+                    }
+
+                    if (typeof window.syncNicknameUI === "function") {
+                        window.syncNicknameUI();
+                    }
+                    return this.session;
+                },
+
+                async restoreSession() {
+                    const savedKakaoId = await storageImpl.load("donkatsu_kakao_id");
+                    const savedKakaoNick = await storageImpl.load("donkatsu_kakao_nick");
+                    const savedPhone4 = await storageImpl.load("donkatsu_phone4");
+                    const savedIdent = await storageImpl.load("savedNickname");
+
+                    const normId = this.normalizeId(savedKakaoId);
+                    const kNick = savedKakaoNick ? String(savedKakaoNick).trim() : "";
+                    const p4 = normalizePhone4(savedPhone4);
+                    const ident = p4
+                        ? ((savedIdent ? String(savedIdent).trim() : "") || (kNick ? (kNick + p4) : ""))
+                        : "";
+
+                    this.session = {
+                        kakaoId: normId,
+                        kakaoNickname: kNick,
+                        phone4: p4,
+                        identifier: ident
+                    };
+
+                    if (!p4) {
+                        if (typeof storageImpl.remove === "function") {
+                            storageImpl.remove("donkatsu_phone4");
+                            storageImpl.remove("savedNickname");
+                        }
+                        window.globalUserNickname = "";
+                    }
+
+                    if (this.session.kakaoId) {
+                        window.clientId = this.formatClientId(this.session.kakaoId);
+                    }
+                    if (this.session.identifier && p4) {
+                        window.globalUserNickname = this.session.identifier;
+                    }
+                    return this.session;
+                },
+
+                getCleanRedirectUri: function () {
+                    return window.location.origin + window.location.pathname;
+                },
+
+                extractUserProfileFromKakao: function (res) {
+                    const rawId = res && res.id !== undefined ? String(res.id).trim() : "";
+                    const normId = this.normalizeId(rawId);
+                    let rawNick = "";
+                    if (res && res.kakao_account && res.kakao_account.profile && res.kakao_account.profile.nickname) {
+                        rawNick = String(res.kakao_account.profile.nickname).trim();
+                    } else if (res && res.properties && res.properties.nickname) {
+                        rawNick = String(res.properties.nickname).trim();
+                    }
+                    const cleanNick = rawNick.replace(/[<>]/g, "").trim() || ("카카오회원_" + normId.slice(-4));
+                    return {
+                        kakaoId: normId,
+                        kakaoNickname: cleanNick
+                    };
+                },
+
+                exchangeCodeAndFetchProfile: async function (code) {
+                    const redirectUri = this.getCleanRedirectUri();
+                    const res = await fetch(KAKAO_WEB_APP_URL, {
+                        method: "POST",
+                        headers: { "Content-Type": "text/plain" },
+                        body: JSON.stringify({
+                            action: "exchangeKakaoCode",
+                            code: code,
+                            redirectUri: redirectUri
+                        })
+                    });
+                    const text = await res.text();
+                    let data = null;
+                    try { data = JSON.parse(text); } catch (e) { }
+
+                    if (!res.ok || !data || data.result !== "ok" || !data.authUser || !data.authUser.kakaoId) {
+                        throw new Error((data && data.message) || "카카오 인증 정보 교환에 실패했습니다.");
+                    }
+
+                    return {
+                        kakaoId: this.normalizeId(data.authUser.kakaoId),
+                        kakaoNickname: String(data.authUser.kakaoNickname || "").trim() || ("카카오회원_" + this.normalizeId(data.authUser.kakaoId).slice(-4))
+                    };
+                },
+
+                authorizeViaKakao: async function () {
+                    const loaded = await this.ensureSDKLoaded();
+                    if (!loaded || !window.Kakao || !window.Kakao.Auth) {
+                        throw new Error("카카오 SDK를 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.");
+                    }
+
+                    const redirectUri = this.getCleanRedirectUri();
+                    const stateToken = "dk_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
+                    try {
+                        sessionStorage.setItem("donkatsu_kakao_oauth_state", stateToken);
+                    } catch (e) { }
+
+                    window.Kakao.Auth.authorize({
+                        redirectUri: redirectUri,
+                        scope: "profile_nickname",
+                        throughTalk: false,
+                        state: stateToken
+                    });
+
+                    return new Promise(() => { });
+                }
+            };
+
+            window.KakaoAuthManager = authImpl;
+
+            function toggleAuthSkeleton(show, msg) {
+                if (typeof window.setLoadingSkeletonVisible === "function") {
+                    window.setLoadingSkeletonVisible(show, msg);
+                } else {
+                    const sk = document.getElementById("pageLoadingOverlay");
+                    const msgEl = document.getElementById("pageLoadingMessage");
+                    if (msgEl && msg) msgEl.textContent = msg;
+                    if (sk) sk.style.display = show ? "flex" : "none";
+                }
+            }
+
+async function finishAuthAndEnterApp(syncData, fallbackId, fallbackNick, fallbackPhone4) {
+                const profile = syncData && syncData.memberProfile ? syncData.memberProfile : {};
+                const resolvedId = authImpl.normalizeId(profile.kakaoId || fallbackId || "");
+                const resolvedNick = String(profile.kakaoNickname || fallbackNick || "").trim();
+                const resolvedPhone4 = normalizePhone4(profile.phone4 || fallbackPhone4 || "");
+                const resolvedIdent = String(profile.identifier || (resolvedNick && resolvedPhone4 ? (resolvedNick + resolvedPhone4) : "")).trim();
+
+                if (!resolvedId) {
+                    window.showKakaoGateOverlay("login", "카카오 회원 정보가 확인되지 않았습니다. 다시 로그인해 주세요.");
+                    return;
+                }
+
+                if (!resolvedPhone4) {
+                    authImpl.saveSession({
+                        kakaoId: resolvedId,
+                        kakaoNickname: resolvedNick,
+                        phone4: "",
+                        identifier: ""
+                    });
+                    window.showKakaoGateOverlay("phone4", "픽업 안내를 위해 휴대폰 번호 뒷자리 4자리를 먼저 등록해 주세요.");
+                    return;
+                }
+
+                authImpl.saveSession({
+                    kakaoId: resolvedId,
+                    kakaoNickname: resolvedNick,
+                    phone4: resolvedPhone4,
+                    identifier: resolvedIdent
+                });
+
+                try {
+                    if (resolvedIdent) {
+                        localStorage.setItem("savedNickname", resolvedIdent);
+                        if (typeof storageImpl.setCookie === "function") {
+                            storageImpl.setCookie("savedNickname", resolvedIdent);
+                        }
+                    }
+                } catch (e) { }
+
+                if (typeof window.syncNicknameUI === "function") {
+                    window.syncNicknameUI();
+                }
+
+                const statusEl = document.getElementById("kakaoGateStatus");
+                if (statusEl) statusEl.textContent = "";
+
+                if (syncData && syncData.settings) {
+                    if (typeof window.saveSettingsCache === "function") {
+                        window.saveSettingsCache(syncData.settings);
+                    }
+                    if (typeof window.applySettingsToGlobals === "function") {
+                        window.applySettingsToGlobals(syncData.settings);
+                    } else if (typeof window.applySettingsObject === "function") {
+                        window.applySettingsObject(syncData.settings);
+                    }
+                }
+
+                toggleAuthSkeleton(true, "메뉴와 매장 현황을 빠르게 불러오고 있습니다...");
+                window.hideKakaoGateOverlay();
+
+                if (typeof window.checkAndRenderState === "function") {
+                    await window.checkAndRenderState(false);
+                } else if (typeof window.runFullAppInitialization === "function") {
+                    await window.runFullAppInitialization();
+                } else if (typeof window.showOpenOrderScreen === "function") {
+                    window.showOpenOrderScreen(authImpl.session);
+                }
+            }
+
+            window.showKakaoGateOverlay = function (stepMode = "login", statusMessage = "") {
+                const gate = document.getElementById("kakaoGateOverlay");
+                const loginBtn = document.getElementById("kakaoGateLoginBtn");
+                const footnote = document.getElementById("kakaoGateFootnote");
+                const phonePanel = document.getElementById("kakaoPhone4Panel");
+                const verifiedSummary = document.getElementById("kakaoVerifiedSummary");
+                const summaryTitle = document.getElementById("kakaoVerifiedSummaryTitle");
+                const summaryDesc = document.getElementById("kakaoVerifiedSummaryDesc");
+                const badge = document.getElementById("kakaoVerifiedNickBadge");
+                const statusEl = document.getElementById("kakaoGateStatus");
+
+                if (statusEl) statusEl.textContent = statusMessage || "";
+
+                let effectiveMode = stepMode;
+                if (effectiveMode === "phone4" && !authImpl.session.kakaoId) {
+                    effectiveMode = "login";
+                }
+                if (effectiveMode === "verified" && !authImpl.isPhone4Registered()) {
+                    effectiveMode = authImpl.session.kakaoId ? "phone4" : "login";
+                }
+
+                if (effectiveMode === "phone4") {
+                    if (loginBtn) loginBtn.style.display = "none";
+                    if (footnote) footnote.style.display = "none";
+                    if (verifiedSummary) verifiedSummary.style.display = "none";
+                    if (phonePanel) phonePanel.style.display = "block";
+                    const kNick = authImpl.session.kakaoNickname || "카카오 회원";
+                    if (badge) badge.textContent = `✓ 카카오 인증 완료 · ${kNick}님`;
+                    window.updatePhone4Preview();
+                    setTimeout(() => {
+                        const inp = document.getElementById("kakaoPhone4Input");
+                        if (inp) inp.focus();
+                    }, 120);
+                } else if (effectiveMode === "verified") {
+                    if (loginBtn) loginBtn.style.display = "none";
+                    if (footnote) footnote.style.display = "none";
+                    if (phonePanel) phonePanel.style.display = "none";
+                    if (verifiedSummary) verifiedSummary.style.display = "block";
+                    const ident = authImpl.session.identifier || (authImpl.session.kakaoNickname + authImpl.session.phone4);
+                    if (summaryTitle) summaryTitle.textContent = `✓ 카카오 회원 인증 완료 (${ident})`;
+                    if (summaryDesc) summaryDesc.textContent = "휴대폰 번호 뒷자리 4자리가 등록되어 정상 이용 가능한 상태입니다.";
+                } else {
+                    if (loginBtn) {
+                        loginBtn.style.display = "flex";
+                        loginBtn.disabled = false;
+                    }
+                    if (footnote) footnote.style.display = "block";
+                    if (phonePanel) phonePanel.style.display = "none";
+                    if (verifiedSummary) verifiedSummary.style.display = "none";
+                }
+
+                if (gate) gate.style.display = "flex";
+                toggleAuthSkeleton(false);
+            };
+
+            window.hideKakaoGateOverlay = function () {
+                if (!authImpl.isPhone4Registered()) {
+                    if (authImpl.session.kakaoId) {
+                        window.showKakaoGateOverlay("phone4", "예약 이용 전 휴대폰 번호 뒷자리 4자리 등록이 필요합니다.");
+                    } else {
+                        window.showKakaoGateOverlay("login", "카카오 로그인 후 이용해 주세요.");
+                    }
+                    return;
+                }
+                const gate = document.getElementById("kakaoGateOverlay");
+                if (gate) gate.style.display = "none";
+            };
+
+            window.updatePhone4Preview = function () {
+                const inp = document.getElementById("kakaoPhone4Input");
+                const preview = document.getElementById("kakaoPreviewIdentText");
+                if (!inp || !preview) return;
+                const digits = inp.value.replace(/[^0-9]/g, "").slice(0, 4);
+                if (inp.value !== digits) inp.value = digits;
+                const kNick = authImpl.session.kakaoNickname || "";
+                preview.textContent = digits.length === 4 && kNick
+                    ? `등록될 예약 식별명: ${kNick}${digits}`
+                    : `등록될 예약 식별명: ${kNick || "닉네임"} + 숫자 4자리`;
+            };
+
+            window.handleVerifiedKakaoProfile = async function (profile) {
+                const statusEl = document.getElementById("kakaoGateStatus");
+                const loginBtn = document.getElementById("kakaoGateLoginBtn");
+                const rawNick = String((profile && profile.kakaoNickname) || "").trim();
+
+                if (!rawNick || rawNick === "카카오고객" || /^카카오회원_/.test(rawNick)) {
+                    if (loginBtn) loginBtn.disabled = false;
+                    const msg = "카카오톡 닉네임이 확인되지 않았습니다. 프로필 닉네임을 확인한 뒤 다시 로그인해 주세요.";
+                    if (statusEl) statusEl.textContent = msg;
+                    window.showKakaoGateOverlay("login", msg);
+                    return;
+                }
+
+                if (loginBtn) loginBtn.disabled = true;
+                if (statusEl) statusEl.textContent = "회원 이력을 확인하는 중입니다...";
+
+                authImpl.saveSession({
+                    kakaoId: profile.kakaoId,
+                    kakaoNickname: rawNick,
+                    phone4: "",
+                    identifier: ""
+                });
+
+                const syncRes = await fetch(KAKAO_WEB_APP_URL, {
+                    method: "POST",
+                    headers: { "Content-Type": "text/plain" },
+                    body: JSON.stringify({
+                        action: "syncKakaoMember",
+                        kakaoId: profile.kakaoId,
+                        kakaoNickname: rawNick
+                    })
+                });
+                const syncText = await syncRes.text();
+                let syncData = null;
+                try { syncData = JSON.parse(syncText); } catch (e) { }
+
+                if (!syncData) {
+                    throw new Error("서버 응답을 해석하지 못했습니다.");
+                }
+
+                if (syncData.result === "blocked" || syncData.isBlocked) {
+                    const gate = document.getElementById("kakaoGateOverlay");
+                    if (gate) gate.style.display = "none";
+                    const blockedEl = document.getElementById("blockedOverlay");
+                    const reasonEl = document.getElementById("blockedReasonText");
+                    if (reasonEl && (syncData.reason || syncData.blockReason || syncData.message)) {
+                        reasonEl.textContent = syncData.reason || syncData.blockReason || syncData.message;
+                    }
+                    if (blockedEl) blockedEl.style.display = "flex";
+                    return;
+                }
+
+                const mp = syncData.memberProfile || {};
+                const validServerPhone4 = normalizePhone4(mp.phone4);
+
+                if (mp.isRegistered && validServerPhone4) {
+                    await finishAuthAndEnterApp(syncData, profile.kakaoId, rawNick, validServerPhone4);
+                    return;
+                }
+
+                authImpl.saveSession({
+                    kakaoId: profile.kakaoId,
+                    kakaoNickname: rawNick,
+                    phone4: "",
+                    identifier: ""
+                });
+                window.showKakaoGateOverlay("phone4", "픽업 안내를 위해 휴대폰 번호 뒷자리 4자리를 입력해 주세요.");
+            };
+
+            window.startKakaoLoginFlow = async function () {
+                const loginBtn = document.getElementById("kakaoGateLoginBtn");
+                const statusEl = document.getElementById("kakaoGateStatus");
+                if (loginBtn) loginBtn.disabled = true;
+                if (statusEl) statusEl.textContent = "카카오 로그인 페이지로 이동합니다...";
+
+                try {
+                    await authImpl.authorizeViaKakao();
+                } catch (err) {
+                    if (loginBtn) loginBtn.disabled = false;
+                    if (statusEl) {
+                        statusEl.textContent = (err && err.message) ? err.message : "카카오 로그인에 실패했습니다. 다시 시도해 주세요.";
+                    }
+                }
+            };
+
+            window.handleOAuthCallbackOnLandingPage = async function () {
+                const params = new URLSearchParams(window.location.search);
+                const code = params.get("code");
+                const oauthError = params.get("error");
+                const oauthErrorDesc = params.get("error_description");
+                const returnedState = params.get("state");
+
+                if (!code && !oauthError) {
+                    return false;
+                }
+
+                try {
+                    window.history.replaceState({}, document.title, authImpl.getCleanRedirectUri());
+                } catch (e) { }
+
+                if (oauthError) {
+                    window.showKakaoGateOverlay(
+                        "login",
+                        oauthErrorDesc || "카카오 로그인이 취소되었거나 실패했습니다. 다시 시도해 주세요."
+                    );
+                    return true;
+                }
+
+                try {
+                    const expectedState = sessionStorage.getItem("donkatsu_kakao_oauth_state");
+                    sessionStorage.removeItem("donkatsu_kakao_oauth_state");
+                    if (expectedState && returnedState && expectedState !== returnedState) {
+                        window.showKakaoGateOverlay("login", "보안 검증 값이 일치하지 않습니다. 다시 로그인해 주세요.");
+                        return true;
+                    }
+                } catch (e) { }
+
+                const loginBtn = document.getElementById("kakaoGateLoginBtn");
+                const statusEl = document.getElementById("kakaoGateStatus");
+                if (loginBtn) loginBtn.disabled = true;
+                if (statusEl) statusEl.textContent = "카카오 인증 정보를 확인하고 있습니다...";
+
+                try {
+                    await authImpl.ensureSDKLoaded();
+                    const profile = await authImpl.exchangeCodeAndFetchProfile(code);
+                    await window.handleVerifiedKakaoProfile(profile);
+                } catch (err) {
+                    if (loginBtn) loginBtn.disabled = false;
+                    window.showKakaoGateOverlay(
+                        "login",
+                        (err && err.message) ? err.message : "카카오 인증 처리 중 오류가 발생했습니다. 다시 시도해 주세요."
+                    );
+                }
+                return true;
+            };
+
+            window.completeKakaoRegistration = async function () {
+                const inp = document.getElementById("kakaoPhone4Input");
+                const submitBtn = document.getElementById("kakaoPhone4SubmitBtn");
+                const statusEl = document.getElementById("kakaoGateStatus");
+
+                const phone4 = normalizePhone4(inp ? inp.value : "");
+                if (!phone4) {
+                    if (statusEl) statusEl.textContent = "휴대폰 번호 뒷자리 4자리 숫자를 정확히 입력해 주세요.";
+                    if (inp) inp.focus();
+                    return;
+                }
+
+                if (!authImpl.session.kakaoId || !authImpl.session.kakaoNickname) {
+                    window.showKakaoGateOverlay("login", "카카오 인증 세션이 만료되었습니다. 다시 로그인해 주세요.");
+                    return;
+                }
+
+                if (submitBtn) submitBtn.disabled = true;
+                if (statusEl) statusEl.textContent = "회원 정보를 안전하게 등록하는 중입니다...";
+
+                const newIdent = authImpl.session.kakaoNickname + phone4;
+
+                try {
+                    const res = await fetch(KAKAO_WEB_APP_URL, {
+                        method: "POST",
+                        headers: { "Content-Type": "text/plain" },
+                        body: JSON.stringify({
+                            action: "syncKakaoMember",
+                            kakaoId: authImpl.session.kakaoId,
+                            kakaoNickname: authImpl.session.kakaoNickname,
+                            phone4: phone4,
+                            nickname: newIdent
+                        })
+                    });
+                    const text = await res.text();
+                    let data = null;
+                    try { data = JSON.parse(text); } catch (e) { }
+
+                    if (!data) {
+                        throw new Error("서버 응답을 확인할 수 없습니다.");
+                    }
+
+                    if (data.result === "blocked" || data.isBlocked) {
+                        const gate = document.getElementById("kakaoGateOverlay");
+                        if (gate) gate.style.display = "none";
+                        const blockedEl = document.getElementById("blockedOverlay");
+                        const reasonEl = document.getElementById("blockedReasonText");
+                        if (reasonEl && (data.reason || data.blockReason || data.message)) {
+                            reasonEl.textContent = data.reason || data.blockReason || data.message;
+                        }
+                        if (blockedEl) blockedEl.style.display = "flex";
+                        return;
+                    }
+
+                    if (data.result === "ok") {
+                        await finishAuthAndEnterApp(data, authImpl.session.kakaoId, authImpl.session.kakaoNickname, phone4);
+                        return;
+                    }
+
+                    throw new Error(data.message || "회원 등록 중 오류가 발생했습니다.");
+                } catch (err) {
+                    if (statusEl) statusEl.textContent = err.message || "등록에 실패했습니다. 다시 시도해 주세요.";
+                } finally {
+                    if (submitBtn) submitBtn.disabled = false;
+                }
+            };
+
+            const phoneInput = document.getElementById("kakaoPhone4Input");
+            if (phoneInput) {
+                phoneInput.addEventListener("input", window.updatePhone4Preview);
+                phoneInput.addEventListener("keydown", function (e) {
+                    if (e.key === "Enter") {
+                        e.preventDefault();
+                        window.completeKakaoRegistration();
+                    }
+                });
+            }
+
+            const isStandalonePage = !document.getElementById("kakaoAuthMountPoint");
+            if (isStandalonePage) {
+                window.addEventListener("DOMContentLoaded", async function () {
+                    authImpl.initSDK();
+                    const handledCallback = await window.handleOAuthCallbackOnLandingPage();
+                    if (handledCallback) return;
+
+                    const sess = await authImpl.restoreSession();
+                    if (authImpl.isPhone4Registered(sess) && sess.identifier) {
+                        window.showKakaoGateOverlay("verified");
+                    } else if (sess && sess.kakaoId) {
+                        window.showKakaoGateOverlay("phone4", "픽업 안내를 위해 휴대폰 번호 뒷자리 4자리를 입력해 주세요.");
+                    } else {
+                        window.showKakaoGateOverlay("login");
+                    }
+                });
+            }
+        })();
+    </script>
+</body>
+
+</html>

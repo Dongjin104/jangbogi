@@ -1,0 +1,738 @@
+const currentUser = Auth.requireLogin();
+
+// 1단계 테스트용 샘플 데이터 (나중에 Google Sheets / API로 교체 예정)
+const SAMPLE_DATES = [
+  { id: '2026-12-04', label: '12/4 (금)', fullText: '12월 4일 금요일 매장 픽업' },
+  { id: '2026-12-05', label: '12/5 (토)', fullText: '12월 5일 토요일 매장 픽업' },
+  { id: '2026-12-07', label: '12/7 (월)', fullText: '12월 7일 월요일 매장 픽업' }
+];
+
+const SAMPLE_PRODUCTS = [
+  {
+    id: 'p1',
+    dateId: '2026-12-04',
+    category: '오늘공구',
+    title: '수제 왕돈가스 & 치즈가스 세트',
+    image: 'https://via.placeholder.com/200x200?text=Donkatsu',
+    desc: '매장에서 직접 손질해 바삭하게 튀겨드리는 수제 돈가스 세트입니다. 픽업 당일 안내된 시간대에 매장으로 방문해 주세요.',
+    options: [
+      { id: 'p1-o1', name: '등심돈가스 2장', price: 9900, stock: 12 },
+      { id: 'p1-o2', name: '치즈가스 2장', price: 10900, stock: 5 }
+    ]
+  },
+  {
+    id: 'p2',
+    dateId: '2026-12-04',
+    category: '오늘공구',
+    title: '한돈 목살 제육볶음 밀키트 (600g)',
+    image: 'https://via.placeholder.com/200x200?text=MealKit',
+    desc: '신선한 한돈 목살과 특제 양념, 손질 야채가 함께 들어있어 팬에 볶기만 하면 완성됩니다.',
+    options: [
+      { id: 'p2-o1', name: '보통맛 (600g)', price: 12500, stock: 8 },
+      { id: 'p2-o2', name: '매운맛 (600g)', price: 12500, stock: 0 }
+    ]
+  },
+  {
+    id: 'p3',
+    dateId: '2026-12-04',
+    category: '과일',
+    title: '당도선별 하우스 감귤 3kg',
+    image: 'https://via.placeholder.com/200x200?text=Mandarin',
+    desc: '새콤달콤한 얇은 껍질 감귤 3kg 한 박스입니다. 소량 입고되어 조기 품절될 수 있습니다.',
+    options: [
+      { id: 'p3-o1', name: '로얄과 3kg 1박스', price: 13900, stock: 3 }
+    ]
+  },
+  {
+    id: 'p4',
+    dateId: '2026-12-05',
+    category: '오늘공구',
+    title: '진한 사골 육수 1.5L',
+    image: 'https://via.placeholder.com/200x200?text=Broth',
+    desc: '오래 고아낸 구수한 사골 육수입니다. 떡국, 만둣국, 국물 요리에 바로 활용해 보세요.',
+    options: [
+      { id: 'p4-o1', name: '1.5L 1팩', price: 6900, stock: 15 }
+    ]
+  }
+];
+
+const state = {
+  selectedDateId: SAMPLE_DATES[0].id,
+  selectedCategory: '전체',
+  searchQuery: '',
+  compactView: false,
+  activeOptionProductId: null,
+  cart: {}
+};
+
+const els = {
+  dateTabs: document.getElementById('dateTabs'),
+  selectedDateTitle: document.getElementById('selectedDateTitle'),
+  categoryTabs: document.getElementById('categoryTabs'),
+  productList: document.getElementById('productList'),
+  btnViewToggle: document.getElementById('btnViewToggle'),
+  searchBar: document.getElementById('searchBar'),
+  searchInput: document.getElementById('searchInput'),
+  btnOpenSearch: document.getElementById('btnOpenSearch'),
+  btnClearSearch: document.getElementById('btnClearSearch'),
+  cartBadge: document.getElementById('cartBadge'),
+  bottomTotalPrice: document.getElementById('bottomTotalPrice'),
+  btnOpenCart: document.getElementById('btnOpenCart'),
+  btnGoOrder: document.getElementById('btnGoOrder'),
+  btnMyInfo: document.getElementById('btnMyInfo'),
+  optionModal: document.getElementById('optionModal'),
+  optionModalTitle: document.getElementById('optionModalTitle'),
+  optionModalBody: document.getElementById('optionModalBody'),
+  btnConfirmOptionModal: document.getElementById('btnConfirmOptionModal'),
+  cartModal: document.getElementById('cartModal'),
+  cartBody: document.getElementById('cartBody'),
+  cartItemCount: document.getElementById('cartItemCount'),
+  cartModalTotal: document.getElementById('cartModalTotal'),
+  btnModalOrder: document.getElementById('btnModalOrder'),
+  detailModal: document.getElementById('detailModal'),
+  detailTitle: document.getElementById('detailTitle'),
+  detailImage: document.getElementById('detailImage'),
+  detailPrice: document.getElementById('detailPrice'),
+  detailDate: document.getElementById('detailDate'),
+  detailDesc: document.getElementById('detailDesc'),
+  infoModal: document.getElementById('infoModal'),
+  indexInfoCustomerName: document.getElementById('indexInfoCustomerName'),
+  indexInfoCustomerPhone: document.getElementById('indexInfoCustomerPhone'),
+  indexInfoCustomerAddress: document.getElementById('indexInfoCustomerAddress'),
+  btnIndexEditName: document.getElementById('btnIndexEditName'),
+  indexEditNameBox: document.getElementById('indexEditNameBox'),
+  indexInputEditName: document.getElementById('indexInputEditName'),
+  btnIndexCancelName: document.getElementById('btnIndexCancelName'),
+  btnIndexSaveName: document.getElementById('btnIndexSaveName'),
+  orderCompleteModal: document.getElementById('orderCompleteModal'),
+  completeOrderSub: document.getElementById('completeOrderSub'),
+  btnConfirmOrderComplete: document.getElementById('btnConfirmOrderComplete'),
+  btnCloseCompleteModal: document.getElementById('btnCloseCompleteModal')
+};
+
+function formatWon(num) {
+  return `${Number(num || 0).toLocaleString('ko-KR')}원`;
+}
+
+function getDateProducts(dateId) {
+  return SAMPLE_PRODUCTS.filter((p) => p.dateId === dateId);
+}
+
+function getFilteredProducts() {
+  const q = state.searchQuery.trim().toLowerCase();
+  return SAMPLE_PRODUCTS.filter((p) => {
+    const matchDate = q ? true : p.dateId === state.selectedDateId;
+    const matchCat = state.selectedCategory === '전체' || p.category === state.selectedCategory;
+    const matchQuery = !q || p.title.toLowerCase().includes(q) || p.options.some((o) => o.name.toLowerCase().includes(q));
+    return matchDate && matchCat && matchQuery;
+  });
+}
+
+function renderDateTabs() {
+  els.dateTabs.innerHTML = SAMPLE_DATES.map((d) => {
+    const count = getDateProducts(d.id).length;
+    const active = d.id === state.selectedDateId && !state.searchQuery.trim() ? 'active' : '';
+    return `
+      <button type="button" class="date-tab ${active}" data-date-id="${d.id}">
+        <span class="d-label">${d.label}</span>
+        <span class="d-count">${count}개 상품</span>
+      </button>
+    `;
+  }).join('');
+
+  const current = SAMPLE_DATES.find((d) => d.id === state.selectedDateId);
+  els.selectedDateTitle.textContent = state.searchQuery.trim()
+    ? `"${state.searchQuery.trim()}" 검색 결과`
+    : (current ? current.fullText : '');
+}
+
+function renderCategoryTabs() {
+  const dateItems = getDateProducts(state.selectedDateId);
+  const categories = ['전체', ...new Set(dateItems.map((p) => p.category))];
+
+  if (!categories.includes(state.selectedCategory)) {
+    state.selectedCategory = '전체';
+  }
+
+  els.categoryTabs.innerHTML = categories.map((cat) => {
+    const count = cat === '전체' ? dateItems.length : dateItems.filter((p) => p.category === cat).length;
+    const active = cat === state.selectedCategory ? 'active' : '';
+    return `
+      <button type="button" class="cat-tab ${active}" data-cat="${cat}">
+        ${cat} ${count}
+      </button>
+    `;
+  }).join('');
+}
+
+function renderProducts() {
+  const list = getFilteredProducts();
+  els.productList.classList.toggle('compact', state.compactView);
+
+  if (list.length === 0) {
+    els.productList.innerHTML = `<div class="empty-state">표시할 상품이 없습니다.</div>`;
+    return;
+  }
+
+  if (state.compactView) {
+    els.productList.innerHTML = list.map((product) => {
+      const totalStock = product.options.reduce((sum, o) => sum + Number(o.stock || 0), 0);
+      const minPrice = Math.min(...product.options.map((o) => Number(o.price || 0)));
+      const isAllSoldout = totalStock <= 0;
+      const selectedQty = product.options.reduce((sum, o) => sum + (state.cart[o.id]?.qty || 0), 0);
+
+      return `
+        <article class="product-card grid-card">
+          <div class="product-main-row" data-detail-id="${product.id}">
+            <img class="product-thumb" src="${product.image}" alt="${product.title}" loading="lazy" />
+            <div class="product-info">
+              <h3 class="product-title">${product.title}</h3>
+              <div class="product-price">${formatWon(minPrice)}</div>
+              <div class="product-stock ${isAllSoldout ? 'soldout' : ''}">
+                ${isAllSoldout ? '품절' : `재고 ${totalStock}개`}
+              </div>
+            </div>
+          </div>
+          ${
+            isAllSoldout
+              ? `<button type="button" class="option-select-btn is-soldout" disabled>품절</button>`
+              : `<button type="button" class="option-select-btn ${selectedQty > 0 ? 'has-qty' : ''}" data-open-options="${product.id}">
+                   ${selectedQty > 0 ? `옵션 선택 (${selectedQty}개 담김)` : '옵션 선택'}
+                 </button>`
+          }
+        </article>
+      `;
+    }).join('');
+    return;
+  }
+
+  els.productList.innerHTML = list.map((product) => {
+    const totalStock = product.options.reduce((sum, o) => sum + Number(o.stock || 0), 0);
+    const minPrice = Math.min(...product.options.map((o) => Number(o.price || 0)));
+    const isAllSoldout = totalStock <= 0;
+
+    const optionsHtml = product.options.map((opt) => {
+      const qty = state.cart[opt.id]?.qty || 0;
+      const optSoldout = Number(opt.stock || 0) <= 0;
+      return `
+        <div class="option-row">
+          <div>
+            <span class="option-name">${opt.name}</span>
+            <span class="option-sub">${formatWon(opt.price)}${optSoldout ? '' : ` · 남은수량 ${opt.stock}개`}</span>
+          </div>
+          ${
+            optSoldout
+              ? `<span class="soldout-pill">품절</span>`
+              : `
+                <div class="qty-control">
+                  <button type="button" class="qty-btn" data-action="minus" data-pid="${product.id}" data-oid="${opt.id}" ${qty <= 0 ? 'disabled' : ''}>-</button>
+                  <span class="qty-value">${qty}개</span>
+                  <button type="button" class="qty-btn" data-action="plus" data-pid="${product.id}" data-oid="${opt.id}" ${qty >= opt.stock ? 'disabled' : ''}>+</button>
+                </div>
+              `
+          }
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <article class="product-card">
+        <div class="product-main-row" data-detail-id="${product.id}">
+          <img class="product-thumb" src="${product.image}" alt="${product.title}" loading="lazy" />
+          <div class="product-info">
+            <h3 class="product-title">${product.title}</h3>
+            <div class="product-price">${formatWon(minPrice)}~</div>
+            <div class="product-stock ${isAllSoldout ? 'soldout' : ''}">
+              ${isAllSoldout ? '품절되었습니다' : `${totalStock}개 남았어요!`}
+            </div>
+          </div>
+        </div>
+        <div class="option-list">${optionsHtml}</div>
+      </article>
+    `;
+  }).join('');
+}
+
+function updateQty(productId, optionId, delta) {
+  const product = SAMPLE_PRODUCTS.find((p) => p.id === productId);
+  const option = product?.options.find((o) => o.id === optionId);
+  if (!product || !option) return;
+
+  const currentQty = state.cart[optionId]?.qty || 0;
+  const nextQty = currentQty + delta;
+
+  if (nextQty <= 0) {
+    delete state.cart[optionId];
+  } else if (nextQty <= option.stock) {
+    state.cart[optionId] = {
+      productId: product.id,
+      productTitle: product.title,
+      dateId: product.dateId,
+      optionId: option.id,
+      optionName: option.name,
+      price: option.price,
+      qty: nextQty,
+      maxStock: option.stock
+    };
+  }
+
+  renderProducts();
+  updateBottomBar();
+  if (!els.optionModal.classList.contains('hidden') && state.activeOptionProductId === productId) {
+    renderOptionModal();
+  }
+  if (!els.cartModal.classList.contains('hidden')) {
+    renderCartModal();
+  }
+}
+
+function openOptionModal(productId) {
+  const product = SAMPLE_PRODUCTS.find((p) => p.id === productId);
+  if (!product) return;
+
+  state.activeOptionProductId = productId;
+  els.optionModalTitle.textContent = product.title;
+  renderOptionModal();
+  els.optionModal.classList.remove('hidden');
+}
+
+function renderOptionModal() {
+  const product = SAMPLE_PRODUCTS.find((p) => p.id === state.activeOptionProductId);
+  if (!product || !els.optionModalBody) return;
+
+  els.optionModalBody.innerHTML = product.options.map((opt) => {
+    const qty = state.cart[opt.id]?.qty || 0;
+    const optSoldout = Number(opt.stock || 0) <= 0;
+    return `
+      <div class="option-row">
+        <div>
+          <span class="option-name">${opt.name}</span>
+          <span class="option-sub">${formatWon(opt.price)} ${optSoldout ? '(품절)' : `(재고: ${opt.stock}개)`}</span>
+        </div>
+        ${
+          optSoldout
+            ? `<span class="soldout-pill">품절</span>`
+            : `
+              <div class="qty-control">
+                <button type="button" class="qty-btn" data-action="minus" data-pid="${product.id}" data-oid="${opt.id}" ${qty <= 0 ? 'disabled' : ''}>-</button>
+                <span class="qty-value">${qty}개</span>
+                <button type="button" class="qty-btn" data-action="plus" data-pid="${product.id}" data-oid="${opt.id}" ${qty >= opt.stock ? 'disabled' : ''}>+</button>
+              </div>
+            `
+        }
+      </div>
+    `;
+  }).join('');
+}
+
+const VIEW_ICONS = {
+  grid: `
+    <svg class="view-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+      <rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.6" fill="none" stroke="currentColor" stroke-width="2" />
+      <rect x="14" y="3.5" width="6.5" height="6.5" rx="1.6" fill="none" stroke="currentColor" stroke-width="2" />
+      <rect x="3.5" y="14" width="6.5" height="6.5" rx="1.6" fill="none" stroke="currentColor" stroke-width="2" />
+      <rect x="14" y="14" width="6.5" height="6.5" rx="1.6" fill="none" stroke="currentColor" stroke-width="2" />
+    </svg>
+  `,
+  list: `
+    <svg class="view-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+      <line x1="4" y1="6" x2="20" y2="6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+      <line x1="4" y1="12" x2="20" y2="12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+      <line x1="4" y1="18" x2="20" y2="18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+    </svg>
+  `
+};
+
+function syncViewToggleButton() {
+  if (!els.btnViewToggle) return;
+  const label = state.compactView ? '1열 목록보기로 전환' : '2열 카드보기로 전환';
+  els.btnViewToggle.innerHTML = state.compactView ? VIEW_ICONS.list : VIEW_ICONS.grid;
+  els.btnViewToggle.title = label;
+  els.btnViewToggle.setAttribute('aria-label', label);
+  els.btnViewToggle.classList.toggle('is-grid', state.compactView);
+}
+
+function getCartSummary() {
+  const items = Object.values(state.cart);
+  const totalQty = items.reduce((sum, item) => sum + item.qty, 0);
+  const totalPrice = items.reduce((sum, item) => sum + item.price * item.qty, 0);
+  return { items, totalQty, totalPrice };
+}
+
+function loadCartState() {
+  try {
+    const raw = localStorage.getItem('gonggu_cart');
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return;
+
+    const restored = {};
+    parsed.forEach((item) => {
+      if (!item || !item.optionId) return;
+      const product = SAMPLE_PRODUCTS.find((p) => p.id === item.productId);
+      const option = product?.options.find((o) => o.id === item.optionId);
+      const maxStock = option ? Number(option.stock || 0) : Number(item.maxStock || item.qty || 0);
+      const safeQty = Math.min(Number(item.qty || 0), maxStock);
+
+      if (safeQty > 0) {
+        restored[item.optionId] = {
+          productId: item.productId,
+          productTitle: item.productTitle,
+          dateId: item.dateId,
+          optionId: item.optionId,
+          optionName: item.optionName,
+          price: Number(item.price || option?.price || 0),
+          qty: safeQty,
+          maxStock
+        };
+      }
+    });
+    state.cart = restored;
+  } catch (e) {
+    state.cart = {};
+  }
+}
+
+function updateBottomBar() {
+  const { totalQty, totalPrice } = getCartSummary();
+  els.cartBadge.textContent = totalQty;
+  els.bottomTotalPrice.textContent = formatWon(totalPrice);
+}
+
+function openDetailModal(productId) {
+  const product = SAMPLE_PRODUCTS.find((p) => p.id === productId);
+  const dateObj = SAMPLE_DATES.find((d) => d.id === product?.dateId);
+  if (!product) return;
+
+  const minPrice = Math.min(...product.options.map((o) => Number(o.price || 0)));
+  els.detailTitle.textContent = product.title;
+  els.detailImage.src = product.image;
+  els.detailImage.alt = product.title;
+  els.detailPrice.textContent = `${formatWon(minPrice)}~`;
+  els.detailDate.textContent = dateObj ? dateObj.fullText : '';
+  els.detailDesc.textContent = product.desc;
+  els.detailModal.classList.remove('hidden');
+}
+
+function renderCartModal() {
+  const { items, totalQty, totalPrice } = getCartSummary();
+  els.cartItemCount.textContent = totalQty;
+  els.cartModalTotal.textContent = formatWon(totalPrice);
+
+  if (items.length === 0) {
+    els.cartBody.innerHTML = `<div class="empty-state">담은 상품이 없습니다.<br />원하시는 상품의 + 버튼을 눌러 담아주세요.</div>`;
+    return;
+  }
+
+  els.cartBody.innerHTML = items.map((item) => `
+    <div class="cart-item-box">
+      <div>
+        <div class="cart-item-title">${item.productTitle}</div>
+        <div class="cart-item-sub">${item.optionName} · ${formatWon(item.price * item.qty)}</div>
+      </div>
+      <div class="qty-control">
+        <button type="button" class="qty-btn" data-action="minus" data-pid="${item.productId}" data-oid="${item.optionId}">-</button>
+        <span class="qty-value">${item.qty}개</span>
+        <button type="button" class="qty-btn" data-action="plus" data-pid="${item.productId}" data-oid="${item.optionId}" ${item.qty >= item.maxStock ? 'disabled' : ''}>+</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function saveCompletedOrderLocal(orderObj) {
+  try {
+    const raw = localStorage.getItem('gonggu_orders');
+    const parsed = raw ? JSON.parse(raw) : [];
+    const list = Array.isArray(parsed) ? parsed : [];
+    list.unshift(orderObj);
+    localStorage.setItem('gonggu_orders', JSON.stringify(list));
+  } catch (e) {
+    console.error('로컬 주문 저장 오류:', e);
+  }
+}
+
+async function handleGoOrder() {
+  const { items, totalQty, totalPrice } = getCartSummary();
+  if (totalQty < 1) {
+    if (typeof openCustomPopup === 'function') {
+      await openCustomPopup({
+        title: '안내',
+        message: '1개 이상 상품을 담아주셔야 주문할 수 있어요.',
+        confirmText: '확인'
+      });
+    }
+    return;
+  }
+
+  const customerName = currentUser?.name || '단골고객';
+  const customerPhone = currentUser?.phone || '';
+  const now = new Date();
+  const orderId = `ORD-${now.getFullYear().toString().slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${Math.floor(1000 + Math.random() * 9000)}`;
+
+  const newOrder = {
+    orderId,
+    userId: currentUser?.id || customerName,
+    customerName,
+    customerPhone,
+    deliveryType: 'pickup',
+    address: '',
+    memo: '',
+    status: '주문접수',
+    createdAt: now.toISOString(),
+    totalPrice,
+    items: items.map((item) => ({
+      ...item,
+      itemStatus: '주문접수'
+    }))
+  };
+
+  if (els.btnGoOrder) {
+    els.btnGoOrder.disabled = true;
+    els.btnGoOrder.textContent = '주문 접수 중...';
+  }
+  if (els.btnModalOrder) {
+    els.btnModalOrder.disabled = true;
+  }
+
+  try {
+    if (typeof submitOrderToSheet === 'function') {
+      await submitOrderToSheet(newOrder);
+    }
+    saveCompletedOrderLocal(newOrder);
+    state.cart = {};
+    localStorage.removeItem('gonggu_cart');
+    els.cartModal?.classList.add('hidden');
+    els.optionModal?.classList.add('hidden');
+    renderProducts();
+    updateBottomBar();
+
+    if (els.completeOrderSub) {
+      els.completeOrderSub.textContent = `주문번호 ${orderId} · 총 ${formatWon(totalPrice)}`;
+    }
+    els.orderCompleteModal?.classList.remove('hidden');
+  } catch (err) {
+    console.error('바로 주문 접수 오류:', err);
+    const errMsg = `주문 처리에 실패했습니다: ${err.message || err}`;
+    if (typeof openCustomPopup === 'function') {
+      await openCustomPopup({
+        title: '주문 오류',
+        message: errMsg,
+        confirmText: '확인'
+      });
+    }
+  } finally {
+    if (els.btnGoOrder) {
+      els.btnGoOrder.disabled = false;
+      els.btnGoOrder.innerHTML = `주문하기 (<span id="bottomTotalPrice">${formatWon(getCartSummary().totalPrice)}</span>)`;
+      els.bottomTotalPrice = document.getElementById('bottomTotalPrice');
+    }
+    if (els.btnModalOrder) {
+      els.btnModalOrder.disabled = false;
+    }
+  }
+}
+
+function openCustomPopup({ title = '안내', message = '', confirmText = '확인', cancelText = '' }) {
+  return new Promise((resolve) => {
+    const modal = document.getElementById('customPopupModal');
+    const titleEl = document.getElementById('customPopupTitle');
+    const msgEl = document.getElementById('customPopupMessage');
+    const footerEl = document.getElementById('customPopupFooter');
+    const confirmBtn = document.getElementById('btnCustomPopupConfirm');
+    const closeTopBtn = document.getElementById('btnCloseCustomPopupTop');
+
+    if (!modal || !confirmBtn || !msgEl) {
+      resolve(true);
+      return;
+    }
+
+    if (titleEl) titleEl.textContent = title;
+    msgEl.textContent = message;
+    confirmBtn.textContent = confirmText;
+
+    let cancelBtn = document.getElementById('btnCustomPopupCancel');
+    if (cancelText) {
+      if (footerEl) footerEl.style.gridTemplateColumns = '1fr 1fr';
+      if (!cancelBtn && footerEl) {
+        cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.id = 'btnCustomPopupCancel';
+        cancelBtn.className = 'btn-cancel-close';
+        footerEl.insertBefore(cancelBtn, confirmBtn);
+      }
+      if (cancelBtn) {
+        cancelBtn.textContent = cancelText;
+        cancelBtn.classList.remove('hidden');
+      }
+    } else {
+      if (footerEl) footerEl.style.gridTemplateColumns = '1fr';
+      if (cancelBtn) cancelBtn.classList.add('hidden');
+    }
+
+    modal.classList.remove('hidden');
+
+    const cleanup = (result) => {
+      modal.classList.add('hidden');
+      confirmBtn.removeEventListener('click', onConfirm);
+      cancelBtn?.removeEventListener('click', onCancel);
+      closeTopBtn?.removeEventListener('click', onCancel);
+      modal.removeEventListener('click', onBackdrop);
+      resolve(result);
+    };
+
+    const onConfirm = () => cleanup(true);
+    const onCancel = () => cleanup(false);
+    const onBackdrop = (e) => {
+      if (e.target === modal) cleanup(false);
+    };
+
+    confirmBtn.addEventListener('click', onConfirm);
+    cancelBtn?.addEventListener('click', onCancel);
+    closeTopBtn?.addEventListener('click', onCancel);
+    modal.addEventListener('click', onBackdrop);
+  });
+}
+
+function bindEvents() {
+  els.dateTabs.addEventListener('click', (e) => {
+    const btn = e.target.closest('.date-tab');
+    if (!btn) return;
+    state.searchQuery = '';
+    els.searchInput.value = '';
+    state.selectedDateId = btn.dataset.dateId;
+    renderDateTabs();
+    renderCategoryTabs();
+    renderProducts();
+  });
+
+  els.categoryTabs.addEventListener('click', (e) => {
+    const btn = e.target.closest('.cat-tab');
+    if (!btn) return;
+    state.selectedCategory = btn.dataset.cat;
+    renderCategoryTabs();
+    renderProducts();
+  });
+
+  els.btnViewToggle.addEventListener('click', () => {
+    state.compactView = !state.compactView;
+    syncViewToggleButton();
+    renderProducts();
+  });
+
+  els.btnConfirmOptionModal?.addEventListener('click', () => {
+    els.optionModal?.classList.add('hidden');
+  });
+
+  document.addEventListener('click', (e) => {
+    const optionBtn = e.target.closest('[data-open-options]');
+    if (optionBtn) {
+      openOptionModal(optionBtn.dataset.openOptions);
+      return;
+    }
+
+    const qtyBtn = e.target.closest('.qty-btn');
+    if (qtyBtn) {
+      const delta = qtyBtn.dataset.action === 'plus' ? 1 : -1;
+      updateQty(qtyBtn.dataset.pid, qtyBtn.dataset.oid, delta);
+      return;
+    }
+
+    const detailTrigger = e.target.closest('.product-main-row');
+    if (detailTrigger) {
+      openDetailModal(detailTrigger.dataset.detailId);
+      return;
+    }
+
+    const closeBtn = e.target.closest('[data-close]');
+    if (closeBtn) {
+      document.getElementById(closeBtn.dataset.close)?.classList.add('hidden');
+    }
+  });
+
+  els.btnOpenSearch.addEventListener('click', () => {
+    els.searchBar.classList.remove('hidden');
+    els.searchInput.focus();
+  });
+
+  els.btnClearSearch.addEventListener('click', () => {
+    state.searchQuery = '';
+    els.searchInput.value = '';
+    els.searchBar.classList.add('hidden');
+    renderDateTabs();
+    renderCategoryTabs();
+    renderProducts();
+  });
+
+  els.searchInput.addEventListener('input', (e) => {
+    state.searchQuery = e.target.value;
+    renderDateTabs();
+    renderProducts();
+  });
+
+  els.btnOpenCart.addEventListener('click', () => {
+    renderCartModal();
+    els.cartModal.classList.remove('hidden');
+  });
+
+  els.btnMyInfo.addEventListener('click', () => {
+    const user = (typeof currentUser !== 'undefined' && currentUser) || {};
+    if (els.indexInfoCustomerName) {
+      els.indexInfoCustomerName.textContent = user.name || '단골고객';
+    }
+    if (els.indexInfoCustomerPhone) {
+      els.indexInfoCustomerPhone.textContent = user.phone || '-';
+    }
+    if (els.indexInfoCustomerAddress) {
+      els.indexInfoCustomerAddress.textContent = user.address || '-';
+    }
+    els.indexEditNameBox?.classList.add('hidden');
+    els.infoModal.classList.remove('hidden');
+  });
+
+  els.btnIndexEditName?.addEventListener('click', () => {
+    const user = (typeof currentUser !== 'undefined' && currentUser) || {};
+    if (els.indexInputEditName) {
+      els.indexInputEditName.value = user.name || '';
+    }
+    els.indexEditNameBox?.classList.remove('hidden');
+    els.indexInputEditName?.focus();
+  });
+
+  els.btnIndexCancelName?.addEventListener('click', () => {
+    els.indexEditNameBox?.classList.add('hidden');
+  });
+
+  els.btnIndexSaveName?.addEventListener('click', () => {
+    const nextName = (els.indexInputEditName?.value || '').trim();
+    if (!nextName) return;
+    if (typeof currentUser !== 'undefined' && currentUser) {
+      currentUser.name = nextName;
+    }
+    try {
+      const saved = JSON.parse(localStorage.getItem('gonggu_user') || '{}');
+      localStorage.setItem('gonggu_user', JSON.stringify({ ...saved, name: nextName }));
+    } catch (e) {}
+    if (els.indexInfoCustomerName) {
+      els.indexInfoCustomerName.textContent = nextName;
+    }
+    els.indexEditNameBox?.classList.add('hidden');
+  });
+
+  els.btnGoOrder.addEventListener('click', handleGoOrder);
+  els.btnModalOrder.addEventListener('click', handleGoOrder);
+
+  els.btnConfirmOrderComplete?.addEventListener('click', () => {
+    location.href = 'mypage.html';
+  });
+
+  els.btnCloseCompleteModal?.addEventListener('click', () => {
+    location.href = 'mypage.html';
+  });
+}
+
+loadCartState();
+bindEvents();
+syncViewToggleButton();
+renderDateTabs();
+renderCategoryTabs();
+renderProducts();
+updateBottomBar();

@@ -1,0 +1,598 @@
+<link rel="stylesheet" href="campaigns.css" />
+
+<div id="campaigns-module" class="camp-wrap">
+  <!-- 1. 행사 목록 뷰 -->
+  <section id="camp-list-view">
+    <div class="camp-header-row">
+      <h2 class="camp-title">행사</h2>
+      <div class="camp-btn-group">
+        <button type="button" id="btn-open-reorder" class="btn-outline-blue">노출순서</button>
+        <button type="button" id="btn-open-create" class="btn-solid-blue">등록</button>
+      </div>
+    </div>
+
+    <div class="camp-filter-box">
+      <div class="date-range-row">
+        <div id="date-range-trigger" class="date-range-field">
+          <div>
+            <div class="date-range-label">수령일</div>
+            <div id="date-range-text" class="date-range-text"></div>
+          </div>
+          <span>📅</span>
+        </div>
+        <button type="button" id="btn-date-today" class="btn-today">오늘</button>
+      </div>
+
+      <div id="camp-calendar-popover" class="camp-calendar-popover" style="display:none;"></div>
+
+      <input type="text" id="filter-name" class="camp-input" placeholder="행사명" />
+      <input type="text" id="filter-product" class="camp-input" placeholder="행사상품명" />
+
+      <select id="filter-status" class="camp-select">
+        <option value="ALL">행사상태: 전체</option>
+        <option value="ACTIVE">행사중</option>
+        <option value="EXPOSED">노출중</option>
+        <option value="ENDED">행사종료</option>
+      </select>
+
+      <div class="filter-actions">
+        <button type="button" id="btn-filter-reset" class="btn-reset">초기화</button>
+        <button type="button" id="btn-filter-search" class="btn-search">검색</button>
+      </div>
+    </div>
+
+    <div id="camp-result-count" class="camp-result-count">검색결과 0</div>
+    <div id="camp-card-list"></div>
+    <div id="camp-pagination" class="camp-pagination"></div>
+  </section>
+
+  <!-- 2. 행사 노출순서 뷰 -->
+  <section id="camp-reorder-view" style="display:none;">
+    <div class="camp-header-row">
+      <h2 class="camp-title">행사 노출순서</h2>
+      <button type="button" data-back="list" class="btn-outline-blue">목록으로</button>
+    </div>
+    <div class="subview-card">
+      <label class="camp-check-row" style="font-weight:700;">
+        <input type="checkbox" id="reorder-manual-toggle" />
+        <span>노출순서 직접 설정</span>
+      </label>
+      <p class="camp-help-text">
+        고객 주문서 상단에 노출되는 행사 순서를 원하는 대로 설정할 수 있습니다. 설정하지 않으면 매장 설정의 수령일 기준으로 자동 정렬됩니다.
+      </p>
+      <p class="camp-sub-note">
+        ※ 행사중·노출중인 행사만 표시되며, 변경한 순서는 바로 반영됩니다.
+      </p>
+    </div>
+    <div id="reorder-list-container"></div>
+    <div class="subview-footer-bar">
+      <button type="button" id="btn-reorder-reset" class="btn-reset-pink">초기화</button>
+      <button type="button" id="btn-reorder-save" class="btn-search">저장</button>
+    </div>
+  </section>
+
+  <!-- 3. 행사 등록 / 수정 뷰 -->
+  <section id="camp-form-view" style="display:none;">
+    <div class="camp-header-row">
+      <h2 id="camp-form-title" class="camp-title">행사 등록</h2>
+      <button type="button" data-back="list" class="btn-outline-blue">목록으로</button>
+    </div>
+
+    <div id="camp-edit-actions" style="display:none;margin-bottom:14px;">
+      <div class="action-grid-3">
+        <button type="button" id="btn-act-publish" class="btn-act-blue">올리기</button>
+        <button type="button" id="btn-act-end" class="btn-act-amber">행사종료</button>
+        <button type="button" id="btn-act-delete" class="btn-act-pink">삭제</button>
+      </div>
+      <div class="action-grid-3">
+        <button type="button" id="btn-act-notice" class="btn-act-gray">행사공지 등록</button>
+        <button type="button" id="btn-act-clone" class="btn-act-gray">행사복제</button>
+        <button type="button" id="btn-act-manual-order" class="btn-act-gray">수기주문</button>
+      </div>
+    </div>
+
+    <div id="camp-notice-preview" class="subview-card notice-banner-card" style="display:none;"></div>
+
+    <div class="subview-card camp-form-stack">
+      <label class="camp-check-row" style="font-size:13px;color:#6b7280;">
+        <input type="checkbox" id="f-always" /> <span>상시판매 행사</span>
+      </label>
+      <div class="field-box">
+        <span class="field-label">행사명 <em>*</em></span>
+        <input type="text" id="f-name" class="camp-input-plain" placeholder="예: 12월8일 화요일 픽업" />
+      </div>
+      <div class="field-box">
+        <span class="field-label">수령일 <em>*</em></span>
+        <input type="date" id="f-pickup-date" class="camp-input-plain" />
+      </div>
+
+      <label class="camp-check-row"><input type="checkbox" id="f-display-name-opt" /> <span>행사일 표시명 설정</span></label>
+      <input type="text" id="f-display-name" class="camp-input" placeholder="표시명 입력 (예: 이번주 화요일 수령)" style="display:none;" />
+
+      <div class="radio-row">
+        <label><input type="radio" name="f-fulfillment" value="DELIVERY" /> 배송</label>
+        <label><input type="radio" name="f-fulfillment" value="PICKUP" checked /> 픽업</label>
+        <label><input type="radio" name="f-fulfillment" value="CHOICE" /> 고객 선택</label>
+      </div>
+
+      <label class="camp-check-row"><input type="checkbox" id="f-two-col" /> <span>2열로 상품 노출 적용</span></label>
+      <label class="camp-check-row"><input type="checkbox" id="f-min-order" /> <span>(픽업) 최소주문 금액 적용</span></label>
+      <input type="number" id="f-min-order-amt" class="camp-input" placeholder="최소주문 금액 (원)" style="display:none;" />
+
+      <label class="camp-check-row"><input type="checkbox" id="f-delivery-fee" /> <span>배송비 적용</span></label>
+      <label class="camp-check-row"><input type="checkbox" id="f-free-delivery" /> <span>무료배송 기준 적용</span></label>
+      <label class="camp-check-row"><input type="checkbox" id="f-auto-end-time" /> <span>시간 자동 종료 설정</span></label>
+      <input type="time" id="f-auto-end-time-val" class="camp-input" style="display:none;" />
+
+      <label class="camp-check-row"><input type="checkbox" id="f-auto-end-order" /> <span>주문 자동 종료 설정</span></label>
+    </div>
+
+    <div class="subview-card">
+      <div class="switch-row">
+        <strong>채팅주문 사용</strong>
+        <label class="ios-switch">
+          <input type="checkbox" id="f-chat-order" />
+          <span class="ios-slider"></span>
+        </label>
+      </div>
+      <p class="camp-help-text">
+        고객이 오픈톡방에 ‘상품 키워드 + 수량’을 입력하면 주문이 자동 접수됩니다. (예시: 메론 2, 메론 2개)
+      </p>
+    </div>
+
+    <div class="subview-card">
+      <div class="switch-row">
+        <strong>온라인 결제 활성화</strong>
+        <label class="ios-switch">
+          <input type="checkbox" id="f-online-pay" />
+          <span class="ios-slider"></span>
+        </label>
+      </div>
+      <p class="camp-help-text">
+        온라인 결제를 사용하려면 관리자에게 문의해 주세요.
+      </p>
+    </div>
+
+    <div class="subview-card camp-form-stack" style="gap:10px;">
+      <div class="switch-row">
+        <strong>주문서 노출 설정</strong>
+        <label class="ios-switch">
+          <input type="checkbox" id="f-show-sheet" checked />
+          <span class="ios-slider"></span>
+        </label>
+      </div>
+      <label class="camp-check-row"><input type="checkbox" id="f-show-stock" checked /> <span>재고 수량 표시</span></label>
+      <label class="camp-check-row"><input type="checkbox" id="f-show-sold" /> <span>판매 수량 표시</span></label>
+      <label class="camp-check-row"><input type="checkbox" id="f-extra-option" /> <span>주문서 추가 선택옵션 사용</span></label>
+    </div>
+
+    <div class="subview-card">
+      <strong>품절임박 알림 설정</strong>
+      <div style="margin-top:8px;">
+        <label class="camp-check-row"><input type="checkbox" id="f-low-stock-alert" /> <span>행사상품 품절임박 알림 사용</span></label>
+      </div>
+    </div>
+
+    <button type="button" id="btn-form-save" class="btn-search" style="width:100%;margin-bottom:10px;">저장</button>
+    <button type="button" id="btn-copy-link" class="btn-outline-blue" style="width:100%;">행사링크 복사</button>
+
+    <!-- 행사상품 관리 영역 -->
+    <div id="camp-products-section" style="display:none;margin-top:22px;">
+      <div class="prod-sec-head">
+        <div>
+          <h3 id="camp-products-count" class="prod-sec-title">행사상품 0개</h3>
+          <p class="prod-sec-sub">변경 즉시 반영됩니다.</p>
+        </div>
+        <div class="prod-sec-tools">
+          <button type="button" id="btn-toggle-detail-mode" class="tool-icon-btn">
+            <span class="tool-icon">☰</span>
+            <span id="detail-mode-label">자세히</span>
+          </button>
+          <button type="button" id="btn-toggle-prod-search" class="tool-icon-btn">
+            <span class="tool-icon">🔍</span>
+            <span>검색</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="prod-search-bar" class="prod-search-row" style="display:none;">
+        <input type="text" id="prod-search-input" class="camp-input" placeholder="상품명으로 검색" />
+        <button type="button" id="btn-prod-search-cancel" class="btn-text-blue">취소</button>
+      </div>
+
+      <div class="action-grid-3">
+        <button type="button" id="btn-prod-register" class="btn-act-blue">등록</button>
+        <button type="button" id="btn-prod-add-existing" class="btn-act-blue">추가</button>
+        <button type="button" id="btn-prod-delete-selected" class="btn-act-gray">삭제</button>
+      </div>
+      <div class="action-grid-3">
+        <button type="button" id="btn-prod-pickup-list" class="btn-act-gray">픽업리스트</button>
+        <button type="button" id="btn-prod-slip-print" class="btn-act-gray">판매전표 출력</button>
+        <button type="button" id="btn-prod-excel" class="btn-act-gray">엑셀 다운로드</button>
+      </div>
+
+      <div id="camp-product-cards"></div>
+    </div>
+  </section>
+
+  <!-- 4. 재고조정 뷰 -->
+  <section id="camp-stock-view" style="display:none;">
+    <div class="camp-header-row">
+      <h2 class="camp-title">재고 조정</h2>
+      <button type="button" data-back="list" class="btn-outline-blue">목록으로</button>
+    </div>
+    <div id="stock-campaign-header" class="subview-card"></div>
+    <div id="stock-items-list"></div>
+    <button type="button" id="btn-stock-apply" class="btn-search" style="width:100%;margin-top:12px;">재고 변경하기</button>
+  </section>
+
+  <!-- 5. 행사상품 신규 등록 뷰 -->
+  <section id="camp-prod-register-view" class="camp-subview" style="display:none;">
+    <div class="cpr-page-head">
+      <h2 class="cpr-main-title">행사상품 등록</h2>
+      <p id="cpr-campaign-sub" class="cpr-campaign-sub"></p>
+    </div>
+
+    <div class="cpr-form-sheet">
+      <div class="cpr-top-media">
+        <div class="cpr-img-box">
+          <img id="cpr-preview-img" src="" alt="" style="display:none;" />
+        </div>
+        <div class="cpr-media-actions">
+          <label for="cpr-image-file" class="cpr-btn-gray">이미지 등록</label>
+          <input type="file" id="cpr-image-file" accept="image/*" style="display:none;" />
+          <button type="button" id="btn-cpr-open-pitch-modal" class="cpr-btn-blue">판매문구</button>
+        </div>
+      </div>
+
+      <div class="cpr-stack">
+        <select id="cpr-category" class="cpr-select-box">
+          <option value="">카테고리 선택</option>
+          <option value="오늘공구">오늘공구</option>
+          <option value="정육/밀키트">정육/밀키트</option>
+          <option value="수제돈가스">수제돈가스</option>
+          <option value="과일/반찬">과일/반찬</option>
+        </select>
+
+        <input type="text" id="cpr-name" class="cpr-input-box" placeholder="상품명 *" />
+        <input type="number" id="cpr-price" class="cpr-input-box" min="0" placeholder="가격 *" />
+
+        <div class="cpr-block">
+          <label class="cpr-check-row">
+            <input type="checkbox" id="cpr-unlimited-stock" />
+            <span>재고 제한 없이 주문받기</span>
+          </label>
+          <p id="cpr-unlimited-help" class="cpr-help-text" style="display:none;">
+            재고 수량을 입력하지 않고 주문을 받습니다.<br />주문을 중단하려면 '품절'로 변경해 주세요.
+          </p>
+
+          <div id="cpr-stock-wrap" style="margin-top:10px;">
+            <input type="number" id="cpr-stock" class="cpr-input-box" min="0" placeholder="판매재고 *" />
+            <p class="cpr-help-text">입력한 판매 가능 수량 내에서 주문을 받습니다.</p>
+          </div>
+
+          <div id="cpr-stock-unlimited-box" style="display:none;margin-top:10px;">
+            <div class="cpr-readonly-box">
+              <span class="cpr-mini-label">판매재고</span>
+              <strong>재고 제한 없음</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="cpr-readonly-box cpr-select-card">
+          <span class="cpr-mini-label">면세여부 (온라인 결제 시)</span>
+          <select id="cpr-tax-type" class="cpr-bare-select">
+            <option value="TAXABLE" selected>과세상품</option>
+            <option value="TAX_FREE">면세상품</option>
+            <option value="ZERO_TAX">영세상품</option>
+          </select>
+        </div>
+
+        <!-- 상품 홍보 문구 노출 -->
+        <div class="cpr-check-section">
+          <div class="cpr-section-head">
+            <label class="cpr-check-row">
+              <input type="checkbox" id="cpr-promo-enabled" />
+              <span>상품 홍보 문구 노출</span>
+            </label>
+            <button type="button" id="btn-cpr-promo-add" class="cpr-btn-outline-blue" style="display:none;">추가</button>
+          </div>
+          <div id="cpr-promo-body" style="display:none;">
+            <div id="cpr-promo-list"></div>
+          </div>
+        </div>
+
+        <!-- 수량 할인 적용 -->
+        <div class="cpr-check-section">
+          <div class="cpr-section-head">
+            <label class="cpr-check-row">
+              <input type="checkbox" id="cpr-qty-discount-enabled" />
+              <span>수량 할인 적용</span>
+              <span id="cpr-qty-discount-summary" class="cpr-sub-hint" style="display:none;">(2개 이상 0원)</span>
+            </label>
+            <button type="button" id="btn-cpr-discount-add" class="cpr-btn-outline-blue" style="display:none;">추가</button>
+          </div>
+          <div id="cpr-discount-body" style="display:none;">
+            <div id="cpr-discount-list"></div>
+          </div>
+        </div>
+
+        <!-- 상품 옵션 사용 -->
+        <div class="cpr-check-section">
+          <div class="cpr-section-head">
+            <label class="cpr-check-row">
+              <input type="checkbox" id="cpr-option-enabled" />
+              <span>상품 옵션 사용</span>
+            </label>
+            <button type="button" id="btn-cpr-option-add" class="cpr-btn-outline-blue" style="display:none;">추가</button>
+          </div>
+          <div id="cpr-option-body" style="display:none;">
+            <div id="cpr-option-list"></div>
+          </div>
+        </div>
+
+        <!-- 최대 주문가능 수량 적용 -->
+        <div class="cpr-check-section">
+          <label class="cpr-check-row">
+            <input type="checkbox" id="cpr-max-qty-enabled" />
+            <span>최대 주문가능 수량 적용</span>
+          </label>
+          <div id="cpr-max-qty-body" style="display:none;margin-top:10px;">
+            <input type="number" id="cpr-max-qty" class="cpr-input-box" min="1" placeholder="최대 주문가능 수량 *" />
+          </div>
+        </div>
+
+        <!-- 상품 메모(내부용) -->
+        <div class="cpr-check-section">
+          <label class="cpr-check-row">
+            <input type="checkbox" id="cpr-memo-enabled" />
+            <span>상품 메모(내부용)</span>
+          </label>
+          <div id="cpr-memo-body" style="display:none;margin-top:10px;">
+            <textarea id="cpr-memo" class="cpr-input-box cpr-textarea" rows="3" placeholder="상품관리를 위한 메모를 입력해주세요. (발주, 단가 등)"></textarea>
+          </div>
+        </div>
+
+        <button type="button" id="btn-cpr-submit" class="cpr-submit-btn">등록</button>
+
+        <!-- 서식 에디터 -->
+        <div class="cpr-editor-wrap">
+          <div class="cpr-editor-toolbar">
+            <select id="cpr-ed-size" class="cpr-ed-select" aria-label="글자 크기">
+              <option value="12px" selected>12px</option>
+              <option value="14px">14px</option>
+              <option value="16px">16px</option>
+              <option value="18px">18px</option>
+              <option value="20px">20px</option>
+              <option value="24px">24px</option>
+              <option value="32px">32px</option>
+            </select>
+
+            <div style="position:relative;">
+              <button type="button" id="btn-cpr-ed-color" class="cpr-ed-btn" title="글자 색상">
+                <span id="cpr-ed-color-indicator" class="cpr-color-a">A</span>
+              </button>
+              <div id="cpr-color-palette" class="cpr-color-palette" style="display:none;"></div>
+            </div>
+
+            <button type="button" id="btn-cpr-ed-bold" class="cpr-ed-btn" title="굵게"><strong>B</strong></button>
+            <button type="button" id="btn-cpr-ed-list" class="cpr-ed-btn" title="글머리 기호">≡</button>
+
+            <div style="position:relative;">
+              <button type="button" id="btn-cpr-ed-align" class="cpr-ed-btn" title="정렬">☰</button>
+              <div id="cpr-align-menu" class="cpr-align-menu" style="display:none;">
+                <button type="button" data-align="justifyLeft">왼쪽 정렬</button>
+                <button type="button" data-align="justifyCenter">가운데 정렬</button>
+                <button type="button" data-align="justifyRight">오른쪽 정렬</button>
+                <button type="button" data-align="justifyFull">양쪽 정렬</button>
+              </div>
+            </div>
+
+            <label for="cpr-ed-img-file" class="cpr-ed-btn cpr-ed-img-btn">이미지 추가</label>
+            <input type="file" id="cpr-ed-img-file" accept="image/*" style="display:none;" />
+          </div>
+
+          <div id="cpr-editor-body" class="cpr-editor-body" contenteditable="true">
+            <p><br /></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- 빠른 수정 바텀시트 모달 -->
+<div id="quick-edit-modal" class="camp-modal-backdrop" style="display:none;">
+  <div class="camp-bottom-sheet">
+    <div class="sheet-handle"></div>
+    <div class="qe-top-row">
+      <div class="qe-prod-summary">
+        <img id="qe-thumb" class="qe-thumb" src="" alt="" />
+        <div>
+          <div id="qe-header-title" class="qe-header-title"></div>
+          <div id="qe-header-sub" class="qe-header-sub"></div>
+        </div>
+      </div>
+      <button type="button" id="btn-qe-close" class="qe-close-btn">✕</button>
+    </div>
+
+    <div class="qe-copy-row">
+      <button type="button" id="btn-qe-copy-link" class="btn-copy-yellow">상품링크 복사</button>
+      <button type="button" id="btn-qe-copy-pitch" class="btn-copy-blue">판매문구 복사</button>
+      <button type="button" id="btn-qe-full-edit" class="btn-text-blue">전체 수정 &gt;</button>
+    </div>
+
+    <div class="qe-status-grid">
+      <button type="button" id="btn-qe-hide" class="qe-toggle-card">
+        <strong>숨기기</strong>
+        <span>고객에게 안 보이게</span>
+      </button>
+      <button type="button" id="btn-qe-soldout" class="qe-toggle-card">
+        <strong>품절처리</strong>
+        <span>주문 못 받게</span>
+      </button>
+    </div>
+
+    <div class="qe-field">
+      <label>가격</label>
+      <div class="qe-input-wrap">
+        <input type="number" id="qe-price" />
+        <span>원</span>
+      </div>
+    </div>
+
+    <div class="qe-field">
+      <label>판매재고</label>
+      <div class="qe-stock-row">
+        <button type="button" id="btn-qe-stock-minus" class="qe-step-btn">-</button>
+        <input type="number" id="qe-stock" class="qe-stock-input" />
+        <button type="button" id="btn-qe-stock-plus" class="qe-step-btn">+</button>
+      </div>
+      <div id="qe-stock-meta" class="qe-stock-meta"></div>
+    </div>
+
+    <div class="qe-field">
+      <label>상품명</label>
+      <div class="qe-input-wrap">
+        <input type="text" id="qe-name" />
+      </div>
+    </div>
+
+    <div class="qe-field">
+      <label>카테고리</label>
+      <select id="qe-category" class="camp-select">
+        <option value="오늘공구">오늘공구</option>
+        <option value="수제돈가스">수제돈가스</option>
+        <option value="정육/밀키트">정육/밀키트</option>
+        <option value="과일/농산물">과일/농산물</option>
+      </select>
+    </div>
+
+    <button type="button" id="btn-qe-save" class="btn-search" style="width:100%;margin-top:8px;">저장</button>
+    <p class="qe-footnote">숨기기·품절처리는 누르면 바로 반영돼요</p>
+  </div>
+</div>
+
+<!-- 행사상품 전체 수정 모달 -->
+<div id="prod-register-modal" class="camp-modal-backdrop" style="display:none;">
+  <div class="camp-full-modal">
+    <div class="camp-header-row">
+      <h3 id="pr-modal-title" class="camp-title" style="font-size:19px;">행사상품 수정</h3>
+      <button type="button" id="btn-pr-close" class="btn-outline-blue">닫기</button>
+    </div>
+
+    <div class="pr-image-row">
+      <img id="pr-preview-img" class="pr-preview-box" src="https://placehold.co/160x160/f3f4f6/9ca3af?text=NO+IMG" alt="미리보기" />
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <label class="btn-gray-pill">
+          이미지 등록
+          <input type="file" id="pr-image-file" accept="image/*" style="display:none;" />
+        </label>
+        <button type="button" id="btn-pr-gen-pitch" class="btn-solid-blue" style="font-size:13px;padding:7px 12px;">판매문구 자동생성</button>
+      </div>
+    </div>
+
+    <div class="camp-form-stack" style="margin-top:14px;">
+      <select id="pr-category" class="camp-select">
+        <option value="오늘공구">카테고리: 오늘공구</option>
+        <option value="수제돈가스">카테고리: 수제돈가스</option>
+        <option value="정육/밀키트">카테고리: 정육/밀키트</option>
+        <option value="과일/농산물">카테고리: 과일/농산물</option>
+      </select>
+      <input type="text" id="pr-name" class="camp-input" placeholder="상품명 *" />
+      <input type="number" id="pr-price" class="camp-input" placeholder="가격 * (원)" />
+      <label class="camp-check-row"><input type="checkbox" id="pr-unlimited" /> <span>재고 제한 없이 주문받기</span></label>
+      <input type="number" id="pr-stock" class="camp-input" placeholder="판매재고 * (개)" />
+      <input type="text" id="pr-options" class="camp-input" placeholder="상품 옵션 (쉼표로 구분, 예: 화이트, 파랑, 초록)" />
+      <textarea id="pr-pitch" class="camp-input" rows="3" placeholder="상품 홍보 / 오픈톡 판매문구"></textarea>
+      <input type="text" id="pr-memo" class="camp-input" placeholder="상품 메모 (내부용)" />
+    </div>
+
+    <button type="button" id="btn-pr-submit" class="btn-search" style="width:100%;margin-top:16px;">수정 저장</button>
+  </div>
+</div>
+
+<!-- 기존 상품 추가 모달 -->
+<div id="prod-add-modal" class="camp-modal-backdrop" style="display:none;">
+  <div class="camp-full-modal">
+    <div class="camp-header-row">
+      <h3 class="camp-title" style="font-size:19px;">행사상품 추가</h3>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span id="pa-selected-count" style="font-size:13px;color:#6b7280;">0개 선택됨</span>
+        <button type="button" id="btn-pa-confirm" class="btn-solid-blue" style="padding:7px 12px;font-size:13px;">추가하기</button>
+        <button type="button" id="btn-pa-close" class="qe-close-btn">✕</button>
+      </div>
+    </div>
+
+    <div class="camp-form-stack">
+      <input type="text" id="pa-search-name" class="camp-input" placeholder="상품명 검색" />
+      <select id="pa-search-cat" class="camp-select">
+        <option value="ALL">카테고리: 전체</option>
+        <option value="오늘공구">오늘공구</option>
+        <option value="수제돈가스">수제돈가스</option>
+        <option value="정육/밀키트">정육/밀키트</option>
+        <option value="과일/농산물">과일/농산물</option>
+      </select>
+      <div class="filter-actions">
+        <button type="button" id="btn-pa-reset" class="btn-reset">초기화</button>
+        <button type="button" id="btn-pa-search" class="btn-search">검색</button>
+      </div>
+    </div>
+
+    <div id="pa-result-count" class="camp-result-count">검색결과 0</div>
+    <div id="pa-catalog-list"></div>
+  </div>
+</div>
+
+<!-- 판매문구 팝업 -->
+<div id="cpr-pitch-modal" class="camp-modal-backdrop" style="display:none;">
+  <div class="cpr-pitch-sheet" role="dialog" aria-modal="true" aria-labelledby="cpr-pitch-modal-title">
+    <div class="cpr-pitch-top">
+      <span id="cpr-pitch-modal-title" class="cpr-pitch-top-title">판매문구</span>
+      <button type="button" id="btn-cpr-pitch-close" class="cpr-pitch-close" aria-label="닫기">✕</button>
+    </div>
+
+    <div class="cpr-pitch-sec">
+      <div class="cpr-pitch-sec-head">
+        <strong>등록된 판매문구</strong>
+        <button type="button" id="btn-cpr-pitch-copy" class="cpr-pitch-copy-btn">복사</button>
+      </div>
+      <textarea id="cpr-pitch-text" class="cpr-pitch-textarea" placeholder="상품의 판매문구를 입력해주세요."></textarea>
+    </div>
+
+    <div class="cpr-pitch-tpl-card">
+      <div class="cpr-pitch-sec-head">
+        <strong>판매문구 생성 서식</strong>
+        <button type="button" id="btn-cpr-new-template" class="cpr-pitch-new-tpl">+ 새 서식 만들기</button>
+      </div>
+      <select id="cpr-pitch-select" class="cpr-pitch-select">
+        <option value="">판매문구 생성을 위한 서식을 선택해주세요.</option>
+        <option value="BASIC">오늘공구 기본 서식</option>
+        <option value="PICKUP">픽업 한정수량 서식</option>
+      </select>
+      <p class="cpr-pitch-hint">💡 서식을 선택해야 판매문구 생성이 가능해요.</p>
+      <button type="button" id="btn-cpr-pitch-generate" class="cpr-pitch-gen-btn" disabled>판매문구 생성하기</button>
+    </div>
+
+    <div class="cpr-pitch-actions">
+      <button type="button" id="btn-cpr-pitch-cancel" class="cpr-pitch-cancel-btn">닫기</button>
+      <button type="button" id="btn-cpr-pitch-save" class="cpr-pitch-save-btn">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- 범용 모달 (공지등록 / 수기주문 / 픽업리스트 / 삭제확인) -->
+<div id="camp-dialog-modal" class="camp-modal-backdrop" style="display:none;">
+  <div class="camp-center-modal">
+    <div class="camp-header-row" style="margin-bottom:10px;">
+      <h3 id="cd-title" class="camp-title" style="font-size:18px;">안내</h3>
+      <button type="button" id="btn-cd-close" class="qe-close-btn">✕</button>
+    </div>
+    <div id="cd-body"></div>
+  </div>
+</div>
+
+<!-- 토스트 알림 -->
+<div id="camp-toast" class="camp-toast" style="display:none;"></div>
+
+<script src="campaigns.js"></script>

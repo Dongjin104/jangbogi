@@ -1,0 +1,671 @@
+const currentUser = Auth.requireLogin();
+const ORDERS_STORAGE_KEY = 'gonggu_orders';
+const MYPAGE_GAS_URL = 'https://script.google.com/macros/s/AKfycby1gbK-xkntABPX__yqfG7NmMC_S3s36MtrTkTCGaNWduZ0L0YL6AnXd-oYopg7lFLlnQ/exec';
+
+// 관리자에서 이 상태로 바꾸면 손님이 취소하지 못하도록 잠금
+const LOCKED_STATUSES = ['픽업완료', '전체취소'];
+const ORDERS_PER_PAGE = 5;
+
+const mypageFilterState = {
+  activeTab: '접수',
+  searchQuery: '',
+  startDate: '',
+  endDate: '',
+  currentPage: 1,
+  allOrdersCache: [],
+  expandedOrders: {}
+};
+
+const mypageEls = {
+  btnOpenMyInfo: document.getElementById('btnOpenMyInfo'),
+  btnLogout: document.getElementById('btnLogout'),
+  orderSearchInput: document.getElementById('orderSearchInput'),
+  btnToggleDetailSearch: document.getElementById('btnToggleDetailSearch'),
+  detailSearchPanel: document.getElementById('detailSearchPanel'),
+  filterStartDate: document.getElementById('filterStartDate'),
+  filterEndDate: document.getElementById('filterEndDate'),
+  btnFilterToday: document.getElementById('btnFilterToday'),
+  btnResetDetailSearch: document.getElementById('btnResetDetailSearch'),
+  btnApplyDetailSearch: document.getElementById('btnApplyDetailSearch'),
+  statusFilterTabs: document.getElementById('statusFilterTabs'),
+  orderList: document.getElementById('myOrderList'),
+  orderPagination: document.getElementById('orderPagination'),
+  myInfoModal: document.getElementById('myInfoModal'),
+  btnCloseMyInfoTop: document.getElementById('btnCloseMyInfoTop'),
+  btnCloseMyInfoBottom: document.getElementById('btnCloseMyInfoBottom'),
+  infoCustomerName: document.getElementById('infoCustomerName'),
+  infoCustomerPhone: document.getElementById('infoCustomerPhone'),
+  infoCustomerAddress: document.getElementById('infoCustomerAddress'),
+  btnEditCustomerName: document.getElementById('btnEditCustomerName'),
+  editCustomerNameBox: document.getElementById('editCustomerNameBox'),
+  inputEditCustomerName: document.getElementById('inputEditCustomerName'),
+  btnCancelCustomerName: document.getElementById('btnCancelCustomerName'),
+  btnSaveCustomerName: document.getElementById('btnSaveCustomerName'),
+  customCancelModal: document.getElementById('customCancelModal'),
+  cancelModalTitle: document.getElementById('cancelModalTitle'),
+  cancelModalMessage: document.getElementById('cancelModalMessage'),
+  btnCloseCancelModal: document.getElementById('btnCloseCancelModal'),
+  btnCancelModalClose: document.getElementById('btnCancelModalClose'),
+  btnCancelModalConfirm: document.getElementById('btnCancelModalConfirm')
+};
+
+function formatWon(num) {
+  return `${Number(num || 0).toLocaleString('ko-KR')}원`;
+}
+
+function formatOrderDate(isoStr) {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return isoStr;
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const hours = String(d.getHours()).padStart(2, '0');
+  const mins = String(d.getMinutes()).padStart(2, '0');
+  const weeks = ['일', '월', '화', '수', '목', '금', '토'];
+  return `${year}-${month}-${day} (${weeks[d.getDay()]}) ${hours}:${mins}`;
+}
+
+function formatPickupDateLabel(dateId) {
+  if (!dateId) return '매장 픽업';
+  const m = String(dateId).match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return dateId;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const weeks = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const wShort = ['일', '월', '화', '수', '목', '금', '토'][d.getDay()];
+  return `${mm}.${dd}(${wShort}) · ${Number(m[2])}월${Number(m[3])}일 ${weeks[d.getDay()]} 픽업`;
+}
+
+function getTodayYmd() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getLocalOrders() {
+  try {
+    const raw = localStorage.getItem(ORDERS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveLocalOrders(orders) {
+  localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(orders));
+}
+
+async function loadOrdersFromSheetOrLocal() {
+  const localOrders = getLocalOrders();
+  if (!MYPAGE_GAS_URL) return localOrders;
+
+  try {
+    const res = await fetch(`${MYPAGE_GAS_URL}?action=getOrders`, { cache: 'no-store' });
+    const data = await res.json();
+    if (!data || !data.ok || !Array.isArray(data.orders)) {
+      return localOrders;
+    }
+
+    const localMap = new Map(localOrders.map((o) => [o.orderId, o]));
+    const merged = data.orders.map((sheetOrder) => {
+      const localMatch = localMap.get(sheetOrder.orderId);
+      let parsedItems = Array.isArray(sheetOrder.items) ? sheetOrder.items : [];
+
+      if (parsedItems.length === 0 && sheetOrder.itemsJson) {
+        try {
+          const j = typeof sheetOrder.itemsJson === 'string'
+            ? JSON.parse(sheetOrder.itemsJson)
+            : sheetOrder.itemsJson;
+          if (Array.isArray(j)) parsedItems = j;
+        } catch (e) {
+          parsedItems = localMatch?.items || [];
+        }
+      }
+
+      return {
+        ...localMatch,
+        ...sheetOrder,
+        items: parsedItems
+      };
+    });
+
+    saveLocalOrders(merged);
+    return merged;
+  } catch (err) {
+    console.warn('마이페이지 시트 조회 실패, 로컬 데이터 사용:', err);
+    return localOrders;
+  }
+}
+
+async function pushOrderUpdateToSheet(order) {
+  if (!MYPAGE_GAS_URL) return;
+  const res = await fetch(MYPAGE_GAS_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({
+      action: 'updateOrder',
+      orderId: order.orderId,
+      status: order.status,
+      totalPrice: Number(order.totalPrice || 0),
+      memo: order.memo || '',
+      items: Array.isArray(order.items) ? order.items : []
+    })
+  });
+  const data = await res.json();
+  if (!data || !data.ok) {
+    throw new Error(data?.message || '시트 주문 상태 반영 실패');
+  }
+}
+
+function openCustomCancelModal({ title, message, confirmLabel }) {
+  return new Promise((resolve) => {
+    const modal = mypageEls.customCancelModal;
+    if (!modal || !mypageEls.btnCancelModalConfirm) {
+      resolve(false);
+      return;
+    }
+
+    if (mypageEls.cancelModalTitle) mypageEls.cancelModalTitle.textContent = title || '주문 취소';
+    if (mypageEls.cancelModalMessage) mypageEls.cancelModalMessage.textContent = message || '취소 처리하시겠습니까?';
+    mypageEls.btnCancelModalConfirm.textContent = confirmLabel || '취소하기';
+
+    modal.classList.remove('hidden');
+
+    const cleanup = (result) => {
+      modal.classList.add('hidden');
+      mypageEls.btnCancelModalConfirm.removeEventListener('click', onConfirm);
+      mypageEls.btnCancelModalClose?.removeEventListener('click', onClose);
+      mypageEls.btnCloseCancelModal?.removeEventListener('click', onClose);
+      modal.removeEventListener('click', onBackdrop);
+      resolve(result);
+    };
+
+    const onConfirm = () => cleanup(true);
+    const onClose = () => cleanup(false);
+    const onBackdrop = (e) => {
+      if (e.target === modal) cleanup(false);
+    };
+
+    mypageEls.btnCancelModalConfirm.addEventListener('click', onConfirm);
+    mypageEls.btnCancelModalClose?.addEventListener('click', onClose);
+    mypageEls.btnCloseCancelModal?.addEventListener('click', onClose);
+    modal.addEventListener('click', onBackdrop);
+  });
+}
+
+function renderMyInfoModal() {
+  if (!currentUser) return;
+  if (mypageEls.infoCustomerName) {
+    mypageEls.infoCustomerName.textContent = currentUser.name || '단골고객';
+  }
+  if (mypageEls.infoCustomerPhone) {
+    mypageEls.infoCustomerPhone.textContent = currentUser.phone || '-';
+  }
+  if (mypageEls.infoCustomerAddress) {
+    mypageEls.infoCustomerAddress.textContent = currentUser.address || '-';
+  }
+}
+
+function canCancelOrder(order) {
+  return !LOCKED_STATUSES.includes(order.status);
+}
+
+function getOrderStatusBucket(status) {
+  const s = String(status || '').trim();
+  if (s === '픽업완료' || s === '완료') return '완료';
+  if (s === '전체취소' || s === '취소' || s === '매장취소') return '취소';
+  return '접수';
+}
+
+function getUserOrders(allOrders) {
+  return allOrders.filter((order) => {
+    if (!currentUser) return true;
+    return order.userId === currentUser.id || order.customerName === currentUser.name;
+  });
+}
+
+function matchesEventDateRange(order) {
+  const { startDate, endDate } = mypageFilterState;
+  if (!startDate && !endDate) return true;
+
+  const itemDates = Array.isArray(order.items)
+    ? order.items.map((it) => String(it.dateId || '').slice(0, 10)).filter(Boolean)
+    : [];
+  const targetDates = itemDates.length > 0
+    ? itemDates
+    : [String(order.createdAt || '').slice(0, 10)].filter(Boolean);
+
+  return targetDates.some((d) => {
+    if (startDate && d < startDate) return false;
+    if (endDate && d > endDate) return false;
+    return true;
+  });
+}
+
+function applySearchAndCounts(userOrders) {
+  const q = mypageFilterState.searchQuery.trim().toLowerCase();
+
+  const searched = userOrders.filter((order) => {
+    if (!matchesEventDateRange(order)) return false;
+    if (!q) return true;
+
+    const inOrder = String(order.orderId || '').toLowerCase().includes(q)
+      || String(order.memo || '').toLowerCase().includes(q);
+    const inItems = Array.isArray(order.items) && order.items.some((item) => {
+      return String(item.productTitle || '').toLowerCase().includes(q)
+        || String(item.optionName || '').toLowerCase().includes(q);
+    });
+    return inOrder || inItems;
+  });
+
+  const counts = { 접수: 0, 완료: 0, 취소: 0, 전체: searched.length };
+  searched.forEach((order) => {
+    const bucket = getOrderStatusBucket(order.status);
+    counts[bucket] = (counts[bucket] || 0) + 1;
+  });
+
+  Object.entries(counts).forEach(([key, count]) => {
+    const el = document.getElementById(`count-${key}`);
+    if (el) el.textContent = count;
+  });
+
+  document.querySelectorAll('#statusFilterTabs .status-tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.status === mypageFilterState.activeTab);
+  });
+
+  return searched;
+}
+
+function renderPaginationBar(totalCount) {
+  if (!mypageEls.orderPagination) return;
+  const totalPages = Math.ceil(totalCount / ORDERS_PER_PAGE);
+  if (totalPages <= 1) {
+    mypageEls.orderPagination.innerHTML = '';
+    return;
+  }
+
+  mypageEls.orderPagination.innerHTML = Array.from({ length: totalPages }, (_, idx) => {
+    const pageNum = idx + 1;
+    const active = pageNum === mypageFilterState.currentPage ? 'active' : '';
+    return `<button type="button" class="page-btn ${active}" data-page="${pageNum}">${pageNum}</button>`;
+  }).join('');
+}
+
+function renderMyOrders(allOrders) {
+  if (Array.isArray(allOrders)) {
+    mypageFilterState.allOrdersCache = allOrders;
+  }
+
+  const sourceOrders = Array.isArray(allOrders) ? allOrders : mypageFilterState.allOrdersCache;
+  const userOrders = getUserOrders(sourceOrders);
+
+  if (userOrders.length === 0) {
+    if (mypageEls.orderPagination) mypageEls.orderPagination.innerHTML = '';
+    mypageEls.orderList.innerHTML = `
+      <div class="empty-card">
+        <p>아직 주문하신 내역이 없습니다.</p>
+        <a href="index.html" class="primary-order-btn full-btn" style="display:flex; align-items:center; justify-content:center; text-decoration:none;">
+          오늘의 공구 상품 보러가기
+        </a>
+      </div>
+    `;
+    return;
+  }
+
+  const searchedOrders = applySearchAndCounts(userOrders);
+  const filteredOrders = mypageFilterState.activeTab === '전체'
+    ? searchedOrders
+    : searchedOrders.filter((order) => getOrderStatusBucket(order.status) === mypageFilterState.activeTab);
+
+  const totalPages = Math.max(1, Math.ceil(filteredOrders.length / ORDERS_PER_PAGE));
+  if (mypageFilterState.currentPage > totalPages) {
+    mypageFilterState.currentPage = 1;
+  }
+
+  const startIdx = (mypageFilterState.currentPage - 1) * ORDERS_PER_PAGE;
+  const pageOrders = filteredOrders.slice(startIdx, startIdx + ORDERS_PER_PAGE);
+  renderPaginationBar(filteredOrders.length);
+
+  if (pageOrders.length === 0) {
+    mypageEls.orderList.innerHTML = `
+      <div class="empty-card">
+        <p>주문 내역이 없습니다.</p>
+      </div>
+    `;
+    return;
+  }
+
+  mypageEls.orderList.innerHTML = pageOrders.map((order) => {
+    const isCanceled = order.status === '전체취소';
+    const isDone = order.status === '픽업완료';
+    const cancelable = canCancelOrder(order);
+    const isExpanded = !!mypageFilterState.expandedOrders[order.orderId];
+
+    let badgeClass = 'status-active';
+    if (isCanceled) badgeClass = 'status-cancel';
+    else if (isDone) badgeClass = 'status-done';
+
+    const firstDateId = (order.items || []).find((it) => it.dateId)?.dateId || '';
+    const pickupText = formatPickupDateLabel(firstDateId);
+    const deliveryLabel = order.deliveryType === 'delivery' ? '배송' : '픽업';
+
+    const activeQtySum = (order.items || []).reduce((sum, it) => {
+      if (it.itemStatus === '취소됨' || isCanceled) return sum;
+      return sum + Number(it.qty || 0);
+    }, 0);
+
+    const itemsHtml = (order.items || []).map((item, idx) => {
+      const itemCanceled = item.itemStatus === '취소됨' || isCanceled;
+      const itemPrice = Number(item.price || 0) * Number(item.qty || 0);
+      const optionPart = item.optionName ? ` [${item.optionName}]` : '';
+      const imgSrc = item.imageUrl || item.image || item.thumbUrl || '';
+      const thumbHtml = imgSrc
+        ? `<img src="${imgSrc}" alt="${item.productTitle}" class="mypage-item-thumb" />`
+        : `<span class="mypage-item-thumb-placeholder">상품</span>`;
+
+      return `
+        <div class="mypage-item-row">
+          ${thumbHtml}
+          <div class="mypage-item-info">
+            <div class="mypage-item-title ${itemCanceled ? 'canceled-text' : ''}">
+              ${item.productTitle}${optionPart}
+            </div>
+            <div class="mypage-item-meta">
+              ${item.qty}개 · ${formatWon(itemPrice)}
+            </div>
+          </div>
+          ${
+            itemCanceled
+              ? `<span class="item-canceled-tag">취소됨</span>`
+              : cancelable
+              ? `<button type="button" class="item-cancel-btn" data-action="cancel-item" data-order-id="${order.orderId}" data-item-index="${idx}">취소하기</button>`
+              : ''
+          }
+        </div>
+      `;
+    }).join('');
+
+    const detailPanelHtml = isExpanded
+      ? `
+        <div class="order-detail-panel">
+          <div class="order-detail-row">
+            <span class="order-detail-label">주문일시</span>
+            <span class="order-detail-val">${formatOrderDate(order.createdAt)}</span>
+          </div>
+          <div class="order-detail-row">
+            <span class="order-detail-label">주문유형</span>
+            <span class="order-detail-val">${deliveryLabel}</span>
+          </div>
+          <div class="order-detail-row">
+            <span class="order-detail-label">결제유형</span>
+            <span class="order-detail-val">${order.paymentType || '오프라인 결제'}</span>
+          </div>
+          <div class="order-detail-row">
+            <span class="order-detail-label">요청사항</span>
+            <span class="order-detail-val">${order.memo || '-'}</span>
+          </div>
+        </div>
+      `
+      : '';
+
+    const fullCancelBtnHtml = cancelable
+      ? `<button type="button" class="full-cancel-btn" data-action="cancel-order" data-order-id="${order.orderId}">전체 주문 취소</button>`
+      : '';
+
+    return `
+      <article class="order-card ${isCanceled ? 'is-canceled' : ''}">
+        <div class="order-card-top">
+          <strong class="order-store-name">우리동네 공동구매</strong>
+          <div class="order-top-badges">
+            <span class="pickup-chip">${deliveryLabel}</span>
+            <span class="status-badge ${badgeClass}">${order.status}</span>
+          </div>
+        </div>
+        <div class="order-pickup-line">${pickupText}</div>
+
+        <div>${itemsHtml}</div>
+
+        <div class="detail-toggle-wrap">
+          <button type="button" class="detail-toggle-link" data-action="toggle-detail" data-order-id="${order.orderId}">
+            ${isExpanded ? '상세 접기' : '상세 보기'}
+          </button>
+        </div>
+
+        ${detailPanelHtml}
+
+        <div class="order-card-bottom">
+          <span class="order-total-label">총 ${activeQtySum}개</span>
+          <strong class="order-total-val">${formatWon(order.totalPrice)}</strong>
+        </div>
+
+        ${fullCancelBtnHtml}
+      </article>
+    `;
+  }).join('');
+}
+
+async function handlePartialCancel(orderId, itemIndex) {
+  const orders = await loadOrdersFromSheetOrLocal();
+  const order = orders.find((o) => o.orderId === orderId);
+  if (!order) return;
+
+  if (!canCancelOrder(order)) {
+    UI.toast(`'${order.status}' 상태의 주문은 직접 취소할 수 없습니다.`, 'error');
+    renderMyOrders(orders);
+    return;
+  }
+
+  const targetItem = order.items[itemIndex];
+  if (!targetItem || targetItem.itemStatus === '취소됨') return;
+
+  const ok = await openCustomCancelModal({
+    title: '주문 취소',
+    message: '취소 처리하시겠습니까?',
+    confirmLabel: '취소하기'
+  });
+  if (!ok) return;
+
+  targetItem.itemStatus = '취소됨';
+
+  const activeItems = order.items.filter((it) => it.itemStatus !== '취소됨');
+  order.totalPrice = activeItems.reduce(
+    (sum, it) => sum + Number(it.price || 0) * Number(it.qty || 0),
+    0
+  );
+
+  order.status = activeItems.length === 0 ? '전체취소' : '부분취소';
+
+  saveLocalOrders(orders);
+  renderMyOrders(orders);
+
+  try {
+    await pushOrderUpdateToSheet(order);
+    UI.toast('선택하신 상품이 취소되고 시트에 반영되었습니다.', 'success');
+  } catch (err) {
+    console.error('부분취소 시트 반영 오류:', err);
+    UI.toast('화면에 반영됐지만 시트 저장에 실패했습니다.', 'error');
+  }
+}
+
+async function handleFullCancel(orderId) {
+  const orders = await loadOrdersFromSheetOrLocal();
+  const order = orders.find((o) => o.orderId === orderId);
+  if (!order) return;
+
+  if (!canCancelOrder(order)) {
+    UI.toast(`'${order.status}' 상태의 주문은 직접 취소할 수 없습니다.`, 'error');
+    renderMyOrders(orders);
+    return;
+  }
+
+  const ok = await openCustomCancelModal({
+    title: '주문 취소',
+    message: '취소 처리하시겠습니까?',
+    confirmLabel: '취소하기'
+  });
+  if (!ok) return;
+
+  order.status = '전체취소';
+  order.totalPrice = 0;
+  order.items.forEach((it) => {
+    it.itemStatus = '취소됨';
+  });
+
+  saveLocalOrders(orders);
+  renderMyOrders(orders);
+
+  try {
+    await pushOrderUpdateToSheet(order);
+    UI.toast('주문이 전체 취소되고 시트에 반영되었습니다.', 'success');
+  } catch (err) {
+    console.error('전체취소 시트 반영 오류:', err);
+    UI.toast('화면에 반영됐지만 시트 저장에 실패했습니다.', 'error');
+  }
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+  renderMyInfoModal();
+  const initialOrders = await loadOrdersFromSheetOrLocal();
+  renderMyOrders(initialOrders);
+
+  mypageEls.btnOpenMyInfo?.addEventListener('click', () => {
+    renderMyInfoModal();
+    mypageEls.myInfoModal?.classList.remove('hidden');
+  });
+
+  mypageEls.btnCloseMyInfoTop?.addEventListener('click', () => {
+    mypageEls.editCustomerNameBox?.classList.add('hidden');
+    mypageEls.myInfoModal?.classList.add('hidden');
+  });
+
+  mypageEls.btnCloseMyInfoBottom?.addEventListener('click', () => {
+    mypageEls.editCustomerNameBox?.classList.add('hidden');
+    mypageEls.myInfoModal?.classList.add('hidden');
+  });
+
+  mypageEls.myInfoModal?.addEventListener('click', (e) => {
+    if (e.target === mypageEls.myInfoModal) {
+      mypageEls.editCustomerNameBox?.classList.add('hidden');
+      mypageEls.myInfoModal.classList.add('hidden');
+    }
+  });
+
+  mypageEls.btnEditCustomerName?.addEventListener('click', () => {
+    if (mypageEls.inputEditCustomerName) {
+      mypageEls.inputEditCustomerName.value = currentUser?.name || '';
+    }
+    mypageEls.editCustomerNameBox?.classList.remove('hidden');
+    mypageEls.inputEditCustomerName?.focus();
+  });
+
+  mypageEls.btnCancelCustomerName?.addEventListener('click', () => {
+    mypageEls.editCustomerNameBox?.classList.add('hidden');
+  });
+
+  mypageEls.btnSaveCustomerName?.addEventListener('click', () => {
+    const nextName = (mypageEls.inputEditCustomerName?.value || '').trim();
+    if (!nextName) {
+      UI.toast('고객명을 입력해주세요.', 'error');
+      mypageEls.inputEditCustomerName?.focus();
+      return;
+    }
+
+    currentUser.name = nextName;
+    try {
+      const saved = JSON.parse(localStorage.getItem('gonggu_user') || '{}');
+      localStorage.setItem('gonggu_user', JSON.stringify({ ...saved, name: currentUser.name }));
+    } catch (e) {}
+
+    mypageEls.editCustomerNameBox?.classList.add('hidden');
+    renderMyInfoModal();
+    renderMyOrders();
+    UI.toast('고객명이 변경되었습니다.', 'success');
+  });
+
+  mypageEls.btnLogout?.addEventListener('click', async () => {
+    const ok = await UI.confirm({
+      title: '로그아웃',
+      message: '로그아웃 하시겠습니까?',
+      confirmText: '로그아웃',
+      cancelText: '취소',
+      danger: false
+    });
+    if (ok) {
+      Auth.logout();
+    }
+  });
+
+  mypageEls.orderSearchInput?.addEventListener('input', (e) => {
+    mypageFilterState.searchQuery = e.target.value;
+    mypageFilterState.currentPage = 1;
+    renderMyOrders();
+  });
+
+  mypageEls.btnToggleDetailSearch?.addEventListener('click', () => {
+    const isHidden = mypageEls.detailSearchPanel?.classList.toggle('hidden');
+    mypageEls.btnToggleDetailSearch.classList.toggle('active', !isHidden);
+  });
+
+  mypageEls.btnFilterToday?.addEventListener('click', () => {
+    const today = getTodayYmd();
+    if (mypageEls.filterStartDate) mypageEls.filterStartDate.value = today;
+    if (mypageEls.filterEndDate) mypageEls.filterEndDate.value = today;
+  });
+
+  mypageEls.btnResetDetailSearch?.addEventListener('click', () => {
+    mypageFilterState.searchQuery = '';
+    mypageFilterState.startDate = '';
+    mypageFilterState.endDate = '';
+    mypageFilterState.currentPage = 1;
+    if (mypageEls.orderSearchInput) mypageEls.orderSearchInput.value = '';
+    if (mypageEls.filterStartDate) mypageEls.filterStartDate.value = '';
+    if (mypageEls.filterEndDate) mypageEls.filterEndDate.value = '';
+    renderMyOrders();
+  });
+
+  mypageEls.btnApplyDetailSearch?.addEventListener('click', () => {
+    mypageFilterState.startDate = mypageEls.filterStartDate?.value || '';
+    mypageFilterState.endDate = mypageEls.filterEndDate?.value || '';
+    mypageFilterState.currentPage = 1;
+    renderMyOrders();
+  });
+
+  mypageEls.statusFilterTabs?.addEventListener('click', (e) => {
+    const tab = e.target.closest('.status-tab');
+    if (!tab) return;
+    mypageFilterState.activeTab = tab.dataset.status;
+    mypageFilterState.currentPage = 1;
+    renderMyOrders();
+  });
+
+  mypageEls.orderPagination?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-page]');
+    if (!btn) return;
+    mypageFilterState.currentPage = Number(btn.dataset.page) || 1;
+    renderMyOrders();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  mypageEls.orderList?.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-action]');
+    if (!btn) return;
+
+    const action = btn.dataset.action;
+    const orderId = btn.dataset.orderId;
+
+    if (action === 'cancel-item') {
+      const itemIndex = Number(btn.dataset.itemIndex);
+      handlePartialCancel(orderId, itemIndex);
+    } else if (action === 'cancel-order') {
+      handleFullCancel(orderId);
+    } else if (action === 'toggle-detail') {
+      mypageFilterState.expandedOrders[orderId] = !mypageFilterState.expandedOrders[orderId];
+      renderMyOrders();
+    }
+  });
+});
