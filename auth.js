@@ -35,9 +35,9 @@ const Auth = {
   getRedirectTarget() {
     const params = new URLSearchParams(location.search);
     const redirect = params.get('redirect');
-    if (!redirect) return 'index.html';
+    if (!redirect) return './';
 
-    // 하위 폴더(donkas/index.html)에서 login.html로 온 경우 경로 보정
+    // 하위 폴더(donkas/)에서 login.html로 온 경우 경로 보정
     if (location.pathname.includes('/donkas/') && !redirect.startsWith('../') && !redirect.startsWith('/')) {
       return `../${redirect}`;
     }
