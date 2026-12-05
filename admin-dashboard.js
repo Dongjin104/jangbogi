@@ -782,6 +782,18 @@ window.AdminDashboard = (() => {
     return Array.from(map.values());
   }
 
+  function getOrderDepositorName(ord, meta) {
+    if (meta && meta.depositorName) return String(meta.depositorName).trim();
+    const rawMemo = String((ord && (ord.memo || ord.customerMemo || ord.requestNote)) || '');
+    const m = rawMemo.match(/입금자[:\s]*([가-힣a-zA-Z0-9_ -]{1,20})/);
+    if (m && m[1]) return m[1].trim();
+    return String((ord && ord.customerName) || '').trim();
+  }
+
+  function isOrderPrepaid(ord, meta) {
+    return Boolean((meta && meta.prepaid) || (ord && (ord.prepaid || ord.isPaid)));
+  }
+
   function renderCustomerGroupsHtml(orders) {
     if (!orders.length) {
       return `
@@ -799,6 +811,7 @@ window.AdminDashboard = (() => {
       let waitCnt = 0, prepCnt = 0, doneCnt = 0, cancelCnt = 0;
       let activeItemCount = 0;
       let activeTotalAmount = 0;
+      let prepaidAmount = 0;
       let unpaidRemainAmount = 0;
 
       grp.orders.forEach(({ ord }) => {
@@ -825,9 +838,13 @@ window.AdminDashboard = (() => {
           });
         }
 
-        const isPrepaid = Boolean(meta.prepaid || ord.prepaid || ord.isPaid);
-        if (!canceledOrd && !isPrepaid) {
-          unpaidRemainAmount += ordActiveAmt;
+        const isPrepaid = isOrderPrepaid(ord, meta);
+        if (!canceledOrd) {
+          if (isPrepaid) {
+            prepaidAmount += ordActiveAmt;
+          } else {
+            unpaidRemainAmount += ordActiveAmt;
+          }
         }
       });
 
@@ -847,7 +864,8 @@ window.AdminDashboard = (() => {
         const isCancel = isCanceledOrder(ord);
         const isDone = isDoneOrder(ord);
         const isPrep = isPrepOrder(ord);
-        const isPrepaid = Boolean(meta.prepaid || ord.prepaid || ord.isPaid);
+        const isPrepaid = isOrderPrepaid(ord, meta);
+        const depositorName = getOrderDepositorName(ord, meta);
 
         const cardCls = isCancel ? 'is-cancel' : (isDone ? 'is-done' : (isPrep ? 'is-prep' : ''));
         let badgeCls = 'wait', badgeText = '대기';
@@ -866,6 +884,7 @@ window.AdminDashboard = (() => {
           ? 0
           : items.reduce((s, it) => s + (isItemCanceled(it) ? 0 : Number(it.qty || 1)), 0);
         const visibleAmt = isCancel ? 0 : calcActiveTotal(items);
+        const cardRemainAmt = (isCancel || isPrepaid) ? 0 : visibleAmt;
         const memoText = String(meta.orderMemo || ord.memo || ord.customerMemo || '').trim();
         const doneStamp = meta.doneAt || ord.completedAt || '';
         const cancelStamp = meta.canceledAt || ord.canceledAt || '';
@@ -949,15 +968,23 @@ window.AdminDashboard = (() => {
             </div>
 
             <div class="ql-kv-grid">
-              <span class="ql-kv-k">결제유형</span>
-              <span class="ql-kv-v"><span class="ql-pay-pill">오프라인 결제</span></span>
-
-              <span class="ql-kv-k">사전결제</span>
+              <span class="ql-kv-k">결제구분</span>
               <span class="ql-kv-v">
-                <span>${isPrepaid ? '결제완료' : '미결제'}</span>
+                <span class="ql-pay-pill">${isPrepaid ? '선입금 확인' : '현장결제'}</span>
                 <button type="button" class="ql-inline-blue-btn ${isPrepaid ? 'is-paid' : ''}" data-ql-act="togglePrepay" data-oid="${escapeHtml(oid)}">
-                  ${isPrepaid ? '결제취소' : '사전결제'}
+                  ${isPrepaid ? '선입금 취소' : '선입금 확인'}
                 </button>
+              </span>
+
+              <span class="ql-kv-k">입금자명</span>
+              <span class="ql-kv-v">
+                <span>${escapeHtml(depositorName || '-')}</span>
+                <button type="button" class="ql-sub-btn" style="height:22px;padding:0 7px;font-size:11px;" data-ql-act="editDepositor" data-oid="${escapeHtml(oid)}">수정</button>
+              </span>
+
+              <span class="ql-kv-k">현장받을돈</span>
+              <span class="ql-kv-v" style="color:${cardRemainAmt === 0 ? '#15803d' : '#ea580c'};font-weight:800;">
+                ${won(cardRemainAmt)} ${isPrepaid && !isCancel ? '(선입금 반영됨)' : ''}
               </span>
 
               ${doneStamp ? `<span class="ql-kv-k">완료일시</span><span class="ql-kv-v">${escapeHtml(doneStamp)}</span>` : ''}
@@ -1000,9 +1027,15 @@ window.AdminDashboard = (() => {
               <span class="st-cancel">취소 ${cancelCnt}</span>
             </div>
             <div class="ql-sum-row">
-              <span class="ql-sum-label">상품 ${activeItemCount}개 · 합계</span>
+              <span class="ql-sum-label">상품 ${activeItemCount}개 · 총 합계</span>
               <span class="ql-sum-val">${won(activeTotalAmount)}</span>
             </div>
+            ${prepaidAmount > 0 ? `
+              <div class="ql-sum-row">
+                <span class="ql-sum-label" style="color:#15803d;">선입금 확인됨</span>
+                <span class="ql-sum-val" style="color:#15803d;">-${won(prepaidAmount)}</span>
+              </div>
+            ` : ''}
             <div class="ql-sum-row">
               <span class="ql-sum-label">남은 현장결제</span>
               <span class="ql-sum-val remain">${won(unpaidRemainAmount)}</span>
@@ -1402,15 +1435,17 @@ window.AdminDashboard = (() => {
 
       if (act === 'togglePrepay') {
         const metaMap = readOrderMetaMap();
-        const cur = Boolean((metaMap[oid] || {}).prepaid);
-        writeOrderMeta(oid, { prepaid: !cur });
-        refreshLookupModalList();
-      } else if (act === 'editOrderMemo') {
+        const cur = Boolean((metaMap[oid] || {}).prepaid || target.prepaid);
+        const nextPrepaid = !cur;
+        writeOrderMeta(oid, { prepaid: nextPrepaid });
+        target.prepaid = nextPrepaid;
+        await persistLookupOrderChange(oid, { prepaid: nextPrepaid });
+      } else if (act === 'editDepositor') {
         const metaMap = readOrderMetaMap();
-        const curMemo = ((metaMap[oid] || {}).orderMemo) || target.memo || '';
-        const nextMemo = window.prompt('주문 메모 입력', curMemo);
-        if (nextMemo !== null) {
-          writeOrderMeta(oid, { orderMemo: nextMemo.trim() });
+        const curName = getOrderDepositorName(target, metaMap[oid] || {});
+        const nextName = window.prompt('실제 계좌이체 입금자명 입력', curName);
+        if (nextName !== null) {
+          writeOrderMeta(oid, { depositorName: nextName.trim() });
           refreshLookupModalList();
         }
       } else if (act === 'printSlip') {
