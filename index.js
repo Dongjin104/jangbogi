@@ -4,34 +4,10 @@ const CAMPAIGN_API_URL = 'https://script.google.com/macros/s/AKfycby1gbK-xkntABP
 const CART_STORAGE_KEY = 'gonggu_cart';
 const ORDERS_STORAGE_KEY = 'gonggu_orders';
 
-const SAMPLE_DATES = [
-  { id: '2026-12-04', label: '12/4 (금)', fullText: '12월 4일 금요일 매장 픽업', campaignId: 'sample-1', campaignName: '12/4 공동구매' },
-  { id: '2026-12-05', label: '12/5 (토)', fullText: '12월 5일 토요일 매장 픽업', campaignId: 'sample-2', campaignName: '12/5 공동구매' },
-  { id: '2026-12-07', label: '12/7 (월)', fullText: '12월 7일 월요일 매장 픽업', campaignId: 'sample-3', campaignName: '12/7 공동구매' }
-];
-
-const SAMPLE_PRODUCTS = [
-  {
-    id: 'p1',
-    productId: 'p1',
-    campaignId: 'sample-1',
-    campaignName: '12/4 공동구매',
-    dateId: '2026-12-04',
-    category: '오늘공구',
-    title: '수제 왕돈가스 & 치즈가스 세트',
-    image: 'https://via.placeholder.com/200x200?text=Donkatsu',
-    desc: '매장에서 직접 손질해 바삭하게 튀겨드리는 수제 돈가스 세트입니다. 픽업 당일 안내된 시간대에 매장으로 방문해 주세요.',
-    options: [
-      { id: 'p1-o1', name: '등심돈가스 2장', price: 9900, stock: 12, unlimitedStock: false },
-      { id: 'p1-o2', name: '치즈가스 2장', price: 10900, stock: 5, unlimitedStock: false }
-    ]
-  }
-];
-
 const state = {
-  dates: [...SAMPLE_DATES],
-  products: [...SAMPLE_PRODUCTS],
-  selectedDateId: SAMPLE_DATES[0].id,
+  dates: [],
+  products: [],
+  selectedDateId: '',
   selectedCategory: '전체',
   searchQuery: '',
   compactView: false,
@@ -212,8 +188,8 @@ function normalizeCampaignsData(rawCampaigns) {
 async function fetchCampaignsAndProducts() {
   state.isLoadingCampaigns = true;
   if (!CAMPAIGN_API_URL) {
-    state.dates = [...SAMPLE_DATES];
-    state.products = [...SAMPLE_PRODUCTS];
+    state.dates = [];
+    state.products = [];
     state.isLoadingCampaigns = false;
     return;
   }
@@ -223,23 +199,21 @@ async function fetchCampaignsAndProducts() {
     const data = await res.json();
     const rawList = Array.isArray(data)
       ? data
-      : (Array.isArray(data?.campaigns) ? data.campaigns : (Array.isArray(data?.data) ? data.data : null));
+      : (Array.isArray(data?.campaigns) ? data.campaigns : (Array.isArray(data?.data) ? data.data : []));
 
-    if (rawList) {
-      const normalized = normalizeCampaignsData(rawList);
-      state.dates = normalized.dates;
-      state.products = normalized.products;
-      if (state.dates.length > 0 && !state.dates.some((d) => d.id === state.selectedDateId)) {
-        state.selectedDateId = state.dates[0].id;
-      }
-    } else {
-      state.dates = [...SAMPLE_DATES];
-      state.products = [...SAMPLE_PRODUCTS];
+    const normalized = normalizeCampaignsData(rawList);
+    state.dates = normalized.dates;
+    state.products = normalized.products;
+    if (state.dates.length > 0 && !state.dates.some((d) => d.id === state.selectedDateId)) {
+      state.selectedDateId = state.dates[0].id;
+    } else if (state.dates.length === 0) {
+      state.selectedDateId = '';
     }
   } catch (err) {
-    console.warn('행사/상품 시트 조회 실패, 샘플 데이터 사용:', err);
-    state.dates = [...SAMPLE_DATES];
-    state.products = [...SAMPLE_PRODUCTS];
+    console.warn('행사/상품 시트 조회 실패:', err);
+    state.dates = [];
+    state.products = [];
+    state.selectedDateId = '';
   } finally {
     state.isLoadingCampaigns = false;
   }
