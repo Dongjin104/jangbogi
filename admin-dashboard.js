@@ -424,15 +424,15 @@ window.AdminDashboard = (() => {
   }
 
   function injectDashboardStyles() {
-  const styleId = 'd2-admin-dashboard-styles';
-  let styleEl = document.getElementById(styleId);
-  if (!styleEl) {
-    styleEl = document.createElement('style');
-    styleEl.id = styleId;
-    document.head.appendChild(styleEl);
-  }
+    const styleId = 'd2-admin-dashboard-styles';
+    let styleEl = document.getElementById(styleId);
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = styleId;
+      document.head.appendChild(styleEl);
+    }
 
-  styleEl.textContent = `
+    styleEl.textContent = `
     .d2-shell {
       display: flex;
       flex-direction: column;
@@ -1445,7 +1445,7 @@ window.AdminDashboard = (() => {
       filter: brightness(1.08);
     }    
   `;
-}
+  }
 
   function getFilteredLookupOrders() {
     const orders = Array.isArray(latestOrders) ? latestOrders : [];
@@ -2003,6 +2003,103 @@ window.AdminDashboard = (() => {
     `;
   }
 
+  function openDepositorEditModal(oid, target) {
+    const existing = document.getElementById('qlDepositorModal');
+    if (existing) existing.remove();
+
+    const metaMap = readOrderMetaMap();
+    const curName = getOrderDepositorName(target, metaMap[oid] || {});
+    const nickName = String((target && target.customerName) || '').trim();
+
+    const popup = document.createElement('div');
+    popup.id = 'qlDepositorModal';
+    popup.setAttribute('role', 'dialog');
+    popup.setAttribute('aria-modal', 'true');
+    popup.innerHTML = `
+    <div class="ql-dep-box">
+      <div class="ql-dep-head">
+        <span>실제 계좌이체 입금자명</span>
+        <button type="button" class="ql-close-btn" data-dep-close aria-label="닫기">&times;</button>
+      </div>
+      <div class="ql-dep-body">
+        <div class="ql-dep-hint">
+          은행 앱에 찍힌 실제 입금자명을 입력하세요.<br/>
+          주문 닉네임(<strong>${escapeHtml(nickName || '-')}</strong>)은 그대로 유지됩니다.
+        </div>
+        <input
+          type="text"
+          id="qlDepositorInput"
+          class="ql-dep-input"
+          value="${escapeHtml(curName)}"
+          placeholder="예: 홍길동"
+          autocomplete="off"
+        />
+        ${nickName ? `
+          <button type="button" class="ql-dep-reset-btn" data-dep-reset>
+            닉네임(${escapeHtml(nickName)})으로 되돌리기
+          </button>
+        ` : ''}
+      </div>
+      <div class="ql-dep-btns">
+        <button type="button" class="ql-dep-cancel" data-dep-close>취소</button>
+        <button type="button" class="ql-dep-save" data-dep-save>저장하기</button>
+      </div>
+    </div>
+  `;
+
+    document.body.appendChild(popup);
+
+    const input = popup.querySelector('#qlDepositorInput');
+    if (input) {
+      input.focus();
+      input.select();
+    }
+
+    const closePopup = () => {
+      document.removeEventListener('keydown', onKeyDown);
+      popup.remove();
+    };
+
+    const savePopup = () => {
+      const nextVal = String(input ? input.value : '').trim();
+      writeOrderMeta(oid, { depositorName: nextVal });
+      if (window.UI && typeof UI.toast === 'function') {
+        UI.toast('입금자명이 저장되었습니다.', 'success');
+      }
+      closePopup();
+      refreshLookupModalList();
+    };
+
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closePopup();
+      } else if (e.key === 'Enter' && document.activeElement === input) {
+        e.preventDefault();
+        savePopup();
+      }
+    };
+
+    document.addEventListener('keydown', onKeyDown);
+
+    popup.addEventListener('click', (e) => {
+      if (e.target === popup || e.target.closest('[data-dep-close]')) {
+        closePopup();
+        return;
+      }
+      if (e.target.closest('[data-dep-reset]')) {
+        if (input) {
+          input.value = nickName;
+          input.focus();
+        }
+        return;
+      }
+      if (e.target.closest('[data-dep-save]')) {
+        savePopup();
+      }
+    });
+  }
+
   function openLookupModal(initialQuery) {
     if (typeof initialQuery === 'string') lookupState.query = initialQuery;
     if (!lookupState.startDate) lookupState.startDate = toYmd(new Date());
@@ -2229,13 +2326,7 @@ window.AdminDashboard = (() => {
         writeOrderMeta(oid, { prepaidItems: nextMap });
         refreshLookupModalList();
       } else if (act === 'editDepositor') {
-        const metaMap = readOrderMetaMap();
-        const curName = getOrderDepositorName(target, metaMap[oid] || {});
-        const nextName = window.prompt('실제 계좌이체 입금자명 입력', curName);
-        if (nextName !== null) {
-          writeOrderMeta(oid, { depositorName: nextName.trim() });
-          refreshLookupModalList();
-        }
+        openDepositorEditModal(oid, target);
       } else if (act === 'printSlip') {
         const summaryTxt = buildSummaryFromItems(items);
         const win = window.open('', '_blank', 'width=380,height=520');
@@ -2257,30 +2348,30 @@ window.AdminDashboard = (() => {
           if (window.UI && typeof UI.toast === 'function') UI.toast('픽업요청톡 문구를 복사했습니다.', 'success');
         } catch (err) { }
       } else if (act === 'askCancelItem') {
-      const idx = Number(btn.dataset.idx);
-      if (Number.isNaN(idx) || !items[idx]) return;
+        const idx = Number(btn.dataset.idx);
+        if (Number.isNaN(idx) || !items[idx]) return;
 
-      if (typeof openPartialCancelConfirm === 'function') {
-        openPartialCancelConfirm(oid, idx);
-        return;
-      }
+        if (typeof openPartialCancelConfirm === 'function') {
+          openPartialCancelConfirm(oid, idx);
+          return;
+        }
 
-      const itemName = items[idx].productTitle || items[idx].name || '상품';
-      const ok = window.confirm(`"${itemName}" 항목을 매장취소 처리할까요?`);
-      if (!ok) return;
+        const itemName = items[idx].productTitle || items[idx].name || '상품';
+        const ok = window.confirm(`"${itemName}" 항목을 매장취소 처리할까요?`);
+        if (!ok) return;
 
-      const nextItems = items.map((it, i) => (i === idx ? { ...it, itemStatus: '취소됨' } : it));
-      const allCanceled = nextItems.every((it) => isItemCanceled(it));
-      if (allCanceled) {
-        writeOrderMeta(oid, { canceledAt: formatFullStamp(new Date()) });
-      }
-      await persistLookupOrderChange(oid, {
-        items: nextItems,
-        itemsJson: JSON.stringify(nextItems),
-        itemsSummary: buildSummaryFromItems(nextItems),
-        totalPrice: allCanceled ? 0 : calcActiveTotal(nextItems),
-        status: allCanceled ? '전체취소' : (isDoneOrder(target) ? '완료' : (isPrepOrder(target) ? '준비' : '주문접수'))
-      });
+        const nextItems = items.map((it, i) => (i === idx ? { ...it, itemStatus: '취소됨' } : it));
+        const allCanceled = nextItems.every((it) => isItemCanceled(it));
+        if (allCanceled) {
+          writeOrderMeta(oid, { canceledAt: formatFullStamp(new Date()) });
+        }
+        await persistLookupOrderChange(oid, {
+          items: nextItems,
+          itemsJson: JSON.stringify(nextItems),
+          itemsSummary: buildSummaryFromItems(nextItems),
+          totalPrice: allCanceled ? 0 : calcActiveTotal(nextItems),
+          status: allCanceled ? '전체취소' : (isDoneOrder(target) ? '완료' : (isPrepOrder(target) ? '준비' : '주문접수'))
+        });
       } else if (act === 'pickItem') {
         const idx = Number(btn.dataset.idx);
         if (!items[idx]) return;
