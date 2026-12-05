@@ -2724,7 +2724,7 @@ body.pr-modal-open {
   cursor: pointer;
 }
 
-/* ===== 관리자 메뉴 서랍(Drawer) 전체 메뉴 강제 노출 + 2열 균형 ===== */
+/* ===== 관리자 메뉴 서랍(Drawer) 완전 새 스타일 ===== */
 .drawer-backdrop.open,
 #drawerBackdrop.open {
   background: rgba(24, 20, 18, 0.68) !important;
@@ -2734,11 +2734,9 @@ body.pr-modal-open {
 #drawerPanel.drawer-panel,
 .drawer-panel,
 aside.drawer-panel {
-  width: min(360px, 90vw) !important;
+  width: min(356px, 90vw) !important;
   max-width: 90vw !important;
-  background:
-    radial-gradient(circle at 85% 18%, rgba(184, 131, 58, 0.08), transparent 45%),
-    #f4efe6 !important;
+  background: #f4efe6 !important;
   color: #181412 !important;
   border-right: 1px solid rgba(24, 20, 18, 0.14) !important;
   box-shadow: 24px 0 64px rgba(24, 20, 18, 0.34) !important;
@@ -2749,7 +2747,7 @@ aside.drawer-panel {
   overflow: hidden !important;
 }
 
-/* 1) 상단 다크 에스프레소 헤더 */
+/* 상단 다크 헤더 */
 .drawer-panel .drawer-head,
 #drawerPanel .drawer-head,
 aside.drawer-panel .drawer-head {
@@ -2763,7 +2761,6 @@ aside.drawer-panel .drawer-head {
   align-items: center !important;
   justify-content: space-between !important;
   gap: 10px !important;
-  box-shadow: 0 10px 24px -14px rgba(24, 20, 18, 0.6) !important;
 }
 
 .drawer-panel .drawer-head::before,
@@ -2794,16 +2791,16 @@ aside.drawer-panel .drawer-head {
   font-weight: 700 !important;
 }
 
-/* 2) 메뉴 리스트: 숨김 메뉴도 강제로 보이게 하여 2열을 빈틈없이 채움 */
+/* 메뉴 영역: 2열 카드 배치 (숨김 항목 강제 노출 제거) */
 .drawer-panel .drawer-nav-list,
 #drawerPanel .drawer-nav-list {
   flex: 1 1 auto !important;
   overflow-y: auto !important;
-  padding: 14px 14px 18px !important;
+  padding: 14px !important;
   display: grid !important;
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  grid-auto-rows: 46px !important;
-  gap: 8px !important;
+  grid-auto-rows: 54px !important;
+  gap: 10px !important;
   align-content: start !important;
 }
 
@@ -2817,36 +2814,26 @@ aside.drawer-panel .drawer-head {
 .drawer-panel .drawer-nav-item,
 #drawerPanel .drawer-nav-item,
 .drawer-panel button[data-menu],
-#drawerPanel button[data-menu],
-.drawer-panel .drawer-nav-list [hidden],
-#drawerPanel .drawer-nav-list [hidden] {
-  display: flex !important;
-  visibility: visible !important;
-  opacity: 1 !important;
+#drawerPanel button[data-menu] {
   position: relative !important;
-  grid-column: auto !important;
-  grid-row: auto !important;
   width: 100% !important;
-  height: 46px !important;
-  min-height: 46px !important;
-  max-height: 46px !important;
-  border-radius: 12px !important;
-  padding: 0 11px 0 13px !important;
+  height: 54px !important;
+  min-height: 54px !important;
+  max-height: 54px !important;
+  border-radius: 14px !important;
+  padding: 0 14px !important;
   margin: 0 !important;
   background: #fcfaf6 !important;
   color: #241c17 !important;
   border: 1px solid rgba(24, 20, 18, 0.1) !important;
-  box-shadow: 0 3px 10px rgba(24, 20, 18, 0.04) !important;
-  font-size: 12px !important;
+  box-shadow: 0 4px 12px rgba(24, 20, 18, 0.04) !important;
+  font-size: 13px !important;
   font-weight: 700 !important;
   text-align: left !important;
+  display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  gap: 4px !important;
-  white-space: nowrap !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
-  transition: transform 0.14s ease, border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+  transition: transform 0.14s ease, border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .drawer-panel .drawer-nav-item::after,
@@ -2854,10 +2841,8 @@ aside.drawer-panel .drawer-head {
 .drawer-panel button[data-menu]::after,
 #drawerPanel button[data-menu]::after {
   content: "›";
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 16px;
   color: #a8998a;
-  flex-shrink: 0;
 }
 
 .drawer-panel .drawer-nav-item:hover,
@@ -2866,28 +2851,37 @@ aside.drawer-panel .drawer-head {
 #drawerPanel button[data-menu]:hover {
   background: #fffdf9 !important;
   border-color: rgba(184, 131, 58, 0.55) !important;
-  color: #181412 !important;
   transform: translateY(-1px);
 }
 
-/* 활성 메뉴 */
 .drawer-panel .drawer-nav-item.active,
 .drawer-panel .drawer-nav-item.is-active,
-.drawer-panel .drawer-nav-item[aria-current="page"],
 #drawerPanel .drawer-nav-item.active,
-#drawerPanel .drawer-nav-item.is-active,
-#drawerPanel .drawer-nav-item[aria-current="page"] {
+#drawerPanel .drawer-nav-item.is-active {
   background: linear-gradient(145deg, #161311 0%, #2b2119 100%) !important;
   color: #e4b775 !important;
   border: 1px solid rgba(228, 183, 117, 0.6) !important;
   font-weight: 800 !important;
-  box-shadow: 0 10px 22px -10px rgba(24, 20, 18, 0.55) !important;
 }
 
-/* 3) 하단 로그아웃 영역 */
+/* 하단 로그아웃 영역 및 버튼 차분하게 정돈 */
 .drawer-panel .drawer-footer,
 #drawerPanel .drawer-footer {
-  background: #fcfaf6 !important;
-  border-top: 1px solid rgba(24, 20, 18, 0.12) !important;
+  background: #f4efe6 !important;
+  border-top: 1px solid rgba(24, 20, 18, 0.1) !important;
   padding: 12px 14px !important;
+}
+
+#btnAdminLogout,
+.drawer-panel .drawer-logout-btn,
+#drawerPanel .drawer-logout-btn {
+  width: 100% !important;
+  height: 40px !important;
+  border-radius: 12px !important;
+  background: #fcfaf6 !important;
+  color: #8f3428 !important;
+  border: 1px solid rgba(143, 52, 40, 0.25) !important;
+  font-size: 12.5px !important;
+  font-weight: 800 !important;
+  box-shadow: none !important;
 }
