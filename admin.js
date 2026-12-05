@@ -795,15 +795,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   dom.drawerBackdrop?.addEventListener('click', closeDrawer);
 
   document.getElementById('adminBrandHomeBtn')?.addEventListener('click', async () => {
-    document.querySelectorAll('.prod-modal-backdrop').forEach((el) => el.remove());
-    document.documentElement.classList.remove('modal-scroll-locked');
-    document.body.classList.remove('modal-scroll-locked');
-    closeDrawer?.();
-    if (typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.init === 'function') {
-      AdminDashboard.init();
-    }
-    await switchMenu('dashboard');
-  });
+  document.querySelectorAll('.prod-modal-backdrop').forEach((el) => el.remove());
+  document.documentElement.classList.remove('modal-scroll-locked');
+  document.body.classList.remove('modal-scroll-locked');
+  closeDrawer?.();
+  if (typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.init === 'function') {
+    AdminDashboard.init();
+  }
+  await switchMenu('dashboard');
+  if (typeof restoreAdminTopbar === 'function') {
+    restoreAdminTopbar();
+  }
+});
 
   dom.navButtons.forEach((btn) => {
     btn.addEventListener('click', () => switchMenu(btn.dataset.menu));
@@ -2797,6 +2800,14 @@ function restoreAdminTopbar() {
   topbar.style.setProperty('position', 'sticky', 'important');
   topbar.style.setProperty('top', '0', 'important');
   topbar.style.setProperty('z-index', '30', 'important');
+
+  const inner = topbar.querySelector('.admin-topbar-inner');
+  if (inner) {
+    inner.classList.remove('hidden');
+    inner.style.setProperty('display', 'flex', 'important');
+    inner.style.setProperty('visibility', 'visible', 'important');
+    inner.style.setProperty('opacity', '1', 'important');
+  }
 }
 
 window.addEventListener('pageshow', restoreAdminTopbar);
