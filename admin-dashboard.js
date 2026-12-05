@@ -1073,9 +1073,18 @@ window.AdminDashboard = (() => {
     const target = latestOrders.find((o) => String(o.orderId) === String(orderId));
     if (!target) return;
 
-    Object.assign(target, patch);
-    if (!target.items && Array.isArray(patch.items)) {
-      target.items = patch.items;
+    const sheetStatusMap = {
+      완료: '픽업완료',
+      대기: '주문접수'
+    };
+    const nextPatch = { ...patch };
+    if (nextPatch.status && sheetStatusMap[nextPatch.status]) {
+      nextPatch.status = sheetStatusMap[nextPatch.status];
+    }
+
+    Object.assign(target, nextPatch);
+    if (!target.items && Array.isArray(nextPatch.items)) {
+      target.items = nextPatch.items;
     }
 
     try {
@@ -1106,7 +1115,7 @@ window.AdminDashboard = (() => {
           })
         );
       } catch (err) {
-        console.warn('[시트 동기화 응답 안내]', err);
+        console.warn('[시트 반영 안내]', err);
       }
     }
   }
