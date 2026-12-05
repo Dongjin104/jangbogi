@@ -1051,8 +1051,10 @@ window.AdminDashboard = (() => {
 
   function getFilteredLookupOrders() {
     const orders = Array.isArray(latestOrders) ? latestOrders : [];
-    const q = String(lookupState.query || '').trim().toLowerCase();
-    const qDigits = q.replace(/\D/g, '');
+    const rawQ = String(lookupState.query || '').trim();
+    const q = rawQ.toLowerCase();
+    const isPureDigits = /^[0-9-]+$/.test(rawQ);
+    const qDigits = isPureDigits ? rawQ.replace(/\D/g, '') : '';
     const todayYmd = toYmd(new Date());
 
     return orders.filter((ord) => {
@@ -1071,7 +1073,7 @@ window.AdminDashboard = (() => {
         if (!isDoneOrder(ord)) return false;
       }
 
-      // 3. 검색어 조건 (고객명 / 연락처 / 뒷번호 / 상품명 / 메모)
+      // 3. 검색어 조건
       if (!q) return true;
       const name = String((ord && ord.customerName) || '').toLowerCase();
       const phone = String((ord && ord.customerPhone) || '');
@@ -1081,13 +1083,18 @@ window.AdminDashboard = (() => {
         ? ord.items.map((it) => `${it.productTitle || ''} ${it.optionName || ''}`).join(' ').toLowerCase()
         : String((ord && ord.itemsSummary) || '').toLowerCase();
 
-      if (name.includes(q) || phone.toLowerCase().includes(q) || itemsTxt.includes(q) || memo.includes(q)) {
-        return true;
+      // 숫자/하이픈만 입력한 경우: 전화번호 숫자열에 포함되는지 확인
+      if (isPureDigits) {
+        return Boolean(qDigits && phoneDigits.includes(qDigits));
       }
-      if (qDigits && phoneDigits.includes(qDigits)) {
-        return true;
-      }
-      return false;
+
+      // 문자나 문자+숫자 혼합 입력한 경우: 입력한 문자열 전체가 포함되는지 확인
+      return (
+        name.includes(q) ||
+        phone.toLowerCase().includes(q) ||
+        itemsTxt.includes(q) ||
+        memo.includes(q)
+      );
     });
   }
 
@@ -1250,12 +1257,24 @@ window.AdminDashboard = (() => {
     if (!lookupState.selectedDate) {
       lookupState.selectedDate = toYmd(new Date());
     }
+    if (!lookupState.startDate) {
+      lookupState.startDate = toYmd(new Date());
+    }
+    if (!lookupState.endDate) {
+      lookupState.endDate = toYmd(new Date());
+    }
+    rangePickStep = 'idle';
+    tempStartYmd = '';
     lookupState.isOpen = true;
 
     const existing = document.getElementById('dashQuickLookupModal');
     if (existing) existing.remove();
 
     const matched = getFilteredLookupOrders();
+    const rangeBtnText = lookupState.dateMode === 'range'
+      ? formatSlashRangeText(lookupState.startDate, lookupState.endDate)
+      : '기간 선택';
+
     const modal = document.createElement('div');
     modal.id = 'dashQuickLookupModal';
     modal.className = 'ql-modal-backdrop';
@@ -1282,16 +1301,18 @@ window.AdminDashboard = (() => {
             <button type="button" id="qlBtnClearSearch" class="ql-clear-btn">지우기</button>
           </div>
 
-          <div class="ql-filter-strip">
+          <div class="ql-filter-strip" style="position:relative;">
             <button type="button" class="ql-chip-btn ${lookupState.dateMode === 'all' ? 'is-active' : ''}" data-ql-datemode="all">전체</button>
             <button type="button" class="ql-chip-btn ${lookupState.dateMode === 'today' ? 'is-active' : ''}" data-ql-datemode="today">오늘</button>
-            <input type="date" id="qlModalDateInput" class="ql-date-input" value="${escapeHtml(lookupState.selectedDate)}" aria-label="수령일 선택" />
+            <button type="button" id="qlBtnRangeToggle" class="ql-chip-btn ${lookupState.dateMode === 'range' ? 'is-active' : ''}">${escapeHtml(rangeBtnText)}</button>
 
             <div class="ql-status-seg">
               <button type="button" class="ql-seg-btn ${lookupState.statusFilter === 'all' ? 'is-active' : ''}" data-ql-status="all">전체</button>
               <button type="button" class="ql-seg-btn ${lookupState.statusFilter === 'pending' ? 'is-active' : ''}" data-ql-status="pending">미완료</button>
               <button type="button" class="ql-seg-btn ${lookupState.statusFilter === 'done' ? 'is-active' : ''}" data-ql-status="done">완료</button>
             </div>
+
+            <div id="qlRangeCalHost" style="width:100%;"></div>
           </div>
         </div>
 
@@ -1304,6 +1325,103 @@ window.AdminDashboard = (() => {
     document.documentElement.classList.add('modal-scroll-locked');
     document.body.classList.add('modal-scroll-locked');
     document.body.appendChild(modal);
+
+    const calHost = modal.querySelector('#qlRangeCalHost');
+    const rangeBtn = modal.querySelector('#qlBtnRangeToggle');
+
+    function syncRangeBtnLabel() {
+      if (!rangeBtn) return;
+      if (rangePickStep === 'pickingEnd' && tempStartYmd) {
+        rangeBtn.textContent = formatSlashRangeText(tempStartYmd, '');
+        rangeBtn.classList.add('is-active');
+      } else if (lookupState.dateMode === 'range' && lookupState.startDate) {
+        rangeBtn.textContent = formatSlashRangeText(lookupState.startDate, lookupState.endDate || lookupState.startDate);
+        rangeBtn.classList.add('is-active');
+      } else {
+        rangeBtn.textContent = '기간 선택';
+        rangeBtn.classList.remove('is-active');
+      }
+    }
+
+    function bindCalendarEvents() {
+      if (!calHost) return;
+      calHost.querySelectorAll('[data-cal-nav]').forEach((navBtn) => {
+        navBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const delta = Number(navBtn.dataset.calNav || 0);
+          calViewMonth += delta;
+          if (calViewMonth < 0) {
+            calViewMonth = 11;
+            calViewYear -= 1;
+          } else if (calViewMonth > 11) {
+            calViewMonth = 0;
+            calViewYear += 1;
+          }
+          calHost.innerHTML = renderRangeCalendarHtml();
+          bindCalendarEvents();
+        });
+      });
+
+      calHost.querySelectorAll('[data-pick-ymd]').forEach((dayBtn) => {
+        dayBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const picked = dayBtn.dataset.pickYmd;
+          if (!picked) return;
+
+          if (rangePickStep !== 'pickingEnd') {
+            // 1번째 클릭: 시작일 지정
+            rangePickStep = 'pickingEnd';
+            tempStartYmd = picked;
+            syncRangeBtnLabel();
+            calHost.innerHTML = renderRangeCalendarHtml();
+            bindCalendarEvents();
+          } else {
+            // 2번째 클릭: 종료일 확정 및 정렬(역순 클릭 보정)
+            let s = tempStartYmd || picked;
+            let eYmd = picked;
+            if (s > eYmd) {
+              const tmp = s;
+              s = eYmd;
+              eYmd = tmp;
+            }
+            lookupState.startDate = s;
+            lookupState.endDate = eYmd;
+            lookupState.dateMode = 'range';
+            rangePickStep = 'idle';
+            tempStartYmd = '';
+
+            modal.querySelectorAll('[data-ql-datemode]').forEach((b) => b.classList.remove('is-active'));
+            syncRangeBtnLabel();
+            calHost.innerHTML = '';
+            refreshLookupModalList();
+          }
+        });
+      });
+    }
+
+    rangeBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (calHost && calHost.innerHTML.trim() !== '') {
+        calHost.innerHTML = '';
+        rangePickStep = 'idle';
+        tempStartYmd = '';
+        syncRangeBtnLabel();
+        return;
+      }
+      const baseStr = lookupState.startDate || toYmd(new Date());
+      const [yNum, mNum] = baseStr.split('-').map(Number);
+      if (yNum && mNum) {
+        calViewYear = yNum;
+        calViewMonth = mNum - 1;
+      }
+      rangePickStep = 'pickingEnd';
+      tempStartYmd = '';
+      syncRangeBtnLabel();
+      if (calHost) {
+        calHost.innerHTML = renderRangeCalendarHtml();
+        bindCalendarEvents();
+      }
+    });
 
     const searchInput = modal.querySelector('#qlModalSearchInput');
     if (searchInput) {
@@ -1334,20 +1452,15 @@ window.AdminDashboard = (() => {
     modal.querySelectorAll('[data-ql-datemode]').forEach((btn) => {
       btn.addEventListener('click', () => {
         lookupState.dateMode = btn.dataset.qlDatemode || 'all';
+        rangePickStep = 'idle';
+        tempStartYmd = '';
+        if (calHost) calHost.innerHTML = '';
+        syncRangeBtnLabel();
         modal.querySelectorAll('[data-ql-datemode]').forEach((b) => {
           b.classList.toggle('is-active', b.dataset.qlDatemode === lookupState.dateMode);
         });
         refreshLookupModalList();
       });
-    });
-
-    modal.querySelector('#qlModalDateInput')?.addEventListener('change', (e) => {
-      const val = e.target.value;
-      if (!val) return;
-      lookupState.selectedDate = val;
-      lookupState.dateMode = 'date';
-      modal.querySelectorAll('[data-ql-datemode]').forEach((b) => b.classList.remove('is-active'));
-      refreshLookupModalList();
     });
 
     modal.querySelectorAll('[data-ql-status]').forEach((btn) => {
