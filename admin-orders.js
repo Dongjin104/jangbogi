@@ -1792,6 +1792,16 @@ const AdminOrders = (() => {
     const campId = (btn.dataset.campaignId || '').trim();
     const campName = (btn.dataset.campaignName || '').trim();
 
+    if (campId && window.CampaignsModule && typeof window.CampaignsModule.openCampaignById === 'function') {
+      const campaignTabBtn = document.querySelector('[data-menu="campaigns"], [data-tab="campaigns"], [data-target="campaigns"], #tabCampaigns');
+      if (campaignTabBtn instanceof HTMLElement) {
+        campaignTabBtn.click();
+      }
+      if (window.CampaignsModule.openCampaignById(campId)) {
+        return;
+      }
+    }
+
     if (directUrl) {
       window.open(directUrl, '_blank', 'noopener,noreferrer');
       return;

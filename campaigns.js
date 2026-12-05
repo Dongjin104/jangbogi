@@ -13,6 +13,149 @@
     "#4b5563", "#991b1b", "#9a3412", "#854d0e", "#166534", "#1e40af", "#5b21b6"
   ];
 
+  const CAMPAIGN_GAS_URL = "https://script.google.com/macros/s/AKfycby1gbK-xkntABPX__yqfG7NmMC_S3s36MtrTkTCGaNWduZ0L0YL6AnXd-oYopg7lFLlnQ/exec";
+
+  async function callCampaignApi(payload) {
+    if (!CAMPAIGN_GAS_URL) return null;
+    try {
+      const res = await fetch(CAMPAIGN_GAS_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      });
+      return JSON.parse(await res.text());
+    } catch (err) {
+      console.warn("행사 시트 동기화 오류:", err);
+      return null;
+    }
+  }
+
+  async function syncCampaignToSheet(camp) {
+    if (!camp) return;
+    await callCampaignApi({
+      action: "saveCampaign",
+      campaign: {
+        id: camp.id,
+        name: camp.name,
+        pickupDate: camp.pickupDate,
+        status: camp.status || "ACTIVE",
+        exposed: camp.exposed !== false,
+        manualOrder: Number(camp.manualOrder || 0),
+        fulfillment: camp.fulfillment || "PICKUP",
+        twoCol: Boolean(camp.twoCol),
+        minOrder: Boolean(camp.minOrder),
+        minOrderAmt: Number(camp.minOrderAmt || 0),
+        chatOrder: Boolean(camp.chatOrder),
+        showSheet: camp.showSheet !== false,
+        showStock: camp.showStock !== false,
+        showSold: Boolean(camp.showSold),
+        notice: camp.notice || ""
+      }
+    });
+  }
+
+  async function syncProductToSheet(campaignId, prod) {
+    if (!campaignId || !prod) return;
+    await callCampaignApi({
+      action: "saveCampaignProduct",
+      campaignId,
+      product: {
+        id: prod.id,
+        name: prod.name,
+        category: prod.category || "오늘공구",
+        price: Number(prod.price || 0),
+        stock: Number(prod.stock || 0),
+        unlimitedStock: Boolean(prod.unlimitedStock),
+        sold: Number(prod.sold || 0),
+        pending: Number(prod.pending || 0),
+        hidden: Boolean(prod.hidden),
+        soldOut: Boolean(prod.soldOut),
+        image: prod.image || DEFAULT_IMG,
+        options: Array.isArray(prod.options) ? prod.options : [],
+        optionDetails: Array.isArray(prod.optionDetails) ? prod.optionDetails : [],
+        pitch: prod.pitch || "",
+        memo: prod.memo || ""
+      }
+    });
+  }
+
+  async function deleteProductFromSheet(campaignId, productId) {
+    if (!campaignId || !productId) return;
+    await callCampaignApi({
+      action: "deleteCampaignProduct",
+      campaignId,
+      productId
+    });
+  }
+
+  async function fetchCampaignsFromSheet() {
+    if (!CAMPAIGN_GAS_URL) return;
+    try {
+      const res = await fetch(`${CAMPAIGN_GAS_URL}?action=getCampaigns`, { cache: "no-store" });
+      const data = await res.json();
+      if (data && data.ok && Array.isArray(data.campaigns)) {
+        campaigns = data.campaigns.map((c, idx) => ({
+          id: String(c.id || `c-${idx}`),
+          name: String(c.name || "공동구매 행사"),
+          pickupDate: String(c.pickupDate || "").slice(0, 10) || fmtIso(new Date()),
+          status: String(c.status || "ACTIVE"),
+          exposed: c.exposed !== false,
+          manualOrder: Number(c.manualOrder ?? idx + 1),
+          fulfillment: String(c.fulfillment || "PICKUP"),
+          twoCol: Boolean(c.twoCol),
+          minOrder: Boolean(c.minOrder),
+          minOrderAmt: Number(c.minOrderAmt || 0),
+          chatOrder: Boolean(c.chatOrder),
+          showSheet: c.showSheet !== false,
+          showStock: c.showStock !== false,
+          showSold: Boolean(c.showSold),
+          notice: String(c.notice || ""),
+          manualOrders: [],
+          products: Array.isArray(c.products) ? c.products.map((p, pIdx) => ({
+            id: String(p.id || `p-${idx}-${pIdx}`),
+            campaignId: String(c.id || `c-${idx}`),
+            name: String(p.name || ""),
+            category: String(p.category || "오늘공구"),
+            price: Number(p.price || 0),
+            stock: Number(p.stock || 0),
+            unlimitedStock: Boolean(p.unlimitedStock),
+            sold: Number(p.sold || 0),
+            pending: Number(p.pending || 0),
+            hidden: Boolean(p.hidden),
+            soldOut: Boolean(p.soldOut),
+            image: String(p.image || DEFAULT_IMG),
+            options: Array.isArray(p.options) ? p.options : [],
+            optionDetails: Array.isArray(p.optionDetails) ? p.optionDetails : [],
+            pitch: String(p.pitch || ""),
+            memo: String(p.memo || "")
+          })) : []
+        }));
+
+        const loadedProds = campaigns.flatMap((c) => c.products || []);
+        if (loadedProds.length > 0) {
+          const existingNames = new Set(catalogProducts.map((x) => x.name));
+          loadedProds.forEach((p) => {
+            if (p.name && !existingNames.has(p.name)) {
+              existingNames.add(p.name);
+              catalogProducts.push({
+                id: "cat-" + p.id,
+                name: p.name,
+                category: p.category || "오늘공구",
+                price: p.price || 0,
+                stock: p.stock || 0,
+                image: p.image || DEFAULT_IMG,
+                options: p.options || [],
+                pitch: p.pitch || ""
+              });
+            }
+          });
+        }
+      }
+    } catch (err) {
+      console.warn("행사 목록 시트 조회 실패:", err);
+    }
+  }
+
   function toDateObj(str) {
     const [y, m, d] = str.split("-").map(Number);
     return new Date(y, m - 1, d);
@@ -1067,6 +1210,7 @@
       pitch: newProduct.pitch
     });
 
+    syncProductToSheet(c.id, newProduct);
     showToast("행사상품이 등록되었습니다.");
     renderCampaignProducts();
     showView("form");
@@ -1957,17 +2101,27 @@
     });
   }
 
-  function init() {
+  async function init() {
     if (!$("campaigns-module")) return;
     bindEvents();
     currentPage = 1;
     showView("list");
     renderCampaignList();
+    await fetchCampaignsFromSheet();
+    renderCampaignList();
   }
 
-  window.CampaignsModule = { init };
+  window.CampaignsModule = {
+    init,
+    openCampaignById: (campId) => {
+      if (!campId) return false;
+      const found = campaigns.find((item) => String(item.id) === String(campId));
+      if (!found) return false;
+      openEditForm(found.id);
+      return true;
+    }
+  };
   init();
-})();
 
 // =========================================================================
 // 행사상품 등록 화면 '판매문구' 팝업 동작 (파일 맨 끝에 붙여넣기용)
