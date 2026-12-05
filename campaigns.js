@@ -2720,13 +2720,17 @@ let editingProductContext = { campaignId: null, productId: null };
       e.preventDefault();
       e.stopPropagation();
       forceHideProductEditView();
-      if (typeof window.showView === "function") {
+
+      const detailView = document.getElementById("camp-detail-view");
+      const formView = document.getElementById("camp-form-view");
+      if (detailView && detailView.dataset.wasActive === "true") {
+        detailView.style.setProperty("display", "block", "important");
+      } else if (formView && formView.dataset.wasActive === "true") {
+        formView.style.setProperty("display", "block", "important");
+      } else if (typeof window.showView === "function") {
         window.showView("list");
       }
-      const listView = document.getElementById("camp-list-view");
-      if (listView) {
-        listView.style.setProperty("display", "block", "important");
-      }
+
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
