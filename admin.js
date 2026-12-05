@@ -252,6 +252,14 @@ async function switchMenu(menuKey) {
   const targetKey = rawKey === 'phrase' || rawKey === 'phrases' ? 'promo' : rawKey;
   saveActiveAdminView(targetKey);
 
+  if (location.hash !== `#${targetKey}`) {
+    try {
+      history.replaceState(null, '', `#${targetKey}`);
+    } catch (e) {
+      location.hash = `#${targetKey}`;
+    }
+  }
+
   if (dom.views) {
     dom.views.dashboard = document.getElementById('view-dashboard') || dom.views.dashboard;
     dom.views.promo = document.getElementById('view-promo') || dom.views.promo;
@@ -335,6 +343,10 @@ async function switchMenu(menuKey) {
     }
   } else if (typeof window.onAdminMenuSwitch === 'function') {
     await window.onAdminMenuSwitch(targetKey);
+  }
+
+  if (typeof restoreAdminTopbar === 'function') {
+    restoreAdminTopbar();
   }
 }
 
