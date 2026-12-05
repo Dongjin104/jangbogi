@@ -2801,3 +2801,22 @@ function restoreAdminTopbar() {
 
 window.addEventListener('pageshow', restoreAdminTopbar);
 document.addEventListener('DOMContentLoaded', restoreAdminTopbar);
+
+function getMenuKeyFromLocationHash() {
+  const rawHash = (location.hash || '').replace(/^#/, '').trim();
+  if (!rawHash) return 'dashboard';
+  return rawHash.split('?')[0];
+}
+
+function handleAdminHashNavigation() {
+  const targetMenu = getMenuKeyFromLocationHash();
+  if (typeof switchMenu === 'function') {
+    switchMenu(targetMenu);
+  }
+  if (typeof restoreAdminTopbar === 'function') {
+    restoreAdminTopbar();
+  }
+}
+
+window.addEventListener('hashchange', handleAdminHashNavigation);
+window.addEventListener('popstate', handleAdminHashNavigation);
