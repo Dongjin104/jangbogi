@@ -319,8 +319,13 @@ function renderDateTabs() {
 
   if (!state.dates.length) {
     els.dateTabs.innerHTML = '';
-    els.selectedDateTitle.textContent = '진행 중인 공동구매 일정이 없습니다.';
-    if (els.pickupSub) els.pickupSub.textContent = '';
+    if (state.isLoadingCampaigns) {
+      els.selectedDateTitle.textContent = '공동구매 일정을 불러오는 중입니다.';
+      if (els.pickupSub) els.pickupSub.textContent = '잠시만 기다려 주세요.';
+    } else {
+      els.selectedDateTitle.textContent = '진행 중인 공동구매 일정이 없습니다.';
+      if (els.pickupSub) els.pickupSub.textContent = '';
+    }
     return;
   }
 
