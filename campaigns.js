@@ -1772,8 +1772,30 @@
       if (!file) return;
       const reader = new FileReader();
       reader.onload = (ev) => {
-        cprDraft.image = ev.target.result;
-        if ($("cpr-preview-img")) $("cpr-preview-img").src = cprDraft.image;
+        const img = new Image();
+        img.onload = () => {
+          const maxSide = 800;
+          let { width, height } = img;
+          if (width > maxSide || height > maxSide) {
+            if (width >= height) {
+              height = Math.round((height * maxSide) / width);
+              width = maxSide;
+            } else {
+              width = Math.round((width * maxSide) / height);
+              height = maxSide;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, width, height);
+          const compressed = canvas.toDataURL("image/jpeg", 0.82);
+          cprDraft.image = compressed;
+          if ($("cpr-preview-img")) $("cpr-preview-img").src = compressed;
+          showToast("이미지가 적용되었습니다.");
+        };
+        img.src = ev.target.result;
       };
       reader.readAsDataURL(file);
     });
