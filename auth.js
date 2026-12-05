@@ -25,8 +25,9 @@ const Auth = {
   requireLogin() {
     const user = this.getUser();
     if (!user) {
-      const current = encodeURIComponent(location.pathname.split('/').pop() || 'index.html');
-      location.replace(`login.html?redirect=${current}`);
+      const currentFile = location.pathname.split('/').pop() || '';
+      const redirectParam = currentFile ? `?redirect=${encodeURIComponent(currentFile)}` : '';
+      location.replace(`login.html${redirectParam}`);
       return null;
     }
     return user;
@@ -35,7 +36,7 @@ const Auth = {
   getRedirectTarget() {
     const params = new URLSearchParams(location.search);
     const redirect = params.get('redirect');
-    if (!redirect) return './';
+    if (!redirect || redirect === 'index.html' || redirect === './index.html') return './';
 
     // 하위 폴더(donkas/)에서 login.html로 온 경우 경로 보정
     if (location.pathname.includes('/donkas/') && !redirect.startsWith('../') && !redirect.startsWith('/')) {
