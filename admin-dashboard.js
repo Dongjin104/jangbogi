@@ -423,7 +423,7 @@ window.AdminDashboard = (() => {
     return container;
   }
 
-  function injectDashboardStyles() {
+function injectDashboardStyles() {
     const styleId = 'd2-admin-dashboard-styles';
     let styleEl = document.getElementById(styleId);
     if (!styleEl) {
@@ -441,12 +441,15 @@ window.AdminDashboard = (() => {
       max-width: 680px;
       margin: 0 auto;
       box-sizing: border-box;
+      color: #181412;
     }
     .d2-topbar {
-      background: #0f172a;
-      color: #ffffff;
-      border-radius: 16px;
-      padding: 14px;
+      background: linear-gradient(160deg, #161311 0%, #1d1815 65%, #282019 100%);
+      color: #fbf8f3;
+      border: 1px solid rgba(251, 248, 243, 0.13);
+      border-radius: 18px;
+      padding: 15px;
+      box-shadow: 0 18px 40px -22px rgba(24, 20, 18, 0.35);
     }
     .d2-topbar-head {
       display: flex;
@@ -465,25 +468,31 @@ window.AdminDashboard = (() => {
       margin: 0;
       font-size: 16px;
       font-weight: 800;
-      color: #ffffff;
+      color: #fbf8f3;
+      letter-spacing: -0.02em;
     }
     .d2-date-chip {
       font-size: 11px;
       font-weight: 700;
-      padding: 3px 8px;
+      padding: 3px 9px;
       border-radius: 999px;
-      background: rgba(16, 185, 129, 0.2);
-      color: #6ee7b7;
+      background: rgba(184, 131, 58, 0.2);
+      border: 1px solid rgba(228, 183, 117, 0.35);
+      color: #e4b775;
     }
     .d2-guide-btn {
-      padding: 5px 10px;
-      border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      background: rgba(255, 255, 255, 0.08);
-      color: #e2e8f0;
+      padding: 5px 11px;
+      border-radius: 9px;
+      border: 1px solid rgba(251, 248, 243, 0.18);
+      background: rgba(251, 248, 243, 0.08);
+      color: #e6dbd0;
       font-size: 11px;
       font-weight: 700;
       cursor: pointer;
+    }
+    .d2-guide-btn:hover {
+      border-color: rgba(228, 183, 117, 0.5);
+      color: #fbf8f3;
     }
     .d2-pulse-strip {
       display: grid;
@@ -491,35 +500,40 @@ window.AdminDashboard = (() => {
       gap: 8px;
     }
     .d2-pulse-cell {
-      background: rgba(255, 255, 255, 0.07);
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: #221d1a;
+      border: 1px solid rgba(251, 248, 243, 0.12);
       border-radius: 12px;
       padding: 10px 8px;
       text-align: left;
       cursor: pointer;
-      color: #ffffff;
+      color: #fbf8f3;
+      transition: border-color 0.15s ease, transform 0.12s ease;
+    }
+    .d2-pulse-cell:hover {
+      border-color: rgba(228, 183, 117, 0.45);
     }
     .d2-pulse-k {
       font-size: 11px;
-      color: #94a3b8;
+      color: #c2b5a8;
       margin-bottom: 4px;
     }
     .d2-pulse-v {
       font-size: 14px;
       font-weight: 800;
-      color: #ffffff;
+      color: #fbf8f3;
     }
-    .d2-pulse-v.mint { color: #34d399; }
-    .d2-pulse-v.alert { color: #fbbf24; }
+    .d2-pulse-v.mint { color: #e4b775; }
+    .d2-pulse-v.alert { color: #f3a86b; }
 
     .d2-quick-lookup-bar {
       display: flex;
       align-items: center;
       gap: 8px;
-      background: #ffffff;
-      border: 1px solid #cbd5e1;
+      background: #fcfaf6;
+      border: 1px solid rgba(24, 20, 18, 0.12);
       border-radius: 14px;
       padding: 8px 10px;
+      box-shadow: 0 8px 24px -18px rgba(24, 20, 18, 0.14);
     }
     .d2-ql-input {
       flex: 1;
@@ -527,44 +541,51 @@ window.AdminDashboard = (() => {
       border: none;
       outline: none;
       font-size: 14px;
-      color: #0f172a;
+      color: #181412;
       background: transparent;
+    }
+    .d2-ql-input::placeholder {
+      color: #988c80;
     }
     .d2-ql-btn {
       height: 34px;
-      padding: 0 14px;
+      padding: 0 15px;
       border-radius: 10px;
       border: none;
-      background: #0f172a;
+      background: linear-gradient(135deg, #b8833a 0%, #9d6c29 100%);
       color: #ffffff;
       font-size: 12px;
-      font-weight: 700;
+      font-weight: 800;
       cursor: pointer;
       white-space: nowrap;
+    }
+    .d2-ql-btn:hover {
+      filter: brightness(1.04);
     }
 
     .d2-tab-bar {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 6px;
-      background: #e2e8f0;
+      background: #ece5d8;
+      border: 1px solid rgba(24, 20, 18, 0.08);
       padding: 4px;
-      border-radius: 12px;
+      border-radius: 13px;
     }
     .d2-tab-btn {
       height: 34px;
       border: none;
       border-radius: 9px;
       background: transparent;
-      color: #475569;
+      color: #665c53;
       font-size: 12px;
       font-weight: 700;
       cursor: pointer;
     }
     .d2-tab-btn.active {
-      background: #ffffff;
-      color: #0f172a;
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+      background: #fcfaf6;
+      color: #181412;
+      box-shadow: 0 2px 8px rgba(24, 20, 18, 0.08);
     }
     .d2-tab-pane { display: none; }
     .d2-tab-pane.active {
@@ -574,11 +595,12 @@ window.AdminDashboard = (() => {
     }
 
     .d2-panel {
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 16px;
-      padding: 14px;
+      background: #fcfaf6;
+      border: 1px solid rgba(24, 20, 18, 0.11);
+      border-radius: 18px;
+      padding: 15px;
       box-sizing: border-box;
+      box-shadow: 0 10px 28px -18px rgba(24, 20, 18, 0.14);
     }
     .d2-panel-head {
       display: flex;
@@ -591,16 +613,20 @@ window.AdminDashboard = (() => {
       margin: 0;
       font-size: 14px;
       font-weight: 800;
-      color: #0f172a;
+      color: #181412;
+      letter-spacing: -0.015em;
     }
     .d2-link-btn {
       border: none;
       background: transparent;
-      color: #0f766e;
+      color: #9d6c29;
       font-size: 12px;
       font-weight: 700;
       cursor: pointer;
       padding: 0;
+    }
+    .d2-link-btn:hover {
+      text-decoration: underline;
     }
     .d2-nav-grid {
       display: grid;
@@ -609,17 +635,19 @@ window.AdminDashboard = (() => {
     }
     .d2-nav-tile {
       height: 40px;
-      border-radius: 10px;
-      border: 1px solid #e2e8f0;
-      background: #f8fafc;
-      color: #1e293b;
+      border-radius: 11px;
+      border: 1px solid rgba(24, 20, 18, 0.1);
+      background: #f7f3eb;
+      color: #2b241f;
       font-size: 12px;
       font-weight: 700;
       cursor: pointer;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
     }
     .d2-nav-tile:hover {
-      background: #f1f5f9;
-      border-color: #cbd5e1;
+      background: #f2eadc;
+      border-color: #b8833a;
+      color: #181412;
     }
 
     .d2-row-item {
@@ -628,7 +656,7 @@ window.AdminDashboard = (() => {
       justify-content: space-between;
       gap: 10px;
       padding: 10px 0;
-      border-top: 1px solid #f1f5f9;
+      border-top: 1px solid rgba(24, 20, 18, 0.08);
       cursor: pointer;
     }
     .d2-row-item:first-of-type {
@@ -645,22 +673,23 @@ window.AdminDashboard = (() => {
     .d2-dday {
       font-size: 10px;
       font-weight: 800;
-      padding: 2px 6px;
+      padding: 2px 7px;
       border-radius: 6px;
-      background: #ecfdf5;
-      color: #047857;
+      background: rgba(184, 131, 58, 0.15);
+      border: 1px solid rgba(184, 131, 58, 0.28);
+      color: #9d6c29;
     }
     .d2-row-title {
       font-size: 13px;
       font-weight: 700;
-      color: #0f172a;
+      color: #181412;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
     .d2-row-sub {
       font-size: 12px;
-      color: #64748b;
+      color: #665c53;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -679,18 +708,25 @@ window.AdminDashboard = (() => {
       cursor: pointer;
     }
     .d2-mini-btn.ghost {
-      border: 1px solid #cbd5e1;
-      background: #ffffff;
-      color: #334155;
+      border: 1px solid rgba(24, 20, 18, 0.14);
+      background: #fcfaf6;
+      color: #4a4139;
+    }
+    .d2-mini-btn.ghost:hover {
+      border-color: #b8833a;
+      background: #f7f3eb;
     }
     .d2-mini-btn.dark {
       border: none;
-      background: #0f172a;
-      color: #ffffff;
+      background: #181412;
+      color: #fbf8f3;
+    }
+    .d2-mini-btn.dark:hover {
+      background: #2c241f;
     }
     .d2-row-right { text-align: right; flex-shrink: 0; }
-    .d2-row-amt { font-size: 13px; font-weight: 800; color: #0f172a; }
-    .d2-row-time { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+    .d2-row-amt { font-size: 13px; font-weight: 800; color: #181412; }
+    .d2-row-time { font-size: 11px; color: #988c80; margin-top: 2px; }
 
     .d2-metric-grid {
       display: grid;
@@ -698,49 +734,54 @@ window.AdminDashboard = (() => {
       gap: 8px;
     }
     .d2-metric-box {
-      background: #f8fafc;
-      border: 1px solid #e2e8f0;
+      background: #f7f3eb;
+      border: 1px solid rgba(24, 20, 18, 0.09);
       border-radius: 12px;
       padding: 10px 12px;
     }
-    .d2-metric-k { font-size: 11px; color: #64748b; margin-bottom: 4px; }
-    .d2-metric-v { font-size: 15px; font-weight: 800; color: #0f172a; }
+    .d2-metric-k { font-size: 11px; color: #665c53; margin-bottom: 4px; }
+    .d2-metric-v { font-size: 15px; font-weight: 800; color: #181412; }
     .d2-period-pills { display: flex; gap: 4px; }
     .d2-pill-btn {
       height: 26px;
       padding: 0 9px;
       border-radius: 999px;
-      border: 1px solid #cbd5e1;
-      background: #ffffff;
-      color: #475569;
+      border: 1px solid rgba(24, 20, 18, 0.14);
+      background: #fcfaf6;
+      color: #665c53;
       font-size: 11px;
       font-weight: 700;
       cursor: pointer;
     }
     .d2-pill-btn.active {
-      background: #0f172a;
-      color: #ffffff;
-      border-color: #0f172a;
+      background: #181412;
+      color: #fbf8f3;
+      border-color: #181412;
     }
     .d2-chart-label { font-size: 11px; font-weight: 700; margin: 8px 0 4px; }
-    .d2-chart-label.teal { color: #0f766e; }
-    .d2-chart-label.slate { color: #475569; }
+    .d2-chart-label.teal { color: #9d6c29; }
+    .d2-chart-label.slate { color: #665c53; }
 
     .d2-cta-btn {
       width: 100%;
-      height: 42px;
-      border-radius: 12px;
+      height: 44px;
+      border-radius: 13px;
       border: none;
-      background: #0f172a;
-      color: #ffffff;
+      background: linear-gradient(135deg, #181412 0%, #2c241f 100%);
+      color: #fbf8f3;
+      border: 1px solid rgba(228, 183, 117, 0.25);
       font-size: 13px;
       font-weight: 800;
       cursor: pointer;
+      box-shadow: 0 12px 24px -14px rgba(24, 20, 18, 0.45);
+    }
+    .d2-cta-btn:hover {
+      filter: brightness(1.06);
     }
     .d2-footer {
       text-align: center;
       font-size: 11px;
-      color: #94a3b8;
+      color: #988c80;
       line-height: 1.5;
       padding: 4px 0 12px;
     }
@@ -750,7 +791,7 @@ window.AdminDashboard = (() => {
       position: fixed;
       inset: 0;
       z-index: 9999;
-      background: rgba(15, 23, 42, 0.56);
+      background: rgba(24, 20, 18, 0.62);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -761,16 +802,17 @@ window.AdminDashboard = (() => {
       width: 100%;
       max-width: 560px;
       max-height: 90vh;
-      background: #f1f5f9;
-      border-radius: 18px;
+      background: #f4efe6;
+      border: 1px solid rgba(24, 20, 18, 0.14);
+      border-radius: 20px;
       display: flex;
       flex-direction: column;
       overflow: hidden;
-      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.28);
+      box-shadow: 0 24px 60px rgba(24, 20, 18, 0.34);
     }
     .ql-sheet-header {
-      background: #0f172a;
-      color: #ffffff;
+      background: linear-gradient(160deg, #161311 0%, #241d18 100%);
+      color: #fbf8f3;
       padding: 14px;
       display: flex;
       flex-direction: column;
@@ -793,30 +835,30 @@ window.AdminDashboard = (() => {
       font-weight: 700;
       padding: 2px 8px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.14);
-      color: #e2e8f0;
+      background: rgba(251, 248, 243, 0.12);
+      color: #e6dbd0;
     }
     .ql-header-title {
       margin: 0;
       font-size: 15px;
       font-weight: 800;
-      color: #ffffff;
+      color: #fbf8f3;
     }
     .ql-count-pill {
       font-size: 11px;
       font-weight: 800;
-      padding: 2px 8px;
+      padding: 2px 9px;
       border-radius: 999px;
-      background: #2563eb;
+      background: #b8833a;
       color: #ffffff;
     }
     .ql-close-btn {
       width: 30px;
       height: 30px;
       border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      background: rgba(255, 255, 255, 0.08);
-      color: #ffffff;
+      border: 1px solid rgba(251, 248, 243, 0.2);
+      background: rgba(251, 248, 243, 0.08);
+      color: #fbf8f3;
       font-size: 18px;
       line-height: 1;
       cursor: pointer;
@@ -831,9 +873,9 @@ window.AdminDashboard = (() => {
       height: 36px;
       padding: 0 12px;
       border-radius: 10px;
-      border: 1px solid #cbd5e1;
-      background: #ffffff;
-      color: #0f172a;
+      border: 1px solid rgba(24, 20, 18, 0.16);
+      background: #fcfaf6;
+      color: #181412;
       font-size: 13px;
       outline: none;
     }
@@ -841,9 +883,9 @@ window.AdminDashboard = (() => {
       height: 36px;
       padding: 0 12px;
       border-radius: 10px;
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      background: rgba(255, 255, 255, 0.12);
-      color: #ffffff;
+      border: 1px solid rgba(251, 248, 243, 0.22);
+      background: rgba(251, 248, 243, 0.12);
+      color: #fbf8f3;
       font-size: 12px;
       font-weight: 700;
       cursor: pointer;
@@ -859,38 +901,38 @@ window.AdminDashboard = (() => {
       height: 28px;
       padding: 0 10px;
       border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      background: rgba(255, 255, 255, 0.08);
-      color: #e2e8f0;
+      border: 1px solid rgba(251, 248, 243, 0.2);
+      background: rgba(251, 248, 243, 0.08);
+      color: #e6dbd0;
       font-size: 11px;
       font-weight: 700;
       cursor: pointer;
     }
     .ql-chip-btn.is-active {
-      background: #2563eb;
-      border-color: #3b82f6;
+      background: #b8833a;
+      border-color: #e4b775;
       color: #ffffff;
     }
     .ql-status-seg {
       display: inline-flex;
       border-radius: 8px;
       overflow: hidden;
-      border: 1px solid rgba(255, 255, 255, 0.2);
+      border: 1px solid rgba(251, 248, 243, 0.2);
       margin-left: auto;
     }
     .ql-seg-btn {
       height: 28px;
       padding: 0 9px;
       border: none;
-      background: rgba(255, 255, 255, 0.08);
-      color: #e2e8f0;
+      background: rgba(251, 248, 243, 0.08);
+      color: #e6dbd0;
       font-size: 11px;
       font-weight: 700;
       cursor: pointer;
     }
     .ql-seg-btn.is-active {
-      background: #ffffff;
-      color: #0f172a;
+      background: #fcfaf6;
+      color: #181412;
     }
     .ql-list-scroll {
       flex: 1;
@@ -901,8 +943,8 @@ window.AdminDashboard = (() => {
       gap: 12px;
     }
     .ql-customer-group {
-      background: #f8fafc;
-      border: 1px solid #cbd5e1;
+      background: #fcfaf6;
+      border: 1px solid rgba(24, 20, 18, 0.12);
       border-radius: 16px;
       padding: 14px;
     }
@@ -922,30 +964,30 @@ window.AdminDashboard = (() => {
     .ql-cust-name {
       font-size: 15px;
       font-weight: 800;
-      color: #0f172a;
+      color: #181412;
     }
     .ql-order-cnt-badge {
       font-size: 11px;
       font-weight: 700;
-      padding: 2px 7px;
+      padding: 2px 8px;
       border-radius: 999px;
-      background: #e2e8f0;
-      color: #334155;
+      background: #f0e8da;
+      color: #574c43;
     }
     .ql-cust-memo-btn {
       height: 26px;
       padding: 0 9px;
       border-radius: 8px;
-      border: 1px solid #cbd5e1;
+      border: 1px solid rgba(24, 20, 18, 0.14);
       background: #ffffff;
-      color: #334155;
+      color: #3d352e;
       font-size: 11px;
       font-weight: 700;
       cursor: pointer;
     }
     .ql-cust-phone {
       font-size: 12px;
-      color: #64748b;
+      color: #665c53;
       margin-bottom: 4px;
     }
     .ql-cust-pickup-line {
@@ -953,25 +995,25 @@ window.AdminDashboard = (() => {
       align-items: center;
       gap: 6px;
       font-size: 12px;
-      color: #334155;
+      color: #3d352e;
       margin-bottom: 10px;
       flex-wrap: wrap;
     }
     .ql-cust-pickup-date {
       font-weight: 800;
-      color: #0f766e;
+      color: #9d6c29;
     }
     .ql-event-chip {
       font-size: 10px;
       font-weight: 700;
       padding: 1px 6px;
       border-radius: 6px;
-      background: #dbeafe;
-      color: #1d4ed8;
+      background: rgba(184, 131, 58, 0.15);
+      color: #9d6c29;
     }
     .ql-cust-summary-box {
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
+      background: #f7f3eb;
+      border: 1px solid rgba(24, 20, 18, 0.09);
       border-radius: 12px;
       padding: 10px 12px;
       display: flex;
@@ -985,38 +1027,38 @@ window.AdminDashboard = (() => {
       font-weight: 700;
       flex-wrap: wrap;
     }
-    .ql-stat-counts .st-wait { color: #475569; }
-    .ql-stat-counts .st-prep { color: #0369a1; }
-    .ql-stat-counts .st-done { color: #15803d; }
-    .ql-stat-counts .st-cancel { color: #b91c1c; }
+    .ql-stat-counts .st-wait { color: #665c53; }
+    .ql-stat-counts .st-prep { color: #9d6c29; }
+    .ql-stat-counts .st-done { color: #3b6e4c; }
+    .ql-stat-counts .st-cancel { color: #a8382b; }
     .ql-sum-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       font-size: 12.5px;
     }
-    .ql-sum-label { color: #475569; font-weight: 700; }
-    .ql-sum-val { color: #0f172a; font-weight: 800; }
-    .ql-sum-val.remain { color: #ea580c; font-size: 13.5px; }
+    .ql-sum-label { color: #665c53; font-weight: 700; }
+    .ql-sum-val { color: #181412; font-weight: 800; }
+    .ql-sum-val.remain { color: #b86825; font-size: 13.5px; }
 
     .ql-single-order {
       background: #ffffff;
-      border: 1px solid #e2e8f0;
+      border: 1px solid rgba(24, 20, 18, 0.1);
       border-radius: 14px;
       padding: 12px;
       margin-top: 10px;
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+      box-shadow: 0 2px 8px rgba(24, 20, 18, 0.04);
     }
     .ql-single-order.is-done {
-      border-color: #bbf7d0;
-      background: #fafffc;
+      border-color: rgba(59, 110, 76, 0.35);
+      background: #fcfdfb;
     }
     .ql-single-order.is-prep {
-      border-color: #bae6fd;
+      border-color: rgba(184, 131, 58, 0.45);
     }
     .ql-single-order.is-cancel {
       opacity: 0.72;
-      background: #f8fafc;
+      background: #f7f3eb;
     }
     .ql-ord-head {
       display: flex;
@@ -1033,7 +1075,7 @@ window.AdminDashboard = (() => {
     .ql-ord-num {
       font-size: 13px;
       font-weight: 800;
-      color: #0f172a;
+      color: #181412;
     }
     .ql-ord-badge {
       font-size: 11px;
@@ -1041,13 +1083,13 @@ window.AdminDashboard = (() => {
       padding: 2px 8px;
       border-radius: 999px;
     }
-    .ql-ord-badge.wait { background: #f1f5f9; color: #475569; }
-    .ql-ord-badge.prep { background: #e0f2fe; color: #0369a1; }
-    .ql-ord-badge.done { background: #dcfce7; color: #15803d; }
-    .ql-ord-badge.cancel { background: #fee2e2; color: #b91c1c; }
+    .ql-ord-badge.wait { background: #f0e8da; color: #574c43; }
+    .ql-ord-badge.prep { background: rgba(184, 131, 58, 0.16); color: #9d6c29; }
+    .ql-ord-badge.done { background: rgba(59, 110, 76, 0.15); color: #3b6e4c; }
+    .ql-ord-badge.cancel { background: rgba(168, 56, 43, 0.14); color: #a8382b; }
     .ql-ord-time {
       font-size: 11px;
-      color: #64748b;
+      color: #7c7065;
       white-space: nowrap;
     }
     .ql-sub-action-row {
@@ -1060,9 +1102,9 @@ window.AdminDashboard = (() => {
       height: 26px;
       padding: 0 9px;
       border-radius: 8px;
-      border: 1px solid #cbd5e1;
-      background: #ffffff;
-      color: #334155;
+      border: 1px solid rgba(24, 20, 18, 0.14);
+      background: #fcfaf6;
+      color: #3d352e;
       font-size: 11px;
       font-weight: 700;
       cursor: pointer;
@@ -1073,17 +1115,17 @@ window.AdminDashboard = (() => {
       gap: 4px 8px;
       font-size: 12px;
       padding: 8px 10px;
-      background: #f8fafc;
+      background: #f7f3eb;
       border-radius: 10px;
       margin-bottom: 10px;
       align-items: center;
     }
     .ql-kv-k {
-      color: #64748b;
+      color: #665c53;
       font-weight: 600;
     }
     .ql-kv-v {
-      color: #0f172a;
+      color: #181412;
       font-weight: 700;
       display: flex;
       align-items: center;
@@ -1094,7 +1136,7 @@ window.AdminDashboard = (() => {
     .ql-items-sec-title {
       font-size: 12px;
       font-weight: 800;
-      color: #1e293b;
+      color: #2b241f;
       margin-bottom: 6px;
     }
     .ql-item-list {
@@ -1107,21 +1149,21 @@ window.AdminDashboard = (() => {
       flex-direction: column;
       gap: 6px;
       padding: 8px 10px;
-      border: 1px solid #e2e8f0;
+      border: 1px solid rgba(24, 20, 18, 0.1);
       border-radius: 10px;
-      background: #ffffff;
+      background: #fcfaf6;
     }
     .ql-item-text {
       font-size: 12.5px;
       line-height: 1.45;
       font-weight: 600;
-      color: #0f172a;
+      color: #181412;
       word-break: keep-all;
       overflow-wrap: break-word;
     }
     .ql-item-text.is-canceled {
       text-decoration: line-through;
-      color: #94a3b8;
+      color: #988c80;
     }
     .ql-item-tags {
       display: inline-flex;
@@ -1138,8 +1180,8 @@ window.AdminDashboard = (() => {
       border-radius: 6px;
       font-size: 10.5px;
       font-weight: 700;
-      background: #dcfce7;
-      color: #15803d;
+      background: rgba(59, 110, 76, 0.15);
+      color: #3b6e4c;
     }
     .ql-item-tag-cancel {
       display: inline-flex;
@@ -1149,8 +1191,8 @@ window.AdminDashboard = (() => {
       border-radius: 6px;
       font-size: 10.5px;
       font-weight: 700;
-      background: #fee2e2;
-      color: #b91c1c;
+      background: rgba(168, 56, 43, 0.14);
+      color: #a8382b;
     }
     .ql-item-btns {
       display: flex;
@@ -1163,25 +1205,25 @@ window.AdminDashboard = (() => {
       height: 26px;
       padding: 0 10px;
       border-radius: 999px;
-      border: 1px solid #c7d2fe;
-      background: #eef2ff;
-      color: #4338ca;
+      border: 1px solid rgba(184, 131, 58, 0.35);
+      background: rgba(184, 131, 58, 0.12);
+      color: #8c5d1f;
       font-size: 11px;
       font-weight: 700;
       cursor: pointer;
     }
     .ql-prepay-btn.is-paid {
-      border-color: #86efac;
-      background: #ecfdf5;
-      color: #047857;
+      border-color: rgba(59, 110, 76, 0.35);
+      background: rgba(59, 110, 76, 0.14);
+      color: #3b6e4c;
     }
     .ql-item-pick-btn {
       height: 26px;
       padding: 0 10px;
       border-radius: 8px;
-      border: 1px solid #93c5fd;
-      background: #eff6ff;
-      color: #1d4ed8;
+      border: 1px solid rgba(157, 108, 41, 0.35);
+      background: rgba(184, 131, 58, 0.14);
+      color: #8c5d1f;
       font-size: 11px;
       font-weight: 700;
       cursor: pointer;
@@ -1190,9 +1232,9 @@ window.AdminDashboard = (() => {
       height: 26px;
       padding: 0 10px;
       border-radius: 8px;
-      border: 1px solid #fcd34d;
-      background: #fffbeb;
-      color: #b45309;
+      border: 1px solid rgba(184, 104, 37, 0.35);
+      background: rgba(184, 104, 37, 0.1);
+      color: #9e5318;
       font-size: 11px;
       font-weight: 700;
       cursor: pointer;
@@ -1201,9 +1243,9 @@ window.AdminDashboard = (() => {
       height: 26px;
       padding: 0 10px;
       border-radius: 8px;
-      border: 1px solid #cbd5e1;
-      background: #f8fafc;
-      color: #334155;
+      border: 1px solid rgba(24, 20, 18, 0.14);
+      background: #f7f3eb;
+      color: #3d352e;
       font-size: 11px;
       font-weight: 700;
       cursor: pointer;
@@ -1222,19 +1264,19 @@ window.AdminDashboard = (() => {
       cursor: pointer;
     }
     .ql-main-btn.blue-outline {
-      border: 1px solid #60a5fa;
-      background: #eff6ff;
-      color: #1d4ed8;
+      border: 1px solid rgba(157, 108, 41, 0.45);
+      background: rgba(184, 131, 58, 0.12);
+      color: #8c5d1f;
     }
     .ql-main-btn.amber-outline {
-      border: 1px solid #fbbf24;
-      background: #fffbeb;
-      color: #b45309;
+      border: 1px solid rgba(184, 104, 37, 0.4);
+      background: rgba(184, 104, 37, 0.1);
+      color: #9e5318;
     }
     .ql-main-btn.green-soft {
-      border: 1px solid #86efac;
-      background: #f0fdf4;
-      color: #15803d;
+      border: 1px solid rgba(59, 110, 76, 0.38);
+      background: rgba(59, 110, 76, 0.12);
+      color: #3b6e4c;
     }
     .ql-confirm-backdrop,
     #qlPartialCancelPopup {
@@ -1244,7 +1286,7 @@ window.AdminDashboard = (() => {
       display: flex !important;
       align-items: center !important;
       justify-content: center !important;
-      background: rgba(15, 23, 42, 0.65) !important;
+      background: rgba(24, 20, 18, 0.65) !important;
       backdrop-filter: blur(3px);
       padding: 18px !important;
       box-sizing: border-box !important;
@@ -1252,11 +1294,11 @@ window.AdminDashboard = (() => {
     .ql-confirm-box {
       width: 100%;
       max-width: 370px;
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
+      background: #fcfaf6;
+      border: 1px solid rgba(24, 20, 18, 0.14);
       border-radius: 20px;
       overflow: hidden;
-      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+      box-shadow: 0 24px 60px rgba(24, 20, 18, 0.38);
       box-sizing: border-box;
     }
     .ql-confirm-head {
@@ -1264,8 +1306,8 @@ window.AdminDashboard = (() => {
       align-items: center;
       justify-content: space-between;
       padding: 14px 18px;
-      background: #0f172a;
-      color: #ffffff;
+      background: #161311;
+      color: #fbf8f3;
       font-size: 14px;
       font-weight: 800;
       letter-spacing: -0.01em;
@@ -1275,9 +1317,9 @@ window.AdminDashboard = (() => {
       width: 28px;
       height: 28px;
       border-radius: 8px;
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      background: rgba(255, 255, 255, 0.08);
-      color: #e2e8f0;
+      border: 1px solid rgba(251, 248, 243, 0.18);
+      background: rgba(251, 248, 243, 0.08);
+      color: #e6dbd0;
       font-size: 15px;
       line-height: 1;
       cursor: pointer;
@@ -1289,20 +1331,20 @@ window.AdminDashboard = (() => {
       padding: 18px 18px 14px;
       font-size: 13.5px;
       line-height: 1.55;
-      color: #334155;
+      color: #3d352e;
       font-weight: 600;
       word-break: keep-all;
-      background: #f8fafc;
+      background: #f7f3eb;
       margin: 14px 16px 0;
       border-radius: 12px;
-      border: 1px solid #e2e8f0;
+      border: 1px solid rgba(24, 20, 18, 0.1);
     }
     .ql-confirm-btns {
       display: grid;
       grid-template-columns: 1fr 1.15fr;
       gap: 10px;
       padding: 16px;
-      background: #ffffff;
+      background: #fcfaf6;
     }
     .ql-confirm-btns button {
       height: 40px;
@@ -1313,19 +1355,19 @@ window.AdminDashboard = (() => {
       transition: all 0.15s ease;
     }
     .ql-confirm-btns button:first-child {
-      border: 1px solid #cbd5e1;
+      border: 1px solid rgba(24, 20, 18, 0.16);
       background: #ffffff;
-      color: #475569;
+      color: #574c43;
     }
     .ql-confirm-btns button:first-child:hover {
-      background: #f1f5f9;
-      color: #0f172a;
+      background: #f2eadc;
+      color: #181412;
     }
     .ql-confirm-btns button:last-child {
       border: none;
-      background: linear-gradient(135deg, #ea580c 0%, #dc2626 100%);
+      background: linear-gradient(135deg, #b86825 0%, #9e3b2b 100%);
       color: #ffffff;
-      box-shadow: 0 6px 16px rgba(220, 38, 38, 0.25);
+      box-shadow: 0 6px 16px rgba(158, 59, 43, 0.25);
     }
     .ql-confirm-btns button:last-child:hover {
       filter: brightness(1.05);
@@ -1337,7 +1379,7 @@ window.AdminDashboard = (() => {
       display: flex !important;
       align-items: center !important;
       justify-content: center !important;
-      background: rgba(15, 23, 42, 0.65) !important;
+      background: rgba(24, 20, 18, 0.65) !important;
       backdrop-filter: blur(3px);
       padding: 18px !important;
       box-sizing: border-box !important;
@@ -1345,11 +1387,11 @@ window.AdminDashboard = (() => {
     .ql-dep-box {
       width: 100%;
       max-width: 370px;
-      background: #ffffff;
-      border: 1px solid #e2e8f0;
+      background: #fcfaf6;
+      border: 1px solid rgba(24, 20, 18, 0.14);
       border-radius: 20px;
       overflow: hidden;
-      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+      box-shadow: 0 24px 60px rgba(24, 20, 18, 0.38);
       box-sizing: border-box;
     }
     .ql-dep-head {
@@ -1357,8 +1399,8 @@ window.AdminDashboard = (() => {
       align-items: center;
       justify-content: space-between;
       padding: 14px 18px;
-      background: #0f172a;
-      color: #ffffff;
+      background: #161311;
+      color: #fbf8f3;
       font-size: 14px;
       font-weight: 800;
     }
@@ -1367,12 +1409,12 @@ window.AdminDashboard = (() => {
       display: flex;
       flex-direction: column;
       gap: 10px;
-      background: #f8fafc;
+      background: #f7f3eb;
     }
     .ql-dep-hint {
       font-size: 12px;
       line-height: 1.45;
-      color: #475569;
+      color: #574c43;
       font-weight: 600;
       word-break: keep-all;
     }
@@ -1381,9 +1423,9 @@ window.AdminDashboard = (() => {
       height: 42px;
       padding: 0 12px;
       border-radius: 11px;
-      border: 1.5px solid #cbd5e1;
+      border: 1.5px solid rgba(24, 20, 18, 0.16);
       background: #ffffff;
-      color: #0f172a;
+      color: #181412;
       font-size: 14px;
       font-weight: 700;
       outline: none;
@@ -1391,32 +1433,32 @@ window.AdminDashboard = (() => {
       transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
     .ql-dep-input:focus {
-      border-color: #2563eb;
-      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+      border-color: #b8833a;
+      box-shadow: 0 0 0 3px rgba(184, 131, 58, 0.18);
     }
     .ql-dep-reset-btn {
       align-self: flex-start;
       height: 26px;
       padding: 0 10px;
       border-radius: 8px;
-      border: 1px solid #cbd5e1;
+      border: 1px solid rgba(24, 20, 18, 0.14);
       background: #ffffff;
-      color: #475569;
+      color: #574c43;
       font-size: 11px;
       font-weight: 700;
       cursor: pointer;
     }
     .ql-dep-reset-btn:hover {
-      background: #f1f5f9;
-      color: #0f172a;
+      background: #f2eadc;
+      color: #181412;
     }
     .ql-dep-btns {
       display: grid;
       grid-template-columns: 1fr 1.15fr;
       gap: 10px;
       padding: 14px 16px 16px;
-      background: #ffffff;
-      border-top: 1px solid #f1f5f9;
+      background: #fcfaf6;
+      border-top: 1px solid rgba(24, 20, 18, 0.08);
     }
     .ql-dep-btns button {
       height: 40px;
@@ -1427,22 +1469,22 @@ window.AdminDashboard = (() => {
       transition: all 0.15s ease;
     }
     .ql-dep-cancel {
-      border: 1px solid #cbd5e1;
+      border: 1px solid rgba(24, 20, 18, 0.16);
       background: #ffffff;
-      color: #475569;
+      color: #574c43;
     }
     .ql-dep-cancel:hover {
-      background: #f1f5f9;
-      color: #0f172a;
+      background: #f2eadc;
+      color: #181412;
     }
     .ql-dep-save {
       border: none;
-      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      background: linear-gradient(135deg, #b8833a 0%, #9d6c29 100%);
       color: #ffffff;
-      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.22);
+      box-shadow: 0 6px 16px rgba(157, 108, 41, 0.28);
     }
     .ql-dep-save:hover {
-      filter: brightness(1.08);
+      filter: brightness(1.05);
     }    
   `;
   }
