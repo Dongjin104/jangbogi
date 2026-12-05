@@ -93,7 +93,7 @@
     try {
       const res = await fetch(`${CAMPAIGN_GAS_URL}?action=getCampaigns`, { cache: "no-store" });
       const data = await res.json();
-      if (data && data.ok && Array.isArray(data.campaigns)) {
+      if (data && data.ok && Array.isArray(data.campaigns) && data.campaigns.length > 0) {
         campaigns = data.campaigns.map((c, idx) => ({
           id: String(c.id || `c-${idx}`),
           name: String(c.name || "공동구매 행사"),
