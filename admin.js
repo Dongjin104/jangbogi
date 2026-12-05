@@ -2822,24 +2822,30 @@ function restoreAdminTopbar() {
   }
 }
 
-window.addEventListener('pageshow', restoreAdminTopbar);
-document.addEventListener('DOMContentLoaded', restoreAdminTopbar);
-
 function getMenuKeyFromLocationHash() {
   const rawHash = (location.hash || '').replace(/^#/, '').trim();
   if (!rawHash) return 'dashboard';
   return rawHash.split('?')[0];
 }
 
+let lastHandledAdminHash = '';
+
 function handleAdminHashNavigation() {
+  const currentHash = location.hash || '';
+  if (currentHash === lastHandledAdminHash) {
+    restoreAdminTopbar();
+    return;
+  }
+  lastHandledAdminHash = currentHash;
+
   const targetMenu = getMenuKeyFromLocationHash();
   if (typeof switchMenu === 'function') {
     switchMenu(targetMenu);
   }
-  if (typeof restoreAdminTopbar === 'function') {
-    restoreAdminTopbar();
-  }
+  restoreAdminTopbar();
 }
 
+window.addEventListener('pageshow', restoreAdminTopbar);
+document.addEventListener('DOMContentLoaded', restoreAdminTopbar);
 window.addEventListener('hashchange', handleAdminHashNavigation);
 window.addEventListener('popstate', handleAdminHashNavigation);
