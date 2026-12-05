@@ -2675,3 +2675,27 @@ let editingProductContext = { campaignId: null, productId: null };
     }
   });
 })();
+
+document.addEventListener("click", function (e) {
+  const backBtn = e.target && e.target.closest ? e.target.closest("#btn-prod-edit-back") : null;
+  if (!backBtn) return;
+
+  e.preventDefault();
+  e.stopPropagation();
+
+  const editView = document.getElementById("camp-prod-edit-view");
+  if (editView) {
+    editView.style.setProperty("display", "none", "important");
+  }
+
+  if (typeof showView === "function") {
+    showView("list");
+  }
+
+  const listView = document.getElementById("camp-list-view");
+  if (listView) {
+    listView.style.setProperty("display", "block", "important");
+  }
+
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}, true);
