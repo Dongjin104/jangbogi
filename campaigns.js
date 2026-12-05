@@ -2676,29 +2676,68 @@ let editingProductContext = { campaignId: null, productId: null };
   });
 })();
 
-document.addEventListener("click", function (e) {
-  const backBtn = e.target && typeof e.target.closest === "function"
-    ? e.target.closest("#btn-prod-edit-back, [data-back-to-prod-list]")
-    : null;
-  if (!backBtn) return;
+(function () {
+  let openingProductEditGuard = false;
 
-  e.preventDefault();
-  e.stopPropagation();
-
-  const editView = document.getElementById("camp-prod-edit-view");
-  if (editView) {
-    editView.style.removeProperty("display");
+  function forceHideProductEditView() {
+    const editView = document.getElementById("camp-prod-edit-view");
+    if (!editView) return;
     editView.style.setProperty("display", "none", "important");
   }
 
-  if (typeof showView === "function") {
-    showView("list");
+  // openCampaignProductEdit 호출 직후엔 바로 숨겨지지 않도록 보호
+  const origOpenEdit = window.openCampaignProductEdit;
+  if (typeof origOpenEdit === "function") {
+    window.openCampaignProductEdit = function (...args) {
+      openingProductEditGuard = true;
+      const result = origOpenEdit.apply(this, args);
+      setTimeout(() => {
+        openingProductEditGuard = false;
+      }, 0);
+      return result;
+    };
   }
 
-  const listView = document.getElementById("camp-list-view");
-  if (listView) {
-    listView.style.setProperty("display", "block", "important");
+  // showView 호출 시 상품 수정 화면은 항상 닫기
+  if (typeof window.showView === "function") {
+    const origShowView = window.showView;
+    window.showView = function (...args) {
+      const res = origShowView.apply(this, args);
+      if (!openingProductEditGuard) {
+        forceHideProductEditView();
+      }
+      return res;
+    };
   }
 
-  window.scrollTo({ top: 0, behavior: "smooth" });
-}, true);
+  // 목록으로 버튼 및 다른 화면 이동/탭 클릭 시 상품 수정 화면 강제 숨김
+  document.addEventListener("click", function (e) {
+    const target = e.target;
+    if (!target || typeof target.closest !== "function") return;
+
+    const backBtn = target.closest("#btn-prod-edit-back, [data-back-to-prod-list]");
+    if (backBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      forceHideProductEditView();
+      if (typeof window.showView === "function") {
+        window.showView("list");
+      }
+      const listView = document.getElementById("camp-list-view");
+      if (listView) {
+        listView.style.setProperty("display", "block", "important");
+      }
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+
+    // 상품 수정 화면 내부를 누르는 게 아니고, 상품 카드 여는 동작도 아니라면 다른 화면 이동으로 간주하고 숨김
+    if (!openingProductEditGuard && !target.closest("#camp-prod-edit-view") && !target.closest("[data-open-prod-edit]")) {
+      setTimeout(() => {
+        if (!openingProductEditGuard) {
+          forceHideProductEditView();
+        }
+      }, 0);
+    }
+  }, true);
+})();
