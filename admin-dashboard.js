@@ -1051,10 +1051,15 @@ window.AdminDashboard = (() => {
 
   function getFilteredLookupOrders() {
     const orders = Array.isArray(latestOrders) ? latestOrders : [];
-    const rawQ = String(lookupState.query || '').trim();
+    const modalInput = document.getElementById('qlModalSearchInput');
+    const rawQ = String(modalInput ? modalInput.value : (lookupState.query || '')).trim();
+    lookupState.query = rawQ;
+
     const q = rawQ.toLowerCase();
     const isPureDigits = /^[0-9-]+$/.test(rawQ);
     const qDigits = isPureDigits ? rawQ.replace(/\D/g, '') : '';
+    const hasCompleteHangul = /[가-힣]/.test(rawQ);
+    const hasAsciiOrText = /[a-zA-Z]/.test(rawQ);
     const todayYmd = toYmd(new Date());
 
     return orders.filter((ord) => {
@@ -1064,6 +1069,10 @@ window.AdminDashboard = (() => {
         if (ordDate !== todayYmd) return false;
       } else if (lookupState.dateMode === 'date' && lookupState.selectedDate) {
         if (ordDate !== lookupState.selectedDate) return false;
+      } else if (lookupState.dateMode === 'range') {
+        const s = lookupState.startDate;
+        const e = lookupState.endDate || lookupState.startDate;
+        if (s && e && (ordDate < s || ordDate > e)) return false;
       }
 
       // 2. 상태 조건
@@ -1073,25 +1082,27 @@ window.AdminDashboard = (() => {
         if (!isDoneOrder(ord)) return false;
       }
 
-      // 3. 검색어 조건
+      // 3. 검색어 조건: 비어 있거나 자음/모음 입력 중('ㄷ', 'ㅏ' 등 미완성)이면 전체 통과
       if (!q) return true;
+
+      if (isPureDigits) {
+        return Boolean(qDigits && String((ord && ord.customerPhone) || '').replace(/\D/g, '').includes(qDigits));
+      }
+
+      if (!hasCompleteHangul && !hasAsciiOrText) {
+        return true;
+      }
+
       const name = String((ord && ord.customerName) || '').toLowerCase();
-      const phone = String((ord && ord.customerPhone) || '');
-      const phoneDigits = phone.replace(/\D/g, '');
+      const phone = String((ord && ord.customerPhone) || '').toLowerCase();
       const memo = String((ord && (ord.memo || ord.customerMemo || ord.requestNote)) || '').toLowerCase();
       const itemsTxt = Array.isArray(ord && ord.items)
         ? ord.items.map((it) => `${it.productTitle || ''} ${it.optionName || ''}`).join(' ').toLowerCase()
         : String((ord && ord.itemsSummary) || '').toLowerCase();
 
-      // 숫자/하이픈만 입력한 경우: 전화번호 숫자열에 포함되는지 확인
-      if (isPureDigits) {
-        return Boolean(qDigits && phoneDigits.includes(qDigits));
-      }
-
-      // 문자나 문자+숫자 혼합 입력한 경우: 입력한 문자열 전체가 포함되는지 확인
       return (
         name.includes(q) ||
-        phone.toLowerCase().includes(q) ||
+        phone.includes(q) ||
         itemsTxt.includes(q) ||
         memo.includes(q)
       );
