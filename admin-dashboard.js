@@ -1233,63 +1233,68 @@ window.AdminDashboard = (() => {
   transform: scale(0.98);
 }
 
-/* 1) 주문확정 / 픽업하기 / 픽업완료 (신뢰·완료: 딥 에메랄드) */
-.ql-main-btn[data-ql-act="confirmOrder"],
-.ql-main-btn[data-ql-act="pickupOrder"],
-.ql-main-btn[data-ql-act="completeOrder"],
-.ql-item-btns button[data-ql-act*="pickup"]:not([data-ql-act*="restore"]):not([data-ql-act*="undo"]) {
-  background: #ecfdf5;
-  border: 1px solid #10b981;
-  color: #047857;
-}
-.ql-main-btn[data-ql-act="confirmOrder"]:hover,
-.ql-main-btn[data-ql-act="pickupOrder"]:hover,
-.ql-item-btns button[data-ql-act*="pickup"]:not([data-ql-act*="restore"]):not([data-ql-act*="undo"]):hover {
-  background: #d1fae5;
-  border-color: #059669;
+/* 1. 진행 / 확정 / 완료 (차분한 그린) */
+#dashQuickLookupModal .ql-main-btn[data-ql-act="confirmOrder"],
+#dashQuickLookupModal .ql-main-btn[data-ql-act="pickupOrder"],
+#dashQuickLookupModal .ql-main-btn[data-ql-act="completePickup"],
+#dashQuickLookupModal .ql-item-btns button[data-ql-act="pickItem"] {
+  background: #e8f5ee !important;
+  border: 1px solid #2e7d5b !important;
+  color: #1b5e40 !important;
+  font-weight: 700 !important;
+  border-radius: 9px !important;
 }
 
-/* 2) 픽업복구 / 취소복구 (되돌리기·복구: 슬레이트 블루/인디고) */
-.ql-main-btn[data-ql-act*="restore"],
-.ql-main-btn[data-ql-act*="undo"],
-.ql-item-btns button[data-ql-act*="restore"],
-.ql-item-btns button[data-ql-act*="undo"] {
-  background: #eff6ff;
-  border: 1px solid #3b82f6;
-  color: #1d4ed8;
-}
-.ql-main-btn[data-ql-act*="restore"]:hover,
-.ql-main-btn[data-ql-act*="undo"]:hover,
-.ql-item-btns button[data-ql-act*="restore"]:hover,
-.ql-item-btns button[data-ql-act*="undo"]:hover {
-  background: #dbeafe;
-  border-color: #2563eb;
+#dashQuickLookupModal .ql-main-btn[data-ql-act="confirmOrder"]:hover,
+#dashQuickLookupModal .ql-main-btn[data-ql-act="pickupOrder"]:hover,
+#dashQuickLookupModal .ql-main-btn[data-ql-act="completePickup"]:hover,
+#dashQuickLookupModal .ql-item-btns button[data-ql-act="pickItem"]:hover {
+  background: #d7ede1 !important;
 }
 
-/* 3) 전체 취소 / 부분취소 (주의·취소: 소프트 코랄/로즈) */
-.ql-main-btn[data-ql-act="cancelOrder"],
-.ql-item-cancel-btn,
-.ql-item-btns button[data-ql-act*="cancel"]:not([data-ql-act*="restore"]):not([data-ql-act*="undo"]) {
-  background: #fff1f2;
-  border: 1px solid #f43f5e;
-  color: #be123c;
-}
-.ql-main-btn[data-ql-act="cancelOrder"]:hover,
-.ql-item-cancel-btn:hover,
-.ql-item-btns button[data-ql-act*="cancel"]:not([data-ql-act*="restore"]):not([data-ql-act*="undo"]):hover {
-  background: #ffe4e6;
-  border-color: #e11d48;
+/* 2. 취소 / 복구 / 해제 (차분한 로즈-레드) */
+#dashQuickLookupModal .ql-main-btn[data-ql-act="cancelOrder"],
+#dashQuickLookupModal .ql-main-btn[data-ql-act="revertPickup"],
+#dashQuickLookupModal .ql-main-btn[data-ql-act="restoreOrder"],
+#dashQuickLookupModal .ql-item-cancel-btn,
+#dashQuickLookupModal .ql-item-restore-btn,
+#dashQuickLookupModal .ql-item-btns button[data-ql-act="askCancelItem"],
+#dashQuickLookupModal .ql-item-btns button[data-ql-act="unpickItem"] {
+  background: #fdf0ef !important;
+  border: 1px solid #c94a4a !important;
+  color: #9e2a2b !important;
+  font-weight: 700 !important;
+  border-radius: 9px !important;
 }
 
-/* 4) 선입금 토글 (결제 구분: 소프트 바이올렛) */
-.ql-prepay-btn {
-  background: #f5f3ff;
-  border: 1px solid #8b5cf6;
-  color: #6d28d9;
+#dashQuickLookupModal .ql-main-btn[data-ql-act="cancelOrder"]:hover,
+#dashQuickLookupModal .ql-main-btn[data-ql-act="revertPickup"]:hover,
+#dashQuickLookupModal .ql-main-btn[data-ql-act="restoreOrder"]:hover,
+#dashQuickLookupModal .ql-item-cancel-btn:hover,
+#dashQuickLookupModal .ql-item-restore-btn:hover,
+#dashQuickLookupModal .ql-item-btns button[data-ql-act="askCancelItem"]:hover,
+#dashQuickLookupModal .ql-item-btns button[data-ql-act="unpickItem"]:hover {
+  background: #fae0de !important;
 }
-.ql-prepay-btn:hover {
-  background: #ede9fe;
-  border-color: #7c3aed;
+
+/* 3. 보조 / 선입금 설정 (차분한 슬레이트 그레이) */
+#dashQuickLookupModal .ql-prepay-btn,
+#dashQuickLookupModal .ql-item-btns button[data-ql-act="toggleItemPrepay"] {
+  background: #f4f5f7 !important;
+  border: 1px solid #b8c2cc !important;
+  color: #334e68 !important;
+  font-weight: 600 !important;
+  border-radius: 9px !important;
+}
+
+#dashQuickLookupModal .ql-prepay-btn:hover,
+#dashQuickLookupModal .ql-item-btns button[data-ql-act="toggleItemPrepay"]:hover {
+  background: #e6ebf0 !important;
+}
+
+/* 누를 때 살짝 눌리는 감각 */
+#dashQuickLookupModal button:active {
+  transform: scale(0.98);
 }
     .ql-item-pick-btn {
       height: 26px;
