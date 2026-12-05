@@ -1915,6 +1915,7 @@ function renderCustomerGroupsHtml(orders) {
         </div>
 
         <div class="ql-cust-phone">${escapeHtml(grp.customerPhone || '-')}</div>
+        ${custMemoText ? `<div class="ql-cust-memo-text">메모: ${escapeHtml(custMemoText)}</div>` : ''}
         <div class="ql-cust-pickup-line">
           <span class="ql-cust-pickup-date">${escapeHtml(shortPickup)}</span>
           <span>${escapeHtml(fullPickup)}</span>
@@ -2055,9 +2056,57 @@ function renderCustomerGroupsHtml(orders) {
     }
   }
 
-  function refreshLookupModalList() {
+  async function refreshLookupModalList(options = {}) {
     const modal = document.getElementById('dashQuickLookupModal');
     if (!modal) return;
+
+    const { forceSync = false, silent = false } = options || {};
+
+    if (forceSync) {
+      try {
+        if (typeof fetchOrdersFromSheet === 'function') {
+          const fetched = await fetchOrdersFromSheet();
+          if (Array.isArray(fetched)) {
+            if (typeof latestOrders !== 'undefined') {
+              latestOrders = fetched;
+            }
+            if (typeof cachedOrders !== 'undefined') {
+              cachedOrders = fetched;
+            }
+          }
+        } else {
+          const apiUrl =
+            (typeof getApiUrlSafe === 'function' && getApiUrlSafe()) ||
+            (typeof ORDER_GAS_URL !== 'undefined' && ORDER_GAS_URL) ||
+            (typeof WEB_APP_URL !== 'undefined' && WEB_APP_URL) ||
+            '';
+          if (apiUrl) {
+            const sep = apiUrl.includes('?') ? '&' : '?';
+            const res = await fetch(`${apiUrl}${sep}action=getOrders&_t=${Date.now()}`);
+            const data = await res.json();
+            const ordersList = Array.isArray(data)
+              ? data
+              : (data && Array.isArray(data.orders) ? data.orders : null);
+            if (ordersList) {
+              if (typeof latestOrders !== 'undefined') {
+                latestOrders = ordersList;
+              }
+              if (typeof cachedOrders !== 'undefined') {
+                cachedOrders = ordersList;
+              }
+            }
+          }
+        }
+        if (typeof syncConfirmedFromSheet === 'function') {
+          await syncConfirmedFromSheet();
+        }
+      } catch (err) {
+        if (!silent) {
+          console.error('[refreshLookupModalList] 시트 새로고침 오류:', err);
+        }
+      }
+    }
+
     const matched = getFilteredLookupOrders();
     const countEl = modal.querySelector('#qlModalCountPill');
     const listEl = modal.querySelector('#qlModalListScroll');
@@ -2263,10 +2312,10 @@ async function openLookupModal(initialQuery) {
           <h3 class="ql-header-title">고객 주문 조회</h3>
           <span id="qlModalCountPill" class="ql-count-pill">${matched.length}건</span>
         </div>
-        <div style="display:flex;align-items:center;gap:6px;">
-          <button type="button" id="qlBtnRefreshOrders" class="ql-chip-btn" style="height:30px;padding:0 10px;font-size:12px;">새로고침</button>
-          <button type="button" id="qlBtnCloseModal" class="ql-close-btn" aria-label="닫기">&times;</button>
-        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+        <button type="button" id="qlBtnRefreshOrders" class="ql-chip-btn" style="height:30px;padding:0 10px;font-size:12px;white-space:nowrap;flex-shrink:0;">새로고침</button>
+        <button type="button" id="qlBtnCloseModal" class="ql-close-btn" aria-label="닫기">&times;</button>
+      </div>
       </div>
 
       <div class="ql-search-row">
@@ -2389,21 +2438,23 @@ async function openLookupModal(initialQuery) {
   });
 
   const refreshBtn = modal.querySelector('#qlBtnRefreshOrders');
-  if (refreshBtn) {
-    refreshBtn.addEventListener('click', async () => {
-      if (refreshBtn.disabled) return;
-      const origText = refreshBtn.textContent;
-      refreshBtn.disabled = true;
-      refreshBtn.textContent = '갱신중...';
-      try {
-        await refreshLookupOrdersFromServer();
-        refreshLookupModalList();
-      } finally {
-        refreshBtn.disabled = false;
-        refreshBtn.textContent = origText;
-      }
-    });
-  }
+    if (refreshBtn) {
+      refreshBtn.addEventListener('click', async () => {
+        if (refreshBtn.disabled) return;
+        const origText = refreshBtn.textContent;
+        refreshBtn.disabled = true;
+        refreshBtn.textContent = '갱신중...';
+        try {
+          if (typeof refreshLookupOrdersFromServer === 'function') {
+            await refreshLookupOrdersFromServer();
+          }
+          await refreshLookupModalList({ forceSync: true });
+        } finally {
+          refreshBtn.disabled = false;
+          refreshBtn.textContent = origText;
+        }
+      });
+    }
 
   const searchInput = modal.querySelector('#qlModalSearchInput');
   if (searchInput) {
@@ -2458,10 +2509,85 @@ async function openLookupModal(initialQuery) {
       const ckey = btn.dataset.ckey || '';
       const metaMap = readOrderMetaMap();
       const curMemo = (metaMap[`cust_${ckey}`] && metaMap[`cust_${ckey}`].custMemo) || '';
-      const nextMemo = window.prompt(`${STORE_TITLE} 고객 메모 입력`, curMemo);
+
+      const nextMemo = await (async () => {
+        if (typeof window.openCustomInputModal === 'function') {
+          return await window.openCustomInputModal({
+            title: `${STORE_TITLE} 고객 메모`,
+            placeholder: '고객 메모를 입력하세요',
+            defaultValue: curMemo,
+            confirmText: '저장',
+            cancelText: '취소'
+          });
+        }
+
+        return await new Promise((resolve) => {
+          const existing = document.getElementById('customCustMemoModal');
+          if (existing) existing.remove();
+
+          const backdrop = document.createElement('div');
+          backdrop.id = 'customCustMemoModal';
+          backdrop.style.cssText = [
+            'position:fixed',
+            'inset:0',
+            'z-index:99999',
+            'display:flex',
+            'align-items:center',
+            'justify-content:center',
+            'padding:16px',
+            'background:rgba(18, 15, 12, 0.56)',
+            'backdrop-filter:blur(2px)'
+          ].join(';');
+
+          backdrop.innerHTML = `
+            <div style="width:100%;max-width:400px;background:#fcfaf6;color:#261f1a;border:1px solid #e4d8c5;border-radius:18px;padding:20px;box-shadow:0 18px 42px rgba(20,15,10,0.28);font-family:inherit;">
+              <div style="font-size:12px;font-weight:700;color:#8a6b49;margin-bottom:4px;">${escapeHtml(STORE_TITLE || '')}</div>
+              <div style="font-size:17px;font-weight:700;margin-bottom:12px;">고객 메모 입력</div>
+              <textarea id="customCustMemoInput" rows="3" placeholder="고객 메모를 입력하세요" style="width:100%;box-sizing:border-box;border:1px solid #d8c8b0;border-radius:12px;padding:11px 12px;font-size:14px;line-height:1.45;background:#fffdf9;color:#261f1a;outline:none;resize:vertical;">${escapeHtml(curMemo)}</textarea>
+              <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;">
+                <button type="button" id="customCustMemoCancel" style="padding:10px 16px;border-radius:11px;border:1px solid #ddd0bc;background:#f3ece1;color:#4a3e33;font-size:14px;font-weight:600;cursor:pointer;">취소</button>
+                <button type="button" id="customCustMemoSave" style="padding:10px 18px;border-radius:11px;border:none;background:#261f1a;color:#fbf8f3;font-size:14px;font-weight:700;cursor:pointer;">저장</button>
+              </div>
+            </div>
+          `;
+
+          document.body.appendChild(backdrop);
+
+          const textarea = backdrop.querySelector('#customCustMemoInput');
+          const btnCancel = backdrop.querySelector('#customCustMemoCancel');
+          const btnSave = backdrop.querySelector('#customCustMemoSave');
+
+          const cleanup = (val) => {
+            backdrop.remove();
+            resolve(val);
+          };
+
+          btnCancel.addEventListener('click', () => cleanup(null));
+          backdrop.addEventListener('click', (ev) => {
+            if (ev.target === backdrop) cleanup(null);
+          });
+          btnSave.addEventListener('click', () => cleanup(textarea ? textarea.value : ''));
+          if (textarea) {
+            textarea.focus();
+            textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+            textarea.addEventListener('keydown', (ev) => {
+              if (ev.key === 'Enter' && !ev.shiftKey) {
+                ev.preventDefault();
+                cleanup(textarea.value);
+              } else if (ev.key === 'Escape') {
+                cleanup(null);
+              }
+            });
+          }
+        });
+      })();
+
       if (nextMemo !== null) {
-        writeOrderMeta(`cust_${ckey}`, { custMemo: nextMemo.trim() });
-        if (window.UI && typeof UI.toast === 'function') UI.toast('고객 메모가 저장되었습니다.', 'success');
+        writeOrderMeta(`cust_${ckey}`, { custMemo: String(nextMemo).trim() });
+        refreshLookupModalList();
+        if (window.UI && typeof UI.toast === 'function') {
+          UI.toast('고객 메모가 저장되었습니다.', 'success');
+        }
       }
       return;
     }
