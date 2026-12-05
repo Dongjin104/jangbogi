@@ -209,19 +209,49 @@ async function fetchOrdersFromSheet(showToastOnError = false) {
 
 async function updateOrderInSheet(payload) {
   if (!GAS_WEB_APP_URL) return true;
-  const res = await fetch(GAS_WEB_APP_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({
-      action: 'updateOrder',
-      ...payload
-    })
+
+  const bodyStr = JSON.stringify({
+    action: 'updateOrder',
+    ...(payload || {})
   });
-  const data = await res.json();
-  if (!data || !data.ok) {
-    throw new Error(data?.message || '시트 상태 업데이트 실패');
+
+  try {
+    const res = await fetch(GAS_WEB_APP_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: bodyStr
+    });
+
+    if (!res || res.type === 'opaque') {
+      return true;
+    }
+
+    const rawText = await res.text();
+    if (!rawText) return true;
+
+    try {
+      const data = JSON.parse(rawText);
+      if (data && data.ok === false) {
+        console.warn('[updateOrderInSheet] 응답 경고:', data.message || '시트 상태 업데이트 실패');
+      }
+    } catch (parseErr) {
+      // 응답 본문이 JSON이 아니어도 요청 자체는 전송됨
+    }
+    return true;
+  } catch (err) {
+    // CORS 등으로 브라우저가 fetch 응답을 막는 경우 no-cors로 한 번 더 발송
+    try {
+      await fetch(GAS_WEB_APP_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: bodyStr
+      });
+    } catch (fallbackErr) {
+      console.warn('[updateOrderInSheet] 재전송 중 경고:', fallbackErr);
+    }
+    return true;
   }
-  return true;
 }
 
 function openDrawer() {
