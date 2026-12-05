@@ -868,7 +868,7 @@
               </div>
             </div>
 
-            <div class="prod-right-col">
+            <div class="prod-right-col" data-open-prod-edit="${p.id}" style="cursor: pointer;">
               <div class="prod-title-line">
                 <strong>${p.name}</strong>
                 ${statusBadges}
@@ -894,6 +894,16 @@
         </div>
       `;
     }).join("");
+
+    container.querySelectorAll("[data-open-prod-edit]").forEach((el) => {
+      el.onclick = (e) => {
+        if (e.target.closest("button, input, select, label, a")) return;
+        const pid = el.dataset.openProdEdit;
+        if (typeof openCampaignProductEdit === "function") {
+          openCampaignProductEdit(c.id, pid);
+        }
+      };
+    });
 
     container.querySelectorAll("[data-move-up]").forEach((b) => {
       b.onclick = () => {
@@ -2313,28 +2323,41 @@
     });
 
     on("btn-stock-apply", "onclick", async () => {
-      if (!stockEditingId) return;
-      const c = campaigns.find((item) => item.id === stockEditingId);
-      if (c) {
-        for (const p of (c.products || [])) {
-          if (stockDraftMap[p.id] !== undefined) {
-            p.stock = Math.max(0, Number(stockDraftMap[p.id]) || 0);
-            if (!p.unlimitedStock) {
-              p.soldOut = Math.max(0, p.stock - Number(p.sold || 0)) <= 0;
-            }
-            try {
-              await syncProductToSheet(c.id, p);
-            } catch (_) {
-              // 시트 동기화 응답 읽기 오류는 무시하고 화면/로컬 반영 유지
+        if (!stockEditingId) return;
+        const c = campaigns.find((item) => item.id === stockEditingId);
+        if (c) {
+          for (const p of (c.products || [])) {
+            if (stockDraftMap[p.id] !== undefined) {
+              p.stock = Math.max(0, Number(stockDraftMap[p.id]) || 0);
+              if (!p.unlimitedStock) {
+                p.soldOut = Math.max(0, p.stock - Number(p.sold || 0)) <= 0;
+              }
+              try {
+                await syncProductToSheet(c.id, p);
+              } catch (_) {
+                // 시트 동기화 응답 읽기 오류는 무시하고 화면/로컬 반영 유지
+              }
             }
           }
         }
+        renderCampaignList();
+        showView("list");
+        showToast("재고가 조정되었습니다.");
+      });
+
+      const btnProdEditBack = document.getElementById("btn-prod-edit-back");
+      if (btnProdEditBack) {
+        btnProdEditBack.onclick = () => {
+          const editView = document.getElementById("camp-prod-edit-view");
+          if (editView) editView.style.display = "none";
+          if (typeof renderCampaignProducts === "function") {
+            renderCampaignProducts();
+          }
+          const detailView = document.getElementById("camp-detail-view") || document.getElementById("camp-form-view");
+          if (detailView) detailView.style.display = "block";
+        };
       }
-      renderCampaignList();
-      showView("list");
-      showToast("재고가 조정되었습니다.");
-    });
-  }
+    }
 
   async function init() {
     if (!$("campaigns-module")) return;
