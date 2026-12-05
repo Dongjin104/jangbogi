@@ -108,6 +108,9 @@ function normalizeCampaignsData(rawCampaigns) {
       fullText: formatDateFullText(rawDate, campName),
       campaignId: campId,
       campaignName: campName,
+      fulfillment: String(camp.fulfillment || 'PICKUP').toUpperCase(),
+      minOrder: Boolean(camp.minOrder),
+      minOrderAmt: Number(camp.minOrderAmt || 0),
       twoCol: Boolean(camp.twoCol),
       notice: String(camp.notice || '')
     });
@@ -768,12 +771,29 @@ async function handleGoOrder() {
     return;
   }
 
+  const firstItem = items[0] || {};
+  const matchedDateObj =
+    state.dates.find((d) => firstItem.campaignId && d.campaignId === firstItem.campaignId) ||
+    state.dates.find((d) => d.id === (firstItem.dateId || state.selectedDateId));
+
+  const minOrderEnabled = Boolean(matchedDateObj?.minOrder);
+  const minOrderAmt = Number(matchedDateObj?.minOrderAmt || 0);
+  const fulfillment = String(matchedDateObj?.fulfillment || 'PICKUP').toUpperCase();
+
+  if (minOrderEnabled && minOrderAmt > 0 && fulfillment !== 'DELIVERY' && totalPrice < minOrderAmt) {
+    const diffAmt = minOrderAmt - totalPrice;
+    await openCustomPopup({
+      title: '최소주문 금액 안내',
+      message: `이 행사의 최소주문 금액은 ${formatWon(minOrderAmt)}입니다.\n현재 담은 금액은 ${formatWon(totalPrice)}이며, ${formatWon(diffAmt)} 더 담으셔야 예약할 수 있어요.`,
+      confirmText: '확인'
+    });
+    return;
+  }
+
   const customerName = currentUser?.name || '단골고객';
   const customerPhone = currentUser?.phone || '';
   const now = new Date();
   const orderId = `ORD-${now.getFullYear().toString().slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${Math.floor(1000 + Math.random() * 9000)}`;
-  const firstItem = items[0] || {};
-  const matchedDateObj = state.dates.find((d) => d.id === firstItem.dateId);
 
   const newOrder = {
     orderId,
