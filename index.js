@@ -327,135 +327,36 @@ function getFilteredProducts() {
   });
 }
 
-const LOADING_TIP_INTERVAL_MS = 4500; // 몇 초마다 바꿀지 (4500 = 4.5초)
-const LOADING_TIP_FADE_MS = 220;    // 스르륵 전환 시간
+function setLoadingChromeHidden(hidden) {
+  const titleEl = document.getElementById('selectedDateTitle') || els.selectedDateTitle;
+  const titleRow = titleEl
+    ? (titleEl.closest('.date-header, .pickup-header, .section-head, .list-header') || titleEl.parentElement)
+    : null;
+  const subEl = els.pickupSub || document.querySelector('.pickup-sub');
+  const refreshBtn = document.getElementById('btnRefreshCampaigns');
+  const filterBar = els.categoryTabs
+    ? (els.categoryTabs.closest('.filter-bar, .category-bar, .toolbar, .view-bar') || els.categoryTabs.parentElement)
+    : null;
 
-let activeLoadingTip = null;
-let activeLoadingTipFromSheet = false;
-let loadingTipTimerId = null;
-let loadingTipFadeTimerId = null;
+  const targets = [
+    titleRow || titleEl,
+    !titleRow && subEl ? subEl : null,
+    !titleRow && refreshBtn ? refreshBtn : null,
+    filterBar || els.categoryTabs,
+    !filterBar && els.btnViewToggle ? els.btnViewToggle : null
+  ].filter(Boolean);
 
-const FALLBACK_LOADING_TIPS = [
-  {
-    title: '우리동네 공동구매 이용 팁',
-    sub: '오른쪽 위 새로고침 버튼으로 실시간 잔여 수량을 바로 확인할 수 있어요.'
-  },
-  {
-    title: '보기 방식 전환 안내',
-    sub: '상품 목록 옆 보기 전환 버튼으로 1열과 2열 화면을 편하게 바꿔 보세요.'
-  },
-  {
-    title: '빠른 상품 찾기 팁',
-    sub: '오른쪽 아래 검색 버튼으로 원하는 상품을 바로 찾아볼 수 있어요.'
-  },
-  {
-    title: '날짜별 픽업 일정 확인',
-    sub: '날짜 탭을 누르면 해당 픽업일의 공동구매 상품만 모아볼 수 있어요.'
-  },
-  {
-    title: '수제 돈가스 예약 안내',
-    sub: '상단 배너를 누르면 시간대별 수제 돈가스 픽업 예약으로 이동해요.'
-  }
-];
-
-function getValidLoadingTipsPool() {
-  const sheetTips = Array.isArray(state.loadingTips)
-    ? state.loadingTips.filter(
-        (t) => t && (String(t.title || '').trim() || String(t.sub || '').trim())
-      )
-    : [];
-
-  return {
-    useSheet: sheetTips.length > 0,
-    pool: sheetTips.length > 0 ? sheetTips : FALLBACK_LOADING_TIPS
-  };
-}
-
-function pickRandomLoadingTip(excludeTip = null) {
-  const { useSheet, pool } = getValidLoadingTipsPool();
-  if (!pool.length) {
-    return { tip: { title: '우리동네 공동구매', sub: '' }, fromSheet: false };
-  }
-
-  let candidates = pool;
-  if (pool.length > 1 && excludeTip) {
-    const filtered = pool.filter(
-      (t) => !(t.title === excludeTip.title && t.sub === excludeTip.sub)
-    );
-    if (filtered.length > 0) candidates = filtered;
-  }
-
-  const idx = Math.floor(Math.random() * candidates.length);
-  return { tip: candidates[idx], fromSheet: useSheet };
-}
-
-function applyTipTextToDom(tip) {
-  els.selectedDateTitle.textContent = (tip && tip.title) || '우리동네 공동구매';
-  if (els.pickupSub) {
-    els.pickupSub.textContent = (tip && tip.sub) || '';
-  }
-}
-
-function animateTipChange(nextTip) {
-  const targets = [els.selectedDateTitle, els.pickupSub].filter(Boolean);
   targets.forEach((el) => {
-    el.style.transition = `opacity ${LOADING_TIP_FADE_MS}ms ease, transform ${LOADING_TIP_FADE_MS}ms ease`;
-    el.style.opacity = '0';
-    el.style.transform = 'translateY(4px)';
-  });
-
-  if (loadingTipFadeTimerId) clearTimeout(loadingTipFadeTimerId);
-  loadingTipFadeTimerId = setTimeout(() => {
-    applyTipTextToDom(nextTip);
-    targets.forEach((el) => {
-      el.style.opacity = '1';
-      el.style.transform = 'translateY(0)';
-    });
-  }, LOADING_TIP_FADE_MS);
-}
-
-function stopLoadingTipAutoCycle() {
-  if (loadingTipTimerId) {
-    clearInterval(loadingTipTimerId);
-    loadingTipTimerId = null;
-  }
-  if (loadingTipFadeTimerId) {
-    clearTimeout(loadingTipFadeTimerId);
-    loadingTipFadeTimerId = null;
-  }
-  const targets = [els.selectedDateTitle, els.pickupSub].filter(Boolean);
-  targets.forEach((el) => {
-    el.style.opacity = '';
-    el.style.transform = '';
-  });
-}
-
-function startLoadingTipAutoCycle() {
-  if (loadingTipTimerId) return;
-
-  loadingTipTimerId = setInterval(() => {
-    if (state.dates.length > 0) {
-      stopLoadingTipAutoCycle();
-      return;
+    if (hidden) {
+      if (el.dataset.prevDisplay === undefined) {
+        el.dataset.prevDisplay = el.style.display || '';
+      }
+      el.style.display = 'none';
+    } else if (el.dataset.prevDisplay !== undefined) {
+      el.style.display = el.dataset.prevDisplay;
+      delete el.dataset.prevDisplay;
     }
-    const picked = pickRandomLoadingTip(activeLoadingTip);
-    activeLoadingTip = picked.tip;
-    activeLoadingTipFromSheet = picked.fromSheet;
-    animateTipChange(activeLoadingTip);
-  }, LOADING_TIP_INTERVAL_MS);
-}
-
-function pickLoadingTipOnce() {
-  const { useSheet } = getValidLoadingTipsPool();
-
-  if (activeLoadingTip && (!useSheet || activeLoadingTipFromSheet)) {
-    return activeLoadingTip;
-  }
-
-  const picked = pickRandomLoadingTip(activeLoadingTip);
-  activeLoadingTip = picked.tip;
-  activeLoadingTipFromSheet = picked.fromSheet;
-  return activeLoadingTip;
+  });
 }
 
 function renderDateTabs() {
@@ -463,16 +364,19 @@ function renderDateTabs() {
 
   if (!state.dates.length) {
     els.dateTabs.innerHTML = '';
-    const tip = pickLoadingTipOnce();
-    applyTipTextToDom(tip);
-    activeLoadingTipFromSheet = getValidLoadingTipsPool().useSheet;
-    startLoadingTipAutoCycle();
+
+    if (state.isLoadingCampaigns) {
+      setLoadingChromeHidden(true);
+      return;
+    }
+
+    setLoadingChromeHidden(false);
+    els.selectedDateTitle.textContent = '진행 중인 공동구매 일정이 없습니다.';
+    if (els.pickupSub) els.pickupSub.textContent = '';
     return;
   }
 
-  stopLoadingTipAutoCycle();
-  activeLoadingTip = null;
-  activeLoadingTipFromSheet = false;
+  setLoadingChromeHidden(false);
 
   els.dateTabs.innerHTML = state.dates.map((d) => {
     const count = getDateProducts(d.id).length;
