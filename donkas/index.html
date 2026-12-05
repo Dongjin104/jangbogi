@@ -7622,6 +7622,40 @@
                 return '';
             };
 
+            const getGongguSessionFallback = () => {
+                try {
+                    const raw = localStorage.getItem('gonggu_user');
+                    if (!raw) return null;
+                    const u = JSON.parse(raw);
+                    if (!u || (!u.id && !u.name && !u.nickname)) return null;
+
+                    const name = String(u.name || u.nickname || '단골고객').trim();
+                    const phone = String(u.phone || '').trim();
+                    const digits = phone.replace(/[^0-9]/g, '');
+                    const phone4 = digits.length >= 4 ? digits.slice(-4) : '';
+                    const kakaoId = String(u.id || `gonggu_${name}`).trim();
+
+                    try {
+                        if (!localStorage.getItem('kakaoId')) localStorage.setItem('kakaoId', kakaoId);
+                        if (!localStorage.getItem('kakao_id')) localStorage.setItem('kakao_id', kakaoId);
+                        if (!localStorage.getItem('kakaoNickname')) localStorage.setItem('kakaoNickname', name);
+                        if (!localStorage.getItem('kakao_nickname')) localStorage.setItem('kakao_nickname', name);
+                        if (!localStorage.getItem('savedNickname')) localStorage.setItem('savedNickname', name);
+                        if (phone4 && !localStorage.getItem('phone4')) localStorage.setItem('phone4', phone4);
+                    } catch (e) { }
+
+                    return {
+                        kakaoId,
+                        kakaoNickname: name,
+                        identifier: name,
+                        phone,
+                        phone4
+                    };
+                } catch (e) {
+                    return null;
+                }
+            };
+
             const sendCheckSimpleRequest = (payloadObj, timeoutMs = 12000) => {
                 const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
                 const timerId = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
@@ -7654,10 +7688,12 @@
                     purgeLegacyAdminKeyLocalStorage();
                 }
 
-                const preNick = readStorageSafe('savedNickname') || (typeof globalUserNickname !== 'undefined' ? globalUserNickname : '') || '';
-                const preKakaoId = readStorageSafe('kakaoId') || readStorageSafe('kakao_id') || '';
-                const preKakaoNick = readStorageSafe('kakaoNickname') || readStorageSafe('kakao_nickname') || '';
-                const prePhone4 = readStorageSafe('phone4') || readStorageSafe('savedPhone4') || '';
+                const gongguFallback = getGongguSessionFallback();
+
+                const preNick = readStorageSafe('savedNickname') || (gongguFallback ? gongguFallback.identifier : '') || (typeof globalUserNickname !== 'undefined' ? globalUserNickname : '') || '';
+                const preKakaoId = readStorageSafe('kakaoId') || readStorageSafe('kakao_id') || (gongguFallback ? gongguFallback.kakaoId : '') || '';
+                const preKakaoNick = readStorageSafe('kakaoNickname') || readStorageSafe('kakao_nickname') || (gongguFallback ? gongguFallback.kakaoNickname : '') || '';
+                const prePhone4 = readStorageSafe('phone4') || readStorageSafe('savedPhone4') || (gongguFallback ? gongguFallback.phone4 : '') || '';
                 const preClientId = (typeof clientId !== 'undefined' && clientId) ? clientId : preKakaoId;
 
                 const earlyCheckPromise = (preKakaoId || preNick)
@@ -7675,9 +7711,17 @@
                 }
 
                 const activeAuth = window.KakaoAuthManager || KakaoAuthManager;
-                const sess = activeAuth && typeof activeAuth.restoreSession === 'function'
+                let sess = activeAuth && typeof activeAuth.restoreSession === 'function'
                     ? await activeAuth.restoreSession()
                     : {};
+
+                if ((!sess || !sess.kakaoId) && gongguFallback) {
+                    sess = Object.assign({}, sess || {}, gongguFallback);
+                    if (activeAuth && typeof activeAuth === 'object') {
+                        activeAuth.session = Object.assign({}, activeAuth.session || {}, sess);
+                    }
+                }
+
                 if (typeof syncNicknameUI === 'function') syncNicknameUI();
 
                 if (!sess || !sess.kakaoId) {
@@ -7761,7 +7805,6 @@
                     phone4: sess.phone4
                 };
 
-                // 세션 정보가 다르면 기다리지 않고 최신 정보로 바로 요청을 보냄
                 const sameAsEarly = earlyCheckPromise &&
                     String(preKakaoId || '') === String(sess.kakaoId || '') &&
                     String(preNick || '') === String(savedNick || '');
@@ -7878,7 +7921,7 @@
                 restoreScrollIfSafe();
             }
         }
-
+        
         function showClosedNoticeScreen() {
             setLoadingSkeletonVisible(false);
             const setDisplay = (id, val) => {
