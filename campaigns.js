@@ -2316,7 +2316,11 @@
             if (!p.unlimitedStock) {
               p.soldOut = Math.max(0, p.stock - Number(p.sold || 0)) <= 0;
             }
-            await syncProductToSheet(c.id, p);
+            try {
+              await syncProductToSheet(c.id, p);
+            } catch (_) {
+              // 시트 동기화 응답 읽기 오류는 무시하고 화면/로컬 반영 유지
+            }
           }
         }
       }
