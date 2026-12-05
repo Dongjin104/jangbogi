@@ -579,9 +579,7 @@
   }
 
   function renderCampaignList() {
-    const listEl = $("camp-list");
-    if (!listEl) return;
-
+    const listEl = $("camp-list") || $("camp-list-body");
     const filtered = getFilteredCampaigns();
     const activeCount = campaigns.filter((c) => c.status === "ACTIVE").length;
     const totalOrders = filtered.reduce((sum, c) => sum + (c.manualOrders ? c.manualOrders.length : 0), 0);
@@ -594,6 +592,8 @@
     if ($("stat-order-count")) $("stat-order-count").textContent = `${totalOrders}건`;
     if ($("stat-sales-sum")) $("stat-sales-sum").textContent = `${totalSales.toLocaleString()}원`;
     if ($("camp-result-count")) $("camp-result-count").textContent = `검색결과 ${filtered.length}`;
+
+    if (!listEl) return;
 
     if (isLoadingCampaigns && campaigns.length === 0) {
       listEl.innerHTML = `<div class="camp-empty-box">행사 목록을 불러오는 중입니다...</div>`;
