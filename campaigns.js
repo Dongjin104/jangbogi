@@ -2178,6 +2178,7 @@
       showView("list");
       showToast("재고가 조정되었습니다.");
     });
+  }
 
   async function init() {
     if (!$("campaigns-module")) return;
@@ -2199,6 +2200,7 @@
       return true;
     }
   };
+
   init();
 })();
 
