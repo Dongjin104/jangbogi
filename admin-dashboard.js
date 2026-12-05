@@ -1329,7 +1329,121 @@ window.AdminDashboard = (() => {
     }
     .ql-confirm-btns button:last-child:hover {
       filter: brightness(1.05);
-    }  
+    }
+    #qlDepositorModal {
+      position: fixed !important;
+      inset: 0 !important;
+      z-index: 10060 !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      background: rgba(15, 23, 42, 0.65) !important;
+      backdrop-filter: blur(3px);
+      padding: 18px !important;
+      box-sizing: border-box !important;
+    }
+    .ql-dep-box {
+      width: 100%;
+      max-width: 370px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+      box-sizing: border-box;
+    }
+    .ql-dep-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 18px;
+      background: #0f172a;
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 800;
+    }
+    .ql-dep-body {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: #f8fafc;
+    }
+    .ql-dep-hint {
+      font-size: 12px;
+      line-height: 1.45;
+      color: #475569;
+      font-weight: 600;
+      word-break: keep-all;
+    }
+    .ql-dep-input {
+      width: 100%;
+      height: 42px;
+      padding: 0 12px;
+      border-radius: 11px;
+      border: 1.5px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+      font-size: 14px;
+      font-weight: 700;
+      outline: none;
+      box-sizing: border-box;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .ql-dep-input:focus {
+      border-color: #2563eb;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
+    }
+    .ql-dep-reset-btn {
+      align-self: flex-start;
+      height: 26px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #475569;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ql-dep-reset-btn:hover {
+      background: #f1f5f9;
+      color: #0f172a;
+    }
+    .ql-dep-btns {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      gap: 10px;
+      padding: 14px 16px 16px;
+      background: #ffffff;
+      border-top: 1px solid #f1f5f9;
+    }
+    .ql-dep-btns button {
+      height: 40px;
+      border-radius: 11px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .ql-dep-cancel {
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #475569;
+    }
+    .ql-dep-cancel:hover {
+      background: #f1f5f9;
+      color: #0f172a;
+    }
+    .ql-dep-save {
+      border: none;
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      color: #ffffff;
+      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.22);
+    }
+    .ql-dep-save:hover {
+      filter: brightness(1.08);
+    }    
   `;
 }
 
