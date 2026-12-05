@@ -2376,6 +2376,8 @@
           window.scrollTo({ top: 0, behavior: "smooth" });
         };
       }
+    }
+    
 
   async function init() {
     if (!$("campaigns-module")) return;
