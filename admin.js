@@ -1333,6 +1333,8 @@ async function openAdminModule(key, htmlFile, cssFile, jsFile, initFn) {
     (e) => {
       const btn = e.target.closest('button, a, [role="button"]');
       if (!btn) return;
+      if (btn.closest('[data-d2-tab], .d2-tab-bar')) return;
+
       const label = (btn.innerText || '').trim();
       const dataMenu = btn.getAttribute('data-menu') || btn.getAttribute('data-dash-nav');
 
@@ -1341,7 +1343,7 @@ async function openAdminModule(key, htmlFile, cssFile, jsFile, initFn) {
           applyExclusiveAdminView('live-orders');
           syncLiveOrdersHistoryIfVisible();
         }, 50);
-      } else if (dataMenu === 'campaigns' || label.includes('행사')) {
+      } else if (dataMenu === 'campaigns') {
         setTimeout(() => {
           pushAdminMenuState('campaigns');
           applyExclusiveAdminView('campaigns');
