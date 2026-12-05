@@ -2893,12 +2893,15 @@ aside.drawer-panel .drawer-head {
 .d2-pulse-cell {
   min-width: 0;
   padding: 10px 6px;
+  overflow: hidden;
 }
 
 .d2-pulse-v {
   display: inline-block;
+  transform-origin: left center;
+  transform: scaleX(0.82);
   white-space: nowrap;
-  font-size: clamp(10.5px, 2.55vw, 15.5px);
-  letter-spacing: -0.04em;
+  font-size: clamp(11px, 2.7vw, 15px);
+  letter-spacing: -0.03em;
   line-height: 1.25;
 }
