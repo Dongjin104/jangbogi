@@ -5271,6 +5271,23 @@
                 isShowingKakaoGate = false;
             }
         }
+
+        (function () {
+            const rawOuterShowGate = window.showKakaoGateOverlay;
+            if (typeof rawOuterShowGate === "function" && rawOuterShowGate !== showKakaoGateOverlay) {
+                window.showKakaoGateOverlay = function (stepMode = "login", statusMessage = "") {
+                    if (syncDonkasUserFromGonggu()) {
+                        return;
+                    }
+                    return rawOuterShowGate.call(this, stepMode, statusMessage);
+                };
+            }
+            if (document.readyState === "loading") {
+                document.addEventListener("DOMContentLoaded", () => setTimeout(syncDonkasUserFromGonggu, 100));
+            } else {
+                setTimeout(syncDonkasUserFromGonggu, 100);
+            }
+        })();
         function hideKakaoGateOverlay() {
             const activeAuth = window.KakaoAuthManager || KakaoAuthManager;
             const sess = activeAuth && activeAuth.session ? activeAuth.session : {};
