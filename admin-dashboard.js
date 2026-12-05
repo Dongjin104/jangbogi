@@ -1521,11 +1521,27 @@ window.AdminDashboard = (() => {
     container.querySelectorAll('[data-d2-pane]').forEach((pane) => pane.classList.toggle('active', pane.dataset.d2Pane === activeTab));
   }
 
+  let lastTypingAt = 0;
+
   function render() {
     try {
       injectDashboardStyles();
       const container = ensureDashboardContainer();
       const orders = Array.isArray(latestOrders) ? latestOrders : [];
+
+      const prevActive = document.activeElement;
+      const hadQuickInputFocus = Boolean(
+        prevActive &&
+        prevActive.id === 'd2QuickLookupInput' &&
+        !lookupState.isOpen
+      );
+      const prevSelStart = hadQuickInputFocus && typeof prevActive.selectionStart === 'number'
+        ? prevActive.selectionStart
+        : null;
+      const prevSelEnd = hadQuickInputFocus && typeof prevActive.selectionEnd === 'number'
+        ? prevActive.selectionEnd
+        : null;
+      const prevTypedVal = hadQuickInputFocus ? prevActive.value : lookupState.query;
 
       const now = new Date();
       const todayKey = toYmd(now);
@@ -1586,7 +1602,7 @@ window.AdminDashboard = (() => {
             type="text"
             id="d2QuickLookupInput"
             class="d2-ql-input"
-            value="${escapeHtml(lookupState.query)}"
+            value="${escapeHtml(prevTypedVal)}"
             placeholder="고객명 · 뒷번호 4자리 바로 조회"
           />
           <button type="submit" class="d2-ql-btn">조회</button>
@@ -1716,12 +1732,24 @@ window.AdminDashboard = (() => {
 
       const qlForm = container.querySelector('#d2QuickLookupForm');
       const qlInput = container.querySelector('#d2QuickLookupInput');
-      qlInput?.addEventListener('input', () => { lookupState.query = qlInput.value; });
+      qlInput?.addEventListener('input', () => {
+        lastTypingAt = Date.now();
+        lookupState.query = qlInput.value;
+      });
       qlForm?.addEventListener('submit', (e) => {
         e.preventDefault();
         e.stopPropagation();
         openLookupModal(qlInput ? qlInput.value : '');
       });
+
+      if (hadQuickInputFocus && qlInput) {
+        qlInput.focus({ preventScroll: true });
+        if (prevSelStart !== null && prevSelEnd !== null) {
+          try {
+            qlInput.setSelectionRange(prevSelStart, prevSelEnd);
+          } catch (selErr) {}
+        }
+      }
 
       container.querySelectorAll('[data-open-customer-modal]').forEach((row) => {
         row.addEventListener('click', (e) => {
@@ -1800,6 +1828,14 @@ window.AdminDashboard = (() => {
 
   function setOrders(orders) {
     latestOrders = Array.isArray(orders) ? orders : [];
+    const activeEl = document.activeElement;
+    const isTypingInQuickBox = Boolean(
+      activeEl &&
+      activeEl.id === 'd2QuickLookupInput' &&
+      !lookupState.isOpen &&
+      (Date.now() - lastTypingAt < 2500)
+    );
+    if (isTypingInQuickBox) return;
     render();
   }
 
