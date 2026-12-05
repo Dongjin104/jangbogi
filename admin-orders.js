@@ -7,13 +7,11 @@ const AdminOrders = (() => {
   let onPersistOrder = null;
   let eventsBound = false;
 
-  // 수령일 범위 상태 (기본: 오늘 기준 -5일 ~ +7일)
   let dateRange = getResetRange(new Date());
   let calCursor = new Date(dateRange.start.getFullYear(), dateRange.start.getMonth(), 1);
   let datePickStep = 0;
   let tempRangeStart = null;
 
-  // 선택된 행사명 목록 (비어있으면 전체 행사)
   let selectedCampaignNames = [];
 
   const els = {
@@ -68,6 +66,421 @@ const AdminOrders = (() => {
     els.btnPrintAll = document.getElementById('btnPrintAllSlips');
     els.btnExportCsv = document.getElementById('btnExportOrdersCsv');
     els.listContainer = document.getElementById('manageOrderList');
+  }
+
+  function ensureOrdersThemeAssets() {
+    if (!document.getElementById('adminOrdersFontLink')) {
+      const link = document.createElement('link');
+      link.id = 'adminOrdersFontLink';
+      link.rel = 'stylesheet';
+      link.href =
+        'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css';
+      document.head.appendChild(link);
+    }
+
+    if (document.getElementById('adminOrdersRebuiltStyle')) return;
+    const style = document.createElement('style');
+    style.id = 'adminOrdersRebuiltStyle';
+    style.textContent = `
+      .ao-shell-wrap {
+        font-family: 'Pretendard', 'Noto Sans KR', sans-serif;
+        font-variant-numeric: tabular-nums;
+        color: #141413;
+      }
+      .ao-top-banner {
+        background: #141413;
+        color: #ffffff;
+        border-radius: 16px;
+        padding: 15px 16px;
+        margin-bottom: 10px;
+      }
+      .ao-top-kicker {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        color: #e6b45c;
+      }
+      .ao-top-title {
+        margin: 2px 0 0;
+        font-size: 20px;
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        color: #ffffff;
+      }
+      .ao-top-sub {
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px solid rgba(255, 255, 255, 0.12);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+        color: #d6d3d1;
+      }
+      .ao-status-strip {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin-bottom: 10px;
+      }
+      .ao-stage-pill {
+        border: 1px solid #e4e1d8;
+        background: #ffffff;
+        color: #141413;
+        border-radius: 999px;
+        padding: 6px 12px;
+        font-size: 12px;
+        font-weight: 800;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .ao-stage-pill.is-selected {
+        background: #141413;
+        color: #ffffff;
+        border-color: #141413;
+      }
+      .ao-stage-pill.is-wait.is-selected {
+        background: #b45309;
+        border-color: #b45309;
+      }
+      .ao-stage-pill.is-done.is-selected {
+        background: #15803d;
+        border-color: #15803d;
+      }
+      .ao-stage-pill.is-cancel.is-selected {
+        background: #991b1b;
+        border-color: #991b1b;
+      }
+      .ao-card {
+        background: #ffffff;
+        border: 1px solid #e4e1d8;
+        border-left: 4px solid #141413;
+        border-radius: 14px;
+        padding: 13px 14px;
+        margin-bottom: 8px;
+      }
+      .ao-card.state-prep {
+        border-left-color: #d97706;
+      }
+      .ao-card.state-done {
+        border-left-color: #16a34a;
+        background: #fcfdfb;
+      }
+      .ao-card.state-cancel {
+        border-left-color: #a8a29e;
+        background: #faf9f5;
+        opacity: 0.72;
+      }
+      .ao-card-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 8px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid #f0ede4;
+        margin-bottom: 8px;
+      }
+      .ao-card-customer {
+        font-size: 15px;
+        font-weight: 900;
+        color: #141413;
+      }
+      .ao-card-phone {
+        font-size: 12px;
+        color: #78716c;
+        margin-left: 6px;
+      }
+      .ao-card-meta {
+        font-size: 11.5px;
+        color: #78716c;
+        text-align: right;
+        white-space: nowrap;
+      }
+      .ao-badge {
+        display: inline-block;
+        padding: 2px 7px;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 800;
+      }
+      .ao-badge.is-wait { background: #fef3c7; color: #92400e; }
+      .ao-badge.is-prep { background: #ffedd5; color: #9a3412; }
+      .ao-badge.is-done { background: #dcfce7; color: #166534; }
+      .ao-badge.is-cancel { background: #fee2e2; color: #991b1b; }
+      .ao-campaign-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        background: #f5f4ef;
+        border-radius: 9px;
+        padding: 7px 10px;
+        font-size: 12px;
+        color: #44403c;
+        margin-bottom: 8px;
+      }
+      .ao-tags-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-bottom: 8px;
+        font-size: 11.5px;
+      }
+      .ao-chip {
+        background: #f5f4ef;
+        color: #292524;
+        padding: 3px 8px;
+        border-radius: 6px;
+        font-weight: 700;
+      }
+      .ao-chip.is-paid {
+        background: #dcfce7;
+        color: #166534;
+      }
+      .ao-items-box {
+        border-top: 1px dashed #e4e1d8;
+        padding-top: 8px;
+        margin-bottom: 10px;
+      }
+      .ao-items-summary {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 13px;
+        font-weight: 800;
+        color: #141413;
+        margin-bottom: 6px;
+      }
+      .ao-item-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12.5px;
+        color: #292524;
+        padding: 4px 0;
+      }
+      .ao-strike {
+        text-decoration: line-through;
+        color: #a8a29e;
+      }
+      .ao-util-bar {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin-bottom: 8px;
+      }
+      .ao-util-btn {
+        border: 1px solid #e4e1d8;
+        background: #faf9f5;
+        color: #292524;
+        border-radius: 8px;
+        padding: 5px 9px;
+        font-size: 11.5px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .ao-util-btn:hover {
+        background: #f5f4ef;
+      }
+      .ao-footer-actions {
+        display: flex;
+        gap: 8px;
+      }
+      .ao-btn-primary {
+        flex: 1;
+        height: 38px;
+        border: none;
+        border-radius: 10px;
+        background: #141413;
+        color: #ffffff;
+        font-size: 13px;
+        font-weight: 800;
+        cursor: pointer;
+      }
+      .ao-btn-warn {
+        flex: 1;
+        height: 38px;
+        border: 1px solid #fde68a;
+        border-radius: 10px;
+        background: #fef3c7;
+        color: #92400e;
+        font-size: 13px;
+        font-weight: 800;
+        cursor: pointer;
+      }
+      .ao-btn-muted {
+        flex: 1;
+        height: 38px;
+        border: 1px solid #e4e1d8;
+        border-radius: 10px;
+        background: #f5f4ef;
+        color: #78716c;
+        font-size: 12.5px;
+        font-weight: 800;
+      }
+      .ao-mini-blue {
+        border: none;
+        border-radius: 6px;
+        background: #141413;
+        color: #ffffff;
+        font-size: 11px;
+        font-weight: 700;
+        padding: 3px 7px;
+        cursor: pointer;
+      }
+      .ao-mini-amber {
+        border: 1px solid #fde68a;
+        border-radius: 6px;
+        background: #fef3c7;
+        color: #92400e;
+        font-size: 11px;
+        font-weight: 700;
+        padding: 3px 7px;
+        cursor: pointer;
+      }
+      .ao-bundle-summary {
+        background: #faf9f5;
+        border: 1px solid #e4e1d8;
+        border-radius: 10px;
+        padding: 9px 11px;
+        margin-bottom: 10px;
+        font-size: 12.5px;
+      }
+      .ao-bundle-summary-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-top: 4px;
+      }
+      .ao-bundle-sub {
+        border: 1px solid #e4e1d8;
+        border-radius: 11px;
+        padding: 10px 11px;
+        margin-top: 8px;
+        background: #ffffff;
+      }
+      .ao-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(20, 20, 19, 0.56);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 99999;
+        padding: 16px;
+      }
+      .ao-modal-box {
+        width: 100%;
+        max-width: 390px;
+        background: #ffffff;
+        border-radius: 16px;
+        box-shadow: 0 20px 45px rgba(20, 20, 19, 0.25);
+        overflow: hidden;
+        font-family: 'Pretendard', 'Noto Sans KR', sans-serif;
+        animation: aoModalPop 0.14s ease-out;
+      }
+      @keyframes aoModalPop {
+        from { transform: translateY(6px) scale(0.98); opacity: 0; }
+        to { transform: translateY(0) scale(1); opacity: 1; }
+      }
+      .ao-modal-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 15px 18px 10px;
+        font-size: 16px;
+        font-weight: 800;
+        color: #141413;
+      }
+      .ao-modal-close {
+        border: none;
+        background: transparent;
+        font-size: 20px;
+        line-height: 1;
+        color: #78716c;
+        cursor: pointer;
+        padding: 2px 6px;
+      }
+      .ao-modal-body {
+        padding: 8px 18px 20px;
+        font-size: 14px;
+        line-height: 1.5;
+        color: #292524;
+        text-align: center;
+        word-break: keep-all;
+      }
+      .ao-modal-sub {
+        margin-top: 6px;
+        font-size: 12px;
+        color: #78716c;
+      }
+      .ao-modal-textarea {
+        width: 100%;
+        min-height: 112px;
+        box-sizing: border-box;
+        border: 1px solid #d4d1c7;
+        border-radius: 10px;
+        padding: 10px 12px;
+        font-size: 13px;
+        line-height: 1.45;
+        color: #141413;
+        resize: vertical;
+        outline: none;
+      }
+      .ao-modal-count {
+        margin-top: 6px;
+        text-align: right;
+        font-size: 11px;
+        color: #78716c;
+      }
+      .ao-modal-footer {
+        display: flex;
+        gap: 10px;
+        padding: 0 18px 18px;
+      }
+      .ao-modal-btn {
+        flex: 1;
+        height: 42px;
+        border-radius: 10px;
+        border: none;
+        font-size: 14px;
+        font-weight: 800;
+        cursor: pointer;
+      }
+      .ao-btn-cancel {
+        background: #f5f4ef;
+        color: #44403c;
+      }
+      .ao-btn-blue {
+        background: #141413;
+        color: #ffffff;
+      }
+      .ao-btn-amber {
+        background: #d97706;
+        color: #ffffff;
+      }
+      .ao-btn-single {
+        flex: 1 1 100%;
+      }
+      .campaign-jump-btn {
+        padding: 3px 8px;
+        font-size: 11px;
+        font-weight: 800;
+        border-radius: 6px;
+        border: 1px solid #d4d1c7;
+        background: #ffffff;
+        color: #141413;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+    `;
+    document.head.appendChild(style);
   }
 
   function startOfDay(d) {
@@ -206,6 +619,32 @@ const AdminOrders = (() => {
     return els.listContainer;
   }
 
+  function ensureHeaderBanner(filtered) {
+    const listEl = getListContainer();
+    if (!listEl || !listEl.parentElement) return;
+    let banner = document.getElementById('aoRebuiltBanner');
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'aoRebuiltBanner';
+      banner.className = 'ao-top-banner';
+      listEl.parentElement.insertBefore(banner, listEl);
+    }
+
+    const totalAmt = filtered.reduce((sum, o) => {
+      const enriched = enrichOrder(o);
+      return sum + calcOrderEffectiveAmount(enriched);
+    }, 0);
+
+    banner.innerHTML = `
+      <div class="ao-top-kicker">ORDER DESK · LEDGER</div>
+      <div class="ao-top-title">주문 관리</div>
+      <div class="ao-top-sub">
+        <span>조회 ${filtered.length}건</span>
+        <span>유효 합계 <strong style="color:#ffffff;">${formatWon(totalAmt)}</strong></span>
+      </div>
+    `;
+  }
+
   function ensurePrepaidFilterControl() {
     if (!els.prepaidSelect || !document.body.contains(els.prepaidSelect)) {
       els.prepaidSelect = document.getElementById('orderSearchPrepaid');
@@ -247,129 +686,6 @@ const AdminOrders = (() => {
     return select;
   }
 
-  function ensureModalStyles() {
-    if (document.getElementById('adminOrdersModalStyle')) return;
-    const style = document.createElement('style');
-    style.id = 'adminOrdersModalStyle';
-    style.textContent = `
-      .ao-modal-backdrop {
-        position: fixed;
-        inset: 0;
-        background: rgba(15, 23, 42, 0.52);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        z-index: 99999;
-        padding: 16px;
-      }
-      .ao-modal-box {
-        width: 100%;
-        max-width: 390px;
-        background: #ffffff;
-        border-radius: 16px;
-        box-shadow: 0 20px 45px rgba(15, 23, 42, 0.25);
-        overflow: hidden;
-        font-family: inherit;
-        animation: aoModalPop 0.14s ease-out;
-      }
-      @keyframes aoModalPop {
-        from { transform: translateY(6px) scale(0.98); opacity: 0; }
-        to { transform: translateY(0) scale(1); opacity: 1; }
-      }
-      .ao-modal-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 15px 18px 10px;
-        font-size: 16px;
-        font-weight: 800;
-        color: #0f172a;
-      }
-      .ao-modal-close {
-        border: none;
-        background: transparent;
-        font-size: 20px;
-        line-height: 1;
-        color: #94a3b8;
-        cursor: pointer;
-        padding: 2px 6px;
-      }
-      .ao-modal-body {
-        padding: 8px 18px 20px;
-        font-size: 14px;
-        line-height: 1.5;
-        color: #334155;
-        text-align: center;
-        word-break: keep-all;
-      }
-      .ao-modal-sub {
-        margin-top: 6px;
-        font-size: 12px;
-        color: #64748b;
-      }
-      .ao-modal-textarea {
-        width: 100%;
-        min-height: 112px;
-        box-sizing: border-box;
-        border: 1px solid #cbd5e1;
-        border-radius: 10px;
-        padding: 10px 12px;
-        font-size: 13px;
-        line-height: 1.45;
-        color: #0f172a;
-        resize: vertical;
-        outline: none;
-      }
-      .ao-modal-count {
-        margin-top: 6px;
-        text-align: right;
-        font-size: 11px;
-        color: #64748b;
-      }
-      .ao-modal-footer {
-        display: flex;
-        gap: 10px;
-        padding: 0 18px 18px;
-      }
-      .ao-modal-btn {
-        flex: 1;
-        height: 42px;
-        border-radius: 10px;
-        border: none;
-        font-size: 14px;
-        font-weight: 800;
-        cursor: pointer;
-      }
-      .ao-btn-cancel {
-        background: #f1f5f9;
-        color: #475569;
-      }
-      .ao-btn-blue {
-        background: #0075ff;
-        color: #ffffff;
-      }
-      .ao-btn-amber {
-        background: #f59e0b;
-        color: #ffffff;
-      }
-      .ao-btn-single {
-        flex: 1 1 100%;
-      }
-      .campaign-jump-btn {
-        margin-left: 6px;
-        padding: 2px 7px;
-        font-size: 11px;
-        font-weight: 700;
-        border-radius: 6px;
-        border: 1px solid #bfdbfe;
-        background: #eff6ff;
-        color: #1d4ed8;
-        cursor: pointer;
-      }
-    `;
-    document.head.appendChild(style);
-  }
-
   function openActionModal({
     title,
     message,
@@ -379,7 +695,7 @@ const AdminOrders = (() => {
     showCancel = true,
     tone = 'blue'
   }) {
-    ensureModalStyles();
+    ensureOrdersThemeAssets();
     return new Promise((resolve) => {
       const backdrop = document.createElement('div');
       backdrop.className = 'ao-modal-backdrop';
@@ -423,7 +739,7 @@ const AdminOrders = (() => {
   }
 
   function openMemoModal({ title, initialValue = '', placeholder = '255자까지만 입력 가능합니다.' }) {
-    ensureModalStyles();
+    ensureOrdersThemeAssets();
     return new Promise((resolve) => {
       const backdrop = document.createElement('div');
       backdrop.className = 'ao-modal-backdrop';
@@ -653,7 +969,7 @@ const AdminOrders = (() => {
 
   function openCampaignPickerModal() {
     refreshEls();
-    ensureModalStyles();
+    ensureOrdersThemeAssets();
 
     const catalog = collectCampaignCatalog();
     const today = startOfDay(new Date());
@@ -690,9 +1006,9 @@ const AdminOrders = (() => {
             <button type="button" id="cpBtnToday" class="btn-soft-navy">오늘</button>
           </div>
 
-          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#64748b;margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#78716c;margin-bottom:8px;">
             <span id="cpDateSubNote"></span>
-            <button type="button" id="cpBtnAllPeriod" style="border:none;background:none;color:#0075ff;font-weight:700;cursor:pointer;padding:0;">전체 기간</button>
+            <button type="button" id="cpBtnAllPeriod" style="border:none;background:none;color:#141413;font-weight:800;cursor:pointer;padding:0;text-decoration:underline;">전체 기간</button>
           </div>
 
           <div class="camp-picker-seg">
@@ -702,13 +1018,13 @@ const AdminOrders = (() => {
           </div>
 
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <strong id="cpSelectedCountText" style="font-size:14px;color:#0f172a;">선택 0개</strong>
+            <strong id="cpSelectedCountText" style="font-size:14px;color:#141413;">선택 0개</strong>
             <button type="button" id="cpBtnOnlySelected" class="btn-mini-ghost">선택한 행사만 보기</button>
           </div>
-          <div style="font-size:12px;color:#94a3b8;margin-bottom:10px;">탭이나 검색어를 바꿔도 선택은 유지돼요.</div>
+          <div style="font-size:12px;color:#a8a29e;margin-bottom:10px;">탭이나 검색어를 바꿔도 선택은 유지돼요.</div>
 
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <span id="cpResultCountText" style="font-size:13px;font-weight:700;color:#475569;">행사 0개</span>
+            <span id="cpResultCountText" style="font-size:13px;font-weight:700;color:#57534e;">행사 0개</span>
             <button type="button" id="cpBtnSelectResults" class="btn-mini-ghost">결과 0개 선택</button>
           </div>
 
@@ -778,15 +1094,15 @@ const AdminOrders = (() => {
       if (resCountEl) resCountEl.textContent = `행사 ${filtered.length}개`;
       if (btnSelRes) btnSelRes.textContent = `결과 ${filtered.length}개 선택`;
       if (btnOnlySel) {
-        btnOnlySel.style.borderColor = pickerState.onlySelected ? '#0075ff' : '#cbd5e1';
-        btnOnlySel.style.color = pickerState.onlySelected ? '#0075ff' : '#475569';
+        btnOnlySel.style.borderColor = pickerState.onlySelected ? '#141413' : '#d4d1c7';
+        btnOnlySel.style.color = pickerState.onlySelected ? '#141413' : '#57534e';
       }
       if (btnApply) {
         btnApply.textContent = selCount > 0 ? `선택 행사 ${selCount}개 적용` : '전체 행사로 적용';
       }
 
       if (!filtered.length) {
-        listBox.innerHTML = `<div style="text-align:center;color:#94a3b8;padding:24px 10px;font-size:13px;">표시할 행사가 없습니다.</div>`;
+        listBox.innerHTML = `<div style="text-align:center;color:#a8a29e;padding:24px 10px;font-size:13px;">표시할 행사가 없습니다.</div>`;
         return;
       }
 
@@ -795,10 +1111,10 @@ const AdminOrders = (() => {
         return `
           <div class="camp-picker-item" data-cp-name="${item.name.replace(/"/g, '&quot;')}">
             <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-              <input type="checkbox" ${checked ? 'checked' : ''} style="width:18px;height:18px;accent-color:#0075ff;pointer-events:none;" />
+              <input type="checkbox" ${checked ? 'checked' : ''} style="width:18px;height:18px;accent-color:#141413;pointer-events:none;" />
               <div style="min-width:0;">
-                <div style="font-size:14px;font-weight:800;color:#0f172a;">${item.name}</div>
-                <div style="font-size:12px;color:#64748b;margin-top:2px;">행사일 ${formatDotShortDate(item.eventDate)}</div>
+                <div style="font-size:14px;font-weight:800;color:#141413;">${item.name}</div>
+                <div style="font-size:12px;color:#78716c;margin-top:2px;">행사일 ${formatDotShortDate(item.eventDate)}</div>
               </div>
             </div>
             <span class="camp-picker-badge ${item.isEnded ? 'is-ended' : ''}">${item.statusText}</span>
@@ -976,14 +1292,13 @@ const AdminOrders = (() => {
     }
 
     if (els.counters) {
+      els.counters.className = 'ao-status-strip';
       els.counters.innerHTML = `
-        <button type="button" class="status-stat-btn stat-wait ${curStatus === '주문대기' ? 'is-selected' : ''}" data-quick-status="주문대기">대기 ${waitCnt}건</button>
-        <span class="stat-divider">|</span>
-        <button type="button" class="status-stat-btn stat-prep ${curStatus === '준비' ? 'is-selected' : ''}" data-quick-status="준비">준비 ${prepCnt}건</button>
-        <span class="stat-divider">|</span>
-        <button type="button" class="status-stat-btn stat-done ${curStatus === '완료' ? 'is-selected' : ''}" data-quick-status="완료">완료 ${doneCnt}건</button>
-        <span class="stat-divider">|</span>
-        <button type="button" class="status-stat-btn stat-cancel ${curStatus === '취소' ? 'is-selected' : ''}" data-quick-status="취소">취소 ${cancelCnt}건</button>
+        <button type="button" class="ao-stage-pill ${curStatus === '전체' ? 'is-selected' : ''}" data-quick-status="전체">전체 ${filtered.length}</button>
+        <button type="button" class="ao-stage-pill is-wait ${curStatus === '주문대기' ? 'is-selected' : ''}" data-quick-status="주문대기">대기 ${waitCnt}</button>
+        <button type="button" class="ao-stage-pill ${curStatus === '준비' ? 'is-selected' : ''}" data-quick-status="준비">준비 ${prepCnt}</button>
+        <button type="button" class="ao-stage-pill is-done ${curStatus === '완료' ? 'is-selected' : ''}" data-quick-status="완료">완료 ${doneCnt}</button>
+        <button type="button" class="ao-stage-pill is-cancel ${curStatus === '취소' ? 'is-selected' : ''}" data-quick-status="취소">취소 ${cancelCnt}</button>
       `;
     }
   }
@@ -1009,137 +1324,117 @@ const AdminOrders = (() => {
     return activeItems.reduce((sum, it) => sum + Number(it.qty || 0), 0);
   }
 
+  function renderItemsListHtml(ord, isCanceledOrder, isCompletedOrder) {
+    if (!ord.items || ord.items.length === 0) {
+      return `<div class="ao-item-row"><span>${ord.itemsSummary || '-'}</span></div>`;
+    }
+
+    return ord.items.map((it, idx) => {
+      const itemCanceled = it.itemStatus === '취소됨' || it.itemStatus === '고객취소' || it.itemStatus === '매장취소' || isCanceledOrder;
+      const itemPicked = it.itemStatus === '픽업완료' || (isCompletedOrder && !itemCanceled);
+      const lineAmt = Number(it.price || 0) * Number(it.qty || 0);
+      const optPart = it.optionName ? ` [${it.optionName}]` : '';
+      const strikeClass = itemCanceled ? 'ao-strike' : '';
+
+      let rightHtml = '';
+      if (itemCanceled) {
+        const cLabel = it.itemStatus === '매장취소' ? '매장취소' : '고객취소';
+        rightHtml = `<span class="ao-badge is-cancel">${cLabel}</span>`;
+      } else if (itemPicked) {
+        rightHtml = `<span class="ao-badge is-done">픽업완료</span>`;
+      } else if (!isCanceledOrder) {
+        rightHtml = `
+          <span style="display:inline-flex;gap:4px;flex-shrink:0;">
+            <button type="button" class="ao-mini-blue" data-ord-act="item-pickup" data-order-id="${ord.orderId}" data-idx="${idx}">픽업</button>
+            <button type="button" class="ao-mini-amber" data-ord-act="item-cancel" data-order-id="${ord.orderId}" data-idx="${idx}">취소</button>
+          </span>
+        `;
+      }
+
+      return `
+        <div class="ao-item-row">
+          <span class="${strikeClass}" style="min-width:0;">• ${it.productTitle || '상품'}${optPart} <strong>${Number(it.qty || 0)}개</strong> · ${formatWon(lineAmt)}</span>
+          ${rightHtml}
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderFooterActionsHtml(ord, bucket) {
+    if (bucket === '취소') {
+      return `<button type="button" class="ao-btn-muted" disabled>${getStatusDisplayLabel(ord)}</button>`;
+    }
+    if (bucket === '완료') {
+      return `
+        <button type="button" class="ao-btn-warn" data-ord-act="restore-pickup" data-order-id="${ord.orderId}">픽업복구</button>
+        <button type="button" class="ao-btn-muted" disabled>픽업완료</button>
+      `;
+    }
+    if (bucket === '준비') {
+      return `
+        <button type="button" class="ao-btn-primary" data-ord-act="complete-order" data-order-id="${ord.orderId}">픽업하기</button>
+        <button type="button" class="ao-btn-warn" data-ord-act="cancel-order" data-order-id="${ord.orderId}">취소하기</button>
+      `;
+    }
+    return `
+      <button type="button" class="ao-btn-primary" data-ord-act="confirm-order" data-order-id="${ord.orderId}">주문확정</button>
+      <button type="button" class="ao-btn-warn" data-ord-act="cancel-order" data-order-id="${ord.orderId}">취소하기</button>
+    `;
+  }
+
   function renderSubOrderInsideBundle(ord, indexNum) {
     const bucket = getStageBucket(ord.status);
     const isCanceledOrder = bucket === '취소';
     const isCompletedOrder = bucket === '완료';
     const isPrepOrder = bucket === '준비';
 
-    let subToneClass = '';
+    let toneClass = '';
     let badgeClass = 'is-wait';
-    if (isPrepOrder) {
-      subToneClass = 'state-prep';
-      badgeClass = 'is-prep';
-    } else if (isCompletedOrder) {
-      subToneClass = 'state-done';
-      badgeClass = 'is-done';
-    } else if (isCanceledOrder) {
-      subToneClass = 'state-cancel';
-      badgeClass = 'is-cancel';
-    }
+    if (isPrepOrder) { toneClass = 'state-prep'; badgeClass = 'is-prep'; }
+    else if (isCompletedOrder) { toneClass = 'state-done'; badgeClass = 'is-done'; }
+    else if (isCanceledOrder) { toneClass = 'state-cancel'; badgeClass = 'is-cancel'; }
 
     const totalQty = calcOrderActiveQty(ord);
     const totalAmt = calcOrderEffectiveAmount(ord);
-
-    const itemsHtml = (ord.items || []).length > 0
-      ? ord.items.map((it, idx) => {
-          const itemCanceled = it.itemStatus === '취소됨' || it.itemStatus === '고객취소' || it.itemStatus === '매장취소' || isCanceledOrder;
-          const itemPicked = it.itemStatus === '픽업완료' || (isCompletedOrder && !itemCanceled);
-          const lineAmt = Number(it.price || 0) * Number(it.qty || 0);
-          const optPart = it.optionName ? ` [${it.optionName}]` : '';
-          const textClass = itemCanceled ? 'item-strike-text' : '';
-
-          let badgeOrBtns = '';
-          if (itemCanceled) {
-            const cLabel = it.itemStatus === '매장취소' ? '매장취소' : '고객취소';
-            badgeOrBtns = `<span class="item-tag-cancel">${cLabel}</span>`;
-          } else if (itemPicked) {
-            badgeOrBtns = `<span class="item-tag-done">픽업완료</span>`;
-          } else if (!isCanceledOrder) {
-            badgeOrBtns = `
-              <button type="button" class="item-mini-blue-btn" data-ord-act="item-pickup" data-order-id="${ord.orderId}" data-idx="${idx}">픽업하기</button>
-              <button type="button" class="item-mini-amber-btn" data-ord-act="item-cancel" data-order-id="${ord.orderId}" data-idx="${idx}">취소하기</button>
-            `;
-          }
-
-          return `
-            <div class="order-item-line">
-              <span class="${textClass}">• ${it.productTitle || '상품'}${optPart} (${Number(it.qty || 0)}개, ${formatWon(lineAmt)})</span>
-              ${badgeOrBtns}
-            </div>
-          `;
-        }).join('')
-      : `<div class="order-item-line"><span>${ord.itemsSummary || '-'}</span></div>`;
-
-    let footerButtonsHtml = '';
-    if (isCanceledOrder) {
-      footerButtonsHtml = `<button type="button" class="action-btn-locked-gray" disabled>${getStatusDisplayLabel(ord)}</button>`;
-    } else if (isCompletedOrder) {
-      footerButtonsHtml = `
-        <button type="button" class="action-btn-amber" data-ord-act="restore-pickup" data-order-id="${ord.orderId}">픽업복구</button>
-        <button type="button" class="action-btn-done-soft" disabled>픽업완료</button>
-      `;
-    } else if (isPrepOrder) {
-      footerButtonsHtml = `
-        <button type="button" class="action-btn-blue" data-ord-act="complete-order" data-order-id="${ord.orderId}">픽업하기</button>
-        <button type="button" class="action-btn-amber" data-ord-act="cancel-order" data-order-id="${ord.orderId}">취소하기</button>
-      `;
-    } else {
-      footerButtonsHtml = `
-        <button type="button" class="action-btn-blue" data-ord-act="confirm-order" data-order-id="${ord.orderId}">주문확정</button>
-        <button type="button" class="action-btn-amber" data-ord-act="cancel-order" data-order-id="${ord.orderId}">취소하기</button>
-      `;
-    }
-
     const prepayText = ord.prepaid ? '사전결제 완료' : '미결제';
     const prepayBtnText = ord.prepaid ? '미결제로 변경' : '사전결제';
 
     return `
-      <div class="bundle-sub-card ${subToneClass}" data-order-id="${ord.orderId || ''}">
-        <div class="bundle-sub-head">
-          <div class="bundle-sub-badge-wrap">
-            <span class="bundle-sub-title">주문 ${indexNum}</span>
-            <span class="bundle-sub-badge ${badgeClass}">${getStatusDisplayLabel(ord)}</span>
+      <div class="ao-bundle-sub ${toneClass}" data-order-id="${ord.orderId || ''}">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <strong style="font-size:13px;">주문 #${indexNum}</strong>
+            <span class="ao-badge ${badgeClass}">${getStatusDisplayLabel(ord)}</span>
           </div>
-          <span class="bundle-sub-date">${formatOrderStamp(ord.createdAt)}</span>
+          <span style="font-size:11.5px;color:#78716c;">${formatOrderStamp(ord.createdAt)}</span>
         </div>
 
-        <div class="card-top-toolbar" style="margin-bottom:8px;">
-          <button type="button" class="card-util-btn" data-ord-act="order-memo" data-order-id="${ord.orderId}">${ord.orderMemo ? '주문 메모 (있음)' : '주문 메모'}</button>
-          <button type="button" class="card-util-btn" data-ord-act="print-slip" data-order-id="${ord.orderId}">전표 출력</button>
-          <button type="button" class="card-util-btn" data-ord-act="pickup-talk" data-order-id="${ord.orderId}" ${isCanceledOrder ? 'disabled' : ''}>픽업요청톡</button>
+        <div class="ao-util-bar">
+          <button type="button" class="ao-util-btn" data-ord-act="order-memo" data-order-id="${ord.orderId}">${ord.orderMemo ? '주문메모·있음' : '주문메모'}</button>
+          <button type="button" class="ao-util-btn" data-ord-act="print-slip" data-order-id="${ord.orderId}">전표출력</button>
+          <button type="button" class="ao-util-btn" data-ord-act="pickup-talk" data-order-id="${ord.orderId}" ${isCanceledOrder ? 'disabled' : ''}>픽업톡</button>
         </div>
 
-        <div class="order-info-table">
-          <div class="order-info-row">
-            <span class="order-info-label">결제유형</span>
-            <span class="order-info-value"><span class="soft-tag-pill">${ord.paymentType}</span></span>
+        <div class="ao-tags-row">
+          <span class="ao-chip">${ord.paymentType}</span>
+          <span class="ao-chip ${ord.prepaid ? 'is-paid' : ''}">
+            <span class="prepay-status-label">${prepayText}</span>
+          </span>
+          <button type="button" class="ao-util-btn prepay-toggle-btn ${ord.prepaid ? 'is-paid' : ''}" data-ord-act="toggle-prepay" data-order-id="${ord.orderId || ''}">${prepayBtnText}</button>
+        </div>
+
+        ${ord.memo ? `<div style="font-size:12px;color:#44403c;background:#faf9f5;padding:6px 8px;border-radius:7px;margin-bottom:8px;">요청: ${ord.memo}</div>` : ''}
+
+        <div class="ao-items-box">
+          <div class="ao-items-summary">
+            <span>내역 (${totalQty}개)</span>
+            <span>${formatWon(totalAmt)}</span>
           </div>
-          <div class="order-info-row">
-            <span class="order-info-label">사전결제</span>
-            <span class="order-info-value">
-              <span class="prepay-status-label">${prepayText}</span>
-              <button type="button" class="prepay-toggle-btn ${ord.prepaid ? 'is-paid' : ''}" data-ord-act="toggle-prepay" data-order-id="${ord.orderId || ''}">${prepayBtnText}</button>
-            </span>
-          </div>
-          ${ord.movedAt ? `<div class="sub-date-note">상품이동 ${formatOrderStamp(ord.movedAt)}</div>` : ''}
-          ${ord.completedAt ? `
-            <div class="order-info-row">
-              <span class="order-info-label">완료일시</span>
-              <span class="order-info-value">${formatOrderStamp(ord.completedAt)}</span>
-            </div>
-          ` : ''}
-          ${ord.canceledAt ? `
-            <div class="order-info-row">
-              <span class="order-info-label">취소일시</span>
-              <span class="order-info-value">${formatOrderStamp(ord.canceledAt)}</span>
-            </div>
-          ` : ''}
-          ${ord.memo ? `
-            <div class="order-info-row">
-              <span class="order-info-label">요청사항</span>
-              <span class="order-info-value">${ord.memo}</span>
-            </div>
-          ` : ''}
+          ${renderItemsListHtml(ord, isCanceledOrder, isCompletedOrder)}
         </div>
 
-        <div class="order-items-section">
-          <div class="order-items-heading">주문상품 (${totalQty}개 , ${formatWon(totalAmt)})</div>
-          ${itemsHtml}
-        </div>
-
-        <div class="card-footer-actions">
-          ${footerButtonsHtml}
+        <div class="ao-footer-actions">
+          ${renderFooterActionsHtml(ord, bucket)}
         </div>
       </div>
     `;
@@ -1163,62 +1458,44 @@ const AdminOrders = (() => {
       const amt = calcOrderEffectiveAmount(o);
       totalQty += qty;
       totalAmt += amt;
-      if (bucket === '완료') {
-        completedAmt += amt;
-      } else if (!o.prepaid) {
-        remainingOnsiteAmt += amt;
-      }
+      if (bucket === '완료') completedAmt += amt;
+      else if (!o.prepaid) remainingOnsiteAmt += amt;
     });
 
     const shortCampDate = bundle.pickupYmd
-      ? `${String(Number(bundle.pickupYmd.slice(5, 7)))}/${String(Number(bundle.pickupYmd.slice(8, 10)))}(${['일','월','화','수','목','금','토'][new Date(bundle.pickupYmd).getDay()]}) 픽업`
+      ? `${String(Number(bundle.pickupYmd.slice(5, 7)))}/${String(Number(bundle.pickupYmd.slice(8, 10)))} 픽업`
       : '';
 
-    const subOrdersHtml = ordersInBundle
-      .map((o, i) => renderSubOrderInsideBundle(o, i + 1))
-      .join('');
-
     return `
-      <article class="customer-bundle-card" data-bundle-key="${bundle.bundleKey}">
-        <div>
-          <div class="bundle-head-top">
-            <div class="bundle-customer-title-wrap">
-              <span class="bundle-customer-name">${bundle.customerName}</span>
-              <span class="bundle-count-pill">주문 ${ordersInBundle.length}건</span>
-            </div>
-            <button type="button" class="customer-memo-btn" data-ord-act="customer-memo" data-customer-key="${bundle.customerKey}" data-customer-name="${bundle.customerName}">고객 메모</button>
+      <article class="ao-card" data-bundle-key="${bundle.bundleKey}">
+        <div class="ao-card-head">
+          <div>
+            <span class="ao-card-customer">${bundle.customerName}</span>
+            ${bundle.customerPhone ? `<span class="ao-card-phone">${bundle.customerPhone}</span>` : ''}
+            <span class="ao-chip" style="margin-left:6px;">${ordersInBundle.length}건</span>
           </div>
-          ${bundle.customerPhone ? `<div class="bundle-phone-sub" style="margin-top:4px;">${bundle.customerPhone}</div>` : ''}
-          <div class="bundle-campaign-row" style="margin-top:8px;">
-            ${shortCampDate ? `<strong>${shortCampDate}</strong>` : ''}
-            <span>${bundle.campaignName}</span>
-            <button type="button" class="campaign-jump-btn" data-ord-act="open-campaign" data-campaign-id="${bundle.campaignId}" data-campaign-url="${bundle.campaignUrl}" data-campaign-name="${bundle.campaignName}">행사</button>
-          </div>
+          <button type="button" class="ao-util-btn" data-ord-act="customer-memo" data-customer-key="${bundle.customerKey}" data-customer-name="${bundle.customerName}">고객메모</button>
         </div>
 
-        <div class="bundle-summary-box">
-          <div class="bundle-status-pills">
-            <span class="stat-wait">대기 ${waitCnt}</span>
-            <span class="stat-prep">준비 ${prepCnt}</span>
-            <span class="stat-done">완료 ${doneCnt}</span>
-          </div>
-          <div class="bundle-summary-line">
+        <div class="ao-campaign-bar">
+          <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+            ${shortCampDate ? `<strong>${shortCampDate}</strong> · ` : ''}${bundle.campaignName}
+          </span>
+          <button type="button" class="campaign-jump-btn" data-ord-act="open-campaign" data-campaign-id="${bundle.campaignId}" data-campaign-url="${bundle.campaignUrl}" data-campaign-name="${bundle.campaignName}">행사보기</button>
+        </div>
+
+        <div class="ao-bundle-summary">
+          <div style="display:flex;justify-content:space-between;align-items:center;font-weight:800;">
             <span>상품 ${totalQty}개 · 합계</span>
-            <span class="bundle-summary-total-val">${formatWon(totalAmt)}</span>
+            <span style="font-size:14px;">${formatWon(totalAmt)}</span>
           </div>
-          <div class="bundle-summary-line">
-            <span>남은 현장결제</span>
-            <span class="bundle-unpaid-val">${formatWon(remainingOnsiteAmt)}</span>
-          </div>
-          <div class="bundle-summary-line">
-            <span>픽업 완료</span>
-            <span class="bundle-paid-val">${formatWon(completedAmt)}</span>
+          <div class="ao-bundle-summary-row" style="color:#78716c;font-size:11.5px;">
+            <span>대기 ${waitCnt} · 준비 ${prepCnt} · 완료 ${doneCnt}</span>
+            <span>현장결제 ${formatWon(remainingOnsiteAmt)} · 완료 ${formatWon(completedAmt)}</span>
           </div>
         </div>
 
-        <div class="bundle-sub-orders">
-          ${subOrdersHtml}
-        </div>
+        ${ordersInBundle.map((o, i) => renderSubOrderInsideBundle(o, i + 1)).join('')}
       </article>
     `;
   }
@@ -1229,169 +1506,85 @@ const AdminOrders = (() => {
     const isCompletedOrder = bucket === '완료';
     const isPrepOrder = bucket === '준비';
 
-    let cardToneClass = '';
-    if (isPrepOrder) cardToneClass = 'state-prep';
-    else if (isCompletedOrder) cardToneClass = 'state-done';
-    else if (isCanceledOrder) cardToneClass = 'state-cancel';
+    let toneClass = '';
+    let badgeClass = 'is-wait';
+    if (isPrepOrder) { toneClass = 'state-prep'; badgeClass = 'is-prep'; }
+    else if (isCompletedOrder) { toneClass = 'state-done'; badgeClass = 'is-done'; }
+    else if (isCanceledOrder) { toneClass = 'state-cancel'; badgeClass = 'is-cancel'; }
 
-    const activeItems = ord.items.filter((it) => it.itemStatus !== '취소됨' && it.itemStatus !== '고객취소' && it.itemStatus !== '매장취소');
-    const totalQty = activeItems.reduce((sum, it) => sum + Number(it.qty || 0), 0);
-    const totalAmt = isCanceledOrder
-      ? 0
-      : (activeItems.length > 0
-          ? activeItems.reduce((sum, it) => sum + Number(it.price || 0) * Number(it.qty || 0), 0)
-          : Number(ord.totalPrice || 0));
-
-    const itemsHtml = ord.items.length > 0
-      ? ord.items.map((it, idx) => {
-          const itemCanceled = it.itemStatus === '취소됨' || it.itemStatus === '고객취소' || it.itemStatus === '매장취소' || isCanceledOrder;
-          const itemPicked = it.itemStatus === '픽업완료' || (isCompletedOrder && !itemCanceled);
-          const lineAmt = Number(it.price || 0) * Number(it.qty || 0);
-          const optPart = it.optionName ? ` [${it.optionName}]` : '';
-          const textClass = itemCanceled ? 'item-strike-text' : '';
-
-          let badgeOrBtns = '';
-          if (itemCanceled) {
-            const cLabel = it.itemStatus === '매장취소' ? '매장취소' : '고객취소';
-            badgeOrBtns = `<span class="item-tag-cancel">${cLabel}</span>`;
-          } else if (itemPicked) {
-            badgeOrBtns = `<span class="item-tag-done">픽업완료</span>`;
-          } else if (!isCanceledOrder) {
-            badgeOrBtns = `
-              <button type="button" class="item-mini-blue-btn" data-ord-act="item-pickup" data-order-id="${ord.orderId}" data-idx="${idx}">픽업하기</button>
-              <button type="button" class="item-mini-amber-btn" data-ord-act="item-cancel" data-order-id="${ord.orderId}" data-idx="${idx}">취소하기</button>
-            `;
-          }
-
-          return `
-            <div class="order-item-line">
-              <span class="${textClass}">• ${it.productTitle || '상품'}${optPart} (${Number(it.qty || 0)}개, ${formatWon(lineAmt)})</span>
-              ${badgeOrBtns}
-            </div>
-          `;
-        }).join('')
-      : `<div class="order-item-line"><span>${ord.itemsSummary || '-'}</span></div>`;
-
-    let footerButtonsHtml = '';
-    if (isCanceledOrder) {
-      footerButtonsHtml = `<button type="button" class="action-btn-locked-gray" disabled>${getStatusDisplayLabel(ord)}</button>`;
-    } else if (isCompletedOrder) {
-      footerButtonsHtml = `
-        <button type="button" class="action-btn-amber" data-ord-act="restore-pickup" data-order-id="${ord.orderId}">픽업복구</button>
-        <button type="button" class="action-btn-done-soft" disabled>픽업완료</button>
-      `;
-    } else if (isPrepOrder) {
-      footerButtonsHtml = `
-        <button type="button" class="action-btn-blue" data-ord-act="complete-order" data-order-id="${ord.orderId}">픽업하기</button>
-        <button type="button" class="action-btn-amber" data-ord-act="cancel-order" data-order-id="${ord.orderId}">취소하기</button>
-      `;
-    } else {
-      footerButtonsHtml = `
-        <button type="button" class="action-btn-blue" data-ord-act="confirm-order" data-order-id="${ord.orderId}">주문확정</button>
-        <button type="button" class="action-btn-amber" data-ord-act="cancel-order" data-order-id="${ord.orderId}">취소하기</button>
-      `;
-    }
-
+    const totalQty = calcOrderActiveQty(ord);
+    const totalAmt = calcOrderEffectiveAmount(ord);
     const prepayText = ord.prepaid ? '사전결제 완료' : '미결제';
     const prepayBtnText = ord.prepaid ? '미결제로 변경' : '사전결제';
     const orderTypeLabel = ord.deliveryType === 'delivery' ? '배송' : '픽업';
 
     return `
-      <article class="luxury-order-card ${cardToneClass}" data-order-id="${ord.orderId || ''}">
-        <div class="card-top-toolbar">
-          <button type="button" class="card-util-btn" data-ord-act="order-memo" data-order-id="${ord.orderId}">${ord.orderMemo ? '주문 메모 (있음)' : '주문 메모'}</button>
-          <button type="button" class="card-util-btn" data-ord-act="print-slip" data-order-id="${ord.orderId}">전표 출력</button>
-          <button type="button" class="card-util-btn" data-ord-act="pickup-talk" data-order-id="${ord.orderId}" ${isCanceledOrder ? 'disabled' : ''}>픽업요청톡</button>
-        </div>
-
-        <div class="order-info-table">
-          <div class="order-info-row">
-            <span class="order-info-label">행사명</span>
-            <span class="order-info-value">${ord.campaignName}</span>
+      <article class="ao-card ${toneClass}" data-order-id="${ord.orderId || ''}">
+        <div class="ao-card-head">
+          <div>
+            <span class="ao-card-customer">${ord.customerName || '고객'}</span>
+            <span class="ao-card-phone">${ord.customerPhone || '-'}</span>
           </div>
-          <div class="order-info-row">
-            <span class="order-info-label">행사일</span>
-            <span class="order-info-value">
-              <span>${formatKoreanFullDate(ord.pickupYmd)}</span>
-              <button type="button" class="campaign-jump-btn" data-ord-act="open-campaign" data-order-id="${ord.orderId}" data-campaign-id="${ord.campaignId || ''}" data-campaign-url="${ord.campaignUrl || ''}" data-campaign-name="${ord.campaignName || ''}">행사</button>
-            </span>
-          </div>
-          <div class="order-info-row">
-            <span class="order-info-label">주문유형</span>
-            <span class="order-info-value">${orderTypeLabel}</span>
-          </div>
-          <div class="order-info-row">
-            <span class="order-info-label">결제유형</span>
-            <span class="order-info-value"><span class="soft-tag-pill">${ord.paymentType}</span></span>
-          </div>
-          <div class="order-info-row">
-            <span class="order-info-label">사전결제</span>
-            <span class="order-info-value">
-              <span class="prepay-status-label">${prepayText}</span>
-              <button type="button" class="prepay-toggle-btn ${ord.prepaid ? 'is-paid' : ''}" data-ord-act="toggle-prepay" data-order-id="${ord.orderId || ''}">${prepayBtnText}</button>
-            </span>
-          </div>
-          <div class="order-info-row">
-            <span class="order-info-label">주문상태</span>
-            <span class="order-info-value">${getStatusDisplayLabel(ord)}</span>
-          </div>
-          <div class="order-info-row">
-            <span class="order-info-label">주문일시</span>
-            <span class="order-info-value">${formatOrderStamp(ord.createdAt)}</span>
-          </div>
-          ${ord.movedAt ? `<div class="sub-date-note">상품이동 ${formatOrderStamp(ord.movedAt)}</div>` : ''}
-          ${ord.completedAt ? `
-            <div class="order-info-row">
-              <span class="order-info-label">완료일시</span>
-              <span class="order-info-value">${formatOrderStamp(ord.completedAt)}</span>
-            </div>
-          ` : ''}
-          ${ord.canceledAt ? `
-            <div class="order-info-row">
-              <span class="order-info-label">취소일시</span>
-              <span class="order-info-value">${formatOrderStamp(ord.canceledAt)}</span>
-            </div>
-          ` : ''}
-          <div class="order-info-row">
-            <span class="order-info-label">고객명</span>
-            <span class="order-info-value">
-              <span>${ord.customerName || '고객'}</span>
-              <button type="button" class="customer-memo-btn" data-ord-act="customer-memo" data-order-id="${ord.orderId}" data-customer-key="${ord.customerPhone || ord.customerName || ord.orderId}" data-customer-name="${ord.customerName || '고객'}">고객 메모</button>
-            </span>
-          </div>
-          <div class="order-info-row">
-            <span class="order-info-label">전화번호</span>
-            <span class="order-info-value">${ord.customerPhone || '-'}</span>
-          </div>
-          <div class="order-info-row">
-            <span class="order-info-label">요청사항</span>
-            <span class="order-info-value">${ord.memo || '-'}</span>
+          <div class="ao-card-meta">
+            <span class="ao-badge ${badgeClass}">${getStatusDisplayLabel(ord)}</span>
+            <div style="margin-top:3px;">${formatOrderStamp(ord.createdAt)}</div>
           </div>
         </div>
 
-        <div class="order-items-section">
-          <div class="order-items-heading">주문상품 (${totalQty}개 , ${formatWon(totalAmt)})</div>
-          ${itemsHtml}
+        <div class="ao-campaign-bar">
+          <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+            <strong>${formatDotShortDate(ord.pickupYmd)}</strong> · ${ord.campaignName}
+          </span>
+          <button type="button" class="campaign-jump-btn" data-ord-act="open-campaign" data-order-id="${ord.orderId}" data-campaign-id="${ord.campaignId || ''}" data-campaign-url="${ord.campaignUrl || ''}" data-campaign-name="${ord.campaignName || ''}">행사보기</button>
         </div>
 
-        <div class="card-footer-actions">
-          ${footerButtonsHtml}
+        <div class="ao-tags-row">
+          <span class="ao-chip">${orderTypeLabel}</span>
+          <span class="ao-chip">${ord.paymentType}</span>
+          <span class="ao-chip ${ord.prepaid ? 'is-paid' : ''}">
+            <span class="prepay-status-label">${prepayText}</span>
+          </span>
+          <button type="button" class="ao-util-btn prepay-toggle-btn ${ord.prepaid ? 'is-paid' : ''}" data-ord-act="toggle-prepay" data-order-id="${ord.orderId || ''}">${prepayBtnText}</button>
+        </div>
+
+        <div class="ao-util-bar">
+          <button type="button" class="ao-util-btn" data-ord-act="customer-memo" data-order-id="${ord.orderId}" data-customer-key="${ord.customerPhone || ord.customerName || ord.orderId}" data-customer-name="${ord.customerName || '고객'}">고객메모</button>
+          <button type="button" class="ao-util-btn" data-ord-act="order-memo" data-order-id="${ord.orderId}">${ord.orderMemo ? '주문메모·있음' : '주문메모'}</button>
+          <button type="button" class="ao-util-btn" data-ord-act="print-slip" data-order-id="${ord.orderId}">전표출력</button>
+          <button type="button" class="ao-util-btn" data-ord-act="pickup-talk" data-order-id="${ord.orderId}" ${isCanceledOrder ? 'disabled' : ''}>픽업톡</button>
+        </div>
+
+        ${ord.memo ? `<div style="font-size:12px;color:#44403c;background:#faf9f5;padding:6px 8px;border-radius:7px;margin-bottom:8px;">요청: ${ord.memo}</div>` : ''}
+
+        <div class="ao-items-box">
+          <div class="ao-items-summary">
+            <span>주문상품 (${totalQty}개)</span>
+            <span style="font-size:15px;font-weight:900;">${formatWon(totalAmt)}</span>
+          </div>
+          ${renderItemsListHtml(ord, isCanceledOrder, isCompletedOrder)}
+        </div>
+
+        <div class="ao-footer-actions">
+          ${renderFooterActionsHtml(ord, bucket)}
         </div>
       </article>
     `;
   }
 
   function render() {
+    ensureOrdersThemeAssets();
     ensurePrepaidFilterControl();
     syncDateRangeInputs();
     const container = getListContainer();
     if (!container) return;
 
+    container.parentElement?.classList.add('ao-shell-wrap');
     const filtered = getFilteredOrders();
+    ensureHeaderBanner(filtered);
     renderCounters(filtered);
 
     if (filtered.length === 0) {
-      container.innerHTML = `<div class="luxury-filter-card" style="text-align:center; color:#64748b; padding:28px 16px;">검색 조건에 맞는 주문이 없습니다.</div>`;
+      container.innerHTML = `<div class="ao-card" style="text-align:center; color:#78716c; padding:28px 16px;">검색 조건에 맞는 주문이 없습니다.</div>`;
       return;
     }
 
@@ -1478,7 +1671,7 @@ const AdminOrders = (() => {
         `;
 
       return `
-        <div style="width:320px; margin:0 auto 24px; padding:16px 14px; border:1px solid #222; font-family:'Malgun Gothic',sans-serif; color:#111; page-break-after:always;">
+        <div style="width:320px; margin:0 auto 24px; padding:16px 14px; border:1px solid #222; font-family:'Pretendard','Malgun Gothic',sans-serif; color:#111; page-break-after:always;">
           <div style="text-align:center; font-size:17px; font-weight:800; margin-bottom:12px;">우리동네주문서 주문전표</div>
           <div style="font-size:12px; line-height:1.6; border-bottom:1px dashed #666; padding-bottom:10px; margin-bottom:10px;">
             <div>주문번호: #${o.orderId || '-'}</div>
@@ -1559,10 +1752,10 @@ const AdminOrders = (() => {
       event.preventDefault();
       event.stopPropagation();
     }
-    const card = btn.closest('.luxury-order-card');
+    const card = btn.closest('.ao-card, .luxury-order-card');
     const orderId = String(btn.dataset.orderId || card?.dataset.orderId || '').trim();
     const map = getMetaMap();
-    const fallbackKey = orderId || (card ? `card_${Array.from(document.querySelectorAll('.luxury-order-card')).indexOf(card)}` : '');
+    const fallbackKey = orderId || (card ? `card_${Array.from(document.querySelectorAll('.ao-card, .luxury-order-card')).indexOf(card)}` : '');
     const curPaid = Boolean(fallbackKey && map[fallbackKey]?.prepaid);
     const nextPaid = !curPaid;
 
@@ -1571,10 +1764,14 @@ const AdminOrders = (() => {
       writeMap(META_STORAGE_KEY, map);
     }
 
-    const row = btn.closest('.order-info-value');
-    const labelSpan = row?.querySelector('.prepay-status-label') || row?.querySelector('span');
+    const scope = btn.closest('.ao-tags-row, .order-info-value') || btn.parentElement;
+    const labelSpan = scope?.querySelector('.prepay-status-label');
     if (labelSpan) {
       labelSpan.textContent = nextPaid ? '사전결제 완료' : '미결제';
+    }
+    const chip = labelSpan?.closest('.ao-chip');
+    if (chip) {
+      chip.classList.toggle('is-paid', nextPaid);
     }
     btn.textContent = nextPaid ? '미결제로 변경' : '사전결제';
     btn.classList.toggle('is-paid', nextPaid);
@@ -1701,7 +1898,7 @@ const AdminOrders = (() => {
       const btn = e.target.closest('button[data-quick-status]');
       if (!btn || !els.statusSelect) return;
       const targetSt = btn.dataset.quickStatus;
-      els.statusSelect.value = els.statusSelect.value === targetSt ? '전체' : targetSt;
+      els.statusSelect.value = targetSt;
       render();
     });
 
