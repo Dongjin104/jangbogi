@@ -2049,19 +2049,30 @@ window.AdminDashboard = (() => {
           if (window.UI && typeof UI.toast === 'function') UI.toast('픽업요청톡 문구를 복사했습니다.', 'success');
         } catch (err) { }
       } else if (act === 'askCancelItem') {
-        openPartialCancelConfirm(oid, Number(btn.dataset.idx));
-      } else if (act === 'restoreItem') {
-        const idx = Number(btn.dataset.idx);
-        if (!items[idx]) return;
-        items[idx] = { ...items[idx], itemStatus: isDoneOrder(target) ? '픽업완료' : '대기' };
-        const nextStatus = isDoneOrder(target) ? '완료' : (isPrepOrder(target) ? '준비' : '주문접수');
-        await persistLookupOrderChange(oid, {
-          items,
-          itemsJson: JSON.stringify(items),
-          itemsSummary: buildSummaryFromItems(items),
-          totalPrice: calcActiveTotal(items),
-          status: nextStatus
-        });
+      const idx = Number(btn.dataset.idx);
+      if (Number.isNaN(idx) || !items[idx]) return;
+
+      if (typeof openPartialCancelConfirm === 'function') {
+        openPartialCancelConfirm(oid, idx);
+        return;
+      }
+
+      const itemName = items[idx].productTitle || items[idx].name || '상품';
+      const ok = window.confirm(`"${itemName}" 항목을 매장취소 처리할까요?`);
+      if (!ok) return;
+
+      const nextItems = items.map((it, i) => (i === idx ? { ...it, itemStatus: '취소됨' } : it));
+      const allCanceled = nextItems.every((it) => isItemCanceled(it));
+      if (allCanceled) {
+        writeOrderMeta(oid, { canceledAt: formatFullStamp(new Date()) });
+      }
+      await persistLookupOrderChange(oid, {
+        items: nextItems,
+        itemsJson: JSON.stringify(nextItems),
+        itemsSummary: buildSummaryFromItems(nextItems),
+        totalPrice: allCanceled ? 0 : calcActiveTotal(nextItems),
+        status: allCanceled ? '전체취소' : (isDoneOrder(target) ? '완료' : (isPrepOrder(target) ? '준비' : '주문접수'))
+      });
       } else if (act === 'pickItem') {
         const idx = Number(btn.dataset.idx);
         if (!items[idx]) return;
