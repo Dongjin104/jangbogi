@@ -811,10 +811,22 @@ window.AdminDashboard = (() => {
         }
       });
 
-      container.querySelectorAll('[data-dash-nav]').forEach((btn) => {
-        btn.addEventListener('click', () => {
+      container.querySelectorAll('[data-d2-tab]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const nextTab = btn.dataset.d2Tab;
+          if (!nextTab || activeTab === nextTab) return;
+          activeTab = nextTab;
+          render();
+        });
+      });
+
+      container.querySelectorAll('[data-dash-nav]:not([data-d2-tab])').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
           const target = btn.dataset.dashNav;
-          if (typeof switchMenu === 'function') {
+          if (target && typeof switchMenu === 'function') {
             switchMenu(target);
           }
         });
