@@ -90,6 +90,14 @@ function formatEventSubText(ymdStr) {
   return `행사일 ${m[1]}년 ${m[2]}월 ${m[3]}일 (${weeks[d.getDay()]})`;
 }
 
+function isSingleDefaultOption(product) {
+  return (
+    Array.isArray(product?.options) &&
+    product.options.length === 1 &&
+    String(product.options[0]?.name || '').trim() === '기본 구성'
+  );
+}
+
 function normalizeCampaignsData(rawCampaigns) {
   const activeCampaigns = (Array.isArray(rawCampaigns) ? rawCampaigns : []).filter((c) => {
     if (!c || typeof c !== 'object') return false;
@@ -492,7 +500,7 @@ function renderProducts() {
               <h3 class="product-title">${product.title}</h3>
               <div class="product-price">${formatWon(minPrice)}</div>
               <div class="product-stock ${isAllSoldout ? 'soldout' : ''}">
-                ${isAllSoldout ? '품절' : (hasUnlimited ? '예약 가능' : `재고 ${totalStock}개`)}
+                ${isAllSoldout ? '품절' : (hasUnlimited ? '예약 가능' : `${totalStock}개 남았어요!`)}
               </div>
             </div>
           </div>
@@ -514,20 +522,54 @@ function renderProducts() {
     const totalStock = product.options.reduce((sum, o) => sum + Number(o.stock || 0), 0);
     const minPrice = Math.min(...product.options.map((o) => Number(o.price || 0)));
     const isAllSoldout = !hasUnlimited && totalStock <= 0;
+    const hasMultiPrice = new Set(product.options.map((o) => Number(o.price || 0))).size > 1;
+
+    // 단일 '기본 구성' 상품은 중복 박스를 없애고 큰 수량 조절 바만 표시
+    if (isSingleDefaultOption(product)) {
+      const opt = product.options[0];
+      const qty = state.cart[opt.id]?.qty || 0;
+      const optSoldout = isAllSoldout || (!opt.unlimitedStock && Number(opt.stock || 0) <= 0);
+      const canPlus = opt.unlimitedStock || qty < Number(opt.stock || 0);
+
+      return `
+        <article class="product-card">
+          <div class="product-main-row" data-detail-id="${product.id}">
+            <img class="product-thumb" src="${product.image}" alt="${product.title}" loading="lazy" />
+            <div class="product-info">
+              <h3 class="product-title">${product.title}</h3>
+              <div class="product-price">${formatWon(minPrice)}</div>
+              <div class="product-stock ${optSoldout ? 'soldout' : ''}">
+                ${formatStockLabel(product, totalStock, hasUnlimited)}
+              </div>
+            </div>
+          </div>
+          <div class="card-quick-qty-bar">
+            ${
+              optSoldout
+                ? `<button type="button" class="option-select-btn is-soldout" disabled>품절</button>`
+                : `
+                  <div class="qty-control">
+                    <button type="button" class="qty-btn" data-action="minus" data-pid="${product.id}" data-oid="${opt.id}" ${qty <= 0 ? 'disabled' : ''}>-</button>
+                    <span class="qty-value">${qty}개</span>
+                    <button type="button" class="qty-btn" data-action="plus" data-pid="${product.id}" data-oid="${opt.id}" ${!canPlus ? 'disabled' : ''}>+</button>
+                  </div>
+                `
+            }
+          </div>
+        </article>
+      `;
+    }
 
     const optionsHtml = product.options.map((opt) => {
       const qty = state.cart[opt.id]?.qty || 0;
       const optSoldout = !opt.unlimitedStock && Number(opt.stock || 0) <= 0;
-      const stockInfo = opt.unlimitedStock
-        ? '예약 가능'
-        : (optSoldout ? '' : ` · 남은수량 ${opt.stock}개`);
       const canPlus = opt.unlimitedStock || qty < Number(opt.stock || 0);
 
       return `
         <div class="option-row">
           <div>
             <span class="option-name">${opt.name}</span>
-            <span class="option-sub">${formatWon(opt.price)}${opt.unlimitedStock ? ` · ${stockInfo}` : stockInfo}</span>
+            <span class="option-sub">${formatWon(opt.price)}${opt.unlimitedStock ? ' · 예약 가능' : ''}</span>
           </div>
           ${
             optSoldout
@@ -550,7 +592,7 @@ function renderProducts() {
           <img class="product-thumb" src="${product.image}" alt="${product.title}" loading="lazy" />
           <div class="product-info">
             <h3 class="product-title">${product.title}</h3>
-            <div class="product-price">${formatWon(minPrice)}~</div>
+            <div class="product-price">${formatWon(minPrice)}${hasMultiPrice ? '~' : ''}</div>
             <div class="product-stock ${isAllSoldout ? 'soldout' : ''}">
               ${formatStockLabel(product, totalStock, hasUnlimited)}
             </div>
