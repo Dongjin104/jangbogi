@@ -2387,51 +2387,57 @@
 
 let editingProductContext = { campaignId: null, productId: null };
 
-function openCampaignProductEdit(campaignId, productId) {
-  const camp = (typeof campaigns !== "undefined" ? campaigns : []).find((c) => c.id === campaignId);
-  const prod = camp?.products?.find((p) => p.id === productId);
-  if (!camp || !prod) return;
+  function openCampaignProductEdit(campaignId, productId) {
+    const list = typeof campaigns !== "undefined" && Array.isArray(campaigns) ? campaigns : [];
+    const camp = list.find((c) => String(c.id) === String(campaignId));
+    const prod = camp?.products?.find((p) => String(p.id) === String(productId));
 
-  editingProductContext = { campaignId, productId };
+    if (!camp || !prod) {
+      console.warn("상품 정보를 찾지 못했습니다:", { campaignId, productId, camp, prod });
+      return;
+    }
 
-  // 기존 행사 하위 뷰 숨김 후 상품 수정 뷰 표시
-  document.querySelectorAll("#view-campaigns .camp-subview").forEach((el) => {
-    el.style.display = "none";
-  });
-  const editView = document.getElementById("camp-prod-edit-view");
-  if (editView) editView.style.display = "flex";
+    editingProductContext = { campaignId: camp.id, productId: prod.id };
 
-  const setVal = (id, val) => {
-    const el = document.getElementById(id);
-    if (el) el.value = val ?? "";
-  };
-  const setChk = (id, checked) => {
-    const el = document.getElementById(id);
-    if (el) el.checked = Boolean(checked);
-  };
+    document.querySelectorAll("#view-campaigns .camp-subview, #campaigns-module .camp-subview").forEach((el) => {
+      el.style.setProperty("display", "none", "important");
+    });
 
-  const imgEl = document.getElementById("pe-image-preview");
-  if (imgEl) imgEl.src = prod.image || "";
+    const editView = document.getElementById("camp-prod-edit-view");
+    if (!editView) return;
+    editView.style.setProperty("display", "flex", "important");
 
-  setVal("pe-category", prod.category || "오늘공구");
-  setVal("pe-name", prod.name || "");
-  setVal("pe-price", Number(prod.price || 0));
-  setChk("pe-unlimited-stock", Boolean(prod.unlimitedStock));
-  setVal("pe-stock", Number(prod.stock || 0));
-  setVal("pe-tax-type", prod.taxType || "TAXABLE");
+    const setVal = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.value = val ?? "";
+    };
+    const setChk = (id, checked) => {
+      const el = document.getElementById(id);
+      if (el) el.checked = Boolean(checked);
+    };
 
-  setChk("pe-open-schedule", Boolean(prod.openAt));
-  setChk("pe-use-pitch", Boolean(prod.pitch));
-  setChk("pe-use-qty-discount", Array.isArray(prod.quantityDiscounts) && prod.quantityDiscounts.length > 0);
-  setChk("pe-use-options", Array.isArray(prod.optionDetails) && prod.optionDetails.length > 0);
-  setChk("pe-use-max-qty", prod.maxOrderQty != null && prod.maxOrderQty !== "");
-  setChk("pe-use-memo", Boolean(prod.memo));
+    const imgEl = document.getElementById("pe-image-preview");
+    if (imgEl) imgEl.src = prod.image || (typeof DEFAULT_IMG !== "undefined" ? DEFAULT_IMG : "");
 
-  const editorEl = document.getElementById("pe-detail-editor");
-  if (editorEl) editorEl.innerHTML = prod.detailHtml || "";
+    setVal("pe-category", prod.category || "오늘공구");
+    setVal("pe-name", prod.name || "");
+    setVal("pe-price", Number(prod.price || 0));
+    setChk("pe-unlimited-stock", Boolean(prod.unlimitedStock));
+    setVal("pe-stock", Number(prod.stock || 0));
+    setVal("pe-tax-type", prod.taxType || "TAXABLE");
 
-  window.scrollTo({ top: 0, behavior: "smooth" });
-}
+    setChk("pe-open-schedule", Boolean(prod.openAt));
+    setChk("pe-use-pitch", Boolean(prod.pitch));
+    setChk("pe-use-qty-discount", Array.isArray(prod.quantityDiscounts) && prod.quantityDiscounts.length > 0);
+    setChk("pe-use-options", Array.isArray(prod.optionDetails) && prod.optionDetails.length > 0);
+    setChk("pe-use-max-qty", prod.maxOrderQty != null && prod.maxOrderQty !== "");
+    setChk("pe-use-memo", Boolean(prod.memo));
+
+    const editorEl = document.getElementById("pe-detail-editor");
+    if (editorEl) editorEl.innerHTML = prod.detailHtml || "";
+
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
 // =========================================================================
 // 행사상품 등록 화면 '판매문구' 팝업 동작
