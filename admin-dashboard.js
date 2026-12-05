@@ -1969,7 +1969,9 @@ function renderCustomerGroupsHtml(orders) {
     const existing = document.getElementById('qlPartialCancelPopup');
     if (existing) existing.remove();
 
-    const itemTitle = escapeHtml(it.productTitle || it.name || '상품');
+    const baseTitle = String(it.productTitle || it.name || '상품').trim();
+    const optText = it.optionName ? ` [${String(it.optionName).trim()}]` : '';
+    const itemTitle = escapeHtml(`${baseTitle}${optText}`);
     const popup = document.createElement('div');
     popup.id = 'qlPartialCancelPopup';
     popup.className = 'ql-confirm-backdrop';
@@ -1979,7 +1981,7 @@ function renderCustomerGroupsHtml(orders) {
           <span>부분 취소</span>
           <button type="button" id="qlPcCloseX" style="border:none;background:transparent;font-size:18px;cursor:pointer;color:#64748b;">&times;</button>
         </div>
-        <div class="ql-confirm-body">${itemTitle}(...을(를) 부분 취소하시겠습니까?</div>
+        <div class="ql-confirm-body" style="white-space:normal;word-break:break-word;text-overflow:clip;overflow:visible;">${itemTitle}을(를) 부분 취소하시겠습니까?</div>
         <div class="ql-confirm-btns">
           <button type="button" id="qlPcCancelBtn" class="ql-c-cancel">닫기</button>
           <button type="button" id="qlPcOkBtn" class="ql-c-ok">취소하기</button>
