@@ -2724,7 +2724,7 @@ body.pr-modal-open {
   cursor: pointer;
 }
 
-/* ===== 관리자 메뉴 서랍(Drawer) 겹침 없는 2열 풀노출 리디자인 ===== */
+/* ===== 관리자 메뉴 서랍(Drawer) 전체 메뉴 강제 노출 + 2열 균형 ===== */
 .drawer-backdrop.open,
 #drawerBackdrop.open {
   background: rgba(24, 20, 18, 0.68) !important;
@@ -2794,7 +2794,7 @@ aside.drawer-panel .drawer-head {
   font-weight: 700 !important;
 }
 
-/* 2) 메뉴 목록: 겹침·빈칸 없는 깔끔한 2열 그리드 */
+/* 2) 메뉴 리스트: 숨김 메뉴도 강제로 보이게 하여 2열을 빈틈없이 채움 */
 .drawer-panel .drawer-nav-list,
 #drawerPanel .drawer-nav-list {
   flex: 1 1 auto !important;
@@ -2802,12 +2802,11 @@ aside.drawer-panel .drawer-head {
   padding: 14px 14px 18px !important;
   display: grid !important;
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  grid-auto-rows: 48px !important;
+  grid-auto-rows: 46px !important;
   gap: 8px !important;
   align-content: start !important;
 }
 
-/* 접기/펴기 버튼은 겹침 방지를 위해 숨김 */
 .drawer-panel .drawer-more-btn,
 #drawerPanel .drawer-more-btn,
 .drawer-panel .drawer-nav-list > button:not([data-menu]),
@@ -2815,33 +2814,35 @@ aside.drawer-panel .drawer-head {
   display: none !important;
 }
 
-/* 일반 메뉴 타일 */
 .drawer-panel .drawer-nav-item,
 #drawerPanel .drawer-nav-item,
 .drawer-panel button[data-menu],
-#drawerPanel button[data-menu] {
+#drawerPanel button[data-menu],
+.drawer-panel .drawer-nav-list [hidden],
+#drawerPanel .drawer-nav-list [hidden] {
+  display: flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
   position: relative !important;
   grid-column: auto !important;
   grid-row: auto !important;
-  z-index: 1 !important;
   width: 100% !important;
-  height: 48px !important;
-  min-height: 48px !important;
-  max-height: 48px !important;
-  border-radius: 13px !important;
-  padding: 0 12px 0 14px !important;
+  height: 46px !important;
+  min-height: 46px !important;
+  max-height: 46px !important;
+  border-radius: 12px !important;
+  padding: 0 11px 0 13px !important;
   margin: 0 !important;
   background: #fcfaf6 !important;
   color: #241c17 !important;
   border: 1px solid rgba(24, 20, 18, 0.1) !important;
   box-shadow: 0 3px 10px rgba(24, 20, 18, 0.04) !important;
-  font-size: 12.5px !important;
+  font-size: 12px !important;
   font-weight: 700 !important;
   text-align: left !important;
-  display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  gap: 6px !important;
+  gap: 4px !important;
   white-space: nowrap !important;
   overflow: hidden !important;
   text-overflow: ellipsis !important;
@@ -2853,7 +2854,7 @@ aside.drawer-panel .drawer-head {
 .drawer-panel button[data-menu]::after,
 #drawerPanel button[data-menu]::after {
   content: "›";
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
   color: #a8998a;
   flex-shrink: 0;
