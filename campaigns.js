@@ -24,33 +24,13 @@
 
       fetch(CAMPAIGN_GAS_URL, {
         method: "POST",
+        mode: "no-cors",
         redirect: "follow",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify(payload)
       })
-        .then((res) => res.text())
-        .then((text) => {
-          if (!text) {
-            resolve({ ok: true });
-            return;
-          }
-          try {
-            resolve(JSON.parse(text));
-          } catch (_) {
-            resolve({ ok: true, raw: text });
-          }
-        })
-        .catch(() => {
-          fetch(CAMPAIGN_GAS_URL, {
-            method: "POST",
-            mode: "no-cors",
-            redirect: "follow",
-            headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify(payload)
-          })
-            .then(() => resolve({ ok: true, opaque: true }))
-            .catch(() => resolve({ ok: false }));
-        });
+        .then(() => resolve({ ok: true, opaque: true }))
+        .catch(() => resolve({ ok: false }));
     });
   }
 
