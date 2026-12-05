@@ -670,6 +670,27 @@
     renderPagination(totalPages);
   }
 
+  function renderPagination(totalPages) {
+    const pagerEl = $("camp-pagination");
+    if (!pagerEl) return;
+    if (totalPages <= 1) {
+      pagerEl.innerHTML = "";
+      return;
+    }
+    let html = "";
+    for (let p = 1; p <= totalPages; p++) {
+      const activeClass = p === currentPage ? "active" : "";
+      html += `<button type="button" class="camp-page-btn ${activeClass}" data-page="${p}">${p}</button>`;
+    }
+    pagerEl.innerHTML = html;
+    pagerEl.querySelectorAll("[data-page]").forEach((btn) => {
+      btn.onclick = () => {
+        currentPage = Number(btn.dataset.page) || 1;
+        renderCampaignList();
+      };
+    });
+  }
+
   let reorderDraft = [];
   function openReorderView() {
     $("reorder-manual-toggle").checked = manualSortEnabled;
