@@ -147,53 +147,52 @@ const AdminLiveOrders = (() => {
   }
 
   async function refreshOrdersSilent() {
-  if (state.refreshing) return;
-  state.refreshing = true;
-  try {
-    if (typeof fetchOrdersFromSheet === 'function') {
-      const fetched = await fetchOrdersFromSheet();
-      if (Array.isArray(fetched)) {
-        state.orders = fetched;
-        if (typeof cachedOrders !== 'undefined') {
-          cachedOrders = fetched;
-        }
-      }
-    } else {
-      const url = getApiUrlSafe();
-      if (url) {
-        const sep = url.includes('?') ? '&' : '?';
-        const res = await fetch(`${url}${sep}action=getOrders&_t=${Date.now()}`);
-        const data = await res.json();
-        if (data && Array.isArray(data.orders)) {
-          state.orders = data.orders;
+    if (state.refreshing) return;
+    state.refreshing = true;
+    try {
+      if (typeof fetchOrdersFromSheet === 'function') {
+        const fetched = await fetchOrdersFromSheet();
+        if (Array.isArray(fetched)) {
+          state.orders = fetched;
           if (typeof cachedOrders !== 'undefined') {
-            cachedOrders = data.orders;
+            cachedOrders = fetched;
+          }
+        }
+      } else {
+        const url = getApiUrlSafe();
+        if (url) {
+          const sep = url.includes('?') ? '&' : '?';
+          const res = await fetch(`${url}${sep}action=getOrders&_t=${Date.now()}`);
+          const data = await res.json();
+          if (data && Array.isArray(data.orders)) {
+            state.orders = data.orders;
+            if (typeof cachedOrders !== 'undefined') {
+              cachedOrders = data.orders;
+            }
           }
         }
       }
-    }
 
-    if (typeof syncConfirmedFromSheet === 'function') {
-      await syncConfirmedFromSheet();
-    }
+      if (typeof syncConfirmedFromSheet === 'function') {
+        await syncConfirmedFromSheet();
+      }
 
-    state.lastUpdatedText = formatNowTime();
+      state.lastUpdatedText = formatNowTime();
 
-    const view = document.getElementById('view-live-orders');
-    if (view && window.getComputedStyle(view).display !== 'none') {
-      render();
-    }
+      const view = document.getElementById('view-live-orders');
+      if (view && window.getComputedStyle(view).display !== 'none') {
+        render();
+      }
 
-    // 고객 주문 조회 모달이 열려 있는 경우 최신 주문 데이터로 다시 그리기
-    if (typeof refreshLookupModalIfOpen === 'function') {
-      refreshLookupModalIfOpen(state.orders);
+      if (typeof refreshLookupModalIfOpen === 'function') {
+        refreshLookupModalIfOpen(state.orders);
+      }
+    } catch (e) {
+      console.error('[refreshOrdersSilent] 자동 갱신 오류:', e);
+    } finally {
+      state.refreshing = false;
     }
-  } catch (e) {
-    console.error('[refreshOrdersSilent] 자동 갱신 오류:', e);
-  } finally {
-    state.refreshing = false;
   }
-}
 
   function startAutoRefresh() {
     if (state.timerId) return;
@@ -380,54 +379,67 @@ const AdminLiveOrders = (() => {
       state.hasInitializedOrderBaseline = true;
     }
 
+    const hasUnconf = unconfirmed.length > 0;
+
     view.innerHTML = `
-      <div style="padding:14px 14px 36px;max-width:560px;margin:0 auto;background:#f5f4ef;min-height:100%;font-family:'Pretendard','Noto Sans KR',sans-serif;font-variant-numeric:tabular-nums;color:#141413;">
-        <div style="background:#141413;color:#fff;border-radius:16px;padding:15px 16px;margin-bottom:10px;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-            <div>
-              <div style="font-size:10px;font-weight:700;letter-spacing:0.1em;color:#e6b45c;">LIVE ORDER STREAM</div>
-              <h2 style="margin:2px 0 0;font-size:21px;font-weight:800;letter-spacing:-0.03em;color:#fff;">실시간 주문</h2>
+      <div style="padding:14px 14px 40px;max-width:560px;margin:0 auto;background:#f4efe6;min-height:100%;font-family:'Pretendard','Noto Sans KR',sans-serif;font-variant-numeric:tabular-nums;color:#181412;">
+
+        <!-- 1. 상단 타이틀 + 2분할 요약 스트립 -->
+        <div style="background:#181412;color:#fbf8f3;border-radius:16px;padding:14px 15px;margin-bottom:10px;border:1px solid rgba(228,183,117,0.22);">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
+            <div style="display:flex;align-items:baseline;gap:8px;min-width:0;">
+              <h2 style="margin:0;font-size:19px;font-weight:800;letter-spacing:-0.03em;color:#fbf8f3;">실시간 주문</h2>
+              <span style="font-size:11px;color:#b8a996;white-space:nowrap;">최근 3일</span>
             </div>
-            <div style="text-align:right;flex-shrink:0;">
-              <span style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;background:rgba(34,197,94,0.18);color:#86efac;font-size:11.5px;font-weight:700;">● 자동 갱신</span>
-              <div style="font-size:11px;color:#a8a29e;margin-top:4px;">갱신 ${state.lastUpdatedText}</div>
+            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+              <span style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:rgba(228,183,117,0.16);color:#e4b775;font-size:11px;font-weight:700;">● 15s</span>
+              <span style="font-size:11px;color:#a89b8c;">${state.lastUpdatedText}</span>
             </div>
           </div>
-          <div style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.12);font-size:12px;color:#d6d3d1;">
-            최근 3일 접수 기준 · 전체 <strong style="color:#fff;">${list.length}건</strong>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div style="background:${hasUnconf ? 'rgba(228,183,117,0.16)' : 'rgba(255,255,255,0.05)'};border:1px solid ${hasUnconf ? 'rgba(228,183,117,0.55)' : 'rgba(255,255,255,0.08)'};border-radius:11px;padding:9px 11px;display:flex;align-items:baseline;justify-content:space-between;">
+              <span style="font-size:11.5px;color:${hasUnconf ? '#e4b775' : '#b8a996'};font-weight:700;">미확인</span>
+              <strong style="font-size:18px;font-weight:900;color:${hasUnconf ? '#ffd48a' : '#fbf8f3'};">${unconfirmed.length}건</strong>
+            </div>
+            <div style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.08);border-radius:11px;padding:9px 11px;display:flex;align-items:baseline;justify-content:space-between;">
+              <span style="font-size:11.5px;color:#b8a996;font-weight:700;">접수 합계</span>
+              <strong style="font-size:18px;font-weight:900;color:#fbf8f3;">${list.length}건</strong>
+            </div>
           </div>
         </div>
 
-        <div style="background:#fff;border:1px solid #e4e1d8;border-radius:14px;padding:12px 14px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:12px;">
-          <div style="min-width:0;">
-            <div style="display:flex;align-items:center;gap:6px;">
-              <span style="font-size:13.5px;font-weight:800;color:#141413;">소리 알림</span>
-              <button type="button" id="btnLiveSoundTest" style="background:none;border:none;color:#b45309;font-size:12px;font-weight:800;cursor:pointer;padding:0;white-space:nowrap;">테스트 재생</button>
+        <!-- 2. 조작 바 (소리 알림 + 일괄 확인) -->
+        <div style="background:#fcfaf6;border:1px solid rgba(24,20,18,0.12);border-radius:14px;padding:10px 12px;margin-bottom:12px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+              <label style="position:relative;display:inline-block;width:38px;height:22px;cursor:pointer;flex-shrink:0;">
+                <input type="checkbox" id="liveSoundToggle" ${state.soundEnabled ? 'checked' : ''} style="opacity:0;width:0;height:0;" />
+                <span style="position:absolute;inset:0;border-radius:999px;background:${state.soundEnabled ? '#181412' : '#d6cfc4'};transition:0.18s;"></span>
+                <span style="position:absolute;top:2px;left:${state.soundEnabled ? '18px' : '2px'};width:18px;height:18px;border-radius:50%;background:#fbf8f3;transition:0.18s;"></span>
+              </label>
+              <span style="font-size:12.5px;font-weight:800;color:#181412;white-space:nowrap;">알림음</span>
+              <button type="button" id="btnLiveSoundTest" style="background:#f3ede2;border:1px solid rgba(24,20,18,0.12);color:#7c4a12;border-radius:7px;padding:3px 7px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;">듣기</button>
             </div>
-            <div style="font-size:11.5px;color:#78716c;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">화면이 열려 있을 때 새 주문 소리 안내</div>
-          </div>
-          <label style="position:relative;display:inline-block;width:44px;height:24px;cursor:pointer;flex-shrink:0;">
-            <input type="checkbox" id="liveSoundToggle" ${state.soundEnabled ? 'checked' : ''} style="opacity:0;width:0;height:0;" />
-            <span style="position:absolute;inset:0;border-radius:999px;background:${state.soundEnabled ? '#141413' : '#d4d1c7'};transition:0.18s;"></span>
-            <span style="position:absolute;top:2px;left:${state.soundEnabled ? '22px' : '2px'};width:20px;height:20px;border-radius:50%;background:#fff;transition:0.18s;"></span>
-          </label>
-        </div>
 
-        <div style="background:${unconfirmed.length > 0 ? '#fef3c7' : '#fff'};border:1px solid ${unconfirmed.length > 0 ? '#fde68a' : '#e4e1d8'};border-radius:14px;padding:11px 14px;margin-bottom:12px;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-            <div style="display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:800;color:${unconfirmed.length > 0 ? '#92400e' : '#141413'};white-space:nowrap;">
-              <span>미확인 ${unconfirmed.length}건</span>
-              <button type="button" id="btnLiveInfoToggle" aria-label="미확인 안내" style="display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;border:1.5px solid currentColor;background:${state.infoOpen ? '#141413' : 'transparent'};color:${state.infoOpen ? '#fff' : 'currentColor'};font-size:10.5px;font-weight:800;font-style:italic;cursor:pointer;padding:0;">i</button>
+            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+              <button type="button" id="btnLiveInfoToggle" aria-label="확인 처리 안내" style="display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;border:1px solid rgba(24,20,18,0.22);background:${state.infoOpen ? '#181412' : '#fff'};color:${state.infoOpen ? '#e4b775' : '#57534e'};font-size:11px;font-weight:800;font-style:italic;cursor:pointer;padding:0;">i</button>
+              <button type="button" id="btnConfirmLiveOrders" style="background:${hasUnconf ? '#181412' : '#e7e1d6'};color:${hasUnconf ? '#e4b775' : '#78716c'};border:none;border-radius:9px;padding:7px 12px;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap;">전체 확인</button>
             </div>
-            <button type="button" id="btnConfirmLiveOrders" style="background:#141413;color:#fff;border:none;border-radius:9px;padding:8px 14px;font-size:12.5px;font-weight:800;cursor:pointer;white-space:nowrap;flex-shrink:0;">목록 주문 확인</button>
           </div>
+
+          <div style="font-size:11px;color:#78716c;margin-top:6px;">
+            화면 열림 중 새 주문 시 알림 · 확인은 이 기기 기준(주문 상태 불변)
+          </div>
+
           ${
             state.infoOpen
-              ? `<div style="margin-top:9px;padding-top:9px;border-top:1px solid rgba(20,20,19,0.08);font-size:12px;line-height:1.45;color:#44403c;">불러온 미확인 주문만 확인 처리해요. 확인 표시는 이 기기에만 적용되고, 주문 상태(대기·준비·완료)는 바뀌지 않아요.</div>`
+              ? `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed rgba(24,20,18,0.14);font-size:11.5px;line-height:1.45;color:#44403c;">현재 화면에 불러온 미확인 주문만 확인 처리합니다. 실제 주문 상태(대기·준비·완료)는 변경되지 않습니다.</div>`
               : ''
           }
         </div>
 
+        <!-- 3. 주문 피드 (고객·금액 상단 / 상품·수량 중단 / 픽업·시각 하단) -->
         <div style="display:flex;flex-direction:column;gap:8px;">
           ${
             list.length
@@ -442,33 +454,48 @@ const AdminLiveOrders = (() => {
                     const buyer = o.customerName || o.buyerName || o.nickname || '고객';
                     const priceText = `${Number(o.totalPrice || o.amount || 0).toLocaleString()}원`;
                     const pickupSub = formatPickupSub(o);
-                    const strike = isCancelled ? 'text-decoration:line-through;color:#8f8b82;' : '';
+                    const strike = isCancelled ? 'text-decoration:line-through;color:#8f897e;' : '';
+
+                    const cardBg = isCancelled ? '#f7f5f0' : isUnconf ? '#fffdf8' : '#fcfaf6';
+                    const cardBorder = isCancelled
+                      ? 'rgba(24,20,18,0.08)'
+                      : isUnconf
+                      ? 'rgba(180,115,24,0.55)'
+                      : 'rgba(24,20,18,0.11)';
+
+                    const badgeHtml = isCancelled
+                      ? `<span style="padding:2px 6px;border-radius:6px;background:#fee2e2;color:#991b1b;font-size:10.5px;font-weight:800;">취소</span>`
+                      : isUnconf
+                      ? `<span style="padding:2px 6px;border-radius:6px;background:#fef3c7;color:#92400e;font-size:10.5px;font-weight:800;">NEW</span>`
+                      : `<span style="padding:2px 6px;border-radius:6px;background:#efeae0;color:#6b6359;font-size:10.5px;font-weight:700;">확인됨</span>`;
 
                     return `
-                      <div style="background:${isCancelled ? '#faf9f5' : '#fff'};border:1px solid ${isUnconf ? '#d97706' : '#e4e1d8'};border-left:4px solid ${isCancelled ? '#a8a29e' : isUnconf ? '#d97706' : '#141413'};border-radius:13px;padding:12px 14px;${isCancelled ? 'opacity:0.65;' : ''}">
-                        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;">
-                          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                            <span style="font-size:12px;font-weight:700;color:#6e6b63;${strike}">${dtLabel}</span>
-                            ${isCancelled ? `<span style="padding:2px 6px;border-radius:5px;background:#fee2e2;color:#991b1b;font-size:10.5px;font-weight:800;">취소됨</span>` : ''}
-                            ${isUnconf ? `<span style="padding:2px 6px;border-radius:5px;background:#fef3c7;color:#92400e;font-size:10.5px;font-weight:800;">미확인</span>` : ''}
+                      <article style="background:${cardBg};border:1px solid ${cardBorder};border-radius:14px;padding:11px 13px;box-shadow:0 2px 8px rgba(24,20,18,0.03);${isCancelled ? 'opacity:0.62;' : ''}">
+                        <!-- 상단: 뱃지 + 고객명 | 결제금액 -->
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:7px;border-bottom:1px solid rgba(24,20,18,0.06);">
+                          <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+                            ${badgeHtml}
+                            <span style="font-size:13.5px;font-weight:800;color:#181412;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${strike}">${buyer}</span>
                           </div>
-                          <span style="font-size:12.5px;font-weight:800;color:#292524;white-space:nowrap;${strike}">${buyer}</span>
+                          <span style="font-size:15.5px;font-weight:900;color:#181412;white-space:nowrap;flex-shrink:0;${strike}">${priceText}</span>
                         </div>
 
-                        <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:6px;">
-                          <div style="font-size:15px;font-weight:800;color:#141413;line-height:1.3;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${strike}">${itemInfo.title}</div>
-                          <div style="font-size:16px;font-weight:900;color:#141413;white-space:nowrap;flex-shrink:0;${strike}">${priceText}</div>
+                        <!-- 중단: 상품명 + 수량 -->
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;">
+                          <div style="font-size:14px;font-weight:700;color:#241c17;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${strike}">${itemInfo.title}</div>
+                          <span style="font-size:11.5px;font-weight:800;color:#575046;background:#f1ece2;padding:2px 7px;border-radius:6px;white-space:nowrap;flex-shrink:0;${strike}">${itemInfo.qtyText}</span>
                         </div>
 
-                        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#6e6b63;">
-                          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${strike}">${pickupSub}</span>
-                          <span style="font-weight:800;color:#141413;background:#f5f4ef;padding:2px 8px;border-radius:6px;white-space:nowrap;flex-shrink:0;${strike}">${itemInfo.qtyText}</span>
+                        <!-- 하단: 픽업 정보 | 접수 일시 -->
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;font-size:11.5px;color:#78716c;">
+                          <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${strike}">${pickupSub}</span>
+                          <span style="white-space:nowrap;flex-shrink:0;${strike}">${dtLabel}</span>
                         </div>
-                      </div>
+                      </article>
                     `;
                   })
                   .join('')
-              : `<div style="background:#fff;border:1px solid #e4e1d8;border-radius:14px;padding:30px 16px;text-align:center;color:#78716c;font-size:13px;">최근 3일 접수된 주문이 없습니다.</div>`
+              : `<div style="background:#fcfaf6;border:1px solid rgba(24,20,18,0.1);border-radius:14px;padding:30px 16px;text-align:center;color:#78716c;font-size:13px;">최근 3일 접수된 주문이 없습니다.</div>`
           }
         </div>
       </div>
