@@ -365,7 +365,7 @@
       campViewHistoryDepth += 1;
       try {
         window.history.pushState({ campSubView: viewName }, "", window.location.href);
-      } catch (err) {}
+      } catch (err) { }
     }
   }
 
@@ -438,7 +438,7 @@
     const m = calCursor.getMonth();
     const firstDow = new Date(y, m, 1).getDay();
     const lastDate = new Date(y, m + 1, 0).getDate();
-    const monthNames = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+    const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
     const sIso = fmtIso(filterState.startDate);
     const eIso = fmtIso(filterState.endDate);
@@ -1244,18 +1244,18 @@
 
     const quantityDiscounts = $("cpr-qty-discount-enabled")?.checked
       ? cprDraft.discounts
-          .filter((d) => Number(d.minQty) >= 2 && Number(d.unitPrice) > 0)
-          .map((d) => ({ minQty: Number(d.minQty), unitPrice: Number(d.unitPrice) }))
+        .filter((d) => Number(d.minQty) >= 2 && Number(d.unitPrice) > 0)
+        .map((d) => ({ minQty: Number(d.minQty), unitPrice: Number(d.unitPrice) }))
       : [];
 
     const optionDetails = $("cpr-option-enabled")?.checked
       ? cprDraft.options
-          .filter((o) => String(o.label || "").trim())
-          .map((o) => ({
-            label: String(o.label).trim(),
-            priceAdj: String(o.priceAdj ?? "-").trim() || "-",
-            stock: Math.max(0, Number(o.stock) || 0)
-          }))
+        .filter((o) => String(o.label || "").trim())
+        .map((o) => ({
+          label: String(o.label).trim(),
+          priceAdj: String(o.priceAdj ?? "-").trim() || "-",
+          stock: Math.max(0, Number(o.stock) || 0)
+        }))
       : [];
 
     const maxOrderQty = $("cpr-max-qty-enabled")?.checked
@@ -1506,7 +1506,7 @@
     const c = getEditingCampaign();
     try {
       sessionStorage.setItem("pendingAddCampaignId", c ? c.id : "");
-    } catch (e) {}
+    } catch (e) { }
 
     if (typeof window.renderManageProducts === "function") window.renderManageProducts();
     if (typeof window.enforceCampaignsViewVisibility === "function") window.enforceCampaignsViewVisibility();
@@ -1615,77 +1615,77 @@
     });
 
     on("btn-form-save", "onclick", async (e) => {
-        const btn = e?.currentTarget || document.getElementById("btn-form-save");
-        if (btn?.dataset.saving === "1") return;
+      const btn = e?.currentTarget || document.getElementById("btn-form-save");
+      if (btn?.dataset.saving === "1") return;
 
-        const name = $("f-name") ? $("f-name").value.trim() : "";
-        const pickupDate = $("f-pickup-date") ? String($("f-pickup-date").value || "").slice(0, 10) : "";
-        if (!name || !pickupDate) {
-          showToast("행사명과 수령일을 입력해 주세요.");
-          return;
+      const name = $("f-name") ? $("f-name").value.trim() : "";
+      const pickupDate = $("f-pickup-date") ? String($("f-pickup-date").value || "").slice(0, 10) : "";
+      if (!name || !pickupDate) {
+        showToast("행사명과 수령일을 입력해 주세요.");
+        return;
+      }
+
+      const origText = btn ? btn.textContent : "";
+      if (btn) {
+        btn.dataset.saving = "1";
+        btn.disabled = true;
+        btn.textContent = "저장 중...";
+      }
+
+      try {
+        const checkedFulfillment = document.querySelector('input[name="f-fulfillment"]:checked');
+        const fulfillment = checkedFulfillment ? checkedFulfillment.value : "PICKUP";
+
+        if (editingId) {
+          const c = getEditingCampaign();
+          if (c) {
+            c.name = name;
+            c.pickupDate = pickupDate;
+            c.fulfillment = fulfillment;
+            if ($("f-two-col")) c.twoCol = $("f-two-col").checked;
+            if ($("f-min-order")) c.minOrder = $("f-min-order").checked;
+            if ($("f-min-order-amt")) c.minOrderAmt = Number($("f-min-order-amt").value) || 0;
+            if ($("f-chat-order")) c.chatOrder = $("f-chat-order").checked;
+            if ($("f-show-sheet")) c.showSheet = $("f-show-sheet").checked;
+            if ($("f-show-stock")) c.showStock = $("f-show-stock").checked;
+            if ($("f-show-sold")) c.showSold = $("f-show-sold").checked;
+            await syncCampaignToSheet(c);
+          }
+          showToast("행사 정보가 저장되었습니다.");
+        } else {
+          const newCamp = {
+            id: "c-" + Date.now(),
+            name,
+            pickupDate,
+            status: "ACTIVE",
+            exposed: true,
+            manualOrder: 0,
+            fulfillment,
+            twoCol: $("f-two-col") ? $("f-two-col").checked : false,
+            minOrder: $("f-min-order") ? $("f-min-order").checked : false,
+            minOrderAmt: $("f-min-order-amt") ? (Number($("f-min-order-amt").value) || 0) : 0,
+            chatOrder: $("f-chat-order") ? $("f-chat-order").checked : false,
+            showSheet: $("f-show-sheet") ? $("f-show-sheet").checked : true,
+            showStock: $("f-show-stock") ? $("f-show-stock").checked : true,
+            showSold: $("f-show-sold") ? $("f-show-sold").checked : false,
+            notice: "",
+            manualOrders: [],
+            products: []
+          };
+          campaigns.unshift(newCamp);
+          await syncCampaignToSheet(newCamp);
+          showToast("새 행사가 등록되었습니다.");
         }
-
-        const origText = btn ? btn.textContent : "";
+        renderCampaignList();
+        showView("list");
+      } finally {
         if (btn) {
-          btn.dataset.saving = "1";
-          btn.disabled = true;
-          btn.textContent = "저장 중...";
+          btn.disabled = false;
+          btn.dataset.saving = "0";
+          btn.textContent = origText || "저장";
         }
-
-        try {
-          const checkedFulfillment = document.querySelector('input[name="f-fulfillment"]:checked');
-          const fulfillment = checkedFulfillment ? checkedFulfillment.value : "PICKUP";
-
-          if (editingId) {
-            const c = getEditingCampaign();
-            if (c) {
-              c.name = name;
-              c.pickupDate = pickupDate;
-              c.fulfillment = fulfillment;
-              if ($("f-two-col")) c.twoCol = $("f-two-col").checked;
-              if ($("f-min-order")) c.minOrder = $("f-min-order").checked;
-              if ($("f-min-order-amt")) c.minOrderAmt = Number($("f-min-order-amt").value) || 0;
-              if ($("f-chat-order")) c.chatOrder = $("f-chat-order").checked;
-              if ($("f-show-sheet")) c.showSheet = $("f-show-sheet").checked;
-              if ($("f-show-stock")) c.showStock = $("f-show-stock").checked;
-              if ($("f-show-sold")) c.showSold = $("f-show-sold").checked;
-              await syncCampaignToSheet(c);
-            }
-            showToast("행사 정보가 저장되었습니다.");
-          } else {
-            const newCamp = {
-              id: "c-" + Date.now(),
-              name,
-              pickupDate,
-              status: "ACTIVE",
-              exposed: true,
-              manualOrder: 0,
-              fulfillment,
-              twoCol: $("f-two-col") ? $("f-two-col").checked : false,
-              minOrder: $("f-min-order") ? $("f-min-order").checked : false,
-              minOrderAmt: $("f-min-order-amt") ? (Number($("f-min-order-amt").value) || 0) : 0,
-              chatOrder: $("f-chat-order") ? $("f-chat-order").checked : false,
-              showSheet: $("f-show-sheet") ? $("f-show-sheet").checked : true,
-              showStock: $("f-show-stock") ? $("f-show-stock").checked : true,
-              showSold: $("f-show-sold") ? $("f-show-sold").checked : false,
-              notice: "",
-              manualOrders: [],
-              products: []
-            };
-            campaigns.unshift(newCamp);
-            await syncCampaignToSheet(newCamp);
-            showToast("새 행사가 등록되었습니다.");
-          }
-          renderCampaignList();
-          showView("list");
-        } finally {
-          if (btn) {
-            btn.disabled = false;
-            btn.dataset.saving = "0";
-            btn.textContent = origText || "저장";
-          }
-        }
-      });
+      }
+    });
 
     on("btn-act-publish", "onclick", async () => {
       const c = getEditingCampaign();
@@ -2361,6 +2361,54 @@
 
   init();
 })();
+
+let editingProductContext = { campaignId: null, productId: null };
+
+function openCampaignProductEdit(campaignId, productId) {
+  const camp = (typeof campaigns !== "undefined" ? campaigns : []).find((c) => c.id === campaignId);
+  const prod = camp?.products?.find((p) => p.id === productId);
+  if (!camp || !prod) return;
+
+  editingProductContext = { campaignId, productId };
+
+  // 기존 행사 하위 뷰 숨김 후 상품 수정 뷰 표시
+  document.querySelectorAll("#view-campaigns .camp-subview").forEach((el) => {
+    el.style.display = "none";
+  });
+  const editView = document.getElementById("camp-prod-edit-view");
+  if (editView) editView.style.display = "flex";
+
+  const setVal = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.value = val ?? "";
+  };
+  const setChk = (id, checked) => {
+    const el = document.getElementById(id);
+    if (el) el.checked = Boolean(checked);
+  };
+
+  const imgEl = document.getElementById("pe-image-preview");
+  if (imgEl) imgEl.src = prod.image || "";
+
+  setVal("pe-category", prod.category || "오늘공구");
+  setVal("pe-name", prod.name || "");
+  setVal("pe-price", Number(prod.price || 0));
+  setChk("pe-unlimited-stock", Boolean(prod.unlimitedStock));
+  setVal("pe-stock", Number(prod.stock || 0));
+  setVal("pe-tax-type", prod.taxType || "TAXABLE");
+
+  setChk("pe-open-schedule", Boolean(prod.openAt));
+  setChk("pe-use-pitch", Boolean(prod.pitch));
+  setChk("pe-use-qty-discount", Array.isArray(prod.quantityDiscounts) && prod.quantityDiscounts.length > 0);
+  setChk("pe-use-options", Array.isArray(prod.optionDetails) && prod.optionDetails.length > 0);
+  setChk("pe-use-max-qty", prod.maxOrderQty != null && prod.maxOrderQty !== "");
+  setChk("pe-use-memo", Boolean(prod.memo));
+
+  const editorEl = document.getElementById("pe-detail-editor");
+  if (editorEl) editorEl.innerHTML = prod.detailHtml || "";
+
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
 
 // =========================================================================
 // 행사상품 등록 화면 '판매문구' 팝업 동작

@@ -1352,3 +1352,250 @@
 .cpr-pitch-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
 .cpr-pitch-cancel-btn { height: 42px; border: 1px solid #d4d1c7; background: #ffffff; color: #292524; border-radius: 10px; font-size: 14px; font-weight: 700; cursor: pointer; }
 .cpr-pitch-save-btn { height: 42px; border: none; background: #141413; color: #ffffff; border-radius: 10px; font-size: 14px; font-weight: 800; cursor: pointer; }
+
+#camp-prod-edit-view {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 32px;
+}
+
+.prod-edit-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 2px;
+}
+
+.prod-edit-eyebrow {
+  display: block;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #9a6712;
+}
+
+.prod-edit-title {
+  margin: 2px 0 0;
+  font-size: 20px;
+  font-weight: 800;
+  color: #1d1a16;
+  letter-spacing: -0.02em;
+}
+
+.prod-ghost-btn,
+.prod-pill-btn,
+.prod-status-btn,
+.prod-media-btn {
+  border-radius: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.prod-ghost-btn {
+  padding: 8px 14px;
+  background: #fffdf9;
+  border: 1px solid #dfd3bc;
+  color: #3a3228;
+  font-size: 12.5px;
+}
+
+.prod-action-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.prod-pill-btn {
+  padding: 10px 8px;
+  background: #f7f1e3;
+  border: 1px solid #e4d7bc;
+  color: #2b251e;
+  font-size: 12.5px;
+}
+
+.prod-status-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.prod-status-btn {
+  padding: 11px 8px;
+  background: #fffdf9;
+  border: 1px solid #ded2ba;
+  color: #2b251e;
+  font-size: 13px;
+}
+
+.prod-status-btn.is-danger {
+  border-color: #e6b8b2;
+  color: #a8322d;
+  background: #fff8f7;
+}
+
+.prod-status-btn.is-accent {
+  border-color: #dfb972;
+  color: #8a580c;
+  background: #fcf6e8;
+}
+
+.prod-edit-card {
+  background: #fffdf9;
+  border: 1px solid #e7decb;
+  border-radius: 18px;
+  padding: 16px;
+  box-shadow: 0 8px 24px rgba(29, 26, 22, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.prod-media-row {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+.prod-thumb-preview {
+  width: 108px;
+  height: 108px;
+  border-radius: 14px;
+  object-fit: cover;
+  border: 1px solid #e6dcc7;
+  background: #f5efe2;
+  flex-shrink: 0;
+}
+
+.prod-media-actions {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.prod-media-btn {
+  padding: 9px 12px;
+  font-size: 12.5px;
+  background: #f5efe2;
+  border: 1px solid #e2d5bc;
+  color: #26211b;
+}
+
+.prod-media-btn.is-primary {
+  background: #1d1a16;
+  border-color: #1d1a16;
+  color: #fffdf9;
+}
+
+.prod-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.prod-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #5a5146;
+}
+
+.prod-req {
+  color: #c2412d;
+}
+
+.prod-input {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #dfd3bc;
+  background: #faf6ed;
+  color: #1d1a16;
+  font-size: 14px;
+  font-weight: 600;
+  box-sizing: border-box;
+}
+
+.prod-help {
+  margin: 0;
+  font-size: 12px;
+  color: #82786a;
+}
+
+.prod-check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #241f19;
+  cursor: pointer;
+}
+
+.prod-check-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #1d1a16;
+}
+
+.prod-save-btn {
+  width: 100%;
+  padding: 15px;
+  border: none;
+  border-radius: 14px;
+  background: #1d1a16;
+  color: #fffdf9;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.prod-save-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.prod-editor-card {
+  padding: 0;
+  overflow: hidden;
+  gap: 0;
+}
+
+.prod-editor-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #ece3d2;
+  background: #faf5ea;
+  flex-wrap: wrap;
+}
+
+.prod-editor-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: #6b6052;
+  margin-right: 4px;
+}
+
+.prod-tool-btn,
+.prod-tool-img-btn {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid #dfd3bc;
+  background: #fffdf9;
+  color: #241f19;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.prod-editor-body {
+  min-height: 220px;
+  padding: 16px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #1d1a16;
+  outline: none;
+}

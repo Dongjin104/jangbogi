@@ -749,6 +749,99 @@
         </div>
       </section>
 
+      <section id="camp-prod-edit-view" class="camp-subview" style="display: none;">
+        <div class="prod-edit-topbar">
+          <div>
+            <span class="prod-edit-eyebrow">CAMPAIGN PRODUCT STUDIO</span>
+            <h2 class="prod-edit-title">행사상품 수정</h2>
+          </div>
+          <button type="button" id="btn-prod-edit-back" class="prod-ghost-btn">목록으로</button>
+        </div>
+
+        <div class="prod-action-strip">
+          <button type="button" id="btn-prod-share" class="prod-pill-btn">공유</button>
+          <button type="button" id="btn-prod-copy-link" class="prod-pill-btn">링크 복사</button>
+          <button type="button" id="btn-prod-change-camp" class="prod-pill-btn">행사 변경</button>
+        </div>
+
+        <div class="prod-status-bar">
+          <button type="button" id="btn-prod-delete" class="prod-status-btn is-danger">삭제</button>
+          <button type="button" id="btn-prod-soldout" class="prod-status-btn">품절</button>
+          <button type="button" id="btn-prod-toggle-hide" class="prod-status-btn is-accent">숨김/노출</button>
+        </div>
+
+        <div class="prod-edit-card">
+          <div class="prod-media-row">
+            <img id="pe-image-preview" class="prod-thumb-preview" src="" alt="상품 이미지" />
+            <div class="prod-media-actions">
+              <button type="button" id="btn-pe-change-img" class="prod-media-btn is-primary">이미지 변경</button>
+              <button type="button" id="btn-pe-copy-pitch" class="prod-media-btn">판매문구</button>
+              <button type="button" id="btn-pe-download-img" class="prod-media-btn">이미지 다운로드</button>
+            </div>
+          </div>
+
+          <div class="prod-field-group">
+            <label class="prod-label" for="pe-category">카테고리 선택</label>
+            <select id="pe-category" class="prod-input">
+              <option value="오늘공구">오늘공구</option>
+              <option value="정육/반찬">정육/반찬</option>
+              <option value="과일/수산">과일/수산</option>
+            </select>
+          </div>
+
+          <div class="prod-field-group">
+            <label class="prod-label" for="pe-name">상품명 <span class="prod-req">*</span></label>
+            <input id="pe-name" type="text" class="prod-input" placeholder="상품명을 입력해 주세요" />
+          </div>
+
+          <div class="prod-field-group">
+            <label class="prod-label" for="pe-price">가격 <span class="prod-req">*</span></label>
+            <input id="pe-price" type="number" class="prod-input" placeholder="0" />
+          </div>
+
+          <label class="prod-check-row">
+            <input id="pe-unlimited-stock" type="checkbox" />
+            <span>재고 제한 없이 주문받기</span>
+          </label>
+
+          <div id="pe-stock-box" class="prod-field-group">
+            <label class="prod-label" for="pe-stock">판매재고 <span class="prod-req">*</span></label>
+            <input id="pe-stock" type="number" class="prod-input" placeholder="0" />
+            <p class="prod-help">입력한 판매 가능 수량 내에서 주문을 받습니다.</p>
+          </div>
+
+          <div class="prod-field-group">
+            <label class="prod-label" for="pe-tax-type">면세여부 (온라인 결제 시)</label>
+            <select id="pe-tax-type" class="prod-input">
+              <option value="TAXABLE">과세상품</option>
+              <option value="TAX_FREE">면세상품</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="prod-edit-card prod-feature-card">
+          <label class="prod-check-row"><input id="pe-open-schedule" type="checkbox" /><span>행사상품 오픈 시간 예약</span></label>
+          <label class="prod-check-row"><input id="pe-use-pitch" type="checkbox" /><span>상품 홍보 문구 노출</span></label>
+          <label class="prod-check-row"><input id="pe-use-qty-discount" type="checkbox" /><span>수량 할인 적용</span></label>
+          <label class="prod-check-row"><input id="pe-use-options" type="checkbox" /><span>상품 옵션 사용</span></label>
+          <label class="prod-check-row"><input id="pe-use-max-qty" type="checkbox" /><span>최대 주문가능 수량 적용</span></label>
+          <label class="prod-check-row"><input id="pe-use-memo" type="checkbox" /><span>상품 메모(내부용)</span></label>
+        </div>
+
+        <button type="button" id="btn-pe-save" class="prod-save-btn">저장</button>
+
+        <div class="prod-edit-card prod-editor-card">
+          <div class="prod-editor-toolbar">
+            <span class="prod-editor-badge">12px</span>
+            <button type="button" class="prod-tool-btn" data-cmd="underline"><u>A</u></button>
+            <button type="button" class="prod-tool-btn" data-cmd="bold"><b>B</b></button>
+            <button type="button" class="prod-tool-btn" data-cmd="insertUnorderedList">•≡</button>
+            <button type="button" id="btn-pe-add-detail-img" class="prod-tool-img-btn">이미지 추가</button>
+          </div>
+          <div id="pe-detail-editor" class="prod-editor-body" contenteditable="true"></div>
+        </div>
+      </section>
+
       <!-- 판매문구 화면 -->
       <section id="view-promo" class="admin-view hidden">
         <div class="pr-page-wrap">
