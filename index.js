@@ -255,6 +255,9 @@ async function fetchCampaignsAndProducts() {
   if (!CAMPAIGN_API_URL) {
     state.dates = [];
     state.products = [];
+    state.loadingTips = [];
+    activeLoadingTip = null;
+    activeLoadingTipFromSheet = false;
     state.isLoadingCampaigns = false;
     return;
   }
@@ -270,6 +273,11 @@ async function fetchCampaignsAndProducts() {
     state.dates = normalized.dates;
     state.products = normalized.products;
     state.loadingTips = Array.isArray(data?.tips) ? data.tips : [];
+    activeLoadingTip = null;
+    activeLoadingTipFromSheet = false;
+    if (!state.dates.length && state.isLoadingCampaigns) {
+      renderDateTabs();
+    }
     if (state.dates.length > 0 && !state.dates.some((d) => d.id === state.selectedDateId)) {
       state.selectedDateId = state.dates[0].id;
     } else if (state.dates.length === 0) {
@@ -280,6 +288,8 @@ async function fetchCampaignsAndProducts() {
     state.dates = [];
     state.products = [];
     state.loadingTips = [];
+    activeLoadingTip = null;
+    activeLoadingTipFromSheet = false;
     state.selectedDateId = '';
   } finally {
     state.isLoadingCampaigns = false;
@@ -318,6 +328,7 @@ function getFilteredProducts() {
 }
 
 let activeLoadingTip = null;
+let activeLoadingTipFromSheet = false;
 
 const FALLBACK_LOADING_TIPS = [
   {
@@ -343,17 +354,21 @@ const FALLBACK_LOADING_TIPS = [
 ];
 
 function pickLoadingTipOnce() {
-  if (activeLoadingTip) return activeLoadingTip;
-
   const sheetTips = Array.isArray(state.loadingTips)
     ? state.loadingTips.filter(
         (t) => t && (String(t.title || '').trim() || String(t.sub || '').trim())
       )
     : [];
 
-  const pool = sheetTips.length > 0 ? sheetTips : FALLBACK_LOADING_TIPS;
+  if (activeLoadingTip && (!sheetTips.length || activeLoadingTipFromSheet)) {
+    return activeLoadingTip;
+  }
+
+  const useSheet = sheetTips.length > 0;
+  const pool = useSheet ? sheetTips : FALLBACK_LOADING_TIPS;
   const idx = Math.floor(Math.random() * pool.length);
   activeLoadingTip = pool[idx];
+  activeLoadingTipFromSheet = useSheet;
   return activeLoadingTip;
 }
 
@@ -368,6 +383,7 @@ function renderDateTabs() {
       if (els.pickupSub) els.pickupSub.textContent = tip.sub || '';
     } else {
       activeLoadingTip = null;
+      activeLoadingTipFromSheet = false;
       els.selectedDateTitle.textContent = '진행 중인 공동구매 일정이 없습니다.';
       if (els.pickupSub) els.pickupSub.textContent = '';
     }
@@ -375,6 +391,7 @@ function renderDateTabs() {
   }
 
   activeLoadingTip = null;
+  activeLoadingTipFromSheet = false;
 
   els.dateTabs.innerHTML = state.dates.map((d) => {
     const count = getDateProducts(d.id).length;
