@@ -218,9 +218,7 @@
     return `${d.getFullYear()}년 ${String(d.getMonth() + 1).padStart(2, "0")}월 ${String(d.getDate()).padStart(2, "0")}일 (${days[d.getDay()]})`;
   }
   function getDefaultRange(baseDate = new Date()) {
-    const start = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() - 15);
-    const end = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + 15);
-    return { start, end };
+    return { start: null, end: null };
   }
 
   let catalogProducts = [
