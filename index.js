@@ -256,8 +256,6 @@ async function fetchCampaignsAndProducts() {
     state.dates = [];
     state.products = [];
     state.loadingTips = [];
-    activeLoadingTip = null;
-    activeLoadingTipFromSheet = false;
     state.isLoadingCampaigns = false;
     return;
   }
@@ -273,8 +271,6 @@ async function fetchCampaignsAndProducts() {
     state.dates = normalized.dates;
     state.products = normalized.products;
     state.loadingTips = Array.isArray(data?.tips) ? data.tips : [];
-    activeLoadingTip = null;
-    activeLoadingTipFromSheet = false;
     if (!state.dates.length && state.isLoadingCampaigns) {
       renderDateTabs();
     }
@@ -288,8 +284,6 @@ async function fetchCampaignsAndProducts() {
     state.dates = [];
     state.products = [];
     state.loadingTips = [];
-    activeLoadingTip = null;
-    activeLoadingTipFromSheet = false;
     state.selectedDateId = '';
   } finally {
     state.isLoadingCampaigns = false;
@@ -398,9 +392,6 @@ function renderDateTabs() {
     if (els.pickupSub) els.pickupSub.textContent = current ? current.subText : '';
   }
 }
-
-  activeLoadingTip = null;
-  activeLoadingTipFromSheet = false;
 
   els.dateTabs.innerHTML = state.dates.map((d) => {
     const count = getDateProducts(d.id).length;
