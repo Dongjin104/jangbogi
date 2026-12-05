@@ -2341,43 +2341,55 @@
           }
         }
         renderCampaignList();
-        showView("list");
-        showToast("재고가 조정되었습니다.");
-      });
+      showView("list");
+      showToast("재고가 조정되었습니다.");
+    });
 
-      const btnProdEditBack = document.getElementById("btn-prod-edit-back");
-      if (btnProdEditBack) {
-        btnProdEditBack.onclick = () => {
-          const editView = document.getElementById("camp-prod-edit-view");
-          if (editView) {
-            editView.style.setProperty("display", "none", "important");
-          }
-
-          if (typeof showView === "function") {
-            const detailView = document.getElementById("camp-detail-view");
-            const formView = document.getElementById("camp-form-view");
-            if (detailView && detailView.dataset.wasActive === "true") {
-              detailView.style.setProperty("display", "block", "important");
-            } else if (formView && formView.dataset.wasActive === "true") {
-              formView.style.setProperty("display", "block", "important");
-            } else {
-              showView("list");
-              const listView = document.getElementById("camp-list-view");
-              if (listView) listView.style.setProperty("display", "block", "important");
-            }
-          } else {
-            const listView = document.getElementById("camp-list-view");
-            if (listView) listView.style.setProperty("display", "block", "important");
-          }
-
-          if (typeof renderCampaignProducts === "function") {
-            renderCampaignProducts();
-          }
-          window.scrollTo({ top: 0, behavior: "smooth" });
-        };
+    const closeProductEditView = () => {
+      const editView = document.getElementById("camp-prod-edit-view");
+      if (editView) {
+        editView.style.setProperty("display", "none", "important");
       }
+
+      if (typeof showView === "function") {
+        const detailView = document.getElementById("camp-detail-view");
+        const formView = document.getElementById("camp-form-view");
+        if (detailView && detailView.dataset.wasActive === "true") {
+          detailView.style.setProperty("display", "block", "important");
+        } else if (formView && formView.dataset.wasActive === "true") {
+          formView.style.setProperty("display", "block", "important");
+        } else {
+          showView("list");
+          const listView = document.getElementById("camp-list-view");
+          if (listView) {
+            listView.style.setProperty("display", "block", "important");
+          }
+        }
+      } else {
+        const listView = document.getElementById("camp-list-view");
+        if (listView) {
+          listView.style.setProperty("display", "block", "important");
+        }
+      }
+
+      if (typeof renderCampaignProducts === "function") {
+        renderCampaignProducts();
+      }
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+
+    const btnProdEditBack = document.getElementById("btn-prod-edit-back");
+    if (btnProdEditBack) {
+      btnProdEditBack.onclick = closeProductEditView;
     }
-    
+
+    document.addEventListener("click", (e) => {
+      if (e.target && typeof e.target.closest === "function" && e.target.closest("#btn-prod-edit-back")) {
+        e.preventDefault();
+        closeProductEditView();
+      }
+    });
+  }
 
   async function init() {
     if (!$("campaigns-module")) return;
