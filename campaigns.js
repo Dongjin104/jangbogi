@@ -359,6 +359,7 @@
   let currentPage = 1;
   let editingId = null;
   let stockEditingId = null;
+  let isLoadingCampaigns = true;
 
   let prodDetailMode = false;
   let prodSearchQuery = "";
@@ -578,68 +579,79 @@
   }
 
   function renderCampaignList() {
-    if (!$("camp-card-list")) return;
-    updateDateRangeLabel();
-    const list = getFilteredCampaigns();
-    renderSummaryStrip(list);
-    $("camp-result-count").textContent = `검색결과 ${list.length}`;
+    const listEl = $("camp-list");
+    if (!listEl) return;
 
-    const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
-    if (currentPage > totalPages) currentPage = totalPages;
+    const filtered = getFilteredCampaigns();
+    const activeCount = campaigns.filter((c) => c.status === "ACTIVE").length;
+    const totalOrders = filtered.reduce((sum, c) => sum + (c.manualOrders ? c.manualOrders.length : 0), 0);
+    const totalSales = filtered.reduce((sum, c) => {
+      const prodSales = (c.products || []).reduce((pSum, p) => pSum + (Number(p.price || 0) * Number(p.sold || 0)), 0);
+      return sum + prodSales;
+    }, 0);
 
-    const slice = list.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-    const container = $("camp-card-list");
+    if ($("stat-active-count")) $("stat-active-count").textContent = `${activeCount}개`;
+    if ($("stat-order-count")) $("stat-order-count").textContent = `${totalOrders}건`;
+    if ($("stat-sales-sum")) $("stat-sales-sum").textContent = `${totalSales.toLocaleString()}원`;
+    if ($("camp-result-count")) $("camp-result-count").textContent = `검색결과 ${filtered.length}`;
 
-    if (!slice.length) {
-      container.innerHTML = `<div class="subview-card" style="text-align:center;color:#78716c;">조건에 맞는 행사가 없습니다.</div>`;
-      $("camp-pagination").innerHTML = "";
+    if (isLoadingCampaigns && campaigns.length === 0) {
+      listEl.innerHTML = `<div class="camp-empty-box">행사 목록을 불러오는 중입니다...</div>`;
+      if ($("camp-pagination")) $("camp-pagination").innerHTML = "";
       return;
     }
 
-    container.innerHTML = slice.map((c) => {
-      const st = calcStats(c);
-      const stamp = formatStamp(c.pickupDate);
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="camp-empty-box">조건에 맞는 행사가 없습니다.</div>`;
+      if ($("camp-pagination")) $("camp-pagination").innerHTML = "";
+      return;
+    }
+
+    const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+    if (currentPage > totalPages) currentPage = totalPages;
+    const startIdx = (currentPage - 1) * PAGE_SIZE;
+    const pageItems = filtered.slice(startIdx, startIdx + PAGE_SIZE);
+
+    listEl.innerHTML = pageItems.map((c) => {
+      const dObj = toDateObj(c.pickupDate);
+      const mmdd = dObj ? `${dObj.getMonth() + 1}/${dObj.getDate()}` : c.pickupDate;
+      const dayKo = dObj ? `${["일", "월", "화", "수", "목", "금", "토"][dObj.getDay()]}요일` : "";
+      const prodCount = (c.products || []).length;
+      const orderCount = (c.manualOrders || []).length;
+      const qtySum = (c.products || []).reduce((s, p) => s + Number(p.sold || 0), 0);
+      const amtSum = (c.products || []).reduce((s, p) => s + (Number(p.price || 0) * Number(p.sold || 0)), 0);
+
       return `
-        <article class="camp-feed-row" data-id="${c.id}">
-          <div class="camp-date-stamp">
-            <span class="md">${stamp.md}</span>
-            <span class="dow">${stamp.dow}</span>
+        <div class="camp-card" data-open-camp="${c.id}">
+          <div class="camp-date-box">
+            <div class="camp-date-mmdd">${mmdd}</div>
+            <div class="camp-date-day">${dayKo}</div>
           </div>
-          <div class="camp-feed-body">
-            <div class="camp-feed-badges">${renderBadges(c)}</div>
-            <div class="camp-feed-title">${c.name}</div>
-            <div class="camp-feed-sub">상품 ${st.productCount}개 · 주문 ${st.orderCount}건(${st.orderQty}개)</div>
+          <div class="camp-card-main">
+            <div class="camp-badges">${renderBadges(c)}</div>
+            <div class="camp-card-title">${c.name}</div>
+            <div class="camp-card-sub">상품 ${prodCount}개 · 주문 ${orderCount}건(${qtySum}개)</div>
           </div>
-          <div class="camp-feed-right">
-            <div class="camp-feed-sales">${st.sales.toLocaleString()}원</div>
+          <div class="camp-card-right">
+            <div class="camp-card-amt">${amtSum.toLocaleString()}원</div>
             <button type="button" class="btn-stock" data-stock-id="${c.id}">재고조정</button>
           </div>
-        </article>
+        </div>
       `;
     }).join("");
 
-    container.querySelectorAll(".camp-feed-row").forEach((card) => {
-      card.addEventListener("click", (e) => {
-        if (e.target.closest("[data-stock-id]")) return;
-        openEditForm(card.dataset.id);
-      });
-    });
-
-    container.querySelectorAll("[data-stock-id]").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
+    listEl.querySelectorAll("[data-stock-id]").forEach((btn) => {
+      btn.onclick = (e) => {
         e.stopPropagation();
         openStockView(btn.dataset.stockId);
-      });
+      };
     });
 
-    let pagHtml = "";
-    for (let p = 1; p <= totalPages; p++) {
-      pagHtml += `<button type="button" class="page-btn ${p === currentPage ? "active" : ""}" data-page="${p}">${p}</button>`;
-    }
-    $("camp-pagination").innerHTML = pagHtml;
-    $("camp-pagination").querySelectorAll("[data-page]").forEach((b) => {
-      b.onclick = () => { currentPage = Number(b.dataset.page); renderCampaignList(); };
+    listEl.querySelectorAll("[data-open-camp]").forEach((card) => {
+      card.onclick = () => openEditForm(card.dataset.openCamp);
     });
+
+    renderPagination(totalPages);
   }
 
   let reorderDraft = [];
