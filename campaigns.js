@@ -31,7 +31,7 @@
       } catch (_) {
         return { ok: true, raw: text };
       }
-    } catch (err) {
+    } catch (_) {
       try {
         await fetch(CAMPAIGN_GAS_URL, {
           method: "POST",
@@ -41,9 +41,8 @@
           body: JSON.stringify(payload)
         });
         return { ok: true, opaque: true };
-      } catch (fallbackErr) {
-        console.warn("행사 시트 동기화 오류:", fallbackErr);
-        return null;
+      } catch (_) {
+        return { ok: false };
       }
     }
   }
@@ -118,7 +117,7 @@
           memo: prod.memo || "",
           detailHtml: prod.detailHtml || ""
         }
-      });
+      }).catch(() => null);
     } catch (err) {
       console.warn("상품 시트 동기화 안내:", err);
       return null;
