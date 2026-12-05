@@ -1581,134 +1581,241 @@ window.AdminDashboard = (() => {
     }, 0);
   }
 
-  function renderCustomerGroupsHtml(orders) {
-    if (!orders.length) {
-      return `
+  function getOrderEventName(ord) {
+  if (!ord || typeof ord !== 'object') return '';
+  return String(
+    ord.eventName ||
+    ord.eventTitle ||
+    ord.promoName ||
+    ord.promoTitle ||
+    ord.campaignName ||
+    ''
+  ).trim();
+}
+
+function getOrderEventDateLabel(ord) {
+  if (!ord || typeof ord !== 'object') return '';
+  const rawDate = String(
+    ord.eventDate ||
+    ord.pickupDate ||
+    ord.pickupYmd ||
+    ord.eventYmd ||
+    ''
+  ).trim();
+
+  const ymd = rawDate ? toYmd(rawDate) || rawDate : getOrderDateYmd(ord);
+  const parts = String(ymd || '').split('-');
+  if (parts.length !== 3) return rawDate;
+
+  const y = parts[0];
+  const m = parts[1].padStart(2, '0');
+  const d = parts[2].padStart(2, '0');
+  const dowList = ['일', '월', '화', '수', '목', '금', '토'];
+  const dt = new Date(`${y}-${m}-${d}T00:00:00`);
+  const dow = !Number.isNaN(dt.getTime()) ? ` (${dowList[dt.getDay()]})` : '';
+  return `${y}년 ${m}월 ${d}일${dow}`;
+}
+
+  function getOrderDepositorName(ord, meta) {
+  if (meta && meta.depositorName) return String(meta.depositorName).trim();
+  const rawMemo = String((ord && (ord.memo || ord.customerMemo || ord.requestNote)) || '');
+  const m = rawMemo.match(/입금자[:\s]*([가-힣a-zA-Z0-9_ -]{1,20})/);
+  if (m && m[1]) return m[1].trim();
+  return String((ord && ord.customerName) || '').trim();
+}
+
+function getOrderEventName(ord) {
+  if (!ord || typeof ord !== 'object') return '';
+  return String(
+    ord.eventName ||
+    ord.eventTitle ||
+    ord.promoName ||
+    ord.promoTitle ||
+    ord.campaignName ||
+    ''
+  ).trim();
+}
+
+function getOrderEventDateLabel(ord) {
+  if (!ord || typeof ord !== 'object') return '';
+  const rawDate = String(
+    ord.eventDate ||
+    ord.pickupDate ||
+    ord.pickupYmd ||
+    ord.eventYmd ||
+    ''
+  ).trim();
+
+  const ymd = rawDate ? (typeof toYmd === 'function' ? (toYmd(rawDate) || rawDate) : rawDate) : getOrderDateYmd(ord);
+  const parts = String(ymd || '').split('-');
+  if (parts.length !== 3) return rawDate;
+
+  const y = parts[0];
+  const m = parts[1].padStart(2, '0');
+  const d = parts[2].padStart(2, '0');
+  const dowList = ['일', '월', '화', '수', '목', '금', '토'];
+  const dt = new Date(`${y}-${m}-${d}T00:00:00`);
+  const dow = !Number.isNaN(dt.getTime()) ? ` (${dowList[dt.getDay()]})` : '';
+  return `${y}년 ${m}월 ${d}일${dow}`;
+}
+
+function getItemPrepayMap(meta) {
+  return (meta && meta.prepaidItems && typeof meta.prepaidItems === 'object')
+    ? meta.prepaidItems
+    : {};
+}
+
+function isItemPrepaid(ord, meta, itemIdx) {
+  const map = getItemPrepayMap(meta);
+  if (Object.prototype.hasOwnProperty.call(map, String(itemIdx))) {
+    return Boolean(map[String(itemIdx)]);
+  }
+  return Boolean(ord && (ord.prepaid || ord.isPaid));
+}
+
+function calcOrderPrepaidAmount(ord, items, meta) {
+  if (!ord || isCanceledOrder(ord)) return 0;
+  const map = getItemPrepayMap(meta);
+  return items.reduce((sum, it, idx) => {
+    if (isItemCanceled(it)) return sum;
+    const paid = Object.prototype.hasOwnProperty.call(map, String(idx))
+      ? Boolean(map[String(idx)])
+      : false;
+    return sum + (paid ? getItemLineAmount(it) : 0);
+  }, 0);
+}
+
+function renderCustomerGroupsHtml(orders) {
+  if (!orders.length) {
+    return `
       <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:36px 16px;text-align:center;color:#64748b;font-size:13px;font-weight:700;">
         조건에 일치하는 주문 내역이 없습니다.<br/>
         <span style="font-size:12px;font-weight:500;color:#94a3b8;">상단에서 검색어를 수정하거나 '전체' 기간으로 확인해 보세요.</span>
       </div>
     `;
-    }
+  }
 
-    const metaMap = readOrderMetaMap();
-    const groups = groupOrdersByCustomer(orders);
+  const metaMap = readOrderMetaMap();
+  const groups = groupOrdersByCustomer(orders);
 
-    return groups.map((grp) => {
-      let waitCnt = 0, prepCnt = 0, doneCnt = 0, cancelCnt = 0;
-      let activeItemCount = 0;
-      let activeTotalAmount = 0;
-      let prepaidAmount = 0;
-      let unpaidRemainAmount = 0;
+  return groups.map((grp) => {
+    let waitCnt = 0, prepCnt = 0, doneCnt = 0, cancelCnt = 0;
+    let activeItemCount = 0;
+    let activeTotalAmount = 0;
+    let prepaidAmount = 0;
+    let unpaidRemainAmount = 0;
 
-      grp.orders.forEach(({ ord }) => {
-        const oid = String((ord && ord.orderId) || '');
-        const meta = metaMap[oid] || {};
-        const items = parseOrderItems(ord);
-        const canceledOrd = isCanceledOrder(ord);
-        const doneOrd = isDoneOrder(ord);
-        const prepOrd = isPrepOrder(ord);
+    grp.orders.forEach(({ ord }) => {
+      const oid = String((ord && ord.orderId) || '');
+      const meta = metaMap[oid] || {};
+      const items = parseOrderItems(ord);
+      const canceledOrd = isCanceledOrder(ord);
+      const doneOrd = isDoneOrder(ord);
+      const prepOrd = isPrepOrder(ord);
 
-        if (canceledOrd) cancelCnt += 1;
-        else if (doneOrd) doneCnt += 1;
-        else if (prepOrd) prepCnt += 1;
-        else waitCnt += 1;
+      if (canceledOrd) cancelCnt += 1;
+      else if (doneOrd) doneCnt += 1;
+      else if (prepOrd) prepCnt += 1;
+      else waitCnt += 1;
 
-        const ordActiveAmt = canceledOrd ? 0 : calcActiveTotal(items);
-        const ordPrepaidAmt = canceledOrd ? 0 : calcOrderPrepaidAmount(ord, items, meta);
-        const ordRemainAmt = Math.max(0, ordActiveAmt - ordPrepaidAmt);
+      const ordActiveAmt = canceledOrd ? 0 : calcActiveTotal(items);
+      const ordPrepaidAmt = canceledOrd ? 0 : calcOrderPrepaidAmount(ord, items, meta);
+      const ordRemainAmt = Math.max(0, ordActiveAmt - ordPrepaidAmt);
 
-        activeTotalAmount += ordActiveAmt;
-        prepaidAmount += ordPrepaidAmt;
-        unpaidRemainAmount += ordRemainAmt;
+      activeTotalAmount += ordActiveAmt;
+      prepaidAmount += ordPrepaidAmt;
+      unpaidRemainAmount += ordRemainAmt;
 
-        if (!canceledOrd) {
-          items.forEach((it) => {
-            if (!isItemCanceled(it)) {
-              activeItemCount += Number(it.qty || 1);
-            }
-          });
-        }
-      });
+      if (!canceledOrd) {
+        items.forEach((it) => {
+          if (!isItemCanceled(it)) {
+            activeItemCount += Number(it.qty || 1);
+          }
+        });
+      }
+    });
 
-      const firstOrd = grp.orders[0] && grp.orders[0].ord;
-      const firstYmd = getOrderDateYmd(firstOrd);
-      const ymdParts = firstYmd ? firstYmd.split('-') : [];
-      const dowList = ['일', '월', '화', '수', '목', '금', '토'];
-      const parsedDt = firstYmd ? new Date(`${firstYmd}T00:00:00`) : null;
-      const dowStr = parsedDt && !Number.isNaN(parsedDt.getTime()) ? `(${dowList[parsedDt.getDay()]})` : '';
-      const shortPickup = ymdParts.length === 3 ? `${ymdParts[1]}/${ymdParts[2]}${dowStr} 픽업` : '픽업';
-      const fullPickup = ymdParts.length === 3 ? `${Number(ymdParts[1])}월${Number(ymdParts[2])}일 ${dowStr.replace(/[()]/g, '')}요일 픽업` : '';
+    const firstOrd = grp.orders[0] && grp.orders[0].ord;
+    const firstYmd = getOrderDateYmd(firstOrd);
+    const ymdParts = firstYmd ? firstYmd.split('-') : [];
+    const dowList = ['일', '월', '화', '수', '목', '금', '토'];
+    const parsedDt = firstYmd ? new Date(`${firstYmd}T00:00:00`) : null;
+    const dowStr = parsedDt && !Number.isNaN(parsedDt.getTime()) ? `(${dowList[parsedDt.getDay()]})` : '';
+    const shortPickup = ymdParts.length === 3 ? `${ymdParts[1]}/${ymdParts[2]}${dowStr} 픽업` : '픽업';
+    const fullPickup = ymdParts.length === 3 ? `${Number(ymdParts[1])}월${Number(ymdParts[2])}일 ${dowStr.replace(/[()]/g, '')}요일 픽업` : '';
 
-      const orderCardsHtml = grp.orders.map(({ ord }, idx) => {
-        const oid = String((ord && ord.orderId) || '');
-        const meta = metaMap[oid] || {};
-        const items = parseOrderItems(ord);
-        const isCancel = isCanceledOrder(ord);
-        const isDone = isDoneOrder(ord);
-        const isPrep = isPrepOrder(ord);
-        const depositorName = getOrderDepositorName(ord, meta);
+    const orderCardsHtml = grp.orders.map(({ ord }, idx) => {
+      const oid = String((ord && ord.orderId) || '');
+      const meta = metaMap[oid] || {};
+      const items = parseOrderItems(ord);
+      const isCancel = isCanceledOrder(ord);
+      const isDone = isDoneOrder(ord);
+      const isPrep = isPrepOrder(ord);
+      const depositorName = getOrderDepositorName(ord, meta);
+      const eventName = getOrderEventName(ord);
+      const eventDateLabel = getOrderEventDateLabel(ord);
+      const isEventOrder = Boolean(eventName || (ord && (ord.eventDate || ord.pickupDate || ord.eventId)));
 
-        const cardCls = isCancel ? 'is-cancel' : (isDone ? 'is-done' : (isPrep ? 'is-prep' : ''));
-        let badgeCls = 'wait', badgeText = '대기';
-        if (isCancel) {
-          badgeCls = 'cancel';
-          badgeText = (ord && ord.status === '취소(고객)') ? '취소(고객)' : '취소(매장)';
-        } else if (isDone) {
-          badgeCls = 'done';
-          badgeText = '완료';
-        } else if (isPrep) {
-          badgeCls = 'prep';
-          badgeText = '준비';
-        }
+      const cardCls = isCancel ? 'is-cancel' : (isDone ? 'is-done' : (isPrep ? 'is-prep' : ''));
+      let badgeCls = 'wait', badgeText = '대기';
+      if (isCancel) {
+        badgeCls = 'cancel';
+        badgeText = (ord && ord.status === '취소(고객)') ? '취소(고객)' : '취소(매장)';
+      } else if (isDone) {
+        badgeCls = 'done';
+        badgeText = '완료';
+      } else if (isPrep) {
+        badgeCls = 'prep';
+        badgeText = '준비';
+      }
 
-        const visibleQty = isCancel
-          ? 0
-          : items.reduce((s, it) => s + (isItemCanceled(it) ? 0 : Number(it.qty || 1)), 0);
-        const visibleAmt = isCancel ? 0 : calcActiveTotal(items);
-        const cardPrepaidAmt = isCancel ? 0 : calcOrderPrepaidAmount(ord, items, meta);
-        const cardRemainAmt = Math.max(0, visibleAmt - cardPrepaidAmt);
-        const memoText = String(meta.orderMemo || ord.memo || ord.customerMemo || '').trim();
-        const doneStamp = meta.doneAt || ord.completedAt || '';
-        const cancelStamp = meta.canceledAt || ord.canceledAt || '';
+      const visibleQty = isCancel
+        ? 0
+        : items.reduce((s, it) => s + (isItemCanceled(it) ? 0 : Number(it.qty || 1)), 0);
+      const visibleAmt = isCancel ? 0 : calcActiveTotal(items);
+      const cardPrepaidAmt = isCancel ? 0 : calcOrderPrepaidAmount(ord, items, meta);
+      const cardRemainAmt = Math.max(0, visibleAmt - cardPrepaidAmt);
+      const memoText = String(meta.orderMemo || ord.memo || ord.customerMemo || '').trim();
+      const doneStamp = meta.doneAt || ord.completedAt || '';
+      const cancelStamp = meta.canceledAt || ord.canceledAt || '';
 
-        const itemsHtml = items.map((it, itemIdx) => {
-          const canceledIt = isCancel || isItemCanceled(it);
-          const pickedIt = !canceledIt && (isDone || isItemPicked(it));
-          const prepaidIt = !canceledIt && isItemPrepaid(ord, meta, itemIdx);
-          const title = escapeHtml(it.productTitle || it.name || '상품');
-          const opt = it.optionName ? ` [${escapeHtml(it.optionName)}]` : '';
-          const qty = Number(it.qty || 1);
-          const lineAmt = getItemLineAmount(it);
+      const itemsHtml = items.map((it, itemIdx) => {
+        const canceledIt = isCancel || isItemCanceled(it);
+        const pickedIt = !canceledIt && (isDone || isItemPicked(it));
+        const prepaidIt = !canceledIt && isItemPrepaid(ord, meta, itemIdx);
+        const title = escapeHtml(it.productTitle || it.name || '상품');
+        const opt = it.optionName ? ` [${escapeHtml(it.optionName)}]` : '';
+        const qty = Number(it.qty || 1);
+        const lineAmt = getItemLineAmount(it);
 
-          const tags = [];
-          if (prepaidIt) tags.push(`<span class="ql-item-tag-done">선입금확정</span>`);
-          if (canceledIt) tags.push(`<span class="ql-item-tag-cancel">매장취소</span>`);
-          else if (pickedIt) tags.push(`<span class="ql-item-tag-done">픽업완료</span>`);
+        const tags = [];
+        if (prepaidIt) tags.push(`<span class="ql-item-tag-done">선입금확정</span>`);
+        if (canceledIt) tags.push(`<span class="ql-item-tag-cancel">매장취소</span>`);
+        else if (pickedIt) tags.push(`<span class="ql-item-tag-done">픽업완료</span>`);
 
-          const tagsHtml = tags.length ? `<span class="ql-item-tags">${tags.join('')}</span>` : '';
+        const tagsHtml = tags.length ? `<span class="ql-item-tags">${tags.join('')}</span>` : '';
 
-          let btnsHtml = '';
-          if (canceledIt) {
-            if (!isCancel) {
-              btnsHtml = `
+        let btnsHtml = '';
+        if (canceledIt) {
+          if (!isCancel) {
+            btnsHtml = `
               <button type="button" class="ql-item-restore-btn" data-ql-act="restoreItem" data-oid="${escapeHtml(oid)}" data-idx="${itemIdx}">취소복구</button>
             `;
-            }
-          } else if (pickedIt) {
-            btnsHtml = `
+          }
+        } else if (pickedIt) {
+          btnsHtml = `
             <button type="button" class="ql-prepay-btn ${prepaidIt ? 'is-paid' : ''}" data-ql-act="toggleItemPrepay" data-oid="${escapeHtml(oid)}" data-idx="${itemIdx}">${prepaidIt ? '선입금해제' : '선입금'}</button>
             <button type="button" class="ql-item-restore-btn" data-ql-act="unpickItem" data-oid="${escapeHtml(oid)}" data-idx="${itemIdx}">픽업복구</button>
           `;
-          } else {
-            btnsHtml = `
+        } else {
+          btnsHtml = `
             <button type="button" class="ql-prepay-btn ${prepaidIt ? 'is-paid' : ''}" data-ql-act="toggleItemPrepay" data-oid="${escapeHtml(oid)}" data-idx="${itemIdx}">${prepaidIt ? '선입금해제' : '선입금'}</button>
             ${isPrep ? `<button type="button" class="ql-item-pick-btn" data-ql-act="pickItem" data-oid="${escapeHtml(oid)}" data-idx="${itemIdx}">픽업하기</button>` : ''}
             <button type="button" class="ql-item-cancel-btn" data-ql-act="askCancelItem" data-oid="${escapeHtml(oid)}" data-idx="${itemIdx}">취소하기</button>
           `;
-          }
+        }
 
-          return `
+        return `
           <div class="ql-item-line">
             <div class="ql-item-text ${canceledIt ? 'is-canceled' : ''}">
               • ${title}${opt} · ${qty}개 · ${won(lineAmt)}${tagsHtml}
@@ -1716,31 +1823,31 @@ window.AdminDashboard = (() => {
             ${btnsHtml ? `<div class="ql-item-btns">${btnsHtml}</div>` : ''}
           </div>
         `;
-        }).join('');
+      }).join('');
 
-        let mainBtnsHtml = '';
-        if (isCancel) {
-          mainBtnsHtml = `
+      let mainBtnsHtml = '';
+      if (isCancel) {
+        mainBtnsHtml = `
           <button type="button" class="ql-main-btn blue-outline" style="grid-column:1/-1;" data-ql-act="restoreOrder" data-oid="${escapeHtml(oid)}">취소복구</button>
         `;
-        } else if (isDone) {
-          mainBtnsHtml = `
+      } else if (isDone) {
+        mainBtnsHtml = `
           <button type="button" class="ql-main-btn amber-outline" data-ql-act="revertPickup" data-oid="${escapeHtml(oid)}">픽업복구</button>
           <button type="button" class="ql-main-btn green-soft" disabled>픽업완료</button>
         `;
-        } else if (isPrep) {
-          mainBtnsHtml = `
+      } else if (isPrep) {
+        mainBtnsHtml = `
           <button type="button" class="ql-main-btn blue-outline" data-ql-act="completePickup" data-oid="${escapeHtml(oid)}">픽업하기</button>
           <button type="button" class="ql-main-btn amber-outline" data-ql-act="cancelOrder" data-oid="${escapeHtml(oid)}">취소하기</button>
         `;
-        } else {
-          mainBtnsHtml = `
+      } else {
+        mainBtnsHtml = `
           <button type="button" class="ql-main-btn blue-outline" data-ql-act="confirmOrder" data-oid="${escapeHtml(oid)}">주문확정</button>
           <button type="button" class="ql-main-btn amber-outline" data-ql-act="cancelOrder" data-oid="${escapeHtml(oid)}">취소하기</button>
         `;
-        }
+      }
 
-        return `
+      return `
         <div class="ql-single-order ${cardCls}">
           <div class="ql-ord-head">
             <div class="ql-ord-title-wrap">
@@ -1757,6 +1864,15 @@ window.AdminDashboard = (() => {
           </div>
 
           <div class="ql-kv-grid">
+            ${eventName ? `<span class="ql-kv-k">행사명</span><span class="ql-kv-v">${escapeHtml(eventName)}</span>` : ''}
+            ${eventDateLabel ? `
+              <span class="ql-kv-k">행사일</span>
+              <span class="ql-kv-v">
+                <span>${escapeHtml(eventDateLabel)}</span>
+                ${isEventOrder ? `<span class="ql-event-chip">행사</span>` : ''}
+              </span>
+            ` : ''}
+
             <span class="ql-kv-k">입금자명</span>
             <span class="ql-kv-v">
               <span>${escapeHtml(depositorName || '-')}</span>
@@ -1786,9 +1902,9 @@ window.AdminDashboard = (() => {
           <div class="ql-main-actions">${mainBtnsHtml}</div>
         </div>
       `;
-      }).join('');
+    }).join('');
 
-      return `
+    return `
       <section class="ql-customer-group">
         <div class="ql-cust-top">
           <div class="ql-cust-name-row">
@@ -1831,8 +1947,8 @@ window.AdminDashboard = (() => {
         ${orderCardsHtml}
       </section>
     `;
-    }).join('');
-  }
+  }).join('');
+}
 
   function openPartialCancelConfirm(orderId, itemIdx) {
     const target = latestOrders.find((o) => String(o.orderId) === String(orderId));
@@ -2100,342 +2216,392 @@ window.AdminDashboard = (() => {
     });
   }
 
-  function openLookupModal(initialQuery) {
-    if (typeof initialQuery === 'string') lookupState.query = initialQuery;
-    if (!lookupState.startDate) lookupState.startDate = toYmd(new Date());
-    if (!lookupState.endDate) lookupState.endDate = toYmd(new Date());
-    rangePickStep = 'idle';
-    tempStartYmd = '';
-    lookupState.isOpen = true;
+  async function refreshLookupOrdersFromServer() {
+  const fns = [
+    window.loadOrders,
+    window.fetchOrders,
+    window.refreshOrders,
+    window.reloadOrders,
+    window.loadDashboardOrders,
+    window.fetchDashboardData
+  ];
 
-    const existing = document.getElementById('dashQuickLookupModal');
-    if (existing) existing.remove();
+  for (let i = 0; i < fns.length; i += 1) {
+    if (typeof fns[i] === 'function') {
+      await Promise.resolve(fns[i]());
+      return true;
+    }
+  }
+  return false;
+}
 
-    const matched = getFilteredLookupOrders();
-    const rangeBtnText = lookupState.dateMode === 'range'
-      ? formatSlashRangeText(lookupState.startDate, lookupState.endDate)
-      : '기간 선택';
+async function openLookupModal(initialQuery) {
+  if (typeof initialQuery === 'string') lookupState.query = initialQuery;
+  if (!lookupState.startDate) lookupState.startDate = toYmd(new Date());
+  if (!lookupState.endDate) lookupState.endDate = toYmd(new Date());
+  rangePickStep = 'idle';
+  tempStartYmd = '';
+  lookupState.isOpen = true;
 
-    const modal = document.createElement('div');
-    modal.id = 'dashQuickLookupModal';
-    modal.className = 'ql-modal-backdrop';
-    modal.innerHTML = `
-    <div class="ql-modal-sheet" role="dialog" aria-modal="true" aria-label="고객 주문 빠른 조회">
-      <div class="ql-sheet-header">
-        <div class="ql-header-top">
-          <div class="ql-header-title-wrap">
-            <span class="ql-store-tag">${escapeHtml(STORE_TITLE)}</span>
-            <h3 class="ql-header-title">고객 주문 조회</h3>
-            <span id="qlModalCountPill" class="ql-count-pill">${matched.length}건</span>
-          </div>
+  const existing = document.getElementById('dashQuickLookupModal');
+  if (existing) existing.remove();
+
+  const matched = getFilteredLookupOrders();
+  const rangeBtnText = lookupState.dateMode === 'range'
+    ? formatSlashRangeText(lookupState.startDate, lookupState.endDate)
+    : '기간 선택';
+
+  const modal = document.createElement('div');
+  modal.id = 'dashQuickLookupModal';
+  modal.className = 'ql-modal-backdrop';
+  modal.innerHTML = `
+  <div class="ql-modal-sheet" role="dialog" aria-modal="true" aria-label="고객 주문 빠른 조회">
+    <div class="ql-sheet-header">
+      <div class="ql-header-top">
+        <div class="ql-header-title-wrap">
+          <span class="ql-store-tag">${escapeHtml(STORE_TITLE)}</span>
+          <h3 class="ql-header-title">고객 주문 조회</h3>
+          <span id="qlModalCountPill" class="ql-count-pill">${matched.length}건</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button type="button" id="qlBtnRefreshOrders" class="ql-chip-btn" style="height:30px;padding:0 10px;font-size:12px;">새로고침</button>
           <button type="button" id="qlBtnCloseModal" class="ql-close-btn" aria-label="닫기">&times;</button>
         </div>
-
-        <div class="ql-search-row">
-          <input
-            type="text"
-            id="qlModalSearchInput"
-            class="ql-modal-input"
-            value="${escapeHtml(lookupState.query)}"
-            placeholder="고객명, 뒷번호 4자리 또는 상품명"
-            autocomplete="off"
-          />
-          <button type="button" id="qlBtnClearSearch" class="ql-clear-btn">지우기</button>
-        </div>
-
-        <div class="ql-filter-strip">
-          <button type="button" class="ql-chip-btn ${lookupState.dateMode === 'all' ? 'is-active' : ''}" data-ql-datemode="all">전체</button>
-          <button type="button" class="ql-chip-btn ${lookupState.dateMode === 'today' ? 'is-active' : ''}" data-ql-datemode="today">오늘</button>
-          <button type="button" id="qlBtnRangeToggle" class="ql-chip-btn ${lookupState.dateMode === 'range' ? 'is-active' : ''}">${escapeHtml(rangeBtnText)}</button>
-
-          <div class="ql-status-seg">
-            <button type="button" class="ql-seg-btn ${lookupState.statusFilter === 'all' ? 'is-active' : ''}" data-ql-status="all">전체</button>
-            <button type="button" class="ql-seg-btn ${lookupState.statusFilter === 'pending' ? 'is-active' : ''}" data-ql-status="pending">미완료</button>
-            <button type="button" class="ql-seg-btn ${lookupState.statusFilter === 'done' ? 'is-active' : ''}" data-ql-status="done">완료</button>
-          </div>
-
-          <div id="qlRangeCalHost" style="width:100%;"></div>
-        </div>
       </div>
 
-      <div id="qlModalListScroll" class="ql-list-scroll">
-        ${renderCustomerGroupsHtml(matched)}
+      <div class="ql-search-row">
+        <input
+          type="text"
+          id="qlModalSearchInput"
+          class="ql-modal-input"
+          value="${escapeHtml(lookupState.query)}"
+          placeholder="고객명, 뒷번호 4자리 또는 상품명"
+          autocomplete="off"
+        />
+        <button type="button" id="qlBtnClearSearch" class="ql-clear-btn">지우기</button>
+      </div>
+
+      <div class="ql-filter-strip">
+        <button type="button" class="ql-chip-btn ${lookupState.dateMode === 'all' ? 'is-active' : ''}" data-ql-datemode="all">전체</button>
+        <button type="button" class="ql-chip-btn ${lookupState.dateMode === 'today' ? 'is-active' : ''}" data-ql-datemode="today">오늘</button>
+        <button type="button" id="qlBtnRangeToggle" class="ql-chip-btn ${lookupState.dateMode === 'range' ? 'is-active' : ''}">${escapeHtml(rangeBtnText)}</button>
+
+        <div class="ql-status-seg">
+          <button type="button" class="ql-seg-btn ${lookupState.statusFilter === 'all' ? 'is-active' : ''}" data-ql-status="all">전체</button>
+          <button type="button" class="ql-seg-btn ${lookupState.statusFilter === 'pending' ? 'is-active' : ''}" data-ql-status="pending">미완료</button>
+          <button type="button" class="ql-seg-btn ${lookupState.statusFilter === 'done' ? 'is-active' : ''}" data-ql-status="done">완료</button>
+        </div>
+
+        <div id="qlRangeCalHost" style="width:100%;"></div>
       </div>
     </div>
-  `;
 
-    document.documentElement.classList.add('modal-scroll-locked');
-    document.body.classList.add('modal-scroll-locked');
-    document.body.appendChild(modal);
+    <div id="qlModalListScroll" class="ql-list-scroll">
+      ${renderCustomerGroupsHtml(matched)}
+    </div>
+  </div>
+`;
 
-    const calHost = modal.querySelector('#qlRangeCalHost');
-    const rangeBtn = modal.querySelector('#qlBtnRangeToggle');
+  document.documentElement.classList.add('modal-scroll-locked');
+  document.body.classList.add('modal-scroll-locked');
+  document.body.appendChild(modal);
 
-    function syncRangeBtnLabel() {
-      if (!rangeBtn) return;
-      if (rangePickStep === 'pickingEnd' && tempStartYmd) {
-        rangeBtn.textContent = formatSlashRangeText(tempStartYmd, '');
-        rangeBtn.classList.add('is-active');
-      } else if (lookupState.dateMode === 'range' && lookupState.startDate) {
-        rangeBtn.textContent = formatSlashRangeText(lookupState.startDate, lookupState.endDate || lookupState.startDate);
-        rangeBtn.classList.add('is-active');
-      } else {
-        rangeBtn.textContent = '기간 선택';
-        rangeBtn.classList.remove('is-active');
-      }
+  const calHost = modal.querySelector('#qlRangeCalHost');
+  const rangeBtn = modal.querySelector('#qlBtnRangeToggle');
+
+  function syncRangeBtnLabel() {
+    if (!rangeBtn) return;
+    if (rangePickStep === 'pickingEnd' && tempStartYmd) {
+      rangeBtn.textContent = formatSlashRangeText(tempStartYmd, '');
+      rangeBtn.classList.add('is-active');
+    } else if (lookupState.dateMode === 'range' && lookupState.startDate) {
+      rangeBtn.textContent = formatSlashRangeText(lookupState.startDate, lookupState.endDate || lookupState.startDate);
+      rangeBtn.classList.add('is-active');
+    } else {
+      rangeBtn.textContent = '기간 선택';
+      rangeBtn.classList.remove('is-active');
     }
+  }
 
-    function bindCalendarEvents() {
-      if (!calHost) return;
-      calHost.querySelectorAll('[data-cal-nav]').forEach((navBtn) => {
-        navBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          calViewMonth += Number(navBtn.dataset.calNav || 0);
-          if (calViewMonth < 0) { calViewMonth = 11; calViewYear -= 1; }
-          else if (calViewMonth > 11) { calViewMonth = 0; calViewYear += 1; }
-          calHost.innerHTML = renderRangeCalendarHtml();
-          bindCalendarEvents();
-        });
-      });
-
-      calHost.querySelectorAll('[data-pick-ymd]').forEach((dayBtn) => {
-        dayBtn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const picked = dayBtn.dataset.pickYmd;
-          if (!picked) return;
-
-          if (rangePickStep !== 'pickingEnd') {
-            rangePickStep = 'pickingEnd';
-            tempStartYmd = picked;
-            syncRangeBtnLabel();
-            calHost.innerHTML = renderRangeCalendarHtml();
-            bindCalendarEvents();
-          } else {
-            let s = tempStartYmd || picked;
-            let eYmd = picked;
-            if (s > eYmd) { const t = s; s = eYmd; eYmd = t; }
-            lookupState.startDate = s;
-            lookupState.endDate = eYmd;
-            lookupState.dateMode = 'range';
-            rangePickStep = 'idle';
-            tempStartYmd = '';
-
-            modal.querySelectorAll('[data-ql-datemode]').forEach((b) => b.classList.remove('is-active'));
-            syncRangeBtnLabel();
-            calHost.innerHTML = '';
-            refreshLookupModalList();
-          }
-        });
-      });
-    }
-
-    rangeBtn?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (calHost && calHost.innerHTML.trim() !== '') {
-        calHost.innerHTML = '';
-        rangePickStep = 'idle';
-        tempStartYmd = '';
-        syncRangeBtnLabel();
-        return;
-      }
-      const baseStr = lookupState.startDate || toYmd(new Date());
-      const [yNum, mNum] = baseStr.split('-').map(Number);
-      if (yNum && mNum) { calViewYear = yNum; calViewMonth = mNum - 1; }
-      rangePickStep = 'pickingEnd';
-      tempStartYmd = '';
-      syncRangeBtnLabel();
-      if (calHost) {
+  function bindCalendarEvents() {
+    if (!calHost) return;
+    calHost.querySelectorAll('[data-cal-nav]').forEach((navBtn) => {
+      navBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        calViewMonth += Number(navBtn.dataset.calNav || 0);
+        if (calViewMonth < 0) { calViewMonth = 11; calViewYear -= 1; }
+        else if (calViewMonth > 11) { calViewMonth = 0; calViewYear += 1; }
         calHost.innerHTML = renderRangeCalendarHtml();
         bindCalendarEvents();
-      }
+      });
     });
 
-    const searchInput = modal.querySelector('#qlModalSearchInput');
+    calHost.querySelectorAll('[data-pick-ymd]').forEach((dayBtn) => {
+      dayBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const picked = dayBtn.dataset.pickYmd;
+        if (!picked) return;
+
+        if (rangePickStep !== 'pickingEnd') {
+          rangePickStep = 'pickingEnd';
+          tempStartYmd = picked;
+          syncRangeBtnLabel();
+          calHost.innerHTML = renderRangeCalendarHtml();
+          bindCalendarEvents();
+        } else {
+          let s = tempStartYmd || picked;
+          let eYmd = picked;
+          if (s > eYmd) { const t = s; s = eYmd; eYmd = t; }
+          lookupState.startDate = s;
+          lookupState.endDate = eYmd;
+          lookupState.dateMode = 'range';
+          rangePickStep = 'idle';
+          tempStartYmd = '';
+
+          modal.querySelectorAll('[data-ql-datemode]').forEach((b) => b.classList.remove('is-active'));
+          syncRangeBtnLabel();
+          calHost.innerHTML = '';
+          refreshLookupModalList();
+        }
+      });
+    });
+  }
+
+  rangeBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (calHost && calHost.innerHTML.trim() !== '') {
+      calHost.innerHTML = '';
+      rangePickStep = 'idle';
+      tempStartYmd = '';
+      syncRangeBtnLabel();
+      return;
+    }
+    const baseStr = lookupState.startDate || toYmd(new Date());
+    const [yNum, mNum] = baseStr.split('-').map(Number);
+    if (yNum && mNum) { calViewYear = yNum; calViewMonth = mNum - 1; }
+    rangePickStep = 'pickingEnd';
+    tempStartYmd = '';
+    syncRangeBtnLabel();
+    if (calHost) {
+      calHost.innerHTML = renderRangeCalendarHtml();
+      bindCalendarEvents();
+    }
+  });
+
+  const refreshBtn = modal.querySelector('#qlBtnRefreshOrders');
+  if (refreshBtn) {
+    refreshBtn.addEventListener('click', async () => {
+      if (refreshBtn.disabled) return;
+      const origText = refreshBtn.textContent;
+      refreshBtn.disabled = true;
+      refreshBtn.textContent = '갱신중...';
+      try {
+        await refreshLookupOrdersFromServer();
+        refreshLookupModalList();
+      } finally {
+        refreshBtn.disabled = false;
+        refreshBtn.textContent = origText;
+      }
+    });
+  }
+
+  const searchInput = modal.querySelector('#qlModalSearchInput');
+  if (searchInput) {
+    searchInput.focus();
+    const len = searchInput.value.length;
+    searchInput.setSelectionRange(len, len);
+    searchInput.addEventListener('input', () => {
+      lookupState.query = searchInput.value;
+      const dashInput = document.getElementById('d2QuickLookupInput');
+      if (dashInput) dashInput.value = lookupState.query;
+      refreshLookupModalList();
+    });
+  }
+
+  modal.querySelector('#qlBtnCloseModal')?.addEventListener('click', closeLookupModal);
+
+  modal.querySelector('#qlBtnClearSearch')?.addEventListener('click', () => {
+    lookupState.query = '';
+    if (searchInput) { searchInput.value = ''; searchInput.focus(); }
+    const dashInput = document.getElementById('d2QuickLookupInput');
+    if (dashInput) dashInput.value = '';
+    refreshLookupModalList();
+  });
+
+  modal.querySelectorAll('[data-ql-datemode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      lookupState.dateMode = btn.dataset.qlDatemode || 'all';
+      rangePickStep = 'idle';
+      tempStartYmd = '';
+      if (calHost) calHost.innerHTML = '';
+      syncRangeBtnLabel();
+      modal.querySelectorAll('[data-ql-datemode]').forEach((b) => b.classList.toggle('is-active', b.dataset.qlDatemode === lookupState.dateMode));
+      refreshLookupModalList();
+    });
+  });
+
+  modal.querySelectorAll('[data-ql-status]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      lookupState.statusFilter = btn.dataset.qlStatus || 'all';
+      modal.querySelectorAll('[data-ql-status]').forEach((b) => b.classList.toggle('is-active', b.dataset.qlStatus === lookupState.statusFilter));
+      refreshLookupModalList();
+    });
+  });
+
+  modal.querySelector('#qlModalListScroll')?.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-ql-act]');
+    if (!btn) return;
+    const act = btn.dataset.qlAct;
+    const oid = btn.dataset.oid;
+
+    if (act === 'editCustMemo') {
+      const ckey = btn.dataset.ckey || '';
+      const metaMap = readOrderMetaMap();
+      const curMemo = (metaMap[`cust_${ckey}`] && metaMap[`cust_${ckey}`].custMemo) || '';
+      const nextMemo = window.prompt(`${STORE_TITLE} 고객 메모 입력`, curMemo);
+      if (nextMemo !== null) {
+        writeOrderMeta(`cust_${ckey}`, { custMemo: nextMemo.trim() });
+        if (window.UI && typeof UI.toast === 'function') UI.toast('고객 메모가 저장되었습니다.', 'success');
+      }
+      return;
+    }
+
+    if (!oid) return;
+    const target = latestOrders.find((o) => String(o.orderId) === String(oid));
+    if (!target) return;
+    const items = parseOrderItems(target);
+
+    if (act === 'toggleItemPrepay') {
+      const idx = Number(btn.dataset.idx);
+      if (Number.isNaN(idx)) return;
+      const metaMap = readOrderMetaMap();
+      const meta = metaMap[oid] || {};
+      const nextMap = { ...(meta.prepaidItems || {}) };
+      nextMap[String(idx)] = !Boolean(nextMap[String(idx)]);
+      writeOrderMeta(oid, { prepaidItems: nextMap });
+      refreshLookupModalList();
+    } else if (act === 'editDepositor') {
+      openDepositorEditModal(oid, target);
+    } else if (act === 'printSlip') {
+      const summaryTxt = buildSummaryFromItems(items);
+      const win = window.open('', '_blank', 'width=380,height=520');
+      if (win) {
+        win.document.write(`
+        <html><body style="font-family:sans-serif;padding:16px;">
+          <h3 style="margin:0 0 8px;">${escapeHtml(STORE_TITLE)} 주문 전표</h3>
+          <div>고객: ${escapeHtml(target.customerName || '')} (${escapeHtml(target.customerPhone || '')})</div>
+          <div>상품: ${escapeHtml(summaryTxt)}</div>
+          <div>합계: ${won(target.totalPrice)}</div>
+          <script>window.print();</script>
+        </body></html>
+      `);
+      }
+    } else if (act === 'copyNotice') {
+      const msg = `[${STORE_TITLE}] ${target.customerName || '고객'}님 예약하신 상품 픽업 준비 안내드립니다.`;
+      try {
+        await navigator.clipboard.writeText(msg);
+        if (window.UI && typeof UI.toast === 'function') UI.toast('픽업요청톡 문구를 복사했습니다.', 'success');
+      } catch (err) { }
+    } else if (act === 'askCancelItem') {
+      const idx = Number(btn.dataset.idx);
+      if (Number.isNaN(idx) || !items[idx]) return;
+
+      if (typeof openPartialCancelConfirm === 'function') {
+        openPartialCancelConfirm(oid, idx);
+        return;
+      }
+
+      const itemName = items[idx].productTitle || items[idx].name || '상품';
+      const ok = window.confirm(`"${itemName}" 항목을 매장취소 처리할까요?`);
+      if (!ok) return;
+
+      const nextItems = items.map((it, i) => (i === idx ? { ...it, itemStatus: '취소됨' } : it));
+      const allCanceled = nextItems.every((it) => isItemCanceled(it));
+      if (allCanceled) {
+        writeOrderMeta(oid, { canceledAt: formatFullStamp(new Date()) });
+      }
+      await persistLookupOrderChange(oid, {
+        items: nextItems,
+        itemsJson: JSON.stringify(nextItems),
+        itemsSummary: buildSummaryFromItems(nextItems),
+        totalPrice: allCanceled ? 0 : calcActiveTotal(nextItems),
+        status: allCanceled ? '전체취소' : (isDoneOrder(target) ? '완료' : (isPrepOrder(target) ? '준비' : '주문접수'))
+      });
+    } else if (act === 'pickItem') {
+      const idx = Number(btn.dataset.idx);
+      if (!items[idx]) return;
+      items[idx] = { ...items[idx], itemStatus: '픽업완료' };
+      const allResolved = items.every((x) => isItemCanceled(x) || isItemPicked(x));
+      if (allResolved) {
+        writeOrderMeta(oid, { doneAt: formatFullStamp(new Date()) });
+      }
+      await persistLookupOrderChange(oid, {
+        items,
+        itemsJson: JSON.stringify(items),
+        itemsSummary: buildSummaryFromItems(items),
+        totalPrice: calcActiveTotal(items),
+        status: allResolved ? '완료' : '준비'
+      });
+    } else if (act === 'unpickItem') {
+      const idx = Number(btn.dataset.idx);
+      if (!items[idx]) return;
+      items[idx] = { ...items[idx], itemStatus: '대기' };
+      await persistLookupOrderChange(oid, {
+        items,
+        itemsJson: JSON.stringify(items),
+        itemsSummary: buildSummaryFromItems(items),
+        totalPrice: calcActiveTotal(items),
+        status: '준비'
+      });
+    } else if (act === 'confirmOrder') {
+      await persistLookupOrderChange(oid, { status: '준비' });
+    } else if (act === 'completePickup') {
+      const nextItems = items.map((it) => (isItemCanceled(it) ? it : { ...it, itemStatus: '픽업완료' }));
+      writeOrderMeta(oid, { doneAt: formatFullStamp(new Date()) });
+      await persistLookupOrderChange(oid, {
+        items: nextItems,
+        itemsJson: JSON.stringify(nextItems),
+        status: '완료'
+      });
+    } else if (act === 'revertPickup') {
+      const nextItems = items.map((it) => (isItemPicked(it) ? { ...it, itemStatus: '대기' } : it));
+      await persistLookupOrderChange(oid, {
+        items: nextItems,
+        itemsJson: JSON.stringify(nextItems),
+        status: '준비'
+      });
+    } else if (act === 'cancelOrder') {
+      const nextItems = items.map((it) => ({ ...it, itemStatus: '취소됨' }));
+      writeOrderMeta(oid, { canceledAt: formatFullStamp(new Date()) });
+      await persistLookupOrderChange(oid, {
+        items: nextItems,
+        itemsJson: JSON.stringify(nextItems),
+        totalPrice: 0,
+        status: '전체취소'
+      });
+    } else if (act === 'restoreOrder') {
+      const nextItems = items.map((it) => ({ ...it, itemStatus: '대기' }));
+      await persistLookupOrderChange(oid, {
+        items: nextItems,
+        itemsJson: JSON.stringify(nextItems),
+        itemsSummary: buildSummaryFromItems(nextItems),
+        totalPrice: calcActiveTotal(nextItems),
+        status: '주문접수'
+      });
+    }
+  });
+
+  try {
+    await refreshLookupOrdersFromServer();
+  } finally {
+    refreshLookupModalList();
     if (searchInput) {
       searchInput.focus();
       const len = searchInput.value.length;
       searchInput.setSelectionRange(len, len);
-      searchInput.addEventListener('input', () => {
-        lookupState.query = searchInput.value;
-        const dashInput = document.getElementById('d2QuickLookupInput');
-        if (dashInput) dashInput.value = lookupState.query;
-        refreshLookupModalList();
-      });
     }
-
-    modal.querySelector('#qlBtnCloseModal')?.addEventListener('click', closeLookupModal);
-
-    modal.querySelector('#qlBtnClearSearch')?.addEventListener('click', () => {
-      lookupState.query = '';
-      if (searchInput) { searchInput.value = ''; searchInput.focus(); }
-      const dashInput = document.getElementById('d2QuickLookupInput');
-      if (dashInput) dashInput.value = '';
-      refreshLookupModalList();
-    });
-
-    modal.querySelectorAll('[data-ql-datemode]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        lookupState.dateMode = btn.dataset.qlDatemode || 'all';
-        rangePickStep = 'idle';
-        tempStartYmd = '';
-        if (calHost) calHost.innerHTML = '';
-        syncRangeBtnLabel();
-        modal.querySelectorAll('[data-ql-datemode]').forEach((b) => b.classList.toggle('is-active', b.dataset.qlDatemode === lookupState.dateMode));
-        refreshLookupModalList();
-      });
-    });
-
-    modal.querySelectorAll('[data-ql-status]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        lookupState.statusFilter = btn.dataset.qlStatus || 'all';
-        modal.querySelectorAll('[data-ql-status]').forEach((b) => b.classList.toggle('is-active', b.dataset.qlStatus === lookupState.statusFilter));
-        refreshLookupModalList();
-      });
-    });
-
-    modal.querySelector('#qlModalListScroll')?.addEventListener('click', async (e) => {
-      const btn = e.target.closest('[data-ql-act]');
-      if (!btn) return;
-      const act = btn.dataset.qlAct;
-      const oid = btn.dataset.oid;
-
-      if (act === 'editCustMemo') {
-        const ckey = btn.dataset.ckey || '';
-        const metaMap = readOrderMetaMap();
-        const curMemo = (metaMap[`cust_${ckey}`] && metaMap[`cust_${ckey}`].custMemo) || '';
-        const nextMemo = window.prompt(`${STORE_TITLE} 고객 메모 입력`, curMemo);
-        if (nextMemo !== null) {
-          writeOrderMeta(`cust_${ckey}`, { custMemo: nextMemo.trim() });
-          if (window.UI && typeof UI.toast === 'function') UI.toast('고객 메모가 저장되었습니다.', 'success');
-        }
-        return;
-      }
-
-      if (!oid) return;
-      const target = latestOrders.find((o) => String(o.orderId) === String(oid));
-      if (!target) return;
-      const items = parseOrderItems(target);
-
-      if (act === 'toggleItemPrepay') {
-        const idx = Number(btn.dataset.idx);
-        if (Number.isNaN(idx)) return;
-        const metaMap = readOrderMetaMap();
-        const meta = metaMap[oid] || {};
-        const nextMap = { ...(meta.prepaidItems || {}) };
-        nextMap[String(idx)] = !Boolean(nextMap[String(idx)]);
-        writeOrderMeta(oid, { prepaidItems: nextMap });
-        refreshLookupModalList();
-      } else if (act === 'editDepositor') {
-        openDepositorEditModal(oid, target);
-      } else if (act === 'printSlip') {
-        const summaryTxt = buildSummaryFromItems(items);
-        const win = window.open('', '_blank', 'width=380,height=520');
-        if (win) {
-          win.document.write(`
-          <html><body style="font-family:sans-serif;padding:16px;">
-            <h3 style="margin:0 0 8px;">${escapeHtml(STORE_TITLE)} 주문 전표</h3>
-            <div>고객: ${escapeHtml(target.customerName || '')} (${escapeHtml(target.customerPhone || '')})</div>
-            <div>상품: ${escapeHtml(summaryTxt)}</div>
-            <div>합계: ${won(target.totalPrice)}</div>
-            <script>window.print();</script>
-          </body></html>
-        `);
-        }
-      } else if (act === 'copyNotice') {
-        const msg = `[${STORE_TITLE}] ${target.customerName || '고객'}님 예약하신 상품 픽업 준비 안내드립니다.`;
-        try {
-          await navigator.clipboard.writeText(msg);
-          if (window.UI && typeof UI.toast === 'function') UI.toast('픽업요청톡 문구를 복사했습니다.', 'success');
-        } catch (err) { }
-      } else if (act === 'askCancelItem') {
-        const idx = Number(btn.dataset.idx);
-        if (Number.isNaN(idx) || !items[idx]) return;
-
-        if (typeof openPartialCancelConfirm === 'function') {
-          openPartialCancelConfirm(oid, idx);
-          return;
-        }
-
-        const itemName = items[idx].productTitle || items[idx].name || '상품';
-        const ok = window.confirm(`"${itemName}" 항목을 매장취소 처리할까요?`);
-        if (!ok) return;
-
-        const nextItems = items.map((it, i) => (i === idx ? { ...it, itemStatus: '취소됨' } : it));
-        const allCanceled = nextItems.every((it) => isItemCanceled(it));
-        if (allCanceled) {
-          writeOrderMeta(oid, { canceledAt: formatFullStamp(new Date()) });
-        }
-        await persistLookupOrderChange(oid, {
-          items: nextItems,
-          itemsJson: JSON.stringify(nextItems),
-          itemsSummary: buildSummaryFromItems(nextItems),
-          totalPrice: allCanceled ? 0 : calcActiveTotal(nextItems),
-          status: allCanceled ? '전체취소' : (isDoneOrder(target) ? '완료' : (isPrepOrder(target) ? '준비' : '주문접수'))
-        });
-      } else if (act === 'pickItem') {
-        const idx = Number(btn.dataset.idx);
-        if (!items[idx]) return;
-        items[idx] = { ...items[idx], itemStatus: '픽업완료' };
-        const allResolved = items.every((x) => isItemCanceled(x) || isItemPicked(x));
-        if (allResolved) {
-          writeOrderMeta(oid, { doneAt: formatFullStamp(new Date()) });
-        }
-        await persistLookupOrderChange(oid, {
-          items,
-          itemsJson: JSON.stringify(items),
-          itemsSummary: buildSummaryFromItems(items),
-          totalPrice: calcActiveTotal(items),
-          status: allResolved ? '완료' : '준비'
-        });
-      } else if (act === 'unpickItem') {
-        const idx = Number(btn.dataset.idx);
-        if (!items[idx]) return;
-        items[idx] = { ...items[idx], itemStatus: '대기' };
-        await persistLookupOrderChange(oid, {
-          items,
-          itemsJson: JSON.stringify(items),
-          itemsSummary: buildSummaryFromItems(items),
-          totalPrice: calcActiveTotal(items),
-          status: '준비'
-        });
-      } else if (act === 'confirmOrder') {
-        await persistLookupOrderChange(oid, { status: '준비' });
-      } else if (act === 'completePickup') {
-        const nextItems = items.map((it) => (isItemCanceled(it) ? it : { ...it, itemStatus: '픽업완료' }));
-        writeOrderMeta(oid, { doneAt: formatFullStamp(new Date()) });
-        await persistLookupOrderChange(oid, {
-          items: nextItems,
-          itemsJson: JSON.stringify(nextItems),
-          status: '완료'
-        });
-      } else if (act === 'revertPickup') {
-        const nextItems = items.map((it) => (isItemPicked(it) ? { ...it, itemStatus: '대기' } : it));
-        await persistLookupOrderChange(oid, {
-          items: nextItems,
-          itemsJson: JSON.stringify(nextItems),
-          status: '준비'
-        });
-      } else if (act === 'cancelOrder') {
-        const nextItems = items.map((it) => ({ ...it, itemStatus: '취소됨' }));
-        writeOrderMeta(oid, { canceledAt: formatFullStamp(new Date()) });
-        await persistLookupOrderChange(oid, {
-          items: nextItems,
-          itemsJson: JSON.stringify(nextItems),
-          totalPrice: 0,
-          status: '전체취소'
-        });
-      } else if (act === 'restoreOrder') {
-        const nextItems = items.map((it) => ({ ...it, itemStatus: '대기' }));
-        await persistLookupOrderChange(oid, {
-          items: nextItems,
-          itemsJson: JSON.stringify(nextItems),
-          itemsSummary: buildSummaryFromItems(nextItems),
-          totalPrice: calcActiveTotal(nextItems),
-          status: '주문접수'
-        });
-      }
-    });
   }
+}
 
   function applyActiveTab(container) {
     if (!container) return;
