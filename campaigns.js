@@ -15,36 +15,43 @@
 
   const CAMPAIGN_GAS_URL = "https://script.google.com/macros/s/AKfycby1gbK-xkntABPX__yqfG7NmMC_S3s36MtrTkTCGaNWduZ0L0YL6AnXd-oYopg7lFLlnQ/exec";
 
-  async function callCampaignApi(payload) {
-    if (!CAMPAIGN_GAS_URL) return null;
-    try {
-      const res = await fetch(CAMPAIGN_GAS_URL, {
+  function callCampaignApi(payload) {
+    return new Promise((resolve) => {
+      if (!CAMPAIGN_GAS_URL) {
+        resolve(null);
+        return;
+      }
+
+      fetch(CAMPAIGN_GAS_URL, {
         method: "POST",
         redirect: "follow",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify(payload)
-      });
-      const text = await res.text();
-      if (!text) return { ok: true };
-      try {
-        return JSON.parse(text);
-      } catch (_) {
-        return { ok: true, raw: text };
-      }
-    } catch (_) {
-      try {
-        await fetch(CAMPAIGN_GAS_URL, {
-          method: "POST",
-          mode: "no-cors",
-          redirect: "follow",
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify(payload)
+      })
+        .then((res) => res.text())
+        .then((text) => {
+          if (!text) {
+            resolve({ ok: true });
+            return;
+          }
+          try {
+            resolve(JSON.parse(text));
+          } catch (_) {
+            resolve({ ok: true, raw: text });
+          }
+        })
+        .catch(() => {
+          fetch(CAMPAIGN_GAS_URL, {
+            method: "POST",
+            mode: "no-cors",
+            redirect: "follow",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify(payload)
+          })
+            .then(() => resolve({ ok: true, opaque: true }))
+            .catch(() => resolve({ ok: false }));
         });
-        return { ok: true, opaque: true };
-      } catch (_) {
-        return { ok: false };
-      }
-    }
+    });
   }
 
   async function deleteCampaignFromSheet(campaignId) {
