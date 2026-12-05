@@ -12,12 +12,16 @@ const state = {
   searchQuery: '',
   compactView: false,
   activeOptionProductId: null,
+  activeDetailProductId: null,
+  detailQty: 0,
   cart: {},
-  isLoadingCampaigns: true
+  isLoadingCampaigns: true,
+  isRefreshingCampaigns: false
 };
 
 const els = {
   dateTabs: document.getElementById('dateTabs'),
+  pickupBanner: document.querySelector('.pickup-banner'),
   selectedDateTitle: document.getElementById('selectedDateTitle'),
   pickupSub: document.querySelector('.pickup-sub'),
   categoryTabs: document.getElementById('categoryTabs'),
@@ -62,6 +66,34 @@ const els = {
   btnCloseCompleteModal: document.getElementById('btnCloseCompleteModal')
 };
 
+function ensureRefreshIconButton() {
+  if (!els.pickupBanner) return null;
+  let btn = document.getElementById('btnRefreshCampaigns');
+  if (!btn) {
+    btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'btnRefreshCampaigns';
+    btn.className = 'pickup-refresh-icon-btn';
+    btn.title = '최신 행사 및 상품 새로고침';
+    btn.setAttribute('aria-label', '최신 행사 및 상품 새로고침');
+    els.pickupBanner.appendChild(btn);
+  }
+  btn.innerHTML = `
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+      <polyline points="21 3 21 9 15 9" />
+    </svg>
+  `;
+  return btn;
+}
+
+function setRefreshButtonSpinning(spinning) {
+  const btn = document.getElementById('btnRefreshCampaigns');
+  if (!btn) return;
+  btn.disabled = Boolean(spinning);
+  btn.classList.toggle('is-spinning', Boolean(spinning));
+}
+
 function formatWon(num) {
   return `${Number(num || 0).toLocaleString('ko-KR')}원`;
 }
@@ -87,7 +119,7 @@ function formatEventSubText(ymdStr) {
   if (!m) return '';
   const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   const weeks = ['일', '월', '화', '수', '목', '금', '토'];
-  return `행사일 ${m[1]}년 ${m[2]}월 ${m[3]}일 (${weeks[d.getDay()]})`;
+  return `행사일 ${m[1].slice(-2)}-${m[2]}-${m[3]} (${weeks[d.getDay()]})`;
 }
 
 function isSingleDefaultOption(product) {
@@ -122,7 +154,7 @@ function normalizeCampaignsData(rawCampaigns) {
       id: rawDate,
       label: formatDateTabLabel(rawDate),
       fullText: formatDateFullText(rawDate, campName),
-      subText: typeof formatEventSubText === 'function' ? formatEventSubText(rawDate) : `${campName} · ${rawDate}`,
+      subText: formatEventSubText(rawDate),
       campaignId: campId,
       campaignName: campName,
       fulfillment: String(camp.fulfillment || 'PICKUP').toUpperCase(),
@@ -248,6 +280,23 @@ async function fetchCampaignsAndProducts() {
   }
 }
 
+async function refreshCampaignsNow() {
+  if (state.isRefreshingCampaigns) return;
+  state.isRefreshingCampaigns = true;
+  setRefreshButtonSpinning(true);
+  try {
+    await fetchCampaignsAndProducts();
+    loadCartState();
+    renderDateTabs();
+    renderCategoryTabs();
+    renderProducts();
+    updateBottomBar();
+  } finally {
+    state.isRefreshingCampaigns = false;
+    setRefreshButtonSpinning(false);
+  }
+}
+
 function getDateProducts(dateId) {
   return state.products.filter((p) => p.dateId === dateId);
 }
@@ -263,6 +312,8 @@ function getFilteredProducts() {
 }
 
 function renderDateTabs() {
+  ensureRefreshIconButton();
+
   if (!state.dates.length) {
     els.dateTabs.innerHTML = '';
     els.selectedDateTitle.textContent = '진행 중인 공동구매 일정이 없습니다.';
@@ -533,7 +584,6 @@ function renderProducts() {
     const isAllSoldout = !hasUnlimited && totalStock <= 0;
     const hasMultiPrice = new Set(product.options.map((o) => Number(o.price || 0))).size > 1;
 
-    // 단일 '기본 구성' 상품은 중복 박스를 없애고 큰 수량 조절 바만 표시
     if (isSingleDefaultOption(product)) {
       const opt = product.options[0];
       const qty = state.cart[opt.id]?.qty || 0;
@@ -619,19 +669,15 @@ function saveCartState() {
   } catch (e) {}
 }
 
-function updateQty(productId, optionId, delta) {
-  const product = state.products.find((p) => p.id === productId);
-  const option = product?.options.find((o) => o.id === optionId);
+function setOptionQty(product, option, nextQty) {
   if (!product || !option) return;
-
-  const currentQty = state.cart[optionId]?.qty || 0;
-  const nextQty = currentQty + delta;
   const maxStock = option.unlimitedStock ? 9999 : Number(option.stock || 0);
+  const clampedQty = Math.max(0, Math.min(Number(nextQty || 0), maxStock));
 
-  if (nextQty <= 0) {
-    delete state.cart[optionId];
-  } else if (nextQty <= maxStock) {
-    state.cart[optionId] = {
+  if (clampedQty <= 0) {
+    delete state.cart[option.id];
+  } else {
+    state.cart[option.id] = {
       productId: product.productId || product.id,
       campaignId: product.campaignId || '',
       campaignName: product.campaignName || '',
@@ -640,7 +686,7 @@ function updateQty(productId, optionId, delta) {
       optionId: option.id,
       optionName: option.name,
       price: option.price,
-      qty: nextQty,
+      qty: clampedQty,
       maxStock
     };
   }
@@ -648,12 +694,21 @@ function updateQty(productId, optionId, delta) {
   saveCartState();
   renderProducts();
   updateBottomBar();
-  if (!els.optionModal.classList.contains('hidden') && state.activeOptionProductId === productId) {
+  if (!els.optionModal.classList.contains('hidden') && state.activeOptionProductId === product.id) {
     renderOptionModal();
   }
   if (!els.cartModal.classList.contains('hidden')) {
     renderCartModal();
   }
+}
+
+function updateQty(productId, optionId, delta) {
+  const product = state.products.find((p) => p.id === productId);
+  const option = product?.options.find((o) => o.id === optionId);
+  if (!product || !option) return;
+
+  const currentQty = state.cart[optionId]?.qty || 0;
+  setOptionQty(product, option, currentQty + delta);
 }
 
 function openOptionModal(productId) {
@@ -773,18 +828,118 @@ function updateBottomBar() {
   els.bottomTotalPrice.textContent = formatWon(totalPrice);
 }
 
+function getDetailMaxStock(product) {
+  if (!product || !Array.isArray(product.options) || product.options.length === 0) return 0;
+  if (product.options.some((o) => o.unlimitedStock)) return 9999;
+  return product.options.reduce((sum, o) => sum + Number(o.stock || 0), 0);
+}
+
+function renderDetailModalContent() {
+  const product = state.products.find((p) => p.id === state.activeDetailProductId);
+  if (!product || !els.detailModal) return;
+
+  const dateObj = state.dates.find((d) => d.id === product.dateId);
+  const primaryOpt = product.options[0];
+  const priceVal = Number(primaryOpt?.price ?? Math.min(...product.options.map((o) => Number(o.price || 0))));
+  const hasUnlimited = product.options.some((o) => o.unlimitedStock) || product.unlimitedStock;
+  const totalStock = product.options.reduce((sum, o) => sum + Number(o.stock || 0), 0);
+  const isSoldout = product.soldOut || (!hasUnlimited && totalStock <= 0);
+  const maxStock = getDetailMaxStock(product);
+  const eventLabel = dateObj?.subText || formatEventSubText(product.dateId) || dateObj?.fullText || '';
+
+  const modalCard = els.detailModal.querySelector('.modal-card');
+  if (!modalCard) return;
+
+  modalCard.classList.add('vendor-detail-card');
+  modalCard.innerHTML = `
+    <div class="vendor-detail-top">
+      <button type="button" class="vendor-detail-close" id="btnCloseDetailModal" aria-label="상세닫기">✕</button>
+    </div>
+
+    <div class="vendor-detail-scroll">
+      <div class="vendor-hero-wrap">
+        <img class="vendor-hero-img" src="${product.image}" alt="${product.title}" />
+      </div>
+
+      <div class="vendor-info-block">
+        <h2 class="vendor-prod-title">${product.title}</h2>
+        <div class="vendor-price-stock-row">
+          <span class="vendor-prod-price">${formatWon(priceVal)}</span>
+          <span class="vendor-prod-stock ${isSoldout ? 'soldout' : ''}">
+            ${isSoldout ? '품절' : (hasUnlimited ? '예약 가능' : `재고 ${totalStock}개`)}
+          </span>
+        </div>
+        ${eventLabel ? `<div class="vendor-event-date">${eventLabel}</div>` : ''}
+      </div>
+
+      <div class="vendor-desc-section">
+        <div class="vendor-desc-heading">상세 정보</div>
+        <div class="vendor-desc-body">${product.desc}</div>
+      </div>
+    </div>
+
+    <div class="vendor-detail-action-bar">
+      <div class="vendor-detail-qty">
+        <button type="button" class="vendor-qty-btn" id="btnDetailQtyMinus" ${state.detailQty <= 0 || isSoldout ? 'disabled' : ''}>-</button>
+        <span class="vendor-qty-text" id="detailQtyText">${state.detailQty}개</span>
+        <button type="button" class="vendor-qty-btn" id="btnDetailQtyPlus" ${isSoldout || state.detailQty >= maxStock ? 'disabled' : ''}>+</button>
+      </div>
+      <button type="button" class="vendor-add-cart-btn" id="btnDetailAddCart" ${isSoldout ? 'disabled' : ''}>
+        ${isSoldout ? '품절' : '담기'}
+      </button>
+    </div>
+  `;
+
+  document.getElementById('btnCloseDetailModal')?.addEventListener('click', () => {
+    els.detailModal.classList.add('hidden');
+  });
+
+  document.getElementById('btnDetailQtyMinus')?.addEventListener('click', () => {
+    if (state.detailQty > 0) {
+      state.detailQty -= 1;
+      renderDetailModalContent();
+    }
+  });
+
+  document.getElementById('btnDetailQtyPlus')?.addEventListener('click', () => {
+    if (!isSoldout && state.detailQty < maxStock) {
+      state.detailQty += 1;
+      renderDetailModalContent();
+    }
+  });
+
+  document.getElementById('btnDetailAddCart')?.addEventListener('click', async () => {
+    if (isSoldout) return;
+    if (state.detailQty < 1) {
+      await openCustomPopup({
+        title: '안내',
+        message: '담으실 수량을 1개 이상 선택해 주세요.',
+        confirmText: '확인'
+      });
+      return;
+    }
+
+    const targetOpt = product.options.find((o) => o.unlimitedStock || Number(o.stock || 0) > 0) || product.options[0];
+    if (!targetOpt) return;
+
+    const currentCartQty = state.cart[targetOpt.id]?.qty || 0;
+    const optMax = targetOpt.unlimitedStock ? 9999 : Number(targetOpt.stock || 0);
+    const nextTotalQty = Math.min(currentCartQty + state.detailQty, optMax);
+
+    setOptionQty(product, targetOpt, nextTotalQty);
+    state.detailQty = 0;
+    els.detailModal.classList.add('hidden');
+  });
+}
+
 function openDetailModal(productId) {
   const product = state.products.find((p) => p.id === productId);
-  const dateObj = state.dates.find((d) => d.id === product?.dateId);
-  if (!product) return;
+  if (!product || !els.detailModal) return;
 
-  const minPrice = Math.min(...product.options.map((o) => Number(o.price || 0)));
-  els.detailTitle.textContent = product.title;
-  els.detailImage.src = product.image;
-  els.detailImage.alt = product.title;
-  els.detailPrice.textContent = `${formatWon(minPrice)}~`;
-  els.detailDate.textContent = dateObj ? `${dateObj.fullText} (${dateObj.subText})` : (product.dateId || '');
-  els.detailDesc.textContent = product.desc;
+  state.activeDetailProductId = productId;
+  const firstOpt = product.options[0];
+  state.detailQty = firstOpt ? (state.cart[firstOpt.id]?.qty || 0) : 0;
+  renderDetailModalContent();
   els.detailModal.classList.remove('hidden');
 }
 
@@ -995,6 +1150,13 @@ function openCustomPopup({ title = '안내', message = '', confirmText = '확인
 }
 
 function bindEvents() {
+  els.pickupBanner?.addEventListener('click', (e) => {
+    const refreshBtn = e.target.closest('#btnRefreshCampaigns');
+    if (!refreshBtn) return;
+    e.stopPropagation();
+    refreshCampaignsNow();
+  });
+
   els.dateTabs.addEventListener('click', (e) => {
     const btn = e.target.closest('.date-tab');
     if (!btn) return;
@@ -1132,6 +1294,7 @@ function bindEvents() {
 }
 
 (async function initStorefront() {
+  ensureRefreshIconButton();
   bindEvents();
   syncViewToggleButton();
   renderDateTabs();
