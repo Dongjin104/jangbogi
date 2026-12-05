@@ -20,14 +20,31 @@
     try {
       const res = await fetch(CAMPAIGN_GAS_URL, {
         method: "POST",
+        redirect: "follow",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify(payload)
       });
       const text = await res.text();
-      return text ? JSON.parse(text) : null;
+      if (!text) return { ok: true };
+      try {
+        return JSON.parse(text);
+      } catch (_) {
+        return { ok: true, raw: text };
+      }
     } catch (err) {
-      console.warn("행사 시트 동기화 오류:", err);
-      return null;
+      try {
+        await fetch(CAMPAIGN_GAS_URL, {
+          method: "POST",
+          mode: "no-cors",
+          redirect: "follow",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(payload)
+        });
+        return { ok: true, opaque: true };
+      } catch (fallbackErr) {
+        console.warn("행사 시트 동기화 오류:", fallbackErr);
+        return null;
+      }
     }
   }
 
