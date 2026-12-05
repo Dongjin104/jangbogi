@@ -778,11 +778,15 @@ window.AdminDashboard = (() => {
       `;
 
       container.querySelectorAll('[data-d2-tab]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          activeTab = btn.dataset.d2Tab || 'ops';
-          render();
-        });
-      });
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const nextTab = btn.dataset.d2Tab;
+    if (!nextTab || activeTab === nextTab) return;
+    activeTab = nextTab;
+    render();
+  });
+});
 
       container.querySelectorAll('[data-period]').forEach((btn) => {
         btn.addEventListener('click', () => {
