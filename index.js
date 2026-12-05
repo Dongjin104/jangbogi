@@ -1221,12 +1221,32 @@ function openCustomPopup({ title = '안내', message = '', confirmText = '확인
   });
 }
 
+let isRefreshingCampaigns = false;
+
 function bindEvents() {
-  els.pickupBanner?.addEventListener('click', (e) => {
+  els.pickupBanner?.addEventListener('click', async (e) => {
     const refreshBtn = e.target.closest('#btnRefreshCampaigns');
     if (!refreshBtn) return;
     e.stopPropagation();
-    refreshCampaignsNow();
+
+    if (isRefreshingCampaigns || refreshBtn.disabled) return;
+    isRefreshingCampaigns = true;
+    refreshBtn.disabled = true;
+    refreshBtn.classList.add('is-spinning');
+
+    try {
+      if (typeof refreshCampaignsNow === 'function') {
+        await refreshCampaignsNow();
+      }
+    } finally {
+      setTimeout(() => {
+        isRefreshingCampaigns = false;
+        if (refreshBtn && refreshBtn.isConnected) {
+          refreshBtn.disabled = false;
+          refreshBtn.classList.remove('is-spinning');
+        }
+      }, 800);
+    }
   });
 
   els.dateTabs.addEventListener('click', (e) => {
