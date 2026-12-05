@@ -198,12 +198,12 @@ window.AdminDashboard = (() => {
           const tickAmt = Math.round((maxVal * (1 - idx * 0.5)) / 10000);
           return `
             <line x1="${padL}" y1="${gy.toFixed(1)}" x2="${w - padR}" y2="${gy.toFixed(1)}" stroke="#e2e8f0" stroke-dasharray="3 3" />
-            <text x="${padL - 6}" y="${(gy + 3).toFixed(1)}" text-anchor="end" font-size="9" fill="#94a3b8">${tickAmt}만</text>
+            <text x="${padL - 6}" y="${(gy + 3).toFixed(1)}" text-anchor="end" font-size="9" fill="#64748b">${tickAmt}만</text>
           `;
         }).join('')}
-        <polyline fill="none" stroke="#2563eb" stroke-width="2.2" points="${polylinePts}" />
+        <polyline fill="none" stroke="#0f766e" stroke-width="2.4" points="${polylinePts}" />
         ${coords.map((c) => `
-          <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.2" fill="#2563eb" />
+          <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.4" fill="#0f766e" />
         `).join('')}
         ${coords.filter((_, i) => i % Math.max(1, Math.floor(coords.length / 6)) === 0 || i === coords.length - 1).map((c) => `
           <text x="${c.x.toFixed(1)}" y="${h - 6}" text-anchor="middle" font-size="9" fill="#64748b">${c.label}</text>
@@ -230,15 +230,15 @@ window.AdminDashboard = (() => {
         <line x1="${padL}" y1="${padT}" x2="${w - padR}" y2="${padT}" stroke="#e2e8f0" stroke-dasharray="3 3" />
         <line x1="${padL}" y1="${padT + plotH / 2}" x2="${w - padR}" y2="${padT + plotH / 2}" stroke="#e2e8f0" stroke-dasharray="3 3" />
         <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="#cbd5e1" />
-        <text x="${padL - 6}" y="${padT + 3}" text-anchor="end" font-size="9" fill="#94a3b8">${maxCount}</text>
-        <text x="${padL - 6}" y="${padT + plotH / 2 + 3}" text-anchor="end" font-size="9" fill="#94a3b8">${Math.round(maxCount / 2)}</text>
-        <text x="${padL - 6}" y="${padT + plotH + 3}" text-anchor="end" font-size="9" fill="#94a3b8">0</text>
+        <text x="${padL - 6}" y="${padT + 3}" text-anchor="end" font-size="9" fill="#64748b">${maxCount}</text>
+        <text x="${padL - 6}" y="${padT + plotH / 2 + 3}" text-anchor="end" font-size="9" fill="#64748b">${Math.round(maxCount / 2)}</text>
+        <text x="${padL - 6}" y="${padT + plotH + 3}" text-anchor="end" font-size="9" fill="#64748b">0</text>
         ${points.map((p, idx) => {
           const bh = (Number(p.count || 0) / maxCount) * plotH;
           const x = padL + idx * slotW + (slotW - barW) / 2;
           const y = padT + plotH - bh;
           return `
-            <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, bh).toFixed(1)}" rx="2" fill="#10b981" />
+            <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, bh).toFixed(1)}" rx="3" fill="#1e293b" />
           `;
         }).join('')}
         ${points.filter((_, i) => i % Math.max(1, Math.floor(points.length / 6)) === 0 || i === points.length - 1).map((p) => {
@@ -309,49 +309,203 @@ window.AdminDashboard = (() => {
   }
 
   function injectDashboardStyles() {
-    if (document.getElementById('adminDashboardStyles')) return;
+    const existing = document.getElementById('adminDashboardStyles');
+    if (existing) existing.remove();
+
     const style = document.createElement('style');
     style.id = 'adminDashboardStyles';
     style.textContent = `
       #view-dashboard.dash-active { display: block !important; visibility: visible !important; opacity: 1 !important; width: 100% !important; }
-      .dash-wrap { padding: 14px 16px 36px; display: flex; flex-direction: column; gap: 16px; background: #f8fafc; min-height: 70vh; box-sizing: border-box; }
-      .dash-quick-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-      .dash-quick-btn { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; height: 38px; font-size: 13px; font-weight: 700; color: #334155; cursor: pointer; box-shadow: 0 1px 2px rgba(15,23,42,0.03); }
-      .dash-quick-btn:active { background: #f1f5f9; }
-      .dash-head-row { display: flex; align-items: center; justify-content: space-between; margin-top: 2px; }
-      .dash-title { margin: 0; font-size: 20px; font-weight: 800; color: #0f172a; }
-      .dash-guide-btn { background: #fff; border: 1px solid #3b82f6; color: #2563eb; border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+      .dash-wrap { padding: 16px 16px 40px; display: flex; flex-direction: column; gap: 16px; background: #f8fafc; min-height: 70vh; box-sizing: border-box; color: #0f172a; }
+
+      .dash-hero-banner {
+        background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+        color: #ffffff;
+        border-radius: 18px;
+        padding: 16px;
+        box-shadow: 0 10px 24px rgba(15, 23, 42, 0.14);
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .dash-hero-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+      .dash-title { margin: 0; font-size: 20px; font-weight: 800; color: #ffffff; letter-spacing: -0.02em; }
+      .dash-live-pill {
+        background: rgba(20, 184, 166, 0.18);
+        border: 1px solid rgba(94, 234, 212, 0.35);
+        color: #99f6e4;
+        font-size: 11px;
+        font-weight: 800;
+        padding: 4px 10px;
+        border-radius: 999px;
+      }
+      .dash-hero-sub { font-size: 12px; color: #cbd5e1; margin: 0; }
+      .dash-guide-btn {
+        background: rgba(255, 255, 255, 0.12);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        color: #ffffff;
+        border-radius: 9px;
+        padding: 6px 11px;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .dash-guide-btn:hover { background: rgba(255, 255, 255, 0.2); }
+
       .dash-kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-      .dash-kpi-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px; box-shadow: 0 2px 6px rgba(15,23,42,0.03); }
-      .dash-kpi-label { font-size: 12px; color: #64748b; font-weight: 600; margin-bottom: 6px; }
-      .dash-kpi-val { font-size: 18px; font-weight: 800; color: #0f172a; margin-bottom: 6px; }
+      .dash-kpi-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        padding: 14px;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+      }
+      .dash-kpi-label { font-size: 12px; color: #64748b; font-weight: 700; margin-bottom: 6px; }
+      .dash-kpi-val { font-size: 19px; font-weight: 800; color: #0f172a; margin-bottom: 6px; letter-spacing: -0.02em; }
       .dash-kpi-sub { font-size: 11px; font-weight: 700; color: #64748b; }
-      .dash-kpi-sub.warn { color: #f43f5e; }
-      .dash-kpi-sub.amber { color: #f59e0b; }
-      .dash-kpi-sub.pos { color: #10b981; }
-      .dash-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px; box-shadow: 0 2px 6px rgba(15,23,42,0.03); }
-      .dash-card-title { margin: 0 0 12px; font-size: 15px; font-weight: 800; color: #0f172a; }
-      .dash-stat-row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; font-size: 13px; }
+      .dash-kpi-sub.warn { color: #be123c; }
+      .dash-kpi-sub.amber { color: #b45309; }
+      .dash-kpi-sub.pos { color: #0f766e; }
+
+      .dash-quick-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        padding: 14px;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+      }
+      .dash-quick-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+      .dash-quick-btn {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 11px;
+        height: 40px;
+        font-size: 13px;
+        font-weight: 700;
+        color: #1e293b;
+        cursor: pointer;
+        transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+      }
+      .dash-quick-btn:hover { background: #111827; border-color: #111827; color: #ffffff; }
+
+      .dash-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        padding: 16px;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+      }
+      .dash-card-title { margin: 0 0 12px; font-size: 15px; font-weight: 800; color: #0f172a; letter-spacing: -0.015em; }
+      .dash-stat-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; font-size: 13px; }
       .dash-stat-label { color: #64748b; font-weight: 600; }
-      .dash-stat-val { color: #0f172a; font-weight: 700; }
-      .dash-divider { border: 0; border-top: 1px solid #f1f5f9; margin: 8px 0; }
+      .dash-stat-val { color: #0f172a; font-weight: 800; }
+      .dash-divider { border: 0; border-top: 1px solid #e2e8f0; margin: 8px 0; }
+
       .dash-trend-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-      .dash-period-select { border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 700; color: #334155; background: #f8fafc; }
-      .dash-chart-sub { font-size: 13px; font-weight: 800; margin: 10px 0 6px; }
-      .dash-chart-sub.blue { color: #2563eb; }
-      .dash-chart-sub.green { color: #10b981; }
+      .dash-period-select {
+        border: 1px solid #cbd5e1;
+        border-radius: 9px;
+        padding: 6px 10px;
+        font-size: 12px;
+        font-weight: 700;
+        color: #0f172a;
+        background: #f8fafc;
+      }
+      .dash-chart-sub { font-size: 12px; font-weight: 800; margin: 10px 0 6px; letter-spacing: -0.01em; }
+      .dash-chart-sub.teal { color: #0f766e; }
+      .dash-chart-sub.slate { color: #1e293b; }
+
       .dash-section-head { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
-      .dash-section-title { margin: 0; font-size: 16px; font-weight: 800; color: #0f172a; }
-      .dash-more-link { background: none; border: 0; color: #2563eb; font-size: 12px; font-weight: 700; cursor: pointer; padding: 4px; }
-      .dash-camp-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
-      .dash-kv-line { display: flex; gap: 14px; font-size: 13px; }
-      .dash-kv-k { color: #94a3b8; min-width: 44px; font-weight: 600; }
-      .dash-kv-v { color: #0f172a; font-weight: 700; }
-      .dash-camp-btns { display: flex; gap: 8px; margin-top: 4px; }
-      .dash-btn-outline { background: #fff; border: 1px solid #cbd5e1; color: #334155; border-radius: 8px; padding: 7px 12px; font-size: 12px; font-weight: 700; cursor: pointer; }
-      .dash-btn-primary { background: #2563eb; border: 1px solid #2563eb; color: #fff; border-radius: 8px; padding: 7px 14px; font-size: 12px; font-weight: 700; cursor: pointer; }
-      .dash-recent-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
-      .dash-full-btn { width: 100%; background: #fff; border: 1px solid #3b82f6; color: #2563eb; border-radius: 10px; height: 40px; font-size: 13px; font-weight: 800; cursor: pointer; }
+      .dash-section-title { margin: 0; font-size: 16px; font-weight: 800; color: #0f172a; letter-spacing: -0.015em; }
+      .dash-more-link {
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        color: #0f172a;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        padding: 5px 10px;
+      }
+      .dash-more-link:hover { background: #f1f5f9; }
+
+      .dash-camp-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        padding: 15px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+      }
+      .dash-camp-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+      .dash-camp-name { font-size: 15px; font-weight: 800; color: #0f172a; }
+      .dash-dday-pill {
+        background: #f0fdfa;
+        border: 1px solid #99f6e4;
+        color: #0f766e;
+        font-size: 11px;
+        font-weight: 800;
+        padding: 3px 9px;
+        border-radius: 999px;
+      }
+      .dash-kv-line { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+      .dash-kv-k { color: #64748b; font-weight: 600; }
+      .dash-kv-v { color: #0f172a; font-weight: 700; text-align: right; }
+      .dash-camp-btns { display: flex; gap: 8px; margin-top: 6px; }
+      .dash-btn-outline {
+        flex: 1;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        color: #0f172a;
+        border-radius: 10px;
+        height: 36px;
+        font-size: 12px;
+        font-weight: 800;
+        cursor: pointer;
+      }
+      .dash-btn-outline:hover { background: #f1f5f9; }
+      .dash-btn-primary {
+        flex: 1;
+        background: #111827;
+        border: 1px solid #111827;
+        color: #ffffff;
+        border-radius: 10px;
+        height: 36px;
+        font-size: 12px;
+        font-weight: 800;
+        cursor: pointer;
+      }
+      .dash-btn-primary:hover { background: #1f2937; }
+
+      .dash-recent-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
+        padding: 15px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+      }
+      .dash-recent-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 2px; }
+      .dash-recent-customer { font-size: 14px; font-weight: 800; color: #0f172a; }
+      .dash-recent-time { font-size: 11px; color: #64748b; font-weight: 600; }
+      .dash-recent-amount { font-size: 14px; font-weight: 800; color: #0f766e; }
+
+      .dash-full-btn {
+        width: 100%;
+        background: #111827;
+        border: 1px solid #111827;
+        color: #ffffff;
+        border-radius: 12px;
+        height: 44px;
+        font-size: 14px;
+        font-weight: 800;
+        cursor: pointer;
+      }
+      .dash-full-btn:hover { background: #1f2937; }
       .dash-footer-box { text-align: center; color: #94a3b8; font-size: 11px; line-height: 1.6; padding: 10px 6px 4px; }
     `;
     document.head.appendChild(style);
@@ -387,21 +541,15 @@ window.AdminDashboard = (() => {
 
       container.innerHTML = `
         <div class="dash-wrap">
-          <div class="dash-quick-grid">
-            <button type="button" class="dash-quick-btn" data-dash-nav="orders">실시간주문</button>
-            <button type="button" class="dash-quick-btn" data-dash-nav="campaigns">행사 관리</button>
-            <button type="button" class="dash-quick-btn" data-dash-nav="orders">주문 관리</button>
-            <button type="button" class="dash-quick-btn" data-dash-nav="products">상품 관리</button>
-            <button type="button" class="dash-quick-btn" data-dash-nav="category">카테고리</button>
-            <button type="button" class="dash-quick-btn" data-dash-nav="phrases">판매문구</button>
-            <button type="button" class="dash-quick-btn" data-dash-nav="notices">공지사항</button>
-            <button type="button" class="dash-quick-btn" data-dash-nav="billings">요금</button>
-            <button type="button" class="dash-quick-btn" data-dash-nav="settings">설정</button>
-          </div>
-
-          <div class="dash-head-row">
-            <h2 class="dash-title">대시보드</h2>
-            
+          <div class="dash-hero-banner">
+            <div class="dash-hero-top">
+              <div style="display:flex; align-items:center; gap:8px;">
+                <h2 class="dash-title">대시보드</h2>
+                <span class="dash-live-pill">실시간 집계</span>
+              </div>
+              <button type="button" id="btnDashGuide" class="dash-guide-btn">안내</button>
+            </div>
+            <p class="dash-hero-sub">${monthKey} 기준 오늘 접수·매출 및 진행중 행사 요약</p>
           </div>
 
           <div class="dash-kpi-grid">
@@ -427,6 +575,21 @@ window.AdminDashboard = (() => {
             </div>
           </div>
 
+          <div class="dash-quick-card">
+            <h3 class="dash-card-title">빠른 이동</h3>
+            <div class="dash-quick-grid">
+              <button type="button" class="dash-quick-btn" data-dash-nav="orders">실시간주문</button>
+              <button type="button" class="dash-quick-btn" data-dash-nav="campaigns">행사 관리</button>
+              <button type="button" class="dash-quick-btn" data-dash-nav="orders">주문 관리</button>
+              <button type="button" class="dash-quick-btn" data-dash-nav="products">상품 관리</button>
+              <button type="button" class="dash-quick-btn" data-dash-nav="category">카테고리</button>
+              <button type="button" class="dash-quick-btn" data-dash-nav="phrases">판매문구</button>
+              <button type="button" class="dash-quick-btn" data-dash-nav="notices">공지사항</button>
+              <button type="button" class="dash-quick-btn" data-dash-nav="billings">요금</button>
+              <button type="button" class="dash-quick-btn" data-dash-nav="settings">설정</button>
+            </div>
+          </div>
+
           <div class="dash-card">
             <h3 class="dash-card-title">이번 달 매출</h3>
             <div class="dash-stat-row">
@@ -448,7 +611,7 @@ window.AdminDashboard = (() => {
             <hr class="dash-divider" />
             <div class="dash-stat-row">
               <span class="dash-stat-label">집계 기준</span>
-              <span class="dash-stat-val" style="color:#10b981;">${monthKey} 실시간</span>
+              <span class="dash-stat-val" style="color:#0f766e;">${monthKey} 실시간</span>
             </div>
           </div>
 
@@ -461,9 +624,9 @@ window.AdminDashboard = (() => {
                 <option value="monthly" ${trendPeriod === 'monthly' ? 'selected' : ''}>월별</option>
               </select>
             </div>
-            <div class="dash-chart-sub blue">매출</div>
+            <div class="dash-chart-sub teal">매출</div>
             ${renderSalesLineSvg(trendPoints)}
-            <div class="dash-chart-sub green">주문</div>
+            <div class="dash-chart-sub slate">주문</div>
             ${renderOrderBarSvg(trendPoints)}
           </div>
 
@@ -473,9 +636,11 @@ window.AdminDashboard = (() => {
           </div>
           ${campaigns.map((c) => `
             <div class="dash-camp-card">
-              <div class="dash-kv-line"><span class="dash-kv-k">행사명</span><span class="dash-kv-v">${c.name}</span></div>
-              <div class="dash-kv-line"><span class="dash-kv-k">마감</span><span class="dash-kv-v">${c.dDayText}</span></div>
-              <div class="dash-kv-line"><span class="dash-kv-k">주문</span><span class="dash-kv-v">${c.orderCount}건 · ${won(c.amount)}</span></div>
+              <div class="dash-camp-top">
+                <span class="dash-camp-name">${c.name}</span>
+                <span class="dash-dday-pill">${c.dDayText}</span>
+              </div>
+              <div class="dash-kv-line"><span class="dash-kv-k">주문 현황</span><span class="dash-kv-v">${c.orderCount}건 · ${won(c.amount)}</span></div>
               <div class="dash-camp-btns">
                 <button type="button" class="dash-btn-outline" data-copy-url="${c.url}">링크 복사</button>
                 <button type="button" class="dash-btn-primary" data-dash-nav="campaigns">행사 이동</button>
@@ -490,10 +655,12 @@ window.AdminDashboard = (() => {
             ? `<div class="dash-recent-card" style="text-align:center; color:#64748b;">최근 주문 내역이 없습니다.</div>`
             : recentOrders.map((o) => `
               <div class="dash-recent-card">
-                <div class="dash-kv-line"><span class="dash-kv-k">시간</span><span class="dash-kv-v">${toShortDotDate(o && o.createdAt)}</span></div>
-                <div class="dash-kv-line"><span class="dash-kv-k">고객</span><span class="dash-kv-v">${(o && o.customerName) || '고객'}</span></div>
+                <div class="dash-recent-head">
+                  <span class="dash-recent-customer">${(o && o.customerName) || '고객'}</span>
+                  <span class="dash-recent-time">${toShortDotDate(o && o.createdAt)}</span>
+                </div>
                 <div class="dash-kv-line"><span class="dash-kv-k">상품</span><span class="dash-kv-v">${getOrderItemsText(o)}</span></div>
-                <div class="dash-kv-line"><span class="dash-kv-k">금액</span><span class="dash-kv-v">${won(isCanceledOrder(o) ? 0 : (o && o.totalPrice))}</span></div>
+                <div class="dash-kv-line"><span class="dash-kv-k">금액</span><span class="dash-recent-amount">${won(isCanceledOrder(o) ? 0 : (o && o.totalPrice))}</span></div>
               </div>
             `).join('')}
 
@@ -515,10 +682,10 @@ window.AdminDashboard = (() => {
         if (window.UI && typeof UI.alert === 'function') {
           UI.alert({
             title: '대시보드',
-            message: '상단 퀵메뉴로 각 관리 화면에 바로 이동할 수 있고, 오늘 주문·매출·미처리 현황과 진행중 행사·최근 주문을 한눈에 확인할 수 있습니다.'
+            message: '상단 요약과 빠른 이동 메뉴로 각 관리 화면에 바로 이동할 수 있고, 오늘 주문·매출·미처리 현황과 진행중 행사·최근 주문을 한눈에 확인할 수 있습니다.'
           });
         } else if (window.UI && typeof UI.toast === 'function') {
-          UI.toast('상단 퀵메뉴와 카드에서 각 관리 화면으로 바로 이동할 수 있습니다.', 'info');
+          UI.toast('빠른 이동 메뉴와 카드에서 각 관리 화면으로 바로 이동할 수 있습니다.', 'info');
         }
       });
 
