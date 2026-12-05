@@ -2388,16 +2388,41 @@
 let editingProductContext = { campaignId: null, productId: null };
 
   function openCampaignProductEdit(campaignId, productId) {
-    const list = typeof campaigns !== "undefined" && Array.isArray(campaigns) ? campaigns : [];
-    const camp = list.find((c) => String(c.id) === String(campaignId));
-    const prod = camp?.products?.find((p) => String(p.id) === String(productId));
+    const allCampaigns =
+      (typeof campaigns !== "undefined" && Array.isArray(campaigns) && campaigns) ||
+      (Array.isArray(window.campaigns) && window.campaigns) ||
+      [];
+
+    const currentEditing =
+      typeof getEditingCampaign === "function" ? getEditingCampaign() : null;
+
+    const camp =
+      (currentEditing && String(currentEditing.id ?? currentEditing.campaignId ?? "") === String(campaignId)
+        ? currentEditing
+        : null) ||
+      allCampaigns.find((c) => String(c.id ?? c.campaignId ?? "") === String(campaignId)) ||
+      currentEditing;
+
+    const prodList = camp?.products || camp?.items || [];
+    const prod = prodList.find(
+      (p) => String(p.id ?? p.productId ?? p.prodId ?? "") === String(productId)
+    );
 
     if (!camp || !prod) {
-      console.warn("상품 정보를 찾지 못했습니다:", { campaignId, productId, camp, prod });
+      console.warn("상품 정보를 찾지 못했습니다:", {
+        campaignId,
+        productId,
+        allCampaigns,
+        currentEditing,
+        prodList
+      });
       return;
     }
 
-    editingProductContext = { campaignId: camp.id, productId: prod.id };
+    editingProductContext = {
+      campaignId: camp.id ?? camp.campaignId ?? campaignId,
+      productId: prod.id ?? prod.productId ?? prod.prodId ?? productId
+    };
 
     document.querySelectorAll("#view-campaigns .camp-subview, #campaigns-module .camp-subview").forEach((el) => {
       el.style.setProperty("display", "none", "important");
