@@ -1826,21 +1826,62 @@
       showView("form");
     });
 
+    const triggerProductImagePicker = () => {
+      const fileInput =
+        $("cpr-image-file") ||
+        document.querySelector('#cpr-view input[type="file"], #cpr-form-view input[type="file"], input[id*="cpr"][type="file"]');
+      if (fileInput) {
+        fileInput.click();
+      }
+    };
+
+    const imgBtn =
+      $("btn-cpr-image") ||
+      $("btn-cpr-image-upload") ||
+      Array.from(document.querySelectorAll("button")).find((b) => b.textContent && b.textContent.trim() === "이미지 등록");
+    if (imgBtn) {
+      imgBtn.onclick = (e) => {
+        e.preventDefault();
+        triggerProductImagePicker();
+      };
+    }
+
     on("cpr-image-file", "onchange", (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
+
+      const previewImg =
+        $("cpr-preview-img") ||
+        document.querySelector('#cpr-view img, #cpr-form-view img, img[id*="cpr-preview"]');
+
+      const applyImageData = (dataUrl) => {
+        if (typeof cprDraft === "object" && cprDraft) {
+          cprDraft.image = dataUrl;
+        }
+        if (previewImg) {
+          previewImg.src = dataUrl;
+          previewImg.style.display = "block";
+          previewImg.style.opacity = "1";
+          previewImg.style.visibility = "visible";
+          previewImg.style.objectFit = "cover";
+        }
+      };
+
       const reader = new FileReader();
       reader.onload = (ev) => {
+        const rawUrl = ev.target && ev.target.result ? String(ev.target.result) : "";
+        if (!rawUrl) return;
+
         const img = new Image();
         img.onload = () => {
-          const maxSide = 800;
+          const maxSide = 700;
           let { width, height } = img;
           if (width > maxSide || height > maxSide) {
             if (width >= height) {
-              height = Math.round((height * maxSide) / width);
+              height = Math.max(1, Math.round((height * maxSide) / width));
               width = maxSide;
             } else {
-              width = Math.round((width * maxSide) / height);
+              width = Math.max(1, Math.round((width * maxSide) / height));
               height = maxSide;
             }
           }
@@ -1849,12 +1890,15 @@
           canvas.height = height;
           const ctx = canvas.getContext("2d");
           ctx.drawImage(img, 0, 0, width, height);
-          const compressed = canvas.toDataURL("image/jpeg", 0.82);
-          cprDraft.image = compressed;
-          if ($("cpr-preview-img")) $("cpr-preview-img").src = compressed;
-          showToast("이미지가 적용되었습니다.");
+          const compressed = canvas.toDataURL("image/jpeg", 0.8);
+          applyImageData(compressed);
+          showToast("상품 이미지가 등록되었습니다.");
         };
-        img.src = ev.target.result;
+        img.onerror = () => {
+          applyImageData(rawUrl);
+          showToast("상품 이미지가 등록되었습니다.");
+        };
+        img.src = rawUrl;
       };
       reader.readAsDataURL(file);
     });
