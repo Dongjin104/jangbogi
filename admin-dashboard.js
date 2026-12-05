@@ -745,6 +745,260 @@ window.AdminDashboard = (() => {
       padding: 4px 0 12px;
     }
 
+    /* 고객 주문 조회 모달 */
+    .ql-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: rgba(15, 23, 42, 0.56);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      box-sizing: border-box;
+    }
+    .ql-modal-sheet {
+      width: 100%;
+      max-width: 560px;
+      max-height: 90vh;
+      background: #f1f5f9;
+      border-radius: 18px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.28);
+    }
+    .ql-sheet-header {
+      background: #0f172a;
+      color: #ffffff;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .ql-header-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .ql-header-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .ql-store-tag {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      color: #e2e8f0;
+    }
+    .ql-header-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 800;
+      color: #ffffff;
+    }
+    .ql-count-pill {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #2563eb;
+      color: #ffffff;
+    }
+    .ql-close-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+    }
+    .ql-search-row {
+      display: flex;
+      gap: 6px;
+    }
+    .ql-modal-input {
+      flex: 1;
+      min-width: 0;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+      font-size: 13px;
+      outline: none;
+    }
+    .ql-clear-btn {
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .ql-filter-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .ql-chip-btn {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ql-chip-btn.is-active {
+      background: #2563eb;
+      border-color: #3b82f6;
+      color: #ffffff;
+    }
+    .ql-status-seg {
+      display: inline-flex;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      margin-left: auto;
+    }
+    .ql-seg-btn {
+      height: 28px;
+      padding: 0 9px;
+      border: none;
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ql-seg-btn.is-active {
+      background: #ffffff;
+      color: #0f172a;
+    }
+    .ql-list-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .ql-customer-group {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 16px;
+      padding: 14px;
+    }
+    .ql-cust-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .ql-cust-name-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .ql-cust-name {
+      font-size: 15px;
+      font-weight: 800;
+      color: #0f172a;
+    }
+    .ql-order-cnt-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      color: #334155;
+    }
+    .ql-cust-memo-btn {
+      height: 26px;
+      padding: 0 9px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #334155;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .ql-cust-phone {
+      font-size: 12px;
+      color: #64748b;
+      margin-bottom: 4px;
+    }
+    .ql-cust-pickup-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: #334155;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .ql-cust-pickup-date {
+      font-weight: 800;
+      color: #0f766e;
+    }
+    .ql-event-chip {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: #dbeafe;
+      color: #1d4ed8;
+    }
+    .ql-cust-summary-box {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ql-stat-counts {
+      display: flex;
+      gap: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      flex-wrap: wrap;
+    }
+    .ql-stat-counts .st-wait { color: #475569; }
+    .ql-stat-counts .st-prep { color: #0369a1; }
+    .ql-stat-counts .st-done { color: #15803d; }
+    .ql-stat-counts .st-cancel { color: #b91c1c; }
+    .ql-sum-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+    }
+    .ql-sum-label { color: #475569; font-weight: 700; }
+    .ql-sum-val { color: #0f172a; font-weight: 800; }
+    .ql-sum-val.remain { color: #ea580c; font-size: 13.5px; }
+
     .ql-single-order {
       background: #ffffff;
       border: 1px solid #e2e8f0;
