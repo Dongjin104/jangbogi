@@ -2349,15 +2349,33 @@
       if (btnProdEditBack) {
         btnProdEditBack.onclick = () => {
           const editView = document.getElementById("camp-prod-edit-view");
-          if (editView) editView.style.display = "none";
+          if (editView) {
+            editView.style.setProperty("display", "none", "important");
+          }
+
+          if (typeof showView === "function") {
+            const detailView = document.getElementById("camp-detail-view");
+            const formView = document.getElementById("camp-form-view");
+            if (detailView && detailView.dataset.wasActive === "true") {
+              detailView.style.setProperty("display", "block", "important");
+            } else if (formView && formView.dataset.wasActive === "true") {
+              formView.style.setProperty("display", "block", "important");
+            } else {
+              showView("list");
+              const listView = document.getElementById("camp-list-view");
+              if (listView) listView.style.setProperty("display", "block", "important");
+            }
+          } else {
+            const listView = document.getElementById("camp-list-view");
+            if (listView) listView.style.setProperty("display", "block", "important");
+          }
+
           if (typeof renderCampaignProducts === "function") {
             renderCampaignProducts();
           }
-          const detailView = document.getElementById("camp-detail-view") || document.getElementById("camp-form-view");
-          if (detailView) detailView.style.display = "block";
+          window.scrollTo({ top: 0, behavior: "smooth" });
         };
       }
-    }
 
   async function init() {
     if (!$("campaigns-module")) return;
