@@ -2633,7 +2633,7 @@ window.AdminDashboard = (() => {
     modal.querySelector('#qlModalListScroll')?.addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-ql-act], .ql-item-restore-btn');
       if (!btn) return;
-      const act = btn.dataset.qlAct || (btn.classList.contains('ql-item-restore-btn') ? 'unpickItem' : '');
+      const act = btn.dataset.qlAct || (btn.classList.contains('ql-item-restore-btn') ? 'restoreItem' : '');
       const oid = btn.dataset.oid;
 
       if (act === 'editCustMemo') {
@@ -2804,7 +2804,7 @@ window.AdminDashboard = (() => {
             totalPrice: calcActiveTotal(nextItems),
             status: allResolved ? '완료' : '준비'
           });
-        } else if (act === 'unpickItem') {
+        } else if (act === 'restoreItem' || act === 'unpickItem') {
           const idx = Number(btn.dataset.idx);
           if (Number.isNaN(idx) || !items[idx]) return;
           const nextItems = items.map((it, i) => (i === idx ? { ...it, itemStatus: '대기' } : it));
@@ -2819,7 +2819,7 @@ window.AdminDashboard = (() => {
             status: nextStatus
           });
           if (window.UI && typeof UI.toast === 'function') {
-            UI.toast('항목이 복구되었습니다.', 'success');
+            UI.toast('취소 항목이 복구되었습니다.', 'success');
           }
         } else if (act === 'confirmOrder') {
           await persistLookupOrderChange(oid, { status: '준비' });
@@ -2848,15 +2848,38 @@ window.AdminDashboard = (() => {
             status: '전체취소'
           });
         } else if (act === 'restoreOrder') {
-          const nextItems = items.map((it) => ({ ...it, itemStatus: '대기' }));
-          writeOrderMeta(oid, { canceledAt: '' });
-          await persistLookupOrderChange(oid, {
-            items: nextItems,
-            itemsJson: JSON.stringify(nextItems),
-            itemsSummary: buildSummaryFromItems(nextItems),
-            totalPrice: calcActiveTotal(nextItems),
-            status: '주문접수'
-          });
+          const hasIdxAttr = btn.dataset.idx !== undefined && btn.dataset.idx !== '';
+          const idx = hasIdxAttr ? Number(btn.dataset.idx) : NaN;
+
+          if (!Number.isNaN(idx) && items[idx]) {
+            const nextItems = items.map((it, i) => (i === idx ? { ...it, itemStatus: '대기' } : it));
+            const anyPicked = nextItems.some((x) => isItemPicked(x));
+            const nextStatus = anyPicked ? '준비' : (isPrepOrder(target) ? '준비' : '주문접수');
+            writeOrderMeta(oid, { canceledAt: '' });
+            await persistLookupOrderChange(oid, {
+              items: nextItems,
+              itemsJson: JSON.stringify(nextItems),
+              itemsSummary: buildSummaryFromItems(nextItems),
+              totalPrice: calcActiveTotal(nextItems),
+              status: nextStatus
+            });
+            if (window.UI && typeof UI.toast === 'function') {
+              UI.toast('취소 항목이 복구되었습니다.', 'success');
+            }
+          } else {
+            const nextItems = items.map((it) => ({ ...it, itemStatus: '대기' }));
+            writeOrderMeta(oid, { canceledAt: '' });
+            await persistLookupOrderChange(oid, {
+              items: nextItems,
+              itemsJson: JSON.stringify(nextItems),
+              itemsSummary: buildSummaryFromItems(nextItems),
+              totalPrice: calcActiveTotal(nextItems),
+              status: '주문접수'
+            });
+            if (window.UI && typeof UI.toast === 'function') {
+              UI.toast('주문이 복구되었습니다.', 'success');
+            }
+          }
         }
       } catch (err) {
         console.error('주문 처리 중 오류:', err);
