@@ -667,7 +667,7 @@
       card.onclick = () => openEditForm(card.dataset.openCamp);
     });
 
-    renderPagination(totalPages);
+    if (typeof renderPagination === "function") renderPagination(totalPages);
   }
 
   function renderPagination(totalPages) {
