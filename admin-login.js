@@ -91,6 +91,53 @@ const AdminAuth = (() => {
 
 window.AdminAuth = AdminAuth;
 
+function showLoginFeedback(message, type = 'error') {
+  const msg = String(message || '로그인 중 오류가 발생했습니다.');
+  const form = document.getElementById('adminLoginForm');
+  let errBox = document.getElementById('adminLoginErrorBox');
+
+  if (!errBox && form) {
+    errBox = document.createElement('div');
+    errBox.id = 'adminLoginErrorBox';
+    errBox.style.marginTop = '12px';
+    errBox.style.padding = '10px 12px';
+    errBox.style.borderRadius = '10px';
+    errBox.style.fontSize = '13px';
+    errBox.style.fontWeight = '700';
+    errBox.style.lineHeight = '1.4';
+    errBox.style.textAlign = 'center';
+    form.appendChild(errBox);
+  }
+
+  if (errBox) {
+    errBox.style.display = 'block';
+    if (type === 'success') {
+      errBox.style.background = '#eff6ff';
+      errBox.style.color = '#1d4ed8';
+      errBox.style.border = '1px solid #bfdbfe';
+    } else {
+      errBox.style.background = '#fef2f2';
+      errBox.style.color = '#dc2626';
+      errBox.style.border = '1px solid #fecaca';
+    }
+    errBox.textContent = msg;
+  }
+
+  try {
+    if (window.UI && typeof window.UI.toast === 'function') {
+      window.UI.toast(msg, type);
+    }
+  } catch (e) {}
+}
+
+function hideLoginFeedback() {
+  const errBox = document.getElementById('adminLoginErrorBox');
+  if (errBox) {
+    errBox.style.display = 'none';
+    errBox.textContent = '';
+  }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   const form = document.getElementById('adminLoginForm');
   const idInput = document.getElementById('adminEmail');
@@ -104,14 +151,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
   form?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    hideLoginFeedback();
 
     const adminId = idInput ? idInput.value.trim() : '';
     const password = passwordInput ? passwordInput.value : '';
 
     if (!adminId || !password) {
-      if (window.UI) {
-        UI.toast('아이디와 비밀번호를 입력해 주세요.', 'error');
-      }
+      showLoginFeedback('아이디와 비밀번호를 입력해 주세요.', 'error');
       return;
     }
 
@@ -119,16 +165,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     try {
       await AdminAuth.loginWithCredentials(adminId, password);
-      if (window.UI) {
-        UI.toast('관리자 로그인되었습니다.', 'success');
-      }
+      showLoginFeedback('관리자 로그인되었습니다.', 'success');
       setTimeout(() => {
         location.replace('admin.html');
       }, 350);
     } catch (err) {
-      if (window.UI) {
-        UI.toast(err.message || '로그인 중 오류가 발생했습니다.', 'error');
-      }
+      showLoginFeedback(err.message || '아이디 또는 비밀번호를 확인해 주세요.', 'error');
     } finally {
       if (submitBtn) submitBtn.disabled = false;
     }
