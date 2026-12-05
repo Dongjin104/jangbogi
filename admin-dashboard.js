@@ -221,7 +221,7 @@ window.AdminDashboard = (() => {
           dDayText: `D-${diffDays}`,
           orderCount: matchedOrders.length,
           amount: amt,
-          url: (c && c.url) || `${location.origin}${location.pathname.replace(/admin\.html.*$/i, '')}index.html?date=${encodeURIComponent(ymd)}`
+          url: (c && c.url) || `${location.origin}${location.pathname.replace(/admin\.html.*$/i, '')}?date=${encodeURIComponent(ymd)}`
         };
       });
     }
@@ -250,7 +250,7 @@ window.AdminDashboard = (() => {
         dDayText: `D-${diffDays}`,
         orderCount: g.count,
         amount: g.amt,
-        url: `${location.origin}${location.pathname.replace(/admin\.html.*$/i, '')}index.html?date=${encodeURIComponent(g.ymd)}`
+        url: `${location.origin}${location.pathname.replace(/admin\.html.*$/i, '')}?date=${encodeURIComponent(g.ymd)}`
       };
     });
   }

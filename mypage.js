@@ -309,7 +309,7 @@ function renderMyOrders(allOrders) {
     mypageEls.orderList.innerHTML = `
       <div class="empty-card">
         <p>아직 주문하신 내역이 없습니다.</p>
-        <a href="index.html" class="primary-order-btn full-btn" style="display:flex; align-items:center; justify-content:center; text-decoration:none;">
+        <a href="/" class="primary-order-btn full-btn" style="display:flex; align-items:center; justify-content:center; text-decoration:none;">
           오늘의 공구 상품 보러가기
         </a>
       </div>

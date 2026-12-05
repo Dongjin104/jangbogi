@@ -34,16 +34,18 @@ const Auth = {
   },
 
   getRedirectTarget() {
-    const params = new URLSearchParams(location.search);
-    const redirect = params.get('redirect');
-    if (!redirect || redirect === 'index.html' || redirect === './index.html') return './';
+  const params = new URLSearchParams(location.search);
+  const redirect = params.get('redirect');
+  if (!redirect || /^(\.\/|\/)?index\.html(\?.*)?$/i.test(redirect)) {
+    return '/';
+  }
 
-    // 하위 폴더(donkas/)에서 login.html로 온 경우 경로 보정
-    if (location.pathname.includes('/donkas/') && !redirect.startsWith('../') && !redirect.startsWith('/')) {
-      return `../${redirect}`;
-    }
-    return redirect;
-  },
+  // 하위 폴더(donkas/)에서 login.html로 온 경우 경로 보정
+  if (location.pathname.includes('/donkas/') && !redirect.startsWith('../') && !redirect.startsWith('/')) {
+    return `../${redirect}`;
+  }
+  return redirect;
+},
 
   // 공동구매 -> 돈가스 예약 이동 (로그인 되어 있으면 바로 이동, 아니면 로그인 후 돈가스 페이지로 이동)
   goToDonkas(targetPath = 'donkas/') {
