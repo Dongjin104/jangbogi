@@ -19,6 +19,7 @@ const state = {
 const els = {
   dateTabs: document.getElementById('dateTabs'),
   selectedDateTitle: document.getElementById('selectedDateTitle'),
+  pickupSub: document.querySelector('.pickup-sub'),
   categoryTabs: document.getElementById('categoryTabs'),
   productList: document.getElementById('productList'),
   btnViewToggle: document.getElementById('btnViewToggle'),
@@ -75,11 +76,18 @@ function formatDateTabLabel(ymdStr) {
 
 function formatDateFullText(ymdStr, campaignName) {
   const m = String(ymdStr || '').match(/(\d{4})-(\d{2})-(\d{2})/);
-  if (!m) return campaignName || '매장 픽업';
+  if (!m) return campaignName || '픽업';
   const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   const weeks = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
-  const base = `${Number(m[2])}월 ${Number(m[3])}일 ${weeks[d.getDay()]} 매장 픽업`;
-  return campaignName ? `${base} · ${campaignName}` : base;
+  return `${Number(m[2])}월 ${Number(m[3])}일 ${weeks[d.getDay()]} 픽업`;
+}
+
+function formatEventSubText(ymdStr) {
+  const m = String(ymdStr || '').match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return '';
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const weeks = ['일', '월', '화', '수', '목', '금', '토'];
+  return `행사일 ${m[1]}년 ${m[2]}월 ${m[3]}일 (${weeks[d.getDay()]})`;
 }
 
 function normalizeCampaignsData(rawCampaigns) {
@@ -106,6 +114,7 @@ function normalizeCampaignsData(rawCampaigns) {
       id: rawDate,
       label: formatDateTabLabel(rawDate),
       fullText: formatDateFullText(rawDate, campName),
+      subText: formatEventSubText(rawDate),
       campaignId: campId,
       campaignName: campName,
       fulfillment: String(camp.fulfillment || 'PICKUP').toUpperCase(),
@@ -239,7 +248,8 @@ function getFilteredProducts() {
 function renderDateTabs() {
   if (!state.dates.length) {
     els.dateTabs.innerHTML = '';
-    els.selectedDateTitle.textContent = '현재 진행 중인 공동구매 일정이 없습니다.';
+    els.selectedDateTitle.textContent = '진행 중인 공동구매 일정이 없습니다.';
+    if (els.pickupSub) els.pickupSub.textContent = '';
     return;
   }
 
@@ -255,9 +265,13 @@ function renderDateTabs() {
   }).join('');
 
   const current = state.dates.find((d) => d.id === state.selectedDateId);
-  els.selectedDateTitle.textContent = state.searchQuery.trim()
-    ? `"${state.searchQuery.trim()}" 검색 결과`
-    : (current ? current.fullText : '');
+  if (state.searchQuery.trim()) {
+    els.selectedDateTitle.textContent = `"${state.searchQuery.trim()}" 검색 결과`;
+    if (els.pickupSub) els.pickupSub.textContent = '';
+  } else {
+    els.selectedDateTitle.textContent = current ? current.fullText : '';
+    if (els.pickupSub) els.pickupSub.textContent = current ? current.subText : '';
+  }
 }
 
 function renderCategoryTabs() {
@@ -290,170 +304,7 @@ function renderProducts() {
   els.productList.classList.toggle('compact', state.compactView);
 
   if (state.isLoadingCampaigns && list.length === 0) {
-    els.productList.innerHTML = `
-      <div class="catalog-skeleton-wrap" style="
-        grid-column: 1 / -1;
-        background: linear-gradient(180deg, #fffdf9 0%, #faf5ea 100%);
-        border: 1px solid #e7decb;
-        border-radius: 22px;
-        padding: 24px 18px;
-        box-shadow: 0 10px 28px rgba(29, 26, 22, 0.06);
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 14px;
-      ">
-        <div style="
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          padding: 5px 12px;
-          border-radius: 999px;
-          background: #f3ead6;
-          border: 1px solid #e3d2af;
-          color: #8a5a14;
-          font-size: 11px;
-          font-weight: 800;
-          letter-spacing: 0.06em;
-        ">
-          <span>✦</span>
-          <span>TODAY'S GROUP BUY</span>
-        </div>
-
-        <div style="
-          position: relative;
-          width: 68px;
-          height: 68px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-        ">
-          <div style="
-            position: absolute;
-            inset: 0;
-            border-radius: 50%;
-            border: 4px solid #ece3d0;
-            border-top-color: #9a6712;
-            border-right-color: #1d1a16;
-            animation: catalogSpinRing 1s linear infinite;
-          "></div>
-          <div style="
-            width: 44px;
-            height: 44px;
-            border-radius: 50%;
-            background: #f5ebd6;
-            border: 1px solid #e4d4b2;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 18px;
-          ">🛒</div>
-        </div>
-
-        <div style="text-align: center;">
-          <div style="
-            font-size: 17px;
-            font-weight: 800;
-            color: #1d1a16;
-            letter-spacing: -0.02em;
-            margin-bottom: 5px;
-          ">오늘의 공동구매 상품을 불러오고 있습니다</div>
-          <div style="
-            font-size: 12.5px;
-            color: #7c7468;
-            line-height: 1.45;
-          ">실시간 재고와 오늘의 픽업 일정을 확인 중입니다.</div>
-        </div>
-
-        <div style="
-          width: 100%;
-          height: 6px;
-          border-radius: 999px;
-          background: #ece3d0;
-          overflow: hidden;
-        ">
-          <div style="
-            width: 42%;
-            height: 100%;
-            border-radius: 999px;
-            background: linear-gradient(90deg, #1d1a16 0%, #b37b1c 100%);
-            animation: catalogBarSlide 1.3s ease-in-out infinite;
-          "></div>
-        </div>
-
-        <div style="
-          display: inline-flex;
-          align-items: center;
-          gap: 7px;
-          padding: 7px 14px;
-          border-radius: 999px;
-          background: #fcf8ef;
-          border: 1px solid #e7d8b7;
-          color: #7c5819;
-          font-size: 12px;
-          font-weight: 700;
-        ">
-          <span style="
-            width: 7px;
-            height: 7px;
-            border-radius: 50%;
-            background: #b37b1c;
-            display: inline-block;
-          "></span>
-          <span>잠시만 기다려 주세요 · 최신 상품 현황 반영 중</span>
-        </div>
-
-        <div style="width: 100%; display: flex; flex-direction: column; gap: 10px; margin-top: 2px;">
-          <div style="
-            background: #fffdf9;
-            border: 1px solid #ece3d2;
-            border-radius: 16px;
-            padding: 14px;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-          ">
-            <div style="width: 60px; height: 60px; border-radius: 14px; background: #efe7d6; flex-shrink: 0; animation: catalogPulse 1.4s ease-in-out infinite;"></div>
-            <div style="flex: 1; display: flex; flex-direction: column; gap: 7px;">
-              <div style="height: 12px; width: 58%; border-radius: 6px; background: #efe7d6; animation: catalogPulse 1.4s ease-in-out infinite;"></div>
-              <div style="height: 13px; width: 82%; border-radius: 6px; background: #f4ede0; animation: catalogPulse 1.4s ease-in-out infinite;"></div>
-              <div style="height: 12px; width: 38%; border-radius: 6px; background: #f4ede0; animation: catalogPulse 1.4s ease-in-out infinite;"></div>
-            </div>
-          </div>
-
-          <div style="
-            background: #fffdf9;
-            border: 1px solid #ece3d2;
-            border-radius: 16px;
-            padding: 14px;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-          ">
-            <div style="width: 60px; height: 60px; border-radius: 14px; background: #efe7d6; flex-shrink: 0; animation: catalogPulse 1.4s ease-in-out infinite;"></div>
-            <div style="flex: 1; display: flex; flex-direction: column; gap: 7px;">
-              <div style="height: 12px; width: 50%; border-radius: 6px; background: #efe7d6; animation: catalogPulse 1.4s ease-in-out infinite;"></div>
-              <div style="height: 13px; width: 76%; border-radius: 6px; background: #f4ede0; animation: catalogPulse 1.4s ease-in-out infinite;"></div>
-              <div style="height: 12px; width: 44%; border-radius: 6px; background: #f4ede0; animation: catalogPulse 1.4s ease-in-out infinite;"></div>
-            </div>
-          </div>
-        </div>
-      </div>
-      <style>
-        @keyframes catalogSpinRing {
-          to { transform: rotate(360deg); }
-        }
-        @keyframes catalogBarSlide {
-          0% { transform: translateX(-60%); }
-          50% { transform: translateX(130%); }
-          100% { transform: translateX(-60%); }
-        }
-        @keyframes catalogPulse {
-          0%, 100% { opacity: 0.55; }
-          50% { opacity: 1; }
-        }
-      </style>
-    `;
+    els.productList.innerHTML = `<div class="empty-state">상품을 불러오는 중입니다...</div>`;
     return;
   }
 
@@ -718,7 +569,7 @@ function openDetailModal(productId) {
   els.detailImage.src = product.image;
   els.detailImage.alt = product.title;
   els.detailPrice.textContent = `${formatWon(minPrice)}~`;
-  els.detailDate.textContent = dateObj ? dateObj.fullText : (product.dateId || '');
+  els.detailDate.textContent = dateObj ? `${dateObj.fullText} (${dateObj.subText})` : (product.dateId || '');
   els.detailDesc.textContent = product.desc;
   els.detailModal.classList.remove('hidden');
 }
