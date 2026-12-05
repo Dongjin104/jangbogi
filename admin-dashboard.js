@@ -1104,9 +1104,7 @@ window.AdminDashboard = (() => {
           itemsJson: target.itemsJson
         });
       } catch (err) {
-        if (window.UI && typeof UI.toast === 'function') {
-          UI.toast('화면에는 반영됐으나 시트 동기화에 실패했습니다.', 'error');
-        }
+        console.warn('[시트 동기화 응답 안내]', err);
       }
     }
   }
