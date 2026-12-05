@@ -85,158 +85,124 @@ const AdminOrders = (() => {
       .ao-shell-wrap {
         font-family: 'Pretendard', 'Noto Sans KR', sans-serif;
         font-variant-numeric: tabular-nums;
-        color: #181412;
+        color: #141413;
       }
       .ao-top-banner {
-        background: linear-gradient(155deg, #161311 0%, #241c17 70%, #2e231b 100%);
-        color: #fbf8f3;
+        background: #141413;
+        color: #ffffff;
         border-radius: 16px;
         padding: 15px 16px;
         margin-bottom: 10px;
-        border: 1px solid rgba(228, 183, 117, 0.28);
-      }
-      .ao-top-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
       }
       .ao-top-kicker {
         font-size: 10px;
-        font-weight: 800;
-        letter-spacing: 0.11em;
-        color: #e4b775;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        color: #e6b45c;
       }
       .ao-top-title {
         margin: 2px 0 0;
         font-size: 20px;
         font-weight: 800;
         letter-spacing: -0.03em;
-        color: #fbf8f3;
-      }
-      .ao-top-total-box {
-        text-align: right;
-        background: rgba(251, 248, 243, 0.08);
-        border: 1px solid rgba(228, 183, 117, 0.25);
-        border-radius: 11px;
-        padding: 7px 11px;
-      }
-      .ao-top-total-label {
-        font-size: 10.5px;
-        color: #d6c7b2;
-        display: block;
-      }
-      .ao-top-total-val {
-        font-size: 15px;
-        font-weight: 900;
-        color: #e4b775;
+        color: #ffffff;
       }
       .ao-top-sub {
-        margin-top: 10px;
-        padding-top: 9px;
-        border-top: 1px solid rgba(251, 248, 243, 0.12);
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px solid rgba(255, 255, 255, 0.12);
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        font-size: 11.5px;
+        font-size: 12px;
         color: #d6d3d1;
       }
       .ao-status-strip {
-        display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
-        gap: 5px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
         margin-bottom: 10px;
-        background: #ebe4d8;
-        padding: 4px;
-        border-radius: 12px;
       }
       .ao-stage-pill {
-        border: none;
-        background: transparent;
-        color: #3d332c;
-        border-radius: 9px;
-        padding: 7px 4px;
-        font-size: 11.5px;
+        border: 1px solid #e4e1d8;
+        background: #ffffff;
+        color: #141413;
+        border-radius: 999px;
+        padding: 6px 12px;
+        font-size: 12px;
         font-weight: 800;
         cursor: pointer;
         white-space: nowrap;
-        text-align: center;
       }
       .ao-stage-pill.is-selected {
-        background: #181412;
-        color: #fbf8f3;
-        box-shadow: 0 2px 6px rgba(24, 20, 18, 0.18);
+        background: #141413;
+        color: #ffffff;
+        border-color: #141413;
       }
       .ao-stage-pill.is-wait.is-selected {
         background: #b45309;
-        color: #ffffff;
+        border-color: #b45309;
       }
       .ao-stage-pill.is-done.is-selected {
         background: #15803d;
-        color: #ffffff;
+        border-color: #15803d;
       }
       .ao-stage-pill.is-cancel.is-selected {
         background: #991b1b;
-        color: #ffffff;
+        border-color: #991b1b;
       }
       .ao-card {
-        background: #fcfaf6;
-        border: 1px solid rgba(24, 20, 18, 0.12);
-        border-top: 3px solid #181412;
+        background: #ffffff;
+        border: 1px solid #e4e1d8;
+        border-left: 4px solid #141413;
         border-radius: 14px;
-        padding: 12px 13px;
-        margin-bottom: 10px;
-        box-shadow: 0 3px 10px rgba(24, 20, 18, 0.04);
+        padding: 13px 14px;
+        margin-bottom: 8px;
       }
       .ao-card.state-prep {
-        border-top-color: #d97706;
+        border-left-color: #d97706;
       }
       .ao-card.state-done {
-        border-top-color: #16a34a;
-        background: #f9fcf9;
+        border-left-color: #16a34a;
+        background: #fcfdfb;
       }
       .ao-card.state-cancel {
-        border-top-color: #a8a29e;
-        background: #f5f2ec;
+        border-left-color: #a8a29e;
+        background: #faf9f5;
         opacity: 0.72;
       }
-      .ao-card-top {
+      .ao-card-head {
         display: flex;
         align-items: flex-start;
         justify-content: space-between;
-        gap: 10px;
+        gap: 8px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid #f0ede4;
         margin-bottom: 8px;
       }
       .ao-card-customer {
         font-size: 15px;
         font-weight: 900;
-        color: #181412;
+        color: #141413;
       }
       .ao-card-phone {
         font-size: 12px;
         color: #78716c;
-        margin-left: 5px;
+        margin-left: 6px;
       }
-      .ao-card-amount-col {
-        text-align: right;
-        flex-shrink: 0;
-      }
-      .ao-card-amount {
-        font-size: 15.5px;
-        font-weight: 900;
-        color: #181412;
-      }
-      .ao-card-time {
-        font-size: 11px;
+      .ao-card-meta {
+        font-size: 11.5px;
         color: #78716c;
-        margin-top: 2px;
+        text-align: right;
+        white-space: nowrap;
       }
       .ao-badge {
         display: inline-block;
         padding: 2px 7px;
         border-radius: 6px;
-        font-size: 10.5px;
+        font-size: 11px;
         font-weight: 800;
       }
       .ao-badge.is-wait { background: #fef3c7; color: #92400e; }
@@ -248,71 +214,46 @@ const AdminOrders = (() => {
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        background: #f3ede2;
+        background: #f5f4ef;
         border-radius: 9px;
-        padding: 6px 10px;
-        font-size: 11.5px;
-        color: #3d332c;
+        padding: 7px 10px;
+        font-size: 12px;
+        color: #44403c;
         margin-bottom: 8px;
       }
-      .ao-control-strip {
+      .ao-tags-row {
         display: flex;
         align-items: center;
-        justify-content: space-between;
         flex-wrap: wrap;
         gap: 6px;
-        padding: 7px 0;
-        border-top: 1px solid rgba(24, 20, 18, 0.07);
-        border-bottom: 1px solid rgba(24, 20, 18, 0.07);
         margin-bottom: 8px;
-      }
-      .ao-strip-group {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 5px;
+        font-size: 11.5px;
       }
       .ao-chip {
-        background: #f3ede2;
+        background: #f5f4ef;
         color: #292524;
-        padding: 3px 7px;
+        padding: 3px 8px;
         border-radius: 6px;
-        font-size: 11px;
         font-weight: 700;
       }
       .ao-chip.is-paid {
         background: #dcfce7;
         color: #166534;
       }
-      .ao-util-btn {
-        border: 1px solid rgba(24, 20, 18, 0.14);
-        background: #ffffff;
-        color: #241c17;
-        border-radius: 7px;
-        padding: 4px 8px;
-        font-size: 11px;
-        font-weight: 700;
-        cursor: pointer;
-      }
-      .ao-util-btn:hover {
-        background: #f3ede2;
-      }
-      .ao-util-btn.is-paid {
-        background: #dcfce7;
-        border-color: #86efac;
-        color: #166534;
-      }
       .ao-items-box {
+        border-top: 1px dashed #e4e1d8;
+        padding-top: 8px;
         margin-bottom: 10px;
       }
       .ao-items-summary {
         display: flex;
-        align-items: center;
+        align-items: baseline;
         justify-content: space-between;
-        font-size: 12px;
+        gap: 8px;
+        font-size: 13px;
         font-weight: 800;
-        color: #575046;
-        margin-bottom: 5px;
+        color: #141413;
+        margin-bottom: 6px;
       }
       .ao-item-row {
         display: flex;
@@ -320,49 +261,65 @@ const AdminOrders = (() => {
         justify-content: space-between;
         gap: 8px;
         font-size: 12.5px;
-        color: #181412;
-        padding: 5px 8px;
-        background: #ffffff;
-        border: 1px solid rgba(24, 20, 18, 0.07);
-        border-radius: 8px;
-        margin-bottom: 5px;
+        color: #292524;
+        padding: 4px 0;
       }
       .ao-strike {
         text-decoration: line-through;
         color: #a8a29e;
+      }
+      .ao-util-bar {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin-bottom: 8px;
+      }
+      .ao-util-btn {
+        border: 1px solid #e4e1d8;
+        background: #faf9f5;
+        color: #292524;
+        border-radius: 8px;
+        padding: 5px 9px;
+        font-size: 11.5px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .ao-util-btn:hover {
+        background: #f5f4ef;
       }
       .ao-footer-actions {
         display: flex;
         gap: 8px;
       }
       .ao-btn-primary {
-        flex: 1.2;
+        flex: 1;
         height: 38px;
         border: none;
         border-radius: 10px;
-        background: #181412;
-        color: #e4b775;
+        background: #141413;
+        color: #ffffff;
         font-size: 13px;
         font-weight: 800;
         cursor: pointer;
       }
       .ao-btn-warn {
-        flex: 0.8;
+        flex: 1;
         height: 38px;
         border: 1px solid #fde68a;
         border-radius: 10px;
         background: #fef3c7;
         color: #92400e;
-        font-size: 12.5px;
+        font-size: 13px;
         font-weight: 800;
         cursor: pointer;
       }
       .ao-btn-muted {
         flex: 1;
         height: 38px;
-        border: 1px solid rgba(24, 20, 18, 0.12);
+        border: 1px solid #e4e1d8;
         border-radius: 10px;
-        background: #efeae0;
+        background: #f5f4ef;
         color: #78716c;
         font-size: 12.5px;
         font-weight: 800;
@@ -370,8 +327,8 @@ const AdminOrders = (() => {
       .ao-mini-blue {
         border: none;
         border-radius: 6px;
-        background: #181412;
-        color: #fbf8f3;
+        background: #141413;
+        color: #ffffff;
         font-size: 11px;
         font-weight: 700;
         padding: 3px 7px;
@@ -388,8 +345,8 @@ const AdminOrders = (() => {
         cursor: pointer;
       }
       .ao-bundle-summary {
-        background: #f3ede2;
-        border: 1px solid rgba(24, 20, 18, 0.1);
+        background: #faf9f5;
+        border: 1px solid #e4e1d8;
         border-radius: 10px;
         padding: 9px 11px;
         margin-bottom: 10px;
@@ -402,7 +359,7 @@ const AdminOrders = (() => {
         margin-top: 4px;
       }
       .ao-bundle-sub {
-        border: 1px solid rgba(24, 20, 18, 0.12);
+        border: 1px solid #e4e1d8;
         border-radius: 11px;
         padding: 10px 11px;
         margin-top: 8px;
@@ -411,7 +368,7 @@ const AdminOrders = (() => {
       .ao-modal-backdrop {
         position: fixed;
         inset: 0;
-        background: rgba(24, 20, 18, 0.58);
+        background: rgba(20, 20, 19, 0.56);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -421,9 +378,9 @@ const AdminOrders = (() => {
       .ao-modal-box {
         width: 100%;
         max-width: 390px;
-        background: #fcfaf6;
+        background: #ffffff;
         border-radius: 16px;
-        box-shadow: 0 20px 45px rgba(24, 20, 18, 0.28);
+        box-shadow: 0 20px 45px rgba(20, 20, 19, 0.25);
         overflow: hidden;
         font-family: 'Pretendard', 'Noto Sans KR', sans-serif;
         animation: aoModalPop 0.14s ease-out;
@@ -439,7 +396,7 @@ const AdminOrders = (() => {
         padding: 15px 18px 10px;
         font-size: 16px;
         font-weight: 800;
-        color: #181412;
+        color: #141413;
       }
       .ao-modal-close {
         border: none;
@@ -467,13 +424,12 @@ const AdminOrders = (() => {
         width: 100%;
         min-height: 112px;
         box-sizing: border-box;
-        border: 1px solid #d4cfc4;
+        border: 1px solid #d4d1c7;
         border-radius: 10px;
         padding: 10px 12px;
         font-size: 13px;
         line-height: 1.45;
-        color: #181412;
-        background: #ffffff;
+        color: #141413;
         resize: vertical;
         outline: none;
       }
@@ -498,12 +454,12 @@ const AdminOrders = (() => {
         cursor: pointer;
       }
       .ao-btn-cancel {
-        background: #efeae0;
+        background: #f5f4ef;
         color: #44403c;
       }
       .ao-btn-blue {
-        background: #181412;
-        color: #e4b775;
+        background: #141413;
+        color: #ffffff;
       }
       .ao-btn-amber {
         background: #d97706;
@@ -517,9 +473,9 @@ const AdminOrders = (() => {
         font-size: 11px;
         font-weight: 800;
         border-radius: 6px;
-        border: 1px solid rgba(24, 20, 18, 0.16);
+        border: 1px solid #d4d1c7;
         background: #ffffff;
-        color: #181412;
+        color: #141413;
         cursor: pointer;
         white-space: nowrap;
       }
@@ -679,22 +635,12 @@ const AdminOrders = (() => {
       return sum + calcOrderEffectiveAmount(enriched);
     }, 0);
 
-    const activeCnt = filtered.filter((o) => getStageBucket(o.status) !== '취소').length;
-
     banner.innerHTML = `
-      <div class="ao-top-head">
-        <div>
-          <div class="ao-top-kicker">ORDER DESK · LEDGER</div>
-          <div class="ao-top-title">주문 관리</div>
-        </div>
-        <div class="ao-top-total-box">
-          <span class="ao-top-total-label">유효 합계</span>
-          <span class="ao-top-total-val">${formatWon(totalAmt)}</span>
-        </div>
-      </div>
+      <div class="ao-top-kicker">ORDER DESK · LEDGER</div>
+      <div class="ao-top-title">주문 관리</div>
       <div class="ao-top-sub">
-        <span>조회 <strong>${filtered.length}건</strong></span>
-        <span>유효 주문 <strong>${activeCnt}건</strong></span>
+        <span>조회 ${filtered.length}건</span>
+        <span>유효 합계 <strong style="color:#ffffff;">${formatWon(totalAmt)}</strong></span>
       </div>
     `;
   }
@@ -1062,7 +1008,7 @@ const AdminOrders = (() => {
 
           <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#78716c;margin-bottom:8px;">
             <span id="cpDateSubNote"></span>
-            <button type="button" id="cpBtnAllPeriod" style="border:none;background:none;color:#181412;font-weight:800;cursor:pointer;padding:0;text-decoration:underline;">전체 기간</button>
+            <button type="button" id="cpBtnAllPeriod" style="border:none;background:none;color:#141413;font-weight:800;cursor:pointer;padding:0;text-decoration:underline;">전체 기간</button>
           </div>
 
           <div class="camp-picker-seg">
@@ -1072,7 +1018,7 @@ const AdminOrders = (() => {
           </div>
 
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <strong id="cpSelectedCountText" style="font-size:14px;color:#181412;">선택 0개</strong>
+            <strong id="cpSelectedCountText" style="font-size:14px;color:#141413;">선택 0개</strong>
             <button type="button" id="cpBtnOnlySelected" class="btn-mini-ghost">선택한 행사만 보기</button>
           </div>
           <div style="font-size:12px;color:#a8a29e;margin-bottom:10px;">탭이나 검색어를 바꿔도 선택은 유지돼요.</div>
@@ -1148,8 +1094,8 @@ const AdminOrders = (() => {
       if (resCountEl) resCountEl.textContent = `행사 ${filtered.length}개`;
       if (btnSelRes) btnSelRes.textContent = `결과 ${filtered.length}개 선택`;
       if (btnOnlySel) {
-        btnOnlySel.style.borderColor = pickerState.onlySelected ? '#181412' : '#d4d1c7';
-        btnOnlySel.style.color = pickerState.onlySelected ? '#181412' : '#57534e';
+        btnOnlySel.style.borderColor = pickerState.onlySelected ? '#141413' : '#d4d1c7';
+        btnOnlySel.style.color = pickerState.onlySelected ? '#141413' : '#57534e';
       }
       if (btnApply) {
         btnApply.textContent = selCount > 0 ? `선택 행사 ${selCount}개 적용` : '전체 행사로 적용';
@@ -1165,9 +1111,9 @@ const AdminOrders = (() => {
         return `
           <div class="camp-picker-item" data-cp-name="${item.name.replace(/"/g, '&quot;')}">
             <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-              <input type="checkbox" ${checked ? 'checked' : ''} style="width:18px;height:18px;accent-color:#181412;pointer-events:none;" />
+              <input type="checkbox" ${checked ? 'checked' : ''} style="width:18px;height:18px;accent-color:#141413;pointer-events:none;" />
               <div style="min-width:0;">
-                <div style="font-size:14px;font-weight:800;color:#181412;">${item.name}</div>
+                <div style="font-size:14px;font-weight:800;color:#141413;">${item.name}</div>
                 <div style="font-size:12px;color:#78716c;margin-top:2px;">행사일 ${formatDotShortDate(item.eventDate)}</div>
               </div>
             </div>
@@ -1407,7 +1353,7 @@ const AdminOrders = (() => {
 
       return `
         <div class="ao-item-row">
-          <span class="${strikeClass}" style="min-width:0;">${it.productTitle || '상품'}${optPart} · <strong>${Number(it.qty || 0)}개</strong> · ${formatWon(lineAmt)}</span>
+          <span class="${strikeClass}" style="min-width:0;">• ${it.productTitle || '상품'}${optPart} <strong>${Number(it.qty || 0)}개</strong> · ${formatWon(lineAmt)}</span>
           ${rightHtml}
         </div>
       `;
@@ -1451,7 +1397,7 @@ const AdminOrders = (() => {
     const totalQty = calcOrderActiveQty(ord);
     const totalAmt = calcOrderEffectiveAmount(ord);
     const prepayText = ord.prepaid ? '사전결제 완료' : '미결제';
-    const prepayBtnText = ord.prepaid ? '미결제 전환' : '사전결제';
+    const prepayBtnText = ord.prepaid ? '미결제로 변경' : '사전결제';
 
     return `
       <div class="ao-bundle-sub ${toneClass}" data-order-id="${ord.orderId || ''}">
@@ -1460,31 +1406,29 @@ const AdminOrders = (() => {
             <strong style="font-size:13px;">주문 #${indexNum}</strong>
             <span class="ao-badge ${badgeClass}">${getStatusDisplayLabel(ord)}</span>
           </div>
-          <span style="font-size:12.5px;font-weight:900;">${formatWon(totalAmt)}</span>
+          <span style="font-size:11.5px;color:#78716c;">${formatOrderStamp(ord.createdAt)}</span>
         </div>
 
-        <div class="ao-control-strip">
-          <div class="ao-strip-group">
-            <span class="ao-chip">${ord.paymentType}</span>
-            <span class="ao-chip ${ord.prepaid ? 'is-paid' : ''}">
-              <span class="prepay-status-label">${prepayText}</span>
-            </span>
-            <button type="button" class="ao-util-btn prepay-toggle-btn ${ord.prepaid ? 'is-paid' : ''}" data-ord-act="toggle-prepay" data-order-id="${ord.orderId || ''}">${prepayBtnText}</button>
-          </div>
-          <div class="ao-strip-group">
-            <button type="button" class="ao-util-btn" data-ord-act="order-memo" data-order-id="${ord.orderId}">${ord.orderMemo ? '메모·있음' : '주문메모'}</button>
-            <button type="button" class="ao-util-btn" data-ord-act="print-slip" data-order-id="${ord.orderId}">전표</button>
-            <button type="button" class="ao-util-btn" data-ord-act="pickup-talk" data-order-id="${ord.orderId}" ${isCanceledOrder ? 'disabled' : ''}>픽업톡</button>
-          </div>
+        <div class="ao-util-bar">
+          <button type="button" class="ao-util-btn" data-ord-act="order-memo" data-order-id="${ord.orderId}">${ord.orderMemo ? '주문메모·있음' : '주문메모'}</button>
+          <button type="button" class="ao-util-btn" data-ord-act="print-slip" data-order-id="${ord.orderId}">전표출력</button>
+          <button type="button" class="ao-util-btn" data-ord-act="pickup-talk" data-order-id="${ord.orderId}" ${isCanceledOrder ? 'disabled' : ''}>픽업톡</button>
         </div>
 
-        <div style="font-size:11px;color:#78716c;margin-bottom:6px;">접수 ${formatOrderStamp(ord.createdAt)}</div>
+        <div class="ao-tags-row">
+          <span class="ao-chip">${ord.paymentType}</span>
+          <span class="ao-chip ${ord.prepaid ? 'is-paid' : ''}">
+            <span class="prepay-status-label">${prepayText}</span>
+          </span>
+          <button type="button" class="ao-util-btn prepay-toggle-btn ${ord.prepaid ? 'is-paid' : ''}" data-ord-act="toggle-prepay" data-order-id="${ord.orderId || ''}">${prepayBtnText}</button>
+        </div>
+
         ${ord.memo ? `<div style="font-size:12px;color:#44403c;background:#faf9f5;padding:6px 8px;border-radius:7px;margin-bottom:8px;">요청: ${ord.memo}</div>` : ''}
 
         <div class="ao-items-box">
           <div class="ao-items-summary">
-            <span>품목 내역</span>
-            <span>총 ${totalQty}개</span>
+            <span>내역 (${totalQty}개)</span>
+            <span>${formatWon(totalAmt)}</span>
           </div>
           ${renderItemsListHtml(ord, isCanceledOrder, isCompletedOrder)}
         </div>
@@ -1524,16 +1468,13 @@ const AdminOrders = (() => {
 
     return `
       <article class="ao-card" data-bundle-key="${bundle.bundleKey}">
-        <div class="ao-card-top">
+        <div class="ao-card-head">
           <div>
             <span class="ao-card-customer">${bundle.customerName}</span>
             ${bundle.customerPhone ? `<span class="ao-card-phone">${bundle.customerPhone}</span>` : ''}
             <span class="ao-chip" style="margin-left:6px;">${ordersInBundle.length}건</span>
           </div>
-          <div class="ao-card-amount-col">
-            <div class="ao-card-amount">${formatWon(totalAmt)}</div>
-            <button type="button" class="ao-util-btn" style="margin-top:4px;" data-ord-act="customer-memo" data-customer-key="${bundle.customerKey}" data-customer-name="${bundle.customerName}">고객메모</button>
-          </div>
+          <button type="button" class="ao-util-btn" data-ord-act="customer-memo" data-customer-key="${bundle.customerKey}" data-customer-name="${bundle.customerName}">고객메모</button>
         </div>
 
         <div class="ao-campaign-bar">
@@ -1545,8 +1486,8 @@ const AdminOrders = (() => {
 
         <div class="ao-bundle-summary">
           <div style="display:flex;justify-content:space-between;align-items:center;font-weight:800;">
-            <span>묶음 합계</span>
-            <span>${totalQty}개 · ${formatWon(totalAmt)}</span>
+            <span>상품 ${totalQty}개 · 합계</span>
+            <span style="font-size:14px;">${formatWon(totalAmt)}</span>
           </div>
           <div class="ao-bundle-summary-row" style="color:#78716c;font-size:11.5px;">
             <span>대기 ${waitCnt} · 준비 ${prepCnt} · 완료 ${doneCnt}</span>
@@ -1574,29 +1515,22 @@ const AdminOrders = (() => {
     const totalQty = calcOrderActiveQty(ord);
     const totalAmt = calcOrderEffectiveAmount(ord);
     const prepayText = ord.prepaid ? '사전결제 완료' : '미결제';
-    const prepayBtnText = ord.prepaid ? '미결제 전환' : '사전결제';
+    const prepayBtnText = ord.prepaid ? '미결제로 변경' : '사전결제';
     const orderTypeLabel = ord.deliveryType === 'delivery' ? '배송' : '픽업';
 
     return `
       <article class="ao-card ${toneClass}" data-order-id="${ord.orderId || ''}">
-        <!-- 1단: 상태·고객명 | 금액·접수일시 -->
-        <div class="ao-card-top">
+        <div class="ao-card-head">
           <div>
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <span class="ao-badge ${badgeClass}">${getStatusDisplayLabel(ord)}</span>
-              <span class="ao-card-customer">${ord.customerName || '고객'}</span>
-            </div>
-            <div style="margin-top:3px;">
-              <span class="ao-card-phone" style="margin-left:0;">${ord.customerPhone || '-'}</span>
-            </div>
+            <span class="ao-card-customer">${ord.customerName || '고객'}</span>
+            <span class="ao-card-phone">${ord.customerPhone || '-'}</span>
           </div>
-          <div class="ao-card-amount-col">
-            <div class="ao-card-amount">${formatWon(totalAmt)}</div>
-            <div class="ao-card-time">${formatOrderStamp(ord.createdAt)}</div>
+          <div class="ao-card-meta">
+            <span class="ao-badge ${badgeClass}">${getStatusDisplayLabel(ord)}</span>
+            <div style="margin-top:3px;">${formatOrderStamp(ord.createdAt)}</div>
           </div>
         </div>
 
-        <!-- 2단: 픽업/행사 바 + 결제/도구 스트립 -->
         <div class="ao-campaign-bar">
           <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
             <strong>${formatDotShortDate(ord.pickupYmd)}</strong> · ${ord.campaignName}
@@ -1604,30 +1538,28 @@ const AdminOrders = (() => {
           <button type="button" class="campaign-jump-btn" data-ord-act="open-campaign" data-order-id="${ord.orderId}" data-campaign-id="${ord.campaignId || ''}" data-campaign-url="${ord.campaignUrl || ''}" data-campaign-name="${ord.campaignName || ''}">행사보기</button>
         </div>
 
-        <div class="ao-control-strip">
-          <div class="ao-strip-group">
-            <span class="ao-chip">${orderTypeLabel}</span>
-            <span class="ao-chip">${ord.paymentType}</span>
-            <span class="ao-chip ${ord.prepaid ? 'is-paid' : ''}">
-              <span class="prepay-status-label">${prepayText}</span>
-            </span>
-            <button type="button" class="ao-util-btn prepay-toggle-btn ${ord.prepaid ? 'is-paid' : ''}" data-ord-act="toggle-prepay" data-order-id="${ord.orderId || ''}">${prepayBtnText}</button>
-          </div>
-          <div class="ao-strip-group">
-            <button type="button" class="ao-util-btn" data-ord-act="customer-memo" data-order-id="${ord.orderId}" data-customer-key="${ord.customerPhone || ord.customerName || ord.orderId}" data-customer-name="${ord.customerName || '고객'}">고객메모</button>
-            <button type="button" class="ao-util-btn" data-ord-act="order-memo" data-order-id="${ord.orderId}">${ord.orderMemo ? '메모·있음' : '주문메모'}</button>
-            <button type="button" class="ao-util-btn" data-ord-act="print-slip" data-order-id="${ord.orderId}">전표</button>
-            <button type="button" class="ao-util-btn" data-ord-act="pickup-talk" data-order-id="${ord.orderId}" ${isCanceledOrder ? 'disabled' : ''}>픽업톡</button>
-          </div>
+        <div class="ao-tags-row">
+          <span class="ao-chip">${orderTypeLabel}</span>
+          <span class="ao-chip">${ord.paymentType}</span>
+          <span class="ao-chip ${ord.prepaid ? 'is-paid' : ''}">
+            <span class="prepay-status-label">${prepayText}</span>
+          </span>
+          <button type="button" class="ao-util-btn prepay-toggle-btn ${ord.prepaid ? 'is-paid' : ''}" data-ord-act="toggle-prepay" data-order-id="${ord.orderId || ''}">${prepayBtnText}</button>
         </div>
 
-        ${ord.memo ? `<div style="font-size:12px;color:#44403c;background:#f3ede2;padding:6px 9px;border-radius:8px;margin-bottom:8px;">요청사항: ${ord.memo}</div>` : ''}
+        <div class="ao-util-bar">
+          <button type="button" class="ao-util-btn" data-ord-act="customer-memo" data-order-id="${ord.orderId}" data-customer-key="${ord.customerPhone || ord.customerName || ord.orderId}" data-customer-name="${ord.customerName || '고객'}">고객메모</button>
+          <button type="button" class="ao-util-btn" data-ord-act="order-memo" data-order-id="${ord.orderId}">${ord.orderMemo ? '주문메모·있음' : '주문메모'}</button>
+          <button type="button" class="ao-util-btn" data-ord-act="print-slip" data-order-id="${ord.orderId}">전표출력</button>
+          <button type="button" class="ao-util-btn" data-ord-act="pickup-talk" data-order-id="${ord.orderId}" ${isCanceledOrder ? 'disabled' : ''}>픽업톡</button>
+        </div>
 
-        <!-- 3단: 품목 피킹 리스트 + 하단 처리 버튼 -->
+        ${ord.memo ? `<div style="font-size:12px;color:#44403c;background:#faf9f5;padding:6px 8px;border-radius:7px;margin-bottom:8px;">요청: ${ord.memo}</div>` : ''}
+
         <div class="ao-items-box">
           <div class="ao-items-summary">
-            <span>주문상품</span>
-            <span>총 ${totalQty}개</span>
+            <span>주문상품 (${totalQty}개)</span>
+            <span style="font-size:15px;font-weight:900;">${formatWon(totalAmt)}</span>
           </div>
           ${renderItemsListHtml(ord, isCanceledOrder, isCompletedOrder)}
         </div>
@@ -1832,7 +1764,7 @@ const AdminOrders = (() => {
       writeMap(META_STORAGE_KEY, map);
     }
 
-    const scope = btn.closest('.ao-control-strip, .order-info-value') || btn.parentElement;
+    const scope = btn.closest('.ao-tags-row, .order-info-value') || btn.parentElement;
     const labelSpan = scope?.querySelector('.prepay-status-label');
     if (labelSpan) {
       labelSpan.textContent = nextPaid ? '사전결제 완료' : '미결제';
@@ -1841,7 +1773,7 @@ const AdminOrders = (() => {
     if (chip) {
       chip.classList.toggle('is-paid', nextPaid);
     }
-    btn.textContent = nextPaid ? '미결제 전환' : '사전결제';
+    btn.textContent = nextPaid ? '미결제로 변경' : '사전결제';
     btn.classList.toggle('is-paid', nextPaid);
   }
 
