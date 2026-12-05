@@ -1905,6 +1905,7 @@ function renderCustomerGroupsHtml(orders) {
     }).join('');
 
     const custMemoText = ((metaMap[`cust_${grp.key}`] || {}).custMemo || '').trim();
+    const custPhoneText = String(grp.customerPhone || '').trim();
 
     return `
       <section class="ql-customer-group">
@@ -1916,8 +1917,13 @@ function renderCustomerGroupsHtml(orders) {
           <button type="button" class="ql-cust-memo-btn" data-ql-act="editCustMemo" data-ckey="${escapeHtml(grp.key)}">고객 메모</button>
         </div>
 
-        <div class="ql-cust-phone">${escapeHtml(grp.customerPhone || '-')}</div>
-        ${custMemoText ? `<div class="ql-cust-memo-text">메모: ${escapeHtml(custMemoText)}</div>` : ''}
+        ${custPhoneText ? `<div class="ql-cust-phone">${escapeHtml(custPhoneText)}</div>` : ''}
+        ${custMemoText ? `
+          <div class="ql-cust-memo-text" style="display:flex;align-items:flex-start;gap:6px;margin:6px 0 8px;padding:7px 10px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;color:#1e293b;font-family:inherit;font-size:12.5px;font-weight:500;line-height:1.45;word-break:break-word;">
+            <span style="flex-shrink:0;font-size:11px;font-weight:700;color:#475569;background:#e2e8f0;padding:1px 6px;border-radius:6px;line-height:1.4;">고객메모</span>
+            <span style="flex:1;color:#1e293b;">${escapeHtml(custMemoText)}</span>
+          </div>
+        ` : ''}
         <div class="ql-cust-pickup-line">
           <span class="ql-cust-pickup-date">${escapeHtml(shortPickup)}</span>
           <span>${escapeHtml(fullPickup)}</span>

@@ -1244,3 +1244,20 @@ body {
   transform: translateY(1px);
   background: #1a1512;
 }
+
+.ql-cust-memo-text {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 0 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #1e293b;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  word-break: break-word;
+}
