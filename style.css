@@ -1129,3 +1129,118 @@ body {
   letter-spacing: -0.01em;
   cursor: pointer;
 }
+
+/* 주문 완료 바텀시트/모달 고급 스타일 */
+#orderCompleteModal.hidden {
+  display: none !important;
+}
+
+#orderCompleteModal .order-complete-sheet {
+  background: linear-gradient(180deg, #fcfaf6 0%, #f6efe4 100%);
+  color: #261f1a;
+  border: 1px solid #e4d8c5;
+  border-radius: 24px 24px 0 0;
+  padding: 20px 20px 24px;
+  box-shadow: 0 -14px 36px rgba(34, 25, 18, 0.18);
+  overflow: hidden;
+}
+
+#orderCompleteModal .order-complete-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 0 14px;
+  border-bottom: 1px solid #eadfce;
+}
+
+#orderCompleteModal .order-complete-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#orderCompleteModal .order-complete-badge {
+  display: inline-block;
+  width: fit-content;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #ece0ce;
+  color: #6b5238;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+#orderCompleteModal .order-complete-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #241d18;
+}
+
+#orderCompleteModal .order-complete-close {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: #efe6d8;
+  color: #4d4034;
+  border: 1px solid #dfd2be;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+#orderCompleteModal .order-complete-body {
+  padding: 16px 0 18px;
+}
+
+#orderCompleteModal .order-complete-lead {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: #3a3027;
+}
+
+#orderCompleteModal .order-complete-summary-box {
+  background: #fffdf9;
+  border: 1px solid #e5d9c7;
+  border-radius: 14px;
+  padding: 13px 15px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+#orderCompleteModal .order-complete-sub {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #5c4b3b;
+  letter-spacing: -0.01em;
+}
+
+#orderCompleteModal .order-complete-footer {
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+#orderCompleteModal .order-complete-btn {
+  height: 50px;
+  border-radius: 14px;
+  background: #261f1a;
+  color: #fbf8f3;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  box-shadow: 0 6px 16px rgba(38, 31, 26, 0.22);
+}
+
+#orderCompleteModal .order-complete-btn:active {
+  transform: translateY(1px);
+  background: #1a1512;
+}

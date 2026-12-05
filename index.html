@@ -148,18 +148,25 @@
 
   <!-- 주문 완료 안내 모달 -->
   <div id="orderCompleteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card complete-modal-card">
-      <div class="modal-header">
-        <h2 class="modal-title">주문 안내</h2>
-        <button type="button" id="btnCloseCompleteModal" class="modal-close-btn">✕</button>
+    <div class="modal-card complete-modal-card order-complete-sheet">
+      <div class="modal-header order-complete-header">
+        <div class="order-complete-title-wrap">
+          <span class="order-complete-badge">ORDER CONFIRMED</span>
+          <h2 class="modal-title order-complete-title">주문 완료 안내</h2>
+        </div>
+        <button type="button" id="btnCloseCompleteModal" class="modal-close-btn order-complete-close" aria-label="닫기">✕</button>
       </div>
-      <div class="modal-body complete-modal-body">
-        <p class="complete-message">주문이 완료되었습니다.</p>
-        <p id="completeOrderSub" class="complete-sub"></p>
+
+      <div class="modal-body complete-modal-body order-complete-body">
+        <p class="complete-message order-complete-lead">주문이 정상적으로 접수되었습니다.</p>
+        <div class="order-complete-summary-box">
+          <p id="completeOrderSub" class="complete-sub order-complete-sub"></p>
+        </div>
       </div>
-      <div class="modal-footer">
-        <button type="button" id="btnConfirmOrderComplete" class="primary-order-btn full-btn">
-          확인
+
+      <div class="modal-footer order-complete-footer">
+        <button type="button" id="btnConfirmOrderComplete" class="primary-order-btn full-btn order-complete-btn">
+          주문내역 확인하기
         </button>
       </div>
     </div>
