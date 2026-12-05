@@ -2716,12 +2716,8 @@
             <h1>장날동천 돈가스 예약</h1>
             <div class="subtitle">정성을 다해 준비하는 프리미엄 수제 돈가스</div>
             <div style="margin-top: 12px;">
-                <button
-                    type="button"
-                    id="btnBackToGonggu"
-                    onclick="location.href='../index.html'"
-                    style="width: 100%; padding: 11px 14px; border-radius: 10px; border: 1px solid #d6c7ab; background: #fffaf0; color: #2c2116; font-size: 13.5px; font-weight: 700; cursor: pointer;"
-                >
+                <button type="button" id="btnBackToGonggu" onclick="location.href='../index.html'"
+                    style="width: 100%; padding: 11px 14px; border-radius: 10px; border: 1px solid #d6c7ab; background: #fffaf0; color: #2c2116; font-size: 13.5px; font-weight: 700; cursor: pointer;">
                     🛒 공동구매 상품 구매하러 가기
                 </button>
             </div>
@@ -5192,7 +5188,64 @@
 
         let isShowingKakaoGate = false;
 
+        function getGongguSharedUser() {
+            try {
+                const raw = localStorage.getItem('gonggu_user');
+                if (!raw) return null;
+                const u = JSON.parse(raw);
+                if (!u || (!u.id && !u.name && !u.nickname)) return null;
+
+                const cleanName = String(u.name || u.nickname || '단골고객').trim();
+                const cleanPhone = String(u.phone || '').trim();
+                const cleanId = String(u.id || `gonggu_${cleanName}`).trim();
+
+                return {
+                    id: cleanId,
+                    kakaoId: cleanId,
+                    provider: u.provider || 'kakao',
+                    name: cleanName,
+                    nickname: cleanName,
+                    phone: cleanPhone,
+                    phone4: cleanPhone.replace(/[^0-9]/g, '').slice(-4)
+                };
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function syncDonkasUserFromGonggu() {
+            const shared = getGongguSharedUser();
+            if (!shared) return null;
+
+            try {
+                if (typeof currentUser === 'object' && currentUser !== null) {
+                    currentUser.id = currentUser.id || shared.id;
+                    currentUser.name = currentUser.name || shared.name;
+                    currentUser.nickname = currentUser.nickname || shared.nickname;
+                    if (shared.phone) currentUser.phone = currentUser.phone || shared.phone;
+                }
+            } catch (e) { }
+
+            try {
+                if (window.KakaoAuthManager && typeof window.KakaoAuthManager === 'object') {
+                    window.KakaoAuthManager.user = window.KakaoAuthManager.user || shared;
+                    if (typeof window.KakaoAuthManager.isLoggedIn === 'function') {
+                        window.KakaoAuthManager.isLoggedIn = () => true;
+                    }
+                }
+            } catch (e) { }
+
+            const gate = document.getElementById('kakaoGateOverlay');
+            if (gate) gate.style.display = 'none';
+
+            return shared;
+        }
+
         function showKakaoGateOverlay(stepMode = "login", statusMessage = "") {
+            if (syncDonkasUserFromGonggu()) {
+                return;
+            }
+
             if (isShowingKakaoGate) return;
             isShowingKakaoGate = true;
             try {
@@ -5218,7 +5271,6 @@
                 isShowingKakaoGate = false;
             }
         }
-
         function hideKakaoGateOverlay() {
             const activeAuth = window.KakaoAuthManager || KakaoAuthManager;
             const sess = activeAuth && activeAuth.session ? activeAuth.session : {};
@@ -7809,7 +7861,7 @@
                 restoreScrollIfSafe();
             }
         }
-        
+
         function showClosedNoticeScreen() {
             setLoadingSkeletonVisible(false);
             const setDisplay = (id, val) => {

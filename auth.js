@@ -45,7 +45,7 @@ const Auth = {
   },
 
   // 공동구매 -> 돈가스 예약 이동 (로그인 되어 있으면 바로 이동, 아니면 로그인 후 돈가스 페이지로 이동)
-  goToDonkas(targetPath = 'donkas/index.html') {
+  goToDonkas(targetPath = 'donkas/') {
     const user = this.getUser();
     if (user) {
       location.href = targetPath;
@@ -55,7 +55,7 @@ const Auth = {
   },
 
   // 돈가스 예약 -> 공동구매 복귀 이동 (이미 로그인 상태이므로 바로 이동)
-  goToGonggu(targetPath = '../index.html') {
+  goToGonggu(targetPath = '../') {
     location.href = targetPath;
   },
 
