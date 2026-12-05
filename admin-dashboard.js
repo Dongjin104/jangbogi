@@ -175,7 +175,7 @@ window.AdminDashboard = (() => {
 
   function renderSalesLineSvg(points) {
     const w = 340;
-    const h = 132;
+    const h = 136;
     const padL = 42;
     const padR = 14;
     const padT = 14;
@@ -198,16 +198,16 @@ window.AdminDashboard = (() => {
         ${gridYs.map((gy, idx) => {
           const tickAmt = Math.round((maxVal * (1 - idx * 0.5)) / 10000);
           return `
-            <line x1="${padL}" y1="${gy.toFixed(1)}" x2="${w - padR}" y2="${gy.toFixed(1)}" stroke="#e7e5e4" stroke-dasharray="3 3" />
-            <text x="${padL - 6}" y="${(gy + 3).toFixed(1)}" text-anchor="end" font-size="9" fill="#78716c">${tickAmt}만</text>
+            <line x1="${padL}" y1="${gy.toFixed(1)}" x2="${w - padR}" y2="${gy.toFixed(1)}" stroke="#e2e8f0" stroke-dasharray="3 3" />
+            <text x="${padL - 6}" y="${(gy + 3).toFixed(1)}" text-anchor="end" font-size="9" fill="#64748b">${tickAmt}만</text>
           `;
         }).join('')}
-        <polyline fill="none" stroke="#18181b" stroke-width="2.2" points="${polylinePts}" />
+        <polyline fill="none" stroke="#0f766e" stroke-width="2.4" points="${polylinePts}" />
         ${coords.map((c) => `
-          <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.2" fill="#d97706" />
+          <circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.3" fill="#0f766e" />
         `).join('')}
         ${coords.filter((_, i) => i % Math.max(1, Math.floor(coords.length / 6)) === 0 || i === coords.length - 1).map((c) => `
-          <text x="${c.x.toFixed(1)}" y="${h - 5}" text-anchor="middle" font-size="9" fill="#78716c">${c.label}</text>
+          <text x="${c.x.toFixed(1)}" y="${h - 5}" text-anchor="middle" font-size="9" fill="#64748b">${c.label}</text>
         `).join('')}
       </svg>
     `;
@@ -215,7 +215,7 @@ window.AdminDashboard = (() => {
 
   function renderOrderBarSvg(points) {
     const w = 340;
-    const h = 132;
+    const h = 136;
     const padL = 32;
     const padR = 14;
     const padT = 14;
@@ -224,28 +224,28 @@ window.AdminDashboard = (() => {
     const plotH = h - padT - padB;
     const maxCount = Math.max(5, ...points.map((p) => p.count));
     const slotW = plotW / Math.max(1, points.length);
-    const barW = Math.max(6, Math.min(18, slotW * 0.55));
+    const barW = Math.max(6, Math.min(18, slotW * 0.56));
 
     return `
       <svg viewBox="0 0 ${w} ${h}" style="width:100%; height:auto; display:block; overflow:visible;">
-        <line x1="${padL}" y1="${padT}" x2="${w - padR}" y2="${padT}" stroke="#e7e5e4" stroke-dasharray="3 3" />
-        <line x1="${padL}" y1="${padT + plotH / 2}" x2="${w - padR}" y2="${padT + plotH / 2}" stroke="#e7e5e4" stroke-dasharray="3 3" />
-        <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="#d6d3d1" />
-        <text x="${padL - 6}" y="${padT + 3}" text-anchor="end" font-size="9" fill="#78716c">${maxCount}</text>
-        <text x="${padL - 6}" y="${padT + plotH / 2 + 3}" text-anchor="end" font-size="9" fill="#78716c">${Math.round(maxCount / 2)}</text>
-        <text x="${padL - 6}" y="${padT + plotH + 3}" text-anchor="end" font-size="9" fill="#78716c">0</text>
+        <line x1="${padL}" y1="${padT}" x2="${w - padR}" y2="${padT}" stroke="#e2e8f0" stroke-dasharray="3 3" />
+        <line x1="${padL}" y1="${padT + plotH / 2}" x2="${w - padR}" y2="${padT + plotH / 2}" stroke="#e2e8f0" stroke-dasharray="3 3" />
+        <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="#cbd5e1" />
+        <text x="${padL - 6}" y="${padT + 3}" text-anchor="end" font-size="9" fill="#64748b">${maxCount}</text>
+        <text x="${padL - 6}" y="${padT + plotH / 2 + 3}" text-anchor="end" font-size="9" fill="#64748b">${Math.round(maxCount / 2)}</text>
+        <text x="${padL - 6}" y="${padT + plotH + 3}" text-anchor="end" font-size="9" fill="#64748b">0</text>
         ${points.map((p, idx) => {
           const bh = (Number(p.count || 0) / maxCount) * plotH;
           const x = padL + idx * slotW + (slotW - barW) / 2;
           const y = padT + plotH - bh;
           return `
-            <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, bh).toFixed(1)}" rx="2" fill="#57534e" />
+            <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, bh).toFixed(1)}" rx="3" fill="#0f172a" />
           `;
         }).join('')}
         ${points.filter((_, i) => i % Math.max(1, Math.floor(points.length / 6)) === 0 || i === points.length - 1).map((p) => {
           const origIdx = points.indexOf(p);
           const cx = padL + origIdx * slotW + slotW / 2;
-          return `<text x="${cx.toFixed(1)}" y="${h - 5}" text-anchor="middle" font-size="9" fill="#78716c">${p.label}</text>`;
+          return `<text x="${cx.toFixed(1)}" y="${h - 5}" text-anchor="middle" font-size="9" fill="#64748b">${p.label}</text>`;
         }).join('')}
       </svg>
     `;
@@ -317,299 +317,268 @@ window.AdminDashboard = (() => {
     style.id = 'adminDashboardStyles';
     style.textContent = `
       #view-dashboard.dash-active { display: block !important; visibility: visible !important; opacity: 1 !important; width: 100% !important; }
-      .at-canvas {
-        padding: 16px 14px 44px;
+      .d2-shell {
+        padding: 14px 14px 40px;
         display: flex;
         flex-direction: column;
-        gap: 14px;
-        background: #f7f6f2;
+        gap: 12px;
+        background: #f1f5f9;
         min-height: 75vh;
         box-sizing: border-box;
-        color: #18181b;
+        color: #0f172a;
         font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Noto Sans KR", sans-serif;
       }
 
-      /* 에디토리얼 헤드 + 오늘 매출 포커스 */
-      .at-hero {
-        background: #ffffff;
-        border: 1px solid #e7e5e4;
-        border-left: 4px solid #18181b;
-        border-radius: 14px;
-        padding: 15px;
+      .d2-topbar {
+        background: #0f172a;
+        color: #ffffff;
+        border-radius: 16px;
+        padding: 14px;
         display: flex;
         flex-direction: column;
         gap: 12px;
       }
-      .at-hero-top {
+      .d2-topbar-head {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
       }
-      .at-eyebrow {
+      .d2-brand-group { display: flex; align-items: center; gap: 8px; }
+      .d2-title { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
+      .d2-date-chip {
         font-size: 11px;
         font-weight: 700;
-        color: #78716c;
-        letter-spacing: 0.02em;
+        color: #99f6e4;
+        background: rgba(15, 118, 110, 0.28);
+        border: 1px solid rgba(94, 234, 212, 0.3);
+        padding: 3px 8px;
+        border-radius: 999px;
       }
-      .at-heading {
-        margin: 2px 0 0;
-        font-size: 19px;
-        font-weight: 800;
-        color: #18181b;
-        letter-spacing: -0.02em;
-      }
-      .at-help-btn {
-        background: #fafaf9;
-        border: 1px solid #d6d3d1;
-        color: #44403c;
+      .d2-guide-btn {
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        color: #f8fafc;
         border-radius: 8px;
         padding: 5px 10px;
         font-size: 11px;
         font-weight: 700;
         cursor: pointer;
       }
-      .at-hero-main {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 10px;
-        padding-bottom: 10px;
-        border-bottom: 1px solid #f5f5f4;
-      }
-      .at-sales-big {
-        font-size: 24px;
-        font-weight: 900;
-        color: #18181b;
-        letter-spacing: -0.03em;
-        cursor: pointer;
-      }
-      .at-sales-tag {
-        font-size: 11px;
-        font-weight: 700;
-        color: #b45309;
-        background: #fef3c7;
-        padding: 3px 8px;
-        border-radius: 6px;
-      }
-      .at-mini-stats {
+      .d2-pulse-strip {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 8px;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
       }
-      .at-mini-box {
-        background: #fafaf9;
-        border: 1px solid #efece8;
-        border-radius: 10px;
-        padding: 8px 10px;
+      .d2-pulse-cell {
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 11px;
+        padding: 8px 8px;
         text-align: left;
         cursor: pointer;
+        color: #ffffff;
+        transition: background 0.14s ease;
       }
-      .at-mini-k { font-size: 11px; color: #78716c; font-weight: 600; }
-      .at-mini-v { font-size: 14px; font-weight: 800; color: #18181b; margin-top: 2px; }
-      .at-mini-v.warn { color: #b45309; }
+      .d2-pulse-cell:hover { background: rgba(255, 255, 255, 0.12); }
+      .d2-pulse-k { font-size: 10px; color: #94a3b8; font-weight: 600; margin-bottom: 3px; }
+      .d2-pulse-v { font-size: 13px; font-weight: 800; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .d2-pulse-v.alert { color: #fcd34d; }
+      .d2-pulse-v.mint { color: #5eead4; }
 
-      /* 언더라인 탭 바 */
-      .at-tabs {
-        display: flex;
-        border-bottom: 1px solid #e7e5e4;
+      .d2-tab-bar {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
         gap: 4px;
+        background: #e2e8f0;
+        padding: 4px;
+        border-radius: 12px;
       }
-      .at-tab {
-        flex: 1;
-        background: transparent;
+      .d2-tab-btn {
         border: none;
-        border-bottom: 2px solid transparent;
-        padding: 10px 6px;
+        background: transparent;
+        color: #475569;
+        height: 36px;
+        border-radius: 9px;
         font-size: 13px;
-        font-weight: 700;
-        color: #78716c;
-        cursor: pointer;
-        transition: color 0.14s ease, border-color 0.14s ease;
-      }
-      .at-tab.active {
-        color: #18181b;
-        border-bottom-color: #18181b;
         font-weight: 800;
+        cursor: pointer;
+        transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+      }
+      .d2-tab-btn.active {
+        background: #ffffff;
+        color: #0f172a;
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
       }
 
-      .at-pane {
+      .d2-tab-pane {
         display: none;
         flex-direction: column;
-        gap: 14px;
+        gap: 12px;
       }
-      .at-pane.active {
+      .d2-tab-pane.active {
         display: flex;
       }
 
-      .at-block {
+      .d2-panel {
         background: #ffffff;
-        border: 1px solid #e7e5e4;
-        border-radius: 14px;
+        border: 1px solid #e2e8f0;
+        border-radius: 16px;
         padding: 14px;
         display: flex;
         flex-direction: column;
         gap: 10px;
       }
-      .at-block-head {
+      .d2-panel-head {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
       }
-      .at-block-title {
-        margin: 0;
-        font-size: 14px;
-        font-weight: 800;
-        color: #18181b;
-      }
-      .at-text-link {
-        background: none;
+      .d2-panel-title { margin: 0; font-size: 14px; font-weight: 800; color: #0f172a; }
+      .d2-link-btn {
         border: none;
-        color: #57534e;
+        background: transparent;
+        color: #0f766e;
         font-size: 12px;
-        font-weight: 700;
+        font-weight: 800;
         cursor: pointer;
         padding: 2px 4px;
       }
-      .at-text-link:hover { color: #18181b; }
 
-      /* 3열 메뉴 매트릭스 */
-      .at-menu-grid {
+      .d2-nav-grid {
         display: grid;
         grid-template-columns: repeat(3, 1fr);
         gap: 6px;
       }
-      .at-menu-btn {
-        background: #fafaf9;
-        border: 1px solid #e7e5e4;
-        border-radius: 9px;
-        padding: 9px 6px;
+      .d2-nav-tile {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 10px 6px;
         font-size: 12px;
         font-weight: 700;
-        color: #292524;
+        color: #1e293b;
         cursor: pointer;
+        text-align: center;
       }
-      .at-menu-btn:hover {
-        background: #18181b;
-        border-color: #18181b;
+      .d2-nav-tile:hover {
+        background: #0f172a;
+        border-color: #0f172a;
         color: #ffffff;
       }
 
-      /* 리스트 스트립 */
-      .at-list-row {
+      .d2-row-item {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 10px;
-        padding: 10px 0;
-        border-top: 1px solid #f5f5f4;
+        padding: 10px 12px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
       }
-      .at-list-row:first-of-type {
-        border-top: none;
-        padding-top: 2px;
-      }
-      .at-row-left { min-width: 0; flex: 1; }
-      .at-row-top { display: flex; align-items: center; gap: 6px; }
-      .at-row-name {
+      .d2-row-main { min-width: 0; flex: 1; }
+      .d2-row-title-line { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; }
+      .d2-row-title {
         font-size: 13px;
         font-weight: 800;
-        color: #18181b;
+        color: #0f172a;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      .at-badge {
+      .d2-row-sub {
+        font-size: 12px;
+        color: #64748b;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .d2-dday {
         flex-shrink: 0;
         font-size: 10px;
         font-weight: 800;
-        color: #92400e;
-        background: #fef3c7;
-        padding: 2px 6px;
-        border-radius: 5px;
+        color: #0f766e;
+        background: #f0fdfa;
+        border: 1px solid #99f6e4;
+        padding: 2px 7px;
+        border-radius: 999px;
       }
-      .at-row-desc {
-        font-size: 12px;
-        color: #78716c;
-        margin-top: 2px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .at-row-actions { display: flex; gap: 5px; flex-shrink: 0; }
-      .at-act-btn {
-        height: 29px;
+      .d2-row-actions { display: flex; gap: 5px; flex-shrink: 0; }
+      .d2-mini-btn {
+        height: 30px;
         padding: 0 9px;
-        border-radius: 7px;
+        border-radius: 8px;
         font-size: 11px;
-        font-weight: 700;
+        font-weight: 800;
         cursor: pointer;
       }
-      .at-act-btn.light {
+      .d2-mini-btn.ghost {
         background: #ffffff;
-        border: 1px solid #d6d3d1;
-        color: #292524;
+        border: 1px solid #cbd5e1;
+        color: #0f172a;
       }
-      .at-act-btn.dark {
-        background: #18181b;
-        border: 1px solid #18181b;
+      .d2-mini-btn.dark {
+        background: #0f172a;
+        border: 1px solid #0f172a;
         color: #ffffff;
       }
-      .at-row-meta { text-align: right; flex-shrink: 0; }
-      .at-row-price { font-size: 13px; font-weight: 800; color: #18181b; }
-      .at-row-date { font-size: 11px; color: #a8a29e; margin-top: 2px; }
+      .d2-row-right { text-align: right; flex-shrink: 0; }
+      .d2-row-amt { font-size: 13px; font-weight: 800; color: #0f172a; }
+      .d2-row-time { font-size: 11px; color: #64748b; margin-top: 2px; }
 
-      /* 월간 집계 */
-      .at-month-grid {
+      .d2-metric-grid {
         display: grid;
         grid-template-columns: repeat(2, 1fr);
         gap: 8px;
       }
-      .at-month-cell {
-        background: #fafaf9;
-        border: 1px solid #efece8;
-        border-radius: 10px;
-        padding: 10px 12px;
+      .d2-metric-box {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 11px 12px;
       }
-      .at-month-k { font-size: 11px; color: #78716c; font-weight: 600; }
-      .at-month-v { font-size: 15px; font-weight: 800; color: #18181b; margin-top: 3px; }
-
-      .at-period-group { display: flex; gap: 4px; }
-      .at-period-btn {
-        border: 1px solid #d6d3d1;
+      .d2-metric-k { font-size: 11px; color: #64748b; font-weight: 700; margin-bottom: 4px; }
+      .d2-metric-v { font-size: 15px; font-weight: 800; color: #0f172a; }
+      .d2-period-pills { display: flex; gap: 4px; }
+      .d2-pill-btn {
+        border: 1px solid #cbd5e1;
         background: #ffffff;
-        color: #57534e;
-        border-radius: 7px;
-        padding: 4px 8px;
+        color: #334155;
+        border-radius: 8px;
+        padding: 4px 9px;
         font-size: 11px;
-        font-weight: 700;
+        font-weight: 800;
         cursor: pointer;
       }
-      .at-period-btn.active {
-        background: #18181b;
-        border-color: #18181b;
+      .d2-pill-btn.active {
+        background: #0f172a;
+        border-color: #0f172a;
         color: #ffffff;
       }
-      .at-chart-title { font-size: 12px; font-weight: 800; color: #44403c; margin: 4px 0 2px; }
+      .d2-chart-label { font-size: 12px; font-weight: 800; margin: 6px 0 4px; }
+      .d2-chart-label.teal { color: #0f766e; }
+      .d2-chart-label.slate { color: #0f172a; }
 
-      .at-primary-btn {
+      .d2-cta-btn {
         width: 100%;
         height: 42px;
-        border-radius: 11px;
-        border: 1px solid #18181b;
-        background: #18181b;
+        border-radius: 12px;
+        border: 1px solid #0f172a;
+        background: #0f172a;
         color: #ffffff;
         font-size: 13px;
         font-weight: 800;
         cursor: pointer;
       }
-      .at-primary-btn:hover { background: #27272a; }
-      .at-foot {
+      .d2-footer {
         text-align: center;
-        color: #a8a29e;
+        color: #94a3b8;
         font-size: 11px;
         line-height: 1.5;
-        padding-top: 2px;
+        padding-top: 4px;
       }
     `;
     document.head.appendChild(style);
@@ -657,81 +626,81 @@ window.AdminDashboard = (() => {
       const trendPoints = buildTrendSeries(orders, trendPeriod);
       const recentOrders = orders.slice(0, 6);
 
-      const heroHtml = `
-        <div class="at-hero">
-          <div class="at-hero-top">
-            <div>
-              <div class="at-eyebrow">${monthKey} · 매장 운영 현황</div>
-              <h2 class="at-heading">오늘 매출</h2>
+      const topBarHtml = `
+        <div class="d2-topbar">
+          <div class="d2-topbar-head">
+            <div class="d2-brand-group">
+              <h2 class="d2-title">운영 콘솔</h2>
+              <span class="d2-date-chip">${monthKey} 실시간</span>
             </div>
-            <button type="button" id="btnDashGuide" class="at-help-btn">도움말</button>
+            <button type="button" id="btnDashGuide" class="d2-guide-btn">도움말</button>
           </div>
-          <div class="at-hero-main">
-            <span class="at-sales-big" data-dash-nav="orders">${won(todaySales)}</span>
-            <span class="at-sales-tag">취소 제외</span>
-          </div>
-          <div class="at-mini-stats">
-            <button type="button" class="at-mini-box" data-dash-nav="orders">
-              <div class="at-mini-k">오늘 주문</div>
-              <div class="at-mini-v">${todayOrdersCount}건</div>
+          <div class="d2-pulse-strip">
+            <button type="button" class="d2-pulse-cell" data-dash-nav="orders">
+              <div class="d2-pulse-k">오늘 주문</div>
+              <div class="d2-pulse-v">${todayOrdersCount}건</div>
             </button>
-            <button type="button" class="at-mini-box" data-dash-nav="orders">
-              <div class="at-mini-k">미처리</div>
-              <div class="at-mini-v warn">${todayUnprocessed}건</div>
+            <button type="button" class="d2-pulse-cell" data-dash-nav="orders">
+              <div class="d2-pulse-k">오늘 매출</div>
+              <div class="d2-pulse-v mint">${won(todaySales)}</div>
             </button>
-            <button type="button" class="at-mini-box" data-dash-nav="campaigns">
-              <div class="at-mini-k">진행 행사</div>
-              <div class="at-mini-v">${campaigns.length}개</div>
+            <button type="button" class="d2-pulse-cell" data-dash-nav="orders">
+              <div class="d2-pulse-k">미처리</div>
+              <div class="d2-pulse-v alert">${todayUnprocessed}건</div>
+            </button>
+            <button type="button" class="d2-pulse-cell" data-dash-nav="campaigns">
+              <div class="d2-pulse-k">진행 행사</div>
+              <div class="d2-pulse-v">${campaigns.length}개</div>
             </button>
           </div>
         </div>
       `;
 
       const tabBarHtml = `
-        <div class="at-tabs" role="tablist">
-          <button type="button" class="at-tab ${activeTab === 'ops' ? 'active' : ''}" data-d2-tab="ops">오늘 운영</button>
-          <button type="button" class="at-tab ${activeTab === 'sales' ? 'active' : ''}" data-d2-tab="sales">매출·추이</button>
-          <button type="button" class="at-tab ${activeTab === 'activity' ? 'active' : ''}" data-d2-tab="activity">행사·주문</button>
+        <div class="d2-tab-bar" role="tablist">
+          <button type="button" class="d2-tab-btn ${activeTab === 'ops' ? 'active' : ''}" data-d2-tab="ops">오늘 운영</button>
+          <button type="button" class="d2-tab-btn ${activeTab === 'sales' ? 'active' : ''}" data-d2-tab="sales">매출·추이</button>
+          <button type="button" class="d2-tab-btn ${activeTab === 'activity' ? 'active' : ''}" data-d2-tab="activity">행사·주문</button>
         </div>
       `;
 
       const quickNavHtml = `
-        <div class="at-block">
-          <div class="at-block-head">
-            <h3 class="at-block-title">메뉴 바로가기</h3>
+        <div class="d2-panel">
+          <div class="d2-panel-head">
+            <h3 class="d2-panel-title">메뉴 바로가기</h3>
           </div>
-          <div class="at-menu-grid">
-            <button type="button" class="at-menu-btn" data-dash-nav="orders">실시간주문</button>
-            <button type="button" class="at-menu-btn" data-dash-nav="campaigns">행사 관리</button>
-            <button type="button" class="at-menu-btn" data-dash-nav="orders">주문 관리</button>
-            <button type="button" class="at-menu-btn" data-dash-nav="products">상품 관리</button>
-            <button type="button" class="at-menu-btn" data-dash-nav="category">카테고리</button>
-            <button type="button" class="at-menu-btn" data-dash-nav="phrases">판매문구</button>
-            <button type="button" class="at-menu-btn" data-dash-nav="notices">공지사항</button>
-            <button type="button" class="at-menu-btn" data-dash-nav="billings">요금</button>
-            <button type="button" class="at-menu-btn" data-dash-nav="settings">설정</button>
+          <div class="d2-nav-grid">
+            <button type="button" class="d2-nav-tile" data-dash-nav="orders">실시간주문</button>
+            <button type="button" class="d2-nav-tile" data-dash-nav="campaigns">행사 관리</button>
+            <button type="button" class="d2-nav-tile" data-dash-nav="orders">주문 관리</button>
+            <button type="button" class="d2-nav-tile" data-dash-nav="products">상품 관리</button>
+            <button type="button" class="d2-nav-tile" data-dash-nav="category">카테고리</button>
+            <button type="button" class="d2-nav-tile" data-dash-nav="phrases">판매문구</button>
+            <button type="button" class="d2-nav-tile" data-dash-nav="notices">공지사항</button>
+            <button type="button" class="d2-nav-tile" data-dash-nav="billings">요금</button>
+            <button type="button" class="d2-nav-tile" data-dash-nav="settings">설정</button>
           </div>
         </div>
       `;
 
       const campaignListHtml = `
-        <div class="at-block">
-          <div class="at-block-head">
-            <h3 class="at-block-title">진행중 행사</h3>
-            <button type="button" class="at-text-link" data-dash-nav="campaigns">전체 보기 →</button>
+        <div class="d2-panel">
+          <div class="d2-panel-head">
+            <h3 class="d2-panel-title">진행중 행사</h3>
+            <button type="button" class="d2-link-btn" data-dash-nav="campaigns">전체 보기 →</button>
           </div>
           ${campaigns.map((c) => `
-            <div class="at-list-row">
-              <div class="at-row-left">
-                <div class="at-row-top">
-                  <span class="at-badge">${c.dDayText}</span>
-                  <span class="at-row-name">${c.name}</span>
+            <div class="d2-row-item">
+              <div class="d2-row-main">
+                <div class="d2-row-title-line">
+                  <span class="d2-dday">${c.dDayText}</span>
+                  <span class="d2-row-title">${c.name}</span>
                 </div>
-                <div class="at-row-desc">${c.orderCount}건 · ${won(c.amount)}</div>
+                <div class="d2-row-sub">${c.orderCount}건 · ${won(c.amount)}</div>
               </div>
-              <div class="at-row-actions">
-                <button type="button" class="at-act-btn light" data-copy-url="${c.url}">복사</button>
-                <button type="button" class="at-act-btn dark" data-dash-nav="campaigns">이동</button>
+              <div class="d2-row-actions">
+                <button type="button" class="d2-mini-btn ghost" data-copy-url="${c.url}">복사</button>
+                <button type="button" class="d2-mini-btn dark" data-dash-nav="campaigns">이동</button>
               </div>
             </div>
           `).join('')}
@@ -739,24 +708,24 @@ window.AdminDashboard = (() => {
       `;
 
       const recentOrderListHtml = `
-        <div class="at-block">
-          <div class="at-block-head">
-            <h3 class="at-block-title">최근 주문</h3>
-            <button type="button" class="at-text-link" data-dash-nav="orders">주문 관리 →</button>
+        <div class="d2-panel">
+          <div class="d2-panel-head">
+            <h3 class="d2-panel-title">최근 주문</h3>
+            <button type="button" class="d2-link-btn" data-dash-nav="orders">주문 관리 →</button>
           </div>
           ${recentOrders.length === 0
-            ? `<div class="at-row-desc" style="text-align:center; padding:10px 0;">최근 주문 내역이 없습니다.</div>`
+            ? `<div class="d2-row-sub" style="text-align:center; padding:12px 0;">최근 주문 내역이 없습니다.</div>`
             : recentOrders.map((o) => `
-              <div class="at-list-row">
-                <div class="at-row-left">
-                  <div class="at-row-top">
-                    <span class="at-row-name">${(o && o.customerName) || '고객'}</span>
+              <div class="d2-row-item">
+                <div class="d2-row-main">
+                  <div class="d2-row-title-line">
+                    <span class="d2-row-title">${(o && o.customerName) || '고객'}</span>
                   </div>
-                  <div class="at-row-desc">${getOrderItemsText(o)}</div>
+                  <div class="d2-row-sub">${getOrderItemsText(o)}</div>
                 </div>
-                <div class="at-row-meta">
-                  <div class="at-row-price">${won(isCanceledOrder(o) ? 0 : (o && o.totalPrice))}</div>
-                  <div class="at-row-date">${toShortDotDate(o && o.createdAt)}</div>
+                <div class="d2-row-right">
+                  <div class="d2-row-amt">${won(isCanceledOrder(o) ? 0 : (o && o.totalPrice))}</div>
+                  <div class="d2-row-time">${toShortDotDate(o && o.createdAt)}</div>
                 </div>
               </div>
             `).join('')}
@@ -764,65 +733,65 @@ window.AdminDashboard = (() => {
       `;
 
       const salesBlockHtml = `
-        <div class="at-block">
-          <div class="at-block-head">
-            <h3 class="at-block-title">이번 달 집계 (${monthKey})</h3>
+        <div class="d2-panel">
+          <div class="d2-panel-head">
+            <h3 class="d2-panel-title">이번 달 집계 (${monthKey})</h3>
           </div>
-          <div class="at-month-grid">
-            <div class="at-month-cell">
-              <div class="at-month-k">총 매출</div>
-              <div class="at-month-v">${won(monthSales)}</div>
+          <div class="d2-metric-grid">
+            <div class="d2-metric-box">
+              <div class="d2-metric-k">총 매출</div>
+              <div class="d2-metric-v">${won(monthSales)}</div>
             </div>
-            <div class="at-month-cell">
-              <div class="at-month-k">총 주문</div>
-              <div class="at-month-v">${monthOrderCount}건</div>
+            <div class="d2-metric-box">
+              <div class="d2-metric-k">총 주문</div>
+              <div class="d2-metric-v">${monthOrderCount}건</div>
             </div>
-            <div class="at-month-cell">
-              <div class="at-month-k">평균 단가</div>
-              <div class="at-month-v">${won(avgOrderPrice)}</div>
+            <div class="d2-metric-box">
+              <div class="d2-metric-k">평균 단가</div>
+              <div class="d2-metric-v">${won(avgOrderPrice)}</div>
             </div>
-            <div class="at-month-cell">
-              <div class="at-month-k">취소 건수</div>
-              <div class="at-month-v">${monthCanceled.length}건</div>
+            <div class="d2-metric-box">
+              <div class="d2-metric-k">취소 건수</div>
+              <div class="d2-metric-v">${monthCanceled.length}건</div>
             </div>
           </div>
         </div>
 
-        <div class="at-block">
-          <div class="at-block-head">
-            <h3 class="at-block-title">매출·주문 추이</h3>
-            <div class="at-period-group">
-              <button type="button" class="at-period-btn ${trendPeriod === 'daily' ? 'active' : ''}" data-period="daily">일별</button>
-              <button type="button" class="at-period-btn ${trendPeriod === 'weekly' ? 'active' : ''}" data-period="weekly">주별</button>
-              <button type="button" class="at-period-btn ${trendPeriod === 'monthly' ? 'active' : ''}" data-period="monthly">월별</button>
+        <div class="d2-panel">
+          <div class="d2-panel-head">
+            <h3 class="d2-panel-title">매출·주문 추이</h3>
+            <div class="d2-period-pills">
+              <button type="button" class="d2-pill-btn ${trendPeriod === 'daily' ? 'active' : ''}" data-period="daily">일별</button>
+              <button type="button" class="d2-pill-btn ${trendPeriod === 'weekly' ? 'active' : ''}" data-period="weekly">주별</button>
+              <button type="button" class="d2-pill-btn ${trendPeriod === 'monthly' ? 'active' : ''}" data-period="monthly">월별</button>
             </div>
           </div>
-          <div class="at-chart-title">매출 추이</div>
+          <div class="d2-chart-label teal">매출 추이</div>
           ${renderSalesLineSvg(trendPoints)}
-          <div class="at-chart-title">주문 건수</div>
+          <div class="d2-chart-label slate">주문 건수</div>
           ${renderOrderBarSvg(trendPoints)}
         </div>
       `;
 
       container.innerHTML = `
-        <div class="at-canvas">
-          ${heroHtml}
+        <div class="d2-shell">
+          ${topBarHtml}
           ${tabBarHtml}
-          <div class="at-pane ${activeTab === 'ops' ? 'active' : ''}" data-d2-pane="ops">
+          <div class="d2-tab-pane ${activeTab === 'ops' ? 'active' : ''}" data-d2-pane="ops">
+            ${quickNavHtml}
             ${campaignListHtml}
             ${recentOrderListHtml}
-            ${quickNavHtml}
           </div>
-          <div class="at-pane ${activeTab === 'sales' ? 'active' : ''}" data-d2-pane="sales">
+          <div class="d2-tab-pane ${activeTab === 'sales' ? 'active' : ''}" data-d2-pane="sales">
             ${salesBlockHtml}
           </div>
-          <div class="at-pane ${activeTab === 'activity' ? 'active' : ''}" data-d2-pane="activity">
+          <div class="d2-tab-pane ${activeTab === 'activity' ? 'active' : ''}" data-d2-pane="activity">
             ${campaignListHtml}
             ${recentOrderListHtml}
           </div>
-          <button type="button" class="at-primary-btn" data-dash-nav="orders">전체 주문 화면 열기</button>
-          <div class="at-foot">
-            <div>매장 운영 현황 · 실시간 주문 및 행사 요약</div>
+          <button type="button" class="d2-cta-btn" data-dash-nav="orders">전체 주문 화면 열기</button>
+          <div class="d2-footer">
+            <div>매장 운영 콘솔 · 실시간 주문/행사 현황</div>
             <div>Copyright © 2026 All Rights Reserved.</div>
           </div>
         </div>
@@ -858,11 +827,11 @@ window.AdminDashboard = (() => {
         e.stopPropagation();
         if (window.UI && typeof UI.alert === 'function') {
           UI.alert({
-            title: '운영 현황 안내',
-            message: '상단에서 오늘 매출과 주문/미처리/행사 현황을 확인하고, 탭으로 오늘 운영·매출 추이·행사/주문을 전환할 수 있습니다.'
+            title: '운영 콘솔 안내',
+            message: '상단 요약 바에서 오늘 주문·매출·미처리·행사 수를 확인하고, 탭으로 오늘 운영 / 매출·추이 / 행사·주문을 전환할 수 있습니다.'
           });
         } else if (window.UI && typeof UI.toast === 'function') {
-          UI.toast('상단 요약과 탭으로 운영 현황과 매출 추이를 확인할 수 있습니다.', 'info');
+          UI.toast('상단 요약과 탭으로 운영 현황·매출 추이·행사/주문을 전환할 수 있습니다.', 'info');
         }
       });
 
@@ -901,7 +870,7 @@ window.AdminDashboard = (() => {
   function init() {
     render();
     setTimeout(() => {
-      if (!document.querySelector('#view-dashboard .at-canvas')) {
+      if (!document.querySelector('#view-dashboard .d2-shell')) {
         render();
       } else {
         ensureDashboardContainer();
