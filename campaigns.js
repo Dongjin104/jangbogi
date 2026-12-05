@@ -91,33 +91,38 @@
     const computedSoldOut = Boolean(prod.soldOut) || (!prod.unlimitedStock && Math.max(0, Number(prod.stock || 0) - Number(prod.sold || 0)) <= 0);
     prod.soldOut = computedSoldOut;
 
-    return await callCampaignApi({
-      action: "saveCampaignProduct",
-      campaignId,
-      product: {
-        id: prod.id,
+    try {
+      return await callCampaignApi({
+        action: "saveCampaignProduct",
         campaignId,
-        name: prod.name,
-        category: prod.category || "오늘공구",
-        price: Number(prod.price || 0),
-        stock: Number(prod.stock || 0),
-        unlimitedStock: Boolean(prod.unlimitedStock),
-        sold: Number(prod.sold || 0),
-        pending: Number(prod.pending || 0),
-        hidden: Boolean(prod.hidden),
-        soldOut: computedSoldOut,
-        image: prod.image || DEFAULT_IMG,
-        options,
-        optionDetails,
-        quantityDiscounts: Array.isArray(prod.quantityDiscounts) ? prod.quantityDiscounts : [],
-        promos: Array.isArray(prod.promos) ? prod.promos : [],
-        maxOrderQty: prod.maxOrderQty ?? null,
-        taxType: prod.taxType || "TAXABLE",
-        pitch: prod.pitch || "",
-        memo: prod.memo || "",
-        detailHtml: prod.detailHtml || ""
-      }
-    });
+        product: {
+          id: prod.id,
+          campaignId,
+          name: prod.name,
+          category: prod.category || "오늘공구",
+          price: Number(prod.price || 0),
+          stock: Number(prod.stock || 0),
+          unlimitedStock: Boolean(prod.unlimitedStock),
+          sold: Number(prod.sold || 0),
+          pending: Number(prod.pending || 0),
+          hidden: Boolean(prod.hidden),
+          soldOut: computedSoldOut,
+          image: prod.image || DEFAULT_IMG,
+          options,
+          optionDetails,
+          quantityDiscounts: Array.isArray(prod.quantityDiscounts) ? prod.quantityDiscounts : [],
+          promos: Array.isArray(prod.promos) ? prod.promos : [],
+          maxOrderQty: prod.maxOrderQty ?? null,
+          taxType: prod.taxType || "TAXABLE",
+          pitch: prod.pitch || "",
+          memo: prod.memo || "",
+          detailHtml: prod.detailHtml || ""
+        }
+      });
+    } catch (err) {
+      console.warn("상품 시트 동기화 안내:", err);
+      return null;
+    }
   }
 
   async function deleteProductFromSheet(campaignId, productId) {
