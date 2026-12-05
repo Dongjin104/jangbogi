@@ -2223,10 +2223,10 @@
     bindEvents();
     currentPage = 1;
     showView("list");
-    if ($("camp-list-body")) {
-      $("camp-list-body").innerHTML = `<div class="camp-empty-box">행사 목록을 불러오는 중입니다...</div>`;
-    }
+    isLoadingCampaigns = true;
+    renderCampaignList();
     await fetchCampaignsFromSheet();
+    isLoadingCampaigns = false;
     renderCampaignList();
   }
 
