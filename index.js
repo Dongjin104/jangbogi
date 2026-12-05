@@ -317,20 +317,64 @@ function getFilteredProducts() {
   });
 }
 
+let activeLoadingTip = null;
+
+const FALLBACK_LOADING_TIPS = [
+  {
+    title: '우리동네 공동구매 이용 팁',
+    sub: '오른쪽 위 새로고침 버튼으로 실시간 잔여 수량을 바로 확인할 수 있어요.'
+  },
+  {
+    title: '보기 방식 전환 안내',
+    sub: '상품 목록 옆 보기 전환 버튼으로 1열과 2열 화면을 편하게 바꿔 보세요.'
+  },
+  {
+    title: '빠른 상품 찾기 팁',
+    sub: '오른쪽 아래 검색 버튼으로 원하는 상품을 바로 찾아볼 수 있어요.'
+  },
+  {
+    title: '날짜별 픽업 일정 확인',
+    sub: '날짜 탭을 누르면 해당 픽업일의 공동구매 상품만 모아볼 수 있어요.'
+  },
+  {
+    title: '수제 돈가스 예약 안내',
+    sub: '상단 배너를 누르면 시간대별 수제 돈가스 픽업 예약으로 이동해요.'
+  }
+];
+
+function pickLoadingTipOnce() {
+  if (activeLoadingTip) return activeLoadingTip;
+
+  const sheetTips = Array.isArray(state.loadingTips)
+    ? state.loadingTips.filter(
+        (t) => t && (String(t.title || '').trim() || String(t.sub || '').trim())
+      )
+    : [];
+
+  const pool = sheetTips.length > 0 ? sheetTips : FALLBACK_LOADING_TIPS;
+  const idx = Math.floor(Math.random() * pool.length);
+  activeLoadingTip = pool[idx];
+  return activeLoadingTip;
+}
+
 function renderDateTabs() {
   ensureRefreshIconButton();
 
   if (!state.dates.length) {
     els.dateTabs.innerHTML = '';
     if (state.isLoadingCampaigns) {
-      els.selectedDateTitle.textContent = '공동구매 일정을 불러오는 중입니다.';
-      if (els.pickupSub) els.pickupSub.textContent = '잠시만 기다려 주세요.';
+      const tip = pickLoadingTipOnce();
+      els.selectedDateTitle.textContent = tip.title || '우리동네 공동구매';
+      if (els.pickupSub) els.pickupSub.textContent = tip.sub || '';
     } else {
+      activeLoadingTip = null;
       els.selectedDateTitle.textContent = '진행 중인 공동구매 일정이 없습니다.';
       if (els.pickupSub) els.pickupSub.textContent = '';
     }
     return;
   }
+
+  activeLoadingTip = null;
 
   els.dateTabs.innerHTML = state.dates.map((d) => {
     const count = getDateProducts(d.id).length;
