@@ -16,7 +16,8 @@ const state = {
   detailQty: 0,
   cart: {},
   isLoadingCampaigns: true,
-  isRefreshingCampaigns: false
+  isRefreshingCampaigns: false,
+  loadingTips: []
 };
 
 const els = {
@@ -268,6 +269,7 @@ async function fetchCampaignsAndProducts() {
     const normalized = normalizeCampaignsData(rawList);
     state.dates = normalized.dates;
     state.products = normalized.products;
+    state.loadingTips = Array.isArray(data?.tips) ? data.tips : [];
     if (state.dates.length > 0 && !state.dates.some((d) => d.id === state.selectedDateId)) {
       state.selectedDateId = state.dates[0].id;
     } else if (state.dates.length === 0) {
@@ -277,6 +279,7 @@ async function fetchCampaignsAndProducts() {
     console.warn('행사/상품 시트 조회 실패:', err);
     state.dates = [];
     state.products = [];
+    state.loadingTips = [];
     state.selectedDateId = '';
   } finally {
     state.isLoadingCampaigns = false;
