@@ -369,10 +369,43 @@
     return { productCount: prods.length, sales, deliverySales: 0, orderCount, orderQty };
   }
 
+  function formatStamp(isoStr) {
+    const d = toDateObj(isoStr);
+    const days = ["일", "월", "화", "수", "목", "금", "토"];
+    return {
+      md: `${d.getMonth() + 1}/${d.getDate()}`,
+      dow: `${days[d.getDay()]}요일`
+    };
+  }
+
+  function renderSummaryStrip(list) {
+    const strip = $("camp-summary-strip");
+    if (!strip) return;
+    const totalSales = list.reduce((s, c) => s + calcStats(c).sales, 0);
+    const totalOrders = list.reduce((s, c) => s + calcStats(c).orderCount, 0);
+    const activeCount = list.filter((c) => c.status === "ACTIVE").length;
+
+    strip.innerHTML = `
+      <div class="camp-sum-item">
+        <div class="camp-sum-label">진행 행사</div>
+        <div class="camp-sum-val">${activeCount}개</div>
+      </div>
+      <div class="camp-sum-item">
+        <div class="camp-sum-label">조회 주문</div>
+        <div class="camp-sum-val">${totalOrders}건</div>
+      </div>
+      <div class="camp-sum-item">
+        <div class="camp-sum-label">조회 매출</div>
+        <div class="camp-sum-val gold">${totalSales.toLocaleString()}원</div>
+      </div>
+    `;
+  }
+
   function renderCampaignList() {
     if (!$("camp-card-list")) return;
     updateDateRangeLabel();
     const list = getFilteredCampaigns();
+    renderSummaryStrip(list);
     $("camp-result-count").textContent = `검색결과 ${list.length}`;
 
     const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
@@ -382,45 +415,34 @@
     const container = $("camp-card-list");
 
     if (!slice.length) {
-      container.innerHTML = `<div class="subview-card" style="text-align:center;color:#6b7280;">조건에 맞는 행사가 없습니다.</div>`;
+      container.innerHTML = `<div class="subview-card" style="text-align:center;color:#78716c;">조건에 맞는 행사가 없습니다.</div>`;
       $("camp-pagination").innerHTML = "";
       return;
     }
 
     container.innerHTML = slice.map((c) => {
       const st = calcStats(c);
+      const stamp = formatStamp(c.pickupDate);
       return `
-        <article class="camp-card" data-id="${c.id}">
-          <div class="camp-card-top">
-            <div class="badge-row">${renderBadges(c)}</div>
-            <button type="button" class="btn-stock" data-stock-id="${c.id}">재고조정</button>
+        <article class="camp-feed-row" data-id="${c.id}">
+          <div class="camp-date-stamp">
+            <span class="md">${stamp.md}</span>
+            <span class="dow">${stamp.dow}</span>
           </div>
-          <div class="camp-card-split">
-            <div>
-              <div class="camp-card-main-name">${c.name}</div>
-              <div class="camp-card-sub-date">수령 ${fmtKoreanDate(c.pickupDate)}</div>
-              <div class="camp-card-prod-pill">상품 ${st.productCount}개</div>
-            </div>
-            <div class="camp-card-stats-col">
-              <div class="camp-stat-line highlight">
-                <span>판매매출</span>
-                <strong>${st.sales.toLocaleString()}원</strong>
-              </div>
-              <div class="camp-stat-line">
-                <span>배송매출</span>
-                <strong>${st.deliverySales.toLocaleString()}원</strong>
-              </div>
-              <div class="camp-stat-line">
-                <span>주문현황</span>
-                <strong>${st.orderCount}건 · ${st.orderQty}개</strong>
-              </div>
-            </div>
+          <div class="camp-feed-body">
+            <div class="camp-feed-badges">${renderBadges(c)}</div>
+            <div class="camp-feed-title">${c.name}</div>
+            <div class="camp-feed-sub">상품 ${st.productCount}개 · 주문 ${st.orderCount}건(${st.orderQty}개)</div>
+          </div>
+          <div class="camp-feed-right">
+            <div class="camp-feed-sales">${st.sales.toLocaleString()}원</div>
+            <button type="button" class="btn-stock" data-stock-id="${c.id}">재고조정</button>
           </div>
         </article>
       `;
     }).join("");
 
-    container.querySelectorAll(".camp-card").forEach((card) => {
+    container.querySelectorAll(".camp-feed-row").forEach((card) => {
       card.addEventListener("click", (e) => {
         if (e.target.closest("[data-stock-id]")) return;
         openEditForm(card.dataset.id);
@@ -1259,6 +1281,15 @@
   function bindEvents() {
     renderColorPalette();
 
+    on("btn-toggle-extra-filter", "onclick", () => {
+      const extra = $("camp-extra-filters");
+      const btn = $("btn-toggle-extra-filter");
+      if (!extra) return;
+      const isOpen = extra.style.display !== "none";
+      extra.style.display = isOpen ? "none" : "flex";
+      if (btn) btn.classList.toggle("active", !isOpen);
+    });
+
     on("date-range-trigger", "onclick", () => {
       const pop = $("camp-calendar-popover");
       if (!pop) return;
@@ -1533,13 +1564,9 @@
       renderCampaignProducts();
     });
 
-    // 행사상품 '등록' -> 신규 행사상품 등록 페이지(#camp-prod-register-view)
     on("btn-prod-register", "onclick", () => openNewProductRegisterPage());
-
-    // 행사상품 '추가' -> 기존 상품 관리 화면(#products)
     on("btn-prod-add-existing", "onclick", () => goToProductsPage());
 
-    // 신규 행사상품 등록 페이지 이벤트
     on("btn-pr-back", "onclick", () => {
       renderCampaignProducts();
       showView("form");
@@ -1611,7 +1638,6 @@
 
     on("btn-cpr-submit", "onclick", submitNewProductRegister);
 
-    // 판매문구 팝업
     on("btn-cpr-open-pitch-modal", "onclick", () => {
       if ($("cpr-pitch-text")) $("cpr-pitch-text").value = cprDraft.pitch || "";
       if ($("cpr-pitch-template")) $("cpr-pitch-template").value = "";
@@ -1660,7 +1686,6 @@
       showToast("판매문구가 저장되었습니다.");
     });
 
-    // 서식 에디터 도구
     on("cpr-ed-size", "onchange", () => {
       const size = $("cpr-ed-size")?.value || "12px";
       if ($("cpr-editor-body")) $("cpr-editor-body").style.fontSize = size;

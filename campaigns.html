@@ -1,48 +1,62 @@
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
 <link rel="stylesheet" href="campaigns.css" />
 
 <div id="campaigns-module" class="camp-wrap">
-  <!-- 1. 행사 목록 뷰 -->
+  <!-- 1. 행사 목록 뷰 (다크 헤드보드 + 인라인 필터 + 타임라인 피드) -->
   <section id="camp-list-view">
-    <div class="camp-header-row">
-      <h2 class="camp-title">행사</h2>
-      <div class="camp-btn-group">
-        <button type="button" id="btn-open-reorder" class="btn-outline-blue">노출순서</button>
-        <button type="button" id="btn-open-create" class="btn-solid-blue">등록</button>
+    <header class="camp-hero-board">
+      <div class="camp-hero-top">
+        <div>
+          <span class="camp-hero-kicker">PICKUP &amp; GROUP BUY</span>
+          <h2 class="camp-title">행사</h2>
+        </div>
+        <div class="camp-btn-group">
+          <button type="button" id="btn-open-reorder" class="btn-outline-blue">노출순서</button>
+          <button type="button" id="btn-open-create" class="btn-solid-blue">+ 행사 등록</button>
+        </div>
       </div>
-    </div>
+      <div id="camp-summary-strip" class="camp-summary-strip"></div>
+    </header>
 
     <div class="camp-filter-box">
-      <div class="date-range-row">
-        <div id="date-range-trigger" class="date-range-field">
-          <div>
-            <div class="date-range-label">수령일</div>
-            <div id="date-range-text" class="date-range-text"></div>
-          </div>
-          <span>📅</span>
-        </div>
-        <button type="button" id="btn-date-today" class="btn-today">오늘</button>
+      <div class="camp-quick-bar">
+        <input type="text" id="filter-name" class="camp-input" placeholder="행사명 검색" />
+        <select id="filter-status" class="camp-select">
+          <option value="ALL">전체 상태</option>
+          <option value="ACTIVE">행사중</option>
+          <option value="EXPOSED">노출중</option>
+          <option value="ENDED">행사종료</option>
+        </select>
+        <button type="button" id="btn-toggle-extra-filter" class="btn-chip-toggle">상세필터</button>
+        <button type="button" id="btn-filter-search" class="btn-search">조회</button>
       </div>
 
-      <div id="camp-calendar-popover" class="camp-calendar-popover" style="display:none;"></div>
-
-      <input type="text" id="filter-name" class="camp-input" placeholder="행사명" />
-      <input type="text" id="filter-product" class="camp-input" placeholder="행사상품명" />
-
-      <select id="filter-status" class="camp-select">
-        <option value="ALL">행사상태: 전체</option>
-        <option value="ACTIVE">행사중</option>
-        <option value="EXPOSED">노출중</option>
-        <option value="ENDED">행사종료</option>
-      </select>
-
-      <div class="filter-actions">
-        <button type="button" id="btn-filter-reset" class="btn-reset">초기화</button>
-        <button type="button" id="btn-filter-search" class="btn-search">검색</button>
+      <div id="camp-extra-filters" class="camp-extra-filters" style="display:none;">
+        <div class="date-range-row">
+          <div id="date-range-trigger" class="date-range-field">
+            <span class="date-range-label">수령일</span>
+            <span id="date-range-text" class="date-range-text"></span>
+            <span>📅</span>
+          </div>
+          <button type="button" id="btn-date-today" class="btn-today">기본기간</button>
+        </div>
+        <div id="camp-calendar-popover" class="camp-calendar-popover" style="display:none;"></div>
+        <div class="filter-extra-bottom">
+          <input type="text" id="filter-product" class="camp-input" placeholder="행사상품명으로 찾기" />
+          <button type="button" id="btn-filter-reset" class="btn-reset">초기화</button>
+        </div>
       </div>
     </div>
 
-    <div id="camp-result-count" class="camp-result-count">검색결과 0</div>
-    <div id="camp-card-list"></div>
+    <div class="camp-list-meta-bar">
+      <span id="camp-result-count" class="camp-result-count">검색결과 0</span>
+      <span class="camp-list-hint">행을 누르면 상세·상품 관리</span>
+    </div>
+
+    <div id="camp-card-list" class="camp-feed-list"></div>
     <div id="camp-pagination" class="camp-pagination"></div>
   </section>
 
@@ -94,7 +108,7 @@
     <div id="camp-notice-preview" class="subview-card notice-banner-card" style="display:none;"></div>
 
     <div class="subview-card camp-form-stack">
-      <label class="camp-check-row" style="font-size:13px;color:#6b7280;">
+      <label class="camp-check-row" style="font-size:13px;color:#64748b;">
         <input type="checkbox" id="f-always" /> <span>상시판매 행사</span>
       </label>
       <div class="field-box">
@@ -229,7 +243,7 @@
   <!-- 5. 행사상품 신규 등록 뷰 -->
   <section id="camp-prod-register-view" class="camp-subview" style="display:none;">
     <div class="cpr-page-head">
-      <h2 class="cpr-main-title">행사상품 등록</h2>
+      <h2 id="cpr-page-title" class="cpr-main-title">행사상품 등록</h2>
       <p id="cpr-campaign-sub" class="cpr-campaign-sub"></p>
     </div>
 
@@ -288,7 +302,6 @@
           </select>
         </div>
 
-        <!-- 상품 홍보 문구 노출 -->
         <div class="cpr-check-section">
           <div class="cpr-section-head">
             <label class="cpr-check-row">
@@ -302,7 +315,6 @@
           </div>
         </div>
 
-        <!-- 수량 할인 적용 -->
         <div class="cpr-check-section">
           <div class="cpr-section-head">
             <label class="cpr-check-row">
@@ -317,7 +329,6 @@
           </div>
         </div>
 
-        <!-- 상품 옵션 사용 -->
         <div class="cpr-check-section">
           <div class="cpr-section-head">
             <label class="cpr-check-row">
@@ -331,7 +342,6 @@
           </div>
         </div>
 
-        <!-- 최대 주문가능 수량 적용 -->
         <div class="cpr-check-section">
           <label class="cpr-check-row">
             <input type="checkbox" id="cpr-max-qty-enabled" />
@@ -342,7 +352,6 @@
           </div>
         </div>
 
-        <!-- 상품 메모(내부용) -->
         <div class="cpr-check-section">
           <label class="cpr-check-row">
             <input type="checkbox" id="cpr-memo-enabled" />
@@ -355,7 +364,6 @@
 
         <button type="button" id="btn-cpr-submit" class="cpr-submit-btn">등록</button>
 
-        <!-- 서식 에디터 -->
         <div class="cpr-editor-wrap">
           <div class="cpr-editor-toolbar">
             <select id="cpr-ed-size" class="cpr-ed-select" aria-label="글자 크기">
@@ -518,7 +526,7 @@
     <div class="camp-header-row">
       <h3 class="camp-title" style="font-size:19px;">행사상품 추가</h3>
       <div style="display:flex;align-items:center;gap:8px;">
-        <span id="pa-selected-count" style="font-size:13px;color:#6b7280;">0개 선택됨</span>
+        <span id="pa-selected-count" style="font-size:13px;color:#64748b;">0개 선택됨</span>
         <button type="button" id="btn-pa-confirm" class="btn-solid-blue" style="padding:7px 12px;font-size:13px;">추가하기</button>
         <button type="button" id="btn-pa-close" class="qe-close-btn">✕</button>
       </div>
@@ -581,7 +589,7 @@
   </div>
 </div>
 
-<!-- 범용 모달 (공지등록 / 수기주문 / 픽업리스트 / 삭제확인) -->
+<!-- 범용 모달 -->
 <div id="camp-dialog-modal" class="camp-modal-backdrop" style="display:none;">
   <div class="camp-center-modal">
     <div class="camp-header-row" style="margin-bottom:10px;">
