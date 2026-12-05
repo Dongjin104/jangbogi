@@ -506,24 +506,24 @@
     }
     if (!listEl) return;
 
-    const emptyHtml = `
-      <div class="camp-empty-box" style="padding:28px 16px;text-align:center;color:#6b7280;background:#fff;border-radius:12px;">
-        등록된 행사나 상품이 없습니다.
-      </div>
-    `;
+    listEl.style.display = "flex";
+    listEl.style.flexDirection = "column";
+    listEl.style.gap = "14px";
+    listEl.style.marginTop = "12px";
+
+    const emptyBoxStyle =
+      "padding:36px 20px;text-align:center;color:#6b655c;background:#fffdf9;" +
+      "border:1px solid #e7e1d4;border-radius:18px;font-size:14px;font-weight:500;" +
+      "box-shadow:0 6px 20px rgba(20,18,16,0.04);letter-spacing:-0.01em;";
 
     if (isLoadingCampaigns && campaigns.length === 0) {
-      listEl.innerHTML = `
-        <div class="camp-empty-box" style="padding:28px 16px;text-align:center;color:#6b7280;background:#fff;border-radius:12px;">
-          행사 목록을 불러오는 중입니다...
-        </div>
-      `;
+      listEl.innerHTML = `<div class="camp-empty-box" style="${emptyBoxStyle}">행사 목록을 불러오는 중입니다...</div>`;
       if ($("camp-pagination")) $("camp-pagination").innerHTML = "";
       return;
     }
 
     if (!filtered.length) {
-      listEl.innerHTML = emptyHtml;
+      listEl.innerHTML = `<div class="camp-empty-box" style="${emptyBoxStyle}">등록된 행사나 상품이 없습니다.</div>`;
       if ($("camp-pagination")) $("camp-pagination").innerHTML = "";
       return;
     }
@@ -541,21 +541,53 @@
       const orderCount = (c.manualOrders || []).length;
       const qtySum = (c.products || []).reduce((s, p) => s + Number(p.sold || 0), 0);
       const amtSum = (c.products || []).reduce((s, p) => s + (Number(p.price || 0) * Number(p.sold || 0)), 0);
+      const isExposed = c.status === "ACTIVE" && c.exposed !== false;
+      const isEnded = c.status === "ENDED";
+
+      const statusBadge = isEnded
+        ? `<span style="display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#f3e8e8;color:#9f2a2a;border:1px solid #e6c8c8;">행사종료</span>`
+        : `<span style="display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#fdf3dc;color:#9a6712;border:1px solid #edd398;">행사중</span>`;
+
+      const exposeBadge = isExposed
+        ? `<span style="display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;background:#171513;color:#f7d58b;letter-spacing:0.02em;">노출중</span>`
+        : `<span style="display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;background:#efece6;color:#736c62;">미노출</span>`;
 
       return `
-        <div class="camp-card" data-open-camp="${c.id}">
-          <div class="camp-date-box">
-            <div class="camp-date-mmdd">${mmdd}</div>
-            <div class="camp-date-day">${dayKo}</div>
+        <div class="camp-card" data-open-camp="${c.id}" style="
+          display:flex;align-items:center;justify-content:space-between;gap:14px;
+          padding:16px 18px;background:linear-gradient(180deg,#ffffff 0%,#fcfaf5 100%);
+          border:1px solid #e6dfd1;border-radius:18px;cursor:pointer;
+          box-shadow:0 8px 24px rgba(20,18,16,0.05);transition:transform 0.16s ease,box-shadow 0.16s ease,border-color 0.16s ease;
+        " onmouseover="this.style.transform='translateY(-2px)';this.style.boxShadow='0 12px 28px rgba(20,18,16,0.09)';this.style.borderColor='#d7b878';" onmouseout="this.style.transform='translateY(0)';this.style.boxShadow='0 8px 24px rgba(20,18,16,0.05)';this.style.borderColor='#e6dfd1';">
+          <div style="display:flex;align-items:center;gap:14px;min-width:0;flex:1;">
+            <div class="camp-date-box" style="
+              flex-shrink:0;width:62px;height:66px;border-radius:14px;
+              background:linear-gradient(145deg,#1f1c18 0%,#12100e 100%);
+              border:1px solid rgba(217,164,65,0.35);
+              display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+              box-shadow:inset 0 1px 0 rgba(255,255,255,0.08);
+            ">
+              <div class="camp-date-mmdd" style="font-size:15px;font-weight:800;color:#f6d388;line-height:1.15;letter-spacing:-0.02em;">${mmdd}</div>
+              <div class="camp-date-day" style="font-size:11px;font-weight:500;color:#d6cfc2;line-height:1.2;">${dayKo}</div>
+            </div>
+            <div class="camp-card-main" style="min-width:0;flex:1;">
+              <div class="camp-badges" style="display:flex;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
+                ${statusBadge}
+                ${exposeBadge}
+              </div>
+              <div class="camp-card-title" style="font-size:15.5px;font-weight:700;color:#171513;line-height:1.35;letter-spacing:-0.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.name}</div>
+              <div class="camp-card-sub" style="margin-top:4px;font-size:12.5px;color:#756e63;font-weight:500;">
+                상품 <strong style="color:#2b2723;font-weight:700;">${prodCount}개</strong> · 주문 ${orderCount}건(${qtySum}개)
+              </div>
+            </div>
           </div>
-          <div class="camp-card-main">
-            <div class="camp-badges">${renderBadges(c)}</div>
-            <div class="camp-card-title">${c.name}</div>
-            <div class="camp-card-sub">상품 ${prodCount}개 · 주문 ${orderCount}건(${qtySum}개)</div>
-          </div>
-          <div class="camp-card-right">
-            <div class="camp-card-amt">${amtSum.toLocaleString()}원</div>
-            <button type="button" class="btn-stock" data-stock-id="${c.id}">재고조정</button>
+          <div class="camp-card-right" style="display:flex;flex-direction:column;align-items:flex-end;gap:8px;flex-shrink:0;">
+            <div class="camp-card-amt" style="font-size:16px;font-weight:800;color:#171513;letter-spacing:-0.02em;">${amtSum.toLocaleString()}원</div>
+            <button type="button" class="btn-stock" data-stock-id="${c.id}" style="
+              padding:6px 12px;border-radius:10px;border:1px solid #dfd6c5;
+              background:#faf7f0;color:#2c2722;font-size:12px;font-weight:600;
+              cursor:pointer;transition:all 0.15s ease;
+            " onmouseover="this.style.background='#171513';this.style.color='#f6d388';this.style.borderColor='#171513';" onmouseout="this.style.background='#faf7f0';this.style.color='#2c2722';this.style.borderColor='#dfd6c5';">재고조정</button>
           </div>
         </div>
       `;
