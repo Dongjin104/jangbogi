@@ -2724,7 +2724,7 @@ body.pr-modal-open {
   cursor: pointer;
 }
 
-/* ===== 관리자 메뉴 서랍(Drawer) 완전 새 스타일 ===== */
+/* ===== 관리자 메뉴 서랍(Drawer) 빈칸 없는 2열 밸런스 리디자인 ===== */
 .drawer-backdrop.open,
 #drawerBackdrop.open {
   background: rgba(24, 20, 18, 0.68) !important;
@@ -2791,7 +2791,7 @@ aside.drawer-panel .drawer-head {
   font-weight: 700 !important;
 }
 
-/* 메뉴 영역: 2열 카드 배치 (숨김 항목 강제 노출 제거) */
+/* 메뉴 영역: 2열 카드 배치 */
 .drawer-panel .drawer-nav-list,
 #drawerPanel .drawer-nav-list {
   flex: 1 1 auto !important;
@@ -2799,7 +2799,7 @@ aside.drawer-panel .drawer-head {
   padding: 14px !important;
   display: grid !important;
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  grid-auto-rows: 54px !important;
+  grid-auto-rows: 52px !important;
   gap: 10px !important;
   align-content: start !important;
 }
@@ -2817,9 +2817,9 @@ aside.drawer-panel .drawer-head {
 #drawerPanel button[data-menu] {
   position: relative !important;
   width: 100% !important;
-  height: 54px !important;
-  min-height: 54px !important;
-  max-height: 54px !important;
+  height: 52px !important;
+  min-height: 52px !important;
+  max-height: 52px !important;
   border-radius: 14px !important;
   padding: 0 14px !important;
   margin: 0 !important;
@@ -2836,6 +2836,14 @@ aside.drawer-panel .drawer-head {
   transition: transform 0.14s ease, border-color 0.15s ease, background-color 0.15s ease;
 }
 
+/* 첫 번째 항목은 전체 폭으로 두어 7개 메뉴일 때 짝을 맞춤 */
+.drawer-panel .drawer-nav-list > button[data-menu]:first-of-type,
+#drawerPanel .drawer-nav-list > button[data-menu]:first-of-type {
+  grid-column: 1 / -1 !important;
+  background: linear-gradient(135deg, #fcfaf6 0%, #f7f1e5 100%) !important;
+  border-color: rgba(184, 131, 58, 0.35) !important;
+}
+
 .drawer-panel .drawer-nav-item::after,
 #drawerPanel .drawer-nav-item::after,
 .drawer-panel button[data-menu]::after,
@@ -2850,7 +2858,7 @@ aside.drawer-panel .drawer-head {
 .drawer-panel button[data-menu]:hover,
 #drawerPanel button[data-menu]:hover {
   background: #fffdf9 !important;
-  border-color: rgba(184, 131, 58, 0.55) !important;
+  border-color: rgba(184, 131, 58, 0.6) !important;
   transform: translateY(-1px);
 }
 
@@ -2864,7 +2872,7 @@ aside.drawer-panel .drawer-head {
   font-weight: 800 !important;
 }
 
-/* 하단 로그아웃 영역 및 버튼 차분하게 정돈 */
+/* 하단 로그아웃 영역 */
 .drawer-panel .drawer-footer,
 #drawerPanel .drawer-footer {
   background: #f4efe6 !important;
