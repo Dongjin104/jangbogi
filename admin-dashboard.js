@@ -1095,14 +1095,16 @@ window.AdminDashboard = (() => {
 
     if (typeof updateOrderInSheet === 'function') {
       try {
-        await updateOrderInSheet({
-          orderId: target.orderId,
-          status: target.status,
-          totalPrice: target.totalPrice,
-          items: target.items || parseOrderItems(target),
-          itemsSummary: target.itemsSummary,
-          itemsJson: target.itemsJson
-        });
+        await Promise.resolve(
+          updateOrderInSheet({
+            orderId: target.orderId,
+            status: target.status,
+            totalPrice: target.totalPrice,
+            items: target.items || parseOrderItems(target),
+            itemsSummary: target.itemsSummary,
+            itemsJson: target.itemsJson
+          })
+        );
       } catch (err) {
         console.warn('[시트 동기화 응답 안내]', err);
       }
