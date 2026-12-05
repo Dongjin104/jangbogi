@@ -1236,6 +1236,45 @@ window.AdminDashboard = (() => {
       background: #f0fdf4;
       color: #15803d;
     }
+      .ql-confirm-backdrop,
+    #qlPartialCancelPopup {
+      position: fixed !important;
+      inset: 0 !important;
+      z-index: 10050 !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      background: rgba(15, 23, 42, 0.62) !important;
+      padding: 16px !important;
+      box-sizing: border-box !important;
+    }
+    .ql-confirm-box {
+      width: 100%;
+      max-width: 360px;
+      background: #ffffff;
+      border-radius: 16px;
+      padding: 18px 16px;
+      box-shadow: 0 20px 45px rgba(15, 23, 42, 0.28);
+      box-sizing: border-box;
+    }
+    .ql-confirm-head {
+      font-size: 15px;
+      font-weight: 800;
+      color: #0f172a;
+      margin-bottom: 8px;
+    }
+    .ql-confirm-body {
+      font-size: 13px;
+      line-height: 1.5;
+      color: #334155;
+      margin-bottom: 14px;
+      word-break: keep-all;
+    }
+    .ql-confirm-btns {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
   `;
 }
 
