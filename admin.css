@@ -2724,167 +2724,69 @@ body.pr-modal-open {
   cursor: pointer;
 }
 
-/* ===== 로그인 화면과 대시보드 톤 통일 (.v2 대시보드 포함) ===== */
-:root {
-  --sync-canvas: #f4efe6;
-  --sync-surface: #fcfaf6;
-  --sync-surface-alt: #f7f3eb;
-  --sync-dark: #161311;
-  --sync-dark-card: #221d1a;
-  --sync-ink: #181412;
-  --sync-ink-sub: #665c53;
-  --sync-ink-muted: #988c80;
-  --sync-on-dark: #fbf8f3;
-  --sync-on-dark-sub: #c2b5a8;
-  --sync-gold: #b8833a;
-  --sync-gold-bright: #e4b775;
-  --sync-gold-hover: #9d6c29;
-  --sync-gold-soft: rgba(184, 131, 58, 0.14);
-  --sync-border: rgba(24, 20, 18, 0.11);
-  --sync-border-dark: rgba(251, 248, 243, 0.13);
-  --sync-shadow: 0 18px 42px -20px rgba(24, 20, 18, 0.16);
+/* ===== 관리자 메뉴 서랍(Drawer) 대폭 리디자인 ===== */
+.drawer-backdrop.open,
+#drawerBackdrop.open {
+  background: rgba(24, 20, 18, 0.56) !important;
+  backdrop-filter: blur(3px);
 }
 
-body,
-.admin-shell,
-.admin-body,
-.v2-dash-wrap {
-  background-color: var(--sync-canvas) !important;
-  color: var(--sync-ink) !important;
+#drawerPanel.drawer-panel,
+.drawer-panel {
+  background: #fcfaf6 !important;
+  color: #181412 !important;
+  border-right: 1px solid rgba(24, 20, 18, 0.12) !important;
+  box-shadow: 20px 0 50px rgba(24, 20, 18, 0.24) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
 }
 
-/* 상단 히어로 요약 카드 (.v2-hero-card) */
-.v2-hero-card,
-.dash-hero,
-.dash-summary-card,
-.dashboard-hero,
-[class*="v2-hero"] {
-  background: linear-gradient(160deg, var(--sync-dark) 0%, #1d1815 65%, #282019 100%) !important;
-  color: var(--sync-on-dark) !important;
-  border: 1px solid var(--sync-border-dark) !important;
-  box-shadow: var(--sync-shadow) !important;
+.drawer-panel .drawer-head,
+#drawerPanel .drawer-head {
+  background: linear-gradient(160deg, #161311 0%, #241d18 100%) !important;
+  color: #fbf8f3 !important;
+  border-bottom: 1px solid rgba(251, 248, 243, 0.12) !important;
+  padding: 16px 16px 14px !important;
 }
 
-.v2-hero-card [class*="kpi"],
-.v2-hero-card [class*="stat"],
-.v2-kpi-card,
-.dash-kpi-card {
-  background: var(--sync-dark-card) !important;
-  border: 1px solid var(--sync-border-dark) !important;
-  color: var(--sync-on-dark) !important;
+.drawer-panel .drawer-nav-list,
+#drawerPanel .drawer-nav-list {
+  flex: 1 1 auto !important;
+  overflow-y: auto !important;
+  padding: 10px 10px 16px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 4px !important;
 }
 
-/* 빠른 조회 바 & 일반 카드 섹션 */
-.v2-quick-lookup-bar,
-.v2-section-card,
-.v2-card,
-.box-card,
-.dash-card,
-.card,
-.panel,
-[class*="v2-card"],
-[class*="v2-section"] {
-  background-color: var(--sync-surface) !important;
-  border: 1px solid var(--sync-border) !important;
-  color: var(--sync-ink) !important;
-  box-shadow: 0 10px 28px -18px rgba(24, 20, 18, 0.12) !important;
+.drawer-panel .drawer-nav-item,
+#drawerPanel .drawer-nav-item {
+  width: 100% !important;
+  border-radius: 11px !important;
+  padding: 11px 14px !important;
+  margin: 0 !important;
+  background: transparent !important;
+  color: #3d352e !important;
+  font-weight: 700 !important;
+  text-align: left !important;
+  border: 1px solid transparent !important;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
-/* 세그먼트 / 탭 바 */
-.v2-seg-tabs,
-.v2-tabs,
-.seg-tabs,
-.tab-bar,
-[role="tablist"] {
-  background-color: var(--sync-surface-alt) !important;
-  border: 1px solid var(--sync-border) !important;
+.drawer-panel .drawer-nav-item:hover,
+#drawerPanel .drawer-nav-item:hover {
+  background: #f5efe4 !important;
+  color: #181412 !important;
+  border-color: rgba(184, 131, 58, 0.25) !important;
 }
 
-.v2-seg-tabs .is-active,
-.v2-seg-tabs .active,
-.v2-tabs .is-active,
-.v2-tabs .active,
-.seg-tab.is-active,
-.seg-tab.active,
-[role="tab"][aria-selected="true"] {
-  background-color: var(--sync-surface) !important;
-  color: var(--sync-ink) !important;
-  border: 1px solid var(--sync-border) !important;
-  box-shadow: 0 4px 12px rgba(24, 20, 18, 0.08) !important;
-}
-
-/* 입력창 */
-.v2-quick-lookup-bar input,
-input[type="text"],
-input[type="search"],
-input[type="number"],
-select,
-textarea {
-  background-color: var(--sync-surface-alt) !important;
-  border-color: var(--sync-border) !important;
-  color: var(--sync-ink) !important;
-}
-
-input:focus,
-select:focus,
-textarea:focus {
-  border-color: var(--sync-gold) !important;
-  box-shadow: 0 0 0 3px var(--sync-gold-soft) !important;
-}
-
-/* 주요 액션 버튼 (조회, 이동, 전체 주문 화면 열기 등) */
-.v2-lookup-btn,
-.v2-primary-btn,
-.v2-go-btn,
-.btn-primary,
-.btn-dark,
-button[class*="primary"],
-.dash-search-btn,
-.action-go-btn {
-  background: linear-gradient(135deg, var(--sync-gold) 0%, var(--sync-gold-hover) 100%) !important;
-  color: #ffffff !important;
-  border: none !important;
-}
-
-/* 메뉴 바로가기 / 보조 버튼 (복사 등) */
-.v2-quick-btn,
-.v2-menu-btn,
-.v2-copy-btn,
-.btn-secondary,
-.btn-ghost,
-.btn-outline,
-.quick-menu-btn,
-[class*="v2-action-btn"] {
-  background-color: var(--sync-surface) !important;
-  color: var(--sync-ink) !important;
-  border: 1px solid var(--sync-border) !important;
-}
-
-.v2-quick-btn:hover,
-.v2-menu-btn:hover,
-.v2-copy-btn:hover,
-.btn-secondary:hover,
-.quick-menu-btn:hover {
-  border-color: var(--sync-gold) !important;
-  background-color: var(--sync-surface-alt) !important;
-}
-
-/* 상태 배지 (D-0, D-15 등) 및 매출/건수 강조 */
-.v2-dday-badge,
-.v2-badge,
-.badge-live,
-.badge-dday,
-[class*="badge-green"],
-[class*="status-badge"] {
-  background-color: var(--sync-gold-soft) !important;
-  color: var(--sync-gold-hover) !important;
-  border: 1px solid rgba(184, 131, 58, 0.28) !important;
-}
-
-.v2-hero-card [class*="sales"],
-.v2-hero-card [class*="amount"],
-.v2-hero-card [class*="count"],
-[class*="amount-highlight"],
-[class*="sales-value"] {
-  color: var(--sync-gold-bright) !important;
+.drawer-panel .drawer-nav-item.active,
+.drawer-panel .drawer-nav-item.is-active,
+#drawerPanel .drawer-nav-item.active,
+#drawerPanel .drawer-nav-item.is-active {
+  background: linear-gradient(135deg, rgba(184, 131, 58, 0.18) 0%, rgba(184, 131, 58, 0.1) 100%) !important;
+  color: #9d6c29 !important;
+  border-color: rgba(184, 131, 58, 0.42) !important;
+  font-weight: 800 !important;
 }
