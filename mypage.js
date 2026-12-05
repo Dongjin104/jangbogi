@@ -158,7 +158,7 @@ async function pushOrderUpdateToSheet(order) {
   });
   const data = await res.json();
   if (!data || !data.ok) {
-    throw new Error(data?.message || '시트 주문 상태 반영 실패');
+    throw new Error(data?.message || '주문 상태 반영 실패');
   }
 }
 
@@ -485,10 +485,10 @@ async function handlePartialCancel(orderId, itemIndex) {
 
   try {
     await pushOrderUpdateToSheet(order);
-    UI.toast('선택하신 상품이 취소되고 시트에 반영되었습니다.', 'success');
+    UI.toast('선택하신 상품이 취소 되었습니다.', 'success');
   } catch (err) {
-    console.error('부분취소 시트 반영 오류:', err);
-    UI.toast('화면에 반영됐지만 시트 저장에 실패했습니다.', 'error');
+    console.error('부분취소 반영 오류:', err);
+    UI.toast('화면에 반영됐지만 저장에 실패했습니다.', 'error');
   }
 }
 
@@ -521,10 +521,10 @@ async function handleFullCancel(orderId) {
 
   try {
     await pushOrderUpdateToSheet(order);
-    UI.toast('주문이 전체 취소되고 시트에 반영되었습니다.', 'success');
+    UI.toast('주문이 전체 취소 되었습니다.', 'success');
   } catch (err) {
-    console.error('전체취소 시트 반영 오류:', err);
-    UI.toast('화면에 반영됐지만 시트 저장에 실패했습니다.', 'error');
+    console.error('전체취소 반영 오류:', err);
+    UI.toast('화면에 반영됐지만 저장에 실패했습니다.', 'error');
   }
 }
 

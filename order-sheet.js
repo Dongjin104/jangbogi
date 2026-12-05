@@ -32,11 +32,11 @@ async function submitOrderToSheet(orderPayload) {
   try {
     data = JSON.parse(rawText);
   } catch (e) {
-    throw new Error('시트 응답 형식이 올바르지 않습니다.');
+    throw new Error('응답 형식이 올바르지 않습니다.');
   }
 
   if (!data || !data.ok) {
-    throw new Error(data?.message || '시트 주문 저장 실패');
+    throw new Error(data?.message || '주문 저장 실패');
   }
   return data.order || normalizedOrder;
 }
