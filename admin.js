@@ -2822,30 +2822,21 @@ function restoreAdminTopbar() {
   }
 }
 
-function getMenuKeyFromLocationHash() {
-  const rawHash = (location.hash || '').replace(/^#/, '').trim();
-  if (!rawHash) return 'dashboard';
-  return rawHash.split('?')[0];
-}
-
-let lastHandledAdminHash = '';
-
-function handleAdminHashNavigation() {
-  const currentHash = location.hash || '';
-  if (currentHash === lastHandledAdminHash) {
+const topbarObserver = new MutationObserver(() => {
+  const topbar = document.querySelector('header.admin-topbar') || document.querySelector('.admin-topbar');
+  if (!topbar) return;
+  const computed = getComputedStyle(topbar);
+  if (computed.display === 'none' || computed.visibility === 'hidden' || topbar.classList.contains('hidden')) {
     restoreAdminTopbar();
-    return;
   }
-  lastHandledAdminHash = currentHash;
+});
 
-  const targetMenu = getMenuKeyFromLocationHash();
-  if (typeof switchMenu === 'function') {
-    switchMenu(targetMenu);
-  }
+document.addEventListener('DOMContentLoaded', () => {
   restoreAdminTopbar();
-}
+  const target = document.querySelector('.admin-shell') || document.body;
+  if (target) {
+    topbarObserver.observe(target, { attributes: true, subtree: true, attributeFilter: ['style', 'class'] });
+  }
+});
 
 window.addEventListener('pageshow', restoreAdminTopbar);
-document.addEventListener('DOMContentLoaded', restoreAdminTopbar);
-window.addEventListener('hashchange', handleAdminHashNavigation);
-window.addEventListener('popstate', handleAdminHashNavigation);
