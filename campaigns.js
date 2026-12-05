@@ -221,6 +221,16 @@
     return { start: null, end: null };
   }
 
+  function fmtIso(d) {
+    if (!d) return "";
+    const dt = d instanceof Date ? d : new Date(d);
+    if (Number.isNaN(dt.getTime())) return "";
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, "0");
+    const day = String(dt.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
   let catalogProducts = [
     {
       id: "cat-1",
@@ -1562,7 +1572,10 @@
       pop.style.display = willOpen ? "block" : "none";
       if (willOpen) {
         pickStep = 0;
-        calCursor = new Date(filterState.startDate.getFullYear(), filterState.startDate.getMonth(), 1);
+        const baseCalDate = filterState.startDate || filterState.endDate || new Date();
+        const dt = baseCalDate instanceof Date ? baseCalDate : new Date(baseCalDate);
+        const safeDt = Number.isNaN(dt.getTime()) ? new Date() : dt;
+        calCursor = new Date(safeDt.getFullYear(), safeDt.getMonth(), 1);
         renderCalendar();
       }
     });
