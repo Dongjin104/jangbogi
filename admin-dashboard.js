@@ -1818,7 +1818,7 @@ function renderCustomerGroupsHtml(orders) {
         return `
           <div class="ql-item-line">
             <div class="ql-item-text ${canceledIt ? 'is-canceled' : ''}">
-              • ${title}${opt} · ${qty}개 · ${won(lineAmt)}${tagsHtml}
+- ${title}${opt} · ${qty}개 · ${won(lineAmt)}${tagsHtml}
             </div>
             ${btnsHtml ? `<div class="ql-item-btns">${btnsHtml}</div>` : ''}
           </div>
@@ -1903,6 +1903,8 @@ function renderCustomerGroupsHtml(orders) {
         </div>
       `;
     }).join('');
+
+    const custMemoText = ((metaMap[`cust_${grp.key}`] || {}).custMemo || '').trim();
 
     return `
       <section class="ql-customer-group">
