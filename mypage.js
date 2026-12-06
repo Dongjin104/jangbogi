@@ -501,6 +501,15 @@ async function syncOrdersFromSheetInBackground() {
 
 async function pushOrderUpdateToSheet(order) {
   if (!MYPAGE_GAS_URL) return;
+  const payload = JSON.stringify({
+    action: 'updateOrder',
+    orderId: order.orderId,
+    status: order.status,
+    totalPrice: Number(order.totalPrice || 0),
+    memo: order.memo || '',
+    items: Array.isArray(order.items) ? order.items : []
+  });
+
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), 8000) : null;
 
@@ -509,21 +518,34 @@ async function pushOrderUpdateToSheet(order) {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       signal: controller ? controller.signal : undefined,
-      body: JSON.stringify({
-        action: 'updateOrder',
-        orderId: order.orderId,
-        status: order.status,
-        totalPrice: Number(order.totalPrice || 0),
-        memo: order.memo || '',
-        items: Array.isArray(order.items) ? order.items : []
-      })
+      body: payload
     });
     if (!res.ok) {
       throw new Error('서버 응답 오류');
     }
-    const data = await res.json();
-    if (!data || !data.ok) {
-      throw new Error(data?.message || '주문 상태 반영 실패');
+    const text = await res.text();
+    if (text) {
+      try {
+        const data = JSON.parse(text);
+        if (data && data.ok === false) {
+          throw new Error(data.message || '주문 상태 반영 실패');
+        }
+      } catch (parseErr) {
+        if (parseErr instanceof SyntaxError) return;
+        throw parseErr;
+      }
+    }
+  } catch (err) {
+    try {
+      await fetch(MYPAGE_GAS_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: payload
+      });
+      return;
+    } catch (fallbackErr) {
+      throw err;
     }
   } finally {
     if (timer) clearTimeout(timer);
