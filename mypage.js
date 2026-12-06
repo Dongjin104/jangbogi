@@ -88,6 +88,15 @@ function formatWon(num) {
   return `${Number(num || 0).toLocaleString('ko-KR')}원`;
 }
 
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function formatOrderDate(isoStr) {
   if (!isoStr) return '-';
   const d = new Date(isoStr);
@@ -198,8 +207,8 @@ function populateReceiptModal(order) {
   }
   if (mypageEls.receiptGreeting) {
     mypageEls.receiptGreeting.innerHTML =
-      `안녕하세요. <strong>${customerName}</strong>님.<br />` +
-      `<strong>${RECEIPT_STORE_INFO.storeName}</strong>입니다.<br />` +
+      `안녕하세요. <strong>${escapeHtml(customerName)}</strong>님.<br />` +
+      `<strong>${escapeHtml(RECEIPT_STORE_INFO.storeName)}</strong>입니다.<br />` +
       `주문서를 전달드립니다.`;
   }
   if (mypageEls.rcptPickupDate) mypageEls.rcptPickupDate.textContent = pickupText;
@@ -208,7 +217,7 @@ function populateReceiptModal(order) {
     mypageEls.rcptOrderPayType.textContent = `${deliveryLabel} · ${order.paymentType || '오프라인 결제'}`;
   }
   if (mypageEls.rcptStoreAddress) mypageEls.rcptStoreAddress.textContent = RECEIPT_STORE_INFO.storeAddress;
-  if (mypageEls.rcptMemo) mypageEls.rcptMemo.textContent = order.memo || '-';
+  if (mypageEls.rcptMemo) mypageEls.rcptMemo.textContent = order.memo && String(order.memo).trim() ? String(order.memo).trim() : '-';
   if (mypageEls.rcptStoreContact) mypageEls.rcptStoreContact.textContent = RECEIPT_STORE_INFO.storeContact;
 
   if (mypageEls.rcptItemsList) {
@@ -220,7 +229,7 @@ function populateReceiptModal(order) {
       const statusSuffix = itemCanceled ? ' (취소됨)' : '';
       return `
         <div class="receipt-item-line ${itemCanceled ? 'is-canceled' : ''}">
-          <span class="receipt-item-name">- ${item.productTitle}${optionPart}, ${item.qty}개${statusSuffix}</span>
+          <span class="receipt-item-name">- ${escapeHtml(item.productTitle)}${escapeHtml(optionPart)}, ${item.qty}개${statusSuffix}</span>
           <span class="receipt-item-price">${formatWon(itemPrice)}</span>
         </div>
       `;
@@ -250,6 +259,7 @@ function closeReceiptModal() {
 function buildReceiptKakaoText(order) {
   const { pickupText, deliveryLabel } = getOrderSummaryMetrics(order);
   const customerName = order.customerName || currentUser?.name || '고객';
+  const memoText = order.memo && String(order.memo).trim() ? String(order.memo).trim() : '-';
   const itemLines = (order.items || []).map((item) => {
     const itemCanceled = item.itemStatus === '취소됨' || order.status === '전체취소';
     const optionPart = formatOptionSuffix(item);
@@ -269,7 +279,7 @@ function buildReceiptKakaoText(order) {
     `2. 주문일시 : ${formatOrderDate(order.createdAt)}`,
     `3. 주문/결제 : ${deliveryLabel} · ${order.paymentType || '오프라인 결제'}`,
     `4. 픽업 주소지 : ${RECEIPT_STORE_INFO.storeAddress}`,
-    `5. 요청사항 : ${order.memo || '-'}`,
+    `5. 요청사항 : ${memoText}`,
     `6. 주문 상품 : ${formatWon(order.totalPrice)}`,
     ...itemLines,
     ``,
@@ -543,6 +553,7 @@ function normalizeOrdersList(orders) {
     });
     return {
       ...o,
+      memo: o.memo || '',
       items: enrichedItems
     };
   });
@@ -608,9 +619,14 @@ function mergeServerAndLocalOrders(serverOrders, localOrders) {
       resolvedStatus = activeItems.length === 0 ? '전체취소' : '부분취소';
     }
 
+    const sheetMemo = String(sheetOrder.memo ?? '').trim();
+    const localMemo = String(localMatch?.memo ?? '').trim();
+    const resolvedMemo = sheetMemo || localMemo || '';
+
     return {
       ...localMatch,
       ...sheetOrder,
+      memo: resolvedMemo,
       status: resolvedStatus,
       totalPrice: resolvedTotalPrice,
       items: enrichedItems
@@ -629,13 +645,11 @@ async function syncOrdersFromSheetInBackground() {
     const localOrders = getLocalOrders();
     const merged = mergeServerAndLocalOrders(data.orders, localOrders);
 
-    if (mypageFilterState.busyOrderKeys.size > 0) return;
+    if (mypageFilterState.busyOrderKeys.size > 0 || mypageFilterState.isModalOpen) return;
 
     saveLocalOrders(merged);
     mypageFilterState.allOrdersCache = merged;
-    if (!mypageFilterState.isModalOpen) {
-      renderMyOrders(merged);
-    }
+    renderMyOrders(merged);
   } catch (err) {}
 }
 
@@ -664,6 +678,255 @@ async function pushOrderUpdateToSheet(order) {
   } finally {
     if (timer) clearTimeout(timer);
   }
+}
+
+function ensureMemoEditModal() {
+  let el = document.getElementById('mypageMemoEditModal');
+  if (el) return el;
+
+  el = document.createElement('div');
+  el.id = 'mypageMemoEditModal';
+  el.style.cssText = [
+    'display:none',
+    'position:fixed',
+    'inset:0',
+    'z-index:999998',
+    'background:rgba(24,21,17,0.62)',
+    'backdrop-filter:blur(3px)',
+    'align-items:center',
+    'justify-content:center',
+    'padding:18px'
+  ].join(';');
+
+  el.innerHTML = `
+    <div style="
+      background:linear-gradient(180deg, #fffdf9 0%, #faf4e6 100%);
+      border:1px solid #e4d8c0;
+      border-radius:24px;
+      max-width:400px;
+      width:100%;
+      padding:22px 20px 20px;
+      box-shadow:0 24px 54px rgba(24,20,15,0.28);
+      color:#1f1b16;
+    ">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px;">
+        <span style="
+          display:inline-flex;
+          align-items:center;
+          padding:4px 10px;
+          border-radius:999px;
+          background:#f3e8d0;
+          border:1px solid #e0cfa9;
+          color:#875813;
+          font-size:11px;
+          font-weight:800;
+          letter-spacing:0.04em;
+        ">ORDER REQUEST</span>
+        <button type="button" id="mypageMemoModalCloseX" aria-label="닫기" style="
+          width:32px;
+          height:32px;
+          border-radius:50%;
+          border:1px solid #e4dac7;
+          background:#fffdf9;
+          color:#5c5349;
+          font-size:18px;
+          line-height:1;
+          cursor:pointer;
+        ">×</button>
+      </div>
+
+      <div style="font-size:18px;font-weight:800;letter-spacing:-0.02em;color:#1f1b16;margin-bottom:4px;">
+        요청사항 남기기
+      </div>
+      <div id="mypageMemoModalSubtitle" style="font-size:12.5px;color:#786f63;margin-bottom:14px;">
+        픽업 시간이나 포장 시 전달할 내용을 편하게 적어주세요.
+      </div>
+
+      <div style="position:relative;margin-bottom:16px;">
+        <textarea
+          id="mypageMemoTextarea"
+          rows="4"
+          maxlength="200"
+          placeholder="예) 5시 30분쯤 픽업할게요 / 봉투 넉넉히 주세요"
+          style="
+            width:100%;
+            box-sizing:border-box;
+            border-radius:16px;
+            border:1.5px solid #dfd3bc;
+            background:#ffffff;
+            color:#1f1b16;
+            font-size:14px;
+            line-height:1.55;
+            padding:13px 14px;
+            resize:none;
+            outline:none;
+            font-family:inherit;
+            box-shadow:inset 0 1px 3px rgba(0,0,0,0.04);
+          "
+        ></textarea>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px;padding:0 2px;">
+          <button type="button" id="mypageMemoClearBtn" style="
+            border:none;
+            background:none;
+            padding:2px 4px;
+            color:#8a7f70;
+            font-size:12px;
+            font-weight:700;
+            text-decoration:underline;
+            cursor:pointer;
+          ">내용 지우기</button>
+          <span id="mypageMemoCharCount" style="font-size:11.5px;color:#8a7f70;font-weight:600;">0 / 200</span>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:10px;">
+        <button type="button" id="mypageMemoCancelBtn" style="
+          flex:1;
+          height:46px;
+          border-radius:14px;
+          border:1px solid #d9ceb9;
+          background:#f5f0e6;
+          color:#3a332b;
+          font-size:14px;
+          font-weight:700;
+          cursor:pointer;
+        ">취소</button>
+        <button type="button" id="mypageMemoSaveBtn" style="
+          flex:1.4;
+          height:46px;
+          border-radius:14px;
+          border:none;
+          background:linear-gradient(135deg, #241f19 0%, #463722 100%);
+          color:#fffdf9;
+          font-size:14px;
+          font-weight:800;
+          cursor:pointer;
+          box-shadow:0 8px 18px rgba(31,27,22,0.2);
+        ">저장하기</button>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(el);
+  return el;
+}
+
+function openMemoEditModal(orderId) {
+  const orderKey = String(orderId);
+  const existingOrder = findOrderById(orderKey);
+  if (!existingOrder) return;
+
+  if (LOCKED_STATUSES.includes(existingOrder.status)) {
+    UI.toast(`'${existingOrder.status}' 상태의 주문은 요청사항을 수정할 수 없습니다.`, 'error');
+    return;
+  }
+
+  mypageFilterState.isModalOpen = true;
+  document.body.classList.add('modal-scroll-locked');
+
+  const modal = ensureMemoEditModal();
+  const textarea = document.getElementById('mypageMemoTextarea');
+  const charCount = document.getElementById('mypageMemoCharCount');
+  const subtitle = document.getElementById('mypageMemoModalSubtitle');
+  const clearBtn = document.getElementById('mypageMemoClearBtn');
+  const cancelBtn = document.getElementById('mypageMemoCancelBtn');
+  const closeX = document.getElementById('mypageMemoModalCloseX');
+  const saveBtn = document.getElementById('mypageMemoSaveBtn');
+
+  const { pickupText, deliveryLabel } = getOrderSummaryMetrics(existingOrder);
+  if (subtitle) {
+    subtitle.textContent = `${RECEIPT_STORE_INFO.storeName} · ${deliveryLabel} (${pickupText})`;
+  }
+
+  const initialMemo = String(existingOrder.memo || '').trim();
+  if (textarea) {
+    textarea.value = initialMemo;
+    textarea.onfocus = () => {
+      textarea.style.borderColor = '#9a6712';
+    };
+    textarea.onblur = () => {
+      textarea.style.borderColor = '#dfd3bc';
+    };
+  }
+
+  const updateCounter = () => {
+    if (charCount && textarea) {
+      charCount.textContent = `${textarea.value.length} / 200`;
+    }
+  };
+  updateCounter();
+
+  modal.style.display = 'flex';
+  setTimeout(() => textarea?.focus(), 40);
+
+  let closed = false;
+  const closeModal = () => {
+    if (closed) return;
+    closed = true;
+    modal.style.display = 'none';
+    mypageFilterState.isModalOpen = false;
+    document.body.classList.remove('modal-scroll-locked');
+    textarea?.removeEventListener('input', updateCounter);
+    clearBtn?.removeEventListener('click', onClear);
+    cancelBtn?.removeEventListener('click', onCancel);
+    closeX?.removeEventListener('click', onCancel);
+    modal.removeEventListener('click', onBackdrop);
+    saveBtn?.removeEventListener('click', onSave);
+  };
+
+  const onClear = () => {
+    if (!textarea) return;
+    textarea.value = '';
+    updateCounter();
+    textarea.focus();
+  };
+
+  const onCancel = () => closeModal();
+
+  const onBackdrop = (e) => {
+    if (e.target === modal) closeModal();
+  };
+
+  const onSave = async () => {
+    if (mypageFilterState.busyOrderKeys.has(orderKey)) return;
+    const nextMemo = String(textarea?.value ?? '').trim().slice(0, 200);
+
+    mypageFilterState.busyOrderKeys.add(orderKey);
+    if (saveBtn) saveBtn.disabled = true;
+
+    const orders = normalizeOrdersList(
+      mypageFilterState.allOrdersCache.length > 0 ? mypageFilterState.allOrdersCache : getLocalOrders()
+    );
+    const targetOrder = orders.find((o) => String(o.orderId) === orderKey);
+
+    if (targetOrder) {
+      targetOrder.memo = nextMemo;
+      saveLocalOrders(orders);
+      mypageFilterState.allOrdersCache = orders;
+    }
+
+    closeModal();
+    renderMyOrders(orders);
+    UI.toast(nextMemo ? '요청사항이 저장되었습니다.' : '요청사항이 비워졌습니다.', 'success');
+
+    try {
+      if (targetOrder) {
+        await pushOrderUpdateToSheet(targetOrder);
+      }
+    } catch (err) {
+      UI.toast('화면에 반영됐지만 서버 저장이 지연되고 있습니다.', 'error');
+    } finally {
+      mypageFilterState.busyOrderKeys.delete(orderKey);
+      if (saveBtn) saveBtn.disabled = false;
+    }
+  };
+
+  textarea?.addEventListener('input', updateCounter);
+  clearBtn?.addEventListener('click', onClear);
+  cancelBtn?.addEventListener('click', onCancel);
+  closeX?.addEventListener('click', onCancel);
+  modal.addEventListener('click', onBackdrop);
+  saveBtn?.addEventListener('click', onSave);
 }
 
 function ensureFallbackCancelModal() {
@@ -923,6 +1186,7 @@ function renderMyOrders(allOrders) {
     const isDone = order.status === '픽업완료';
     const cancelable = canCancelOrder(order);
     const isOrderBusy = mypageFilterState.busyOrderKeys.has(String(order.orderId));
+    const trimmedMemo = String(order.memo || '').trim();
 
     let badgeClass = 'status-active';
     if (isCanceled) badgeClass = 'status-cancel';
@@ -933,8 +1197,9 @@ function renderMyOrders(allOrders) {
       const itemPrice = Number(item.price || 0) * Number(item.qty || 0);
       const optionPart = formatOptionSuffix(item);
       const imgSrc = getOrderItemImageSrc(item);
+      const safeTitle = escapeHtml(item.productTitle);
       const thumbHtml = imgSrc
-        ? `<img src="${imgSrc}" alt="${item.productTitle}" class="mypage-item-thumb" style="width:56px;height:56px;border-radius:12px;object-fit:cover;flex-shrink:0;" onerror="this.outerHTML='<span class=\\'mypage-item-thumb-placeholder\\'>상품</span>';" />`
+        ? `<img src="${escapeHtml(imgSrc)}" alt="${safeTitle}" class="mypage-item-thumb" style="width:56px;height:56px;border-radius:12px;object-fit:cover;flex-shrink:0;" onerror="this.outerHTML='<span class=\\'mypage-item-thumb-placeholder\\'>상품</span>';" />`
         : `<span class="mypage-item-thumb-placeholder">상품</span>`;
 
       const itemBusy = isOrderBusy || mypageFilterState.busyOrderKeys.has(`${order.orderId}:${idx}`);
@@ -944,7 +1209,7 @@ function renderMyOrders(allOrders) {
           ${thumbHtml}
           <div class="mypage-item-info">
             <div class="mypage-item-title ${itemCanceled ? 'canceled-text' : ''}">
-              ${item.productTitle}${optionPart}
+              ${safeTitle}${escapeHtml(optionPart)}
             </div>
             <div class="mypage-item-meta">
               ${item.qty}개 · ${formatWon(itemPrice)}
@@ -961,6 +1226,64 @@ function renderMyOrders(allOrders) {
       `;
     }).join('');
 
+    const memoRowHtml = cancelable
+      ? `
+        <div
+          role="button"
+          tabindex="0"
+          data-action="edit-memo"
+          data-order-id="${order.orderId}"
+          style="
+            margin-top:10px;
+            padding:10px 12px;
+            border-radius:14px;
+            background:#faf5ea;
+            border:1px dashed #d8c8a8;
+            display:flex;
+            align-items:center;
+            justify-content:space-between;
+            gap:10px;
+            cursor:pointer;
+          "
+        >
+          <div style="min-width:0;flex:1;font-size:12.5px;line-height:1.45;color:#4a4136;">
+            <span style="font-weight:800;color:#8a5a14;margin-right:6px;">요청사항</span>
+            ${
+              trimmedMemo
+                ? `<span style="color:#1f1b16;font-weight:600;word-break:break-word;">${escapeHtml(trimmedMemo)}</span>`
+                : `<span style="color:#8f8577;">요청사항 남기기 (눌러서 입력)</span>`
+            }
+          </div>
+          <span style="
+            flex-shrink:0;
+            font-size:11.5px;
+            font-weight:700;
+            color:#785518;
+            background:#fffdf9;
+            border:1px solid #e2d5bc;
+            border-radius:999px;
+            padding:4px 9px;
+          ">${trimmedMemo ? '수정' : '작성'}</span>
+        </div>
+      `
+      : trimmedMemo
+      ? `
+        <div style="
+          margin-top:10px;
+          padding:10px 12px;
+          border-radius:14px;
+          background:#faf5ea;
+          border:1px solid #ece3d2;
+          font-size:12.5px;
+          line-height:1.45;
+          color:#4a4136;
+        ">
+          <span style="font-weight:800;color:#8a5a14;margin-right:6px;">요청사항</span>
+          <span style="color:#1f1b16;font-weight:600;word-break:break-word;">${escapeHtml(trimmedMemo)}</span>
+        </div>
+      `
+      : '';
+
     const fullCancelBtnHtml = cancelable
       ? `<button type="button" class="full-cancel-btn" data-action="cancel-order" data-order-id="${order.orderId}" ${isOrderBusy ? 'disabled aria-disabled="true"' : ''}>${isOrderBusy ? '취소 처리 중...' : '전체 주문 취소'}</button>`
       : '';
@@ -968,15 +1291,16 @@ function renderMyOrders(allOrders) {
     return `
       <article class="order-card ${isCanceled ? 'is-canceled' : ''}">
         <div class="order-card-top">
-          <strong class="order-store-name">${RECEIPT_STORE_INFO.storeName}</strong>
+          <strong class="order-store-name">${escapeHtml(RECEIPT_STORE_INFO.storeName)}</strong>
           <div class="order-top-badges">
             <span class="pickup-chip">${deliveryLabel}</span>
-            <span class="status-badge ${badgeClass}">${order.status}</span>
+            <span class="status-badge ${badgeClass}">${escapeHtml(order.status)}</span>
           </div>
         </div>
-        <div class="order-pickup-line">${pickupText}</div>
+        <div class="order-pickup-line">${escapeHtml(pickupText)}</div>
 
         <div>${itemsHtml}</div>
+        ${memoRowHtml}
 
         <div class="receipt-action-bar">
           <button type="button" class="receipt-action-btn is-primary" data-action="open-receipt" data-order-id="${order.orderId}">
@@ -1445,14 +1769,16 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   mypageEls.orderList?.addEventListener('click', (e) => {
-    const btn = e.target.closest('button[data-action]');
-    if (!btn || btn.disabled) return;
+    const actionTarget = e.target.closest('[data-action]');
+    if (!actionTarget || actionTarget.disabled) return;
 
-    const action = btn.dataset.action;
-    const orderId = btn.dataset.orderId;
+    const action = actionTarget.dataset.action;
+    const orderId = actionTarget.dataset.orderId;
 
-    if (action === 'cancel-item') {
-      const itemIndex = Number(btn.dataset.itemIndex);
+    if (action === 'edit-memo') {
+      openMemoEditModal(orderId);
+    } else if (action === 'cancel-item') {
+      const itemIndex = Number(actionTarget.dataset.itemIndex);
       handlePartialCancel(orderId, itemIndex);
     } else if (action === 'cancel-order') {
       handleFullCancel(orderId);
