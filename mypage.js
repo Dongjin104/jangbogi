@@ -255,42 +255,25 @@ async function handleShareReceiptToKakao(orderId) {
     const order = findOrderById(orderId);
     if (!order) return;
     const shareText = buildReceiptKakaoText(order);
-    const mypageUrl = `${window.location.origin}/mypage`;
-    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
 
-    if (isMobile && window.Kakao && Kakao.isInitialized() && Kakao.Share) {
-      try {
-        Kakao.Share.sendDefault({
-          objectType: 'text',
-          text: shareText,
-          link: {
-            mobileWebUrl: mypageUrl,
-            webUrl: mypageUrl
-          },
-          buttonTitle: '내 주문내역 확인하기'
-        });
-        return;
-      } catch (err) {}
-    }
-
-    if (isMobile && typeof navigator.share === 'function') {
-      try {
-        await navigator.share({
-          title: `${RECEIPT_STORE_INFO.storeName} 주문서`,
-          text: shareText
-        });
-        return;
-      } catch (err) {
-        if (err && err.name === 'AbortError') return;
-      }
-    }
-
-    try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
       await navigator.clipboard.writeText(shareText);
-      UI.toast('주문서가 복사되었습니다. 카톡 내 채팅방에 붙여넣어 보관해 주세요.', 'success', 2800);
-    } catch (e) {
-      UI.toast('공유 기능을 지원하지 않는 환경입니다. [이미지 저장]을 이용해 주세요.', 'error');
+      UI.toast('주문서가 복사되었습니다. 카톡 채팅방에 붙여넣어 보관해 주세요.', 'success', 2800);
+      return;
     }
+
+    const textarea = document.createElement('textarea');
+    textarea.value = shareText;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+    document.execCommand('copy');
+    document.body.removeChild(textarea);
+    UI.toast('주문서가 복사되었습니다. 카톡 채팅방에 붙여넣어 보관해 주세요.', 'success', 2800);
+  } catch (err) {
+    UI.toast('복사에 실패했습니다. [이미지 저장]을 이용해 주세요.', 'error');
   } finally {
     setTimeout(() => mypageFilterState.busyActions.delete(lockKey), 500);
   }
