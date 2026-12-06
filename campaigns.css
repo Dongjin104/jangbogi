@@ -1726,7 +1726,7 @@
 }
 
 /* =========================================================================
-   행사상품 수정 화면: 사이트 브랜드 톤(딥 브라운·골드·크림) & 컴팩트 버튼
+   행사상품 수정(.cpe-studio) 상단 여백 축소 & 사이트 브랜드 톤 버튼 스타일
    ========================================================================= */
 #view-campaigns #campaigns-module.camp-wrap,
 #campaigns-module.camp-wrap {
@@ -1735,7 +1735,7 @@
   background: #f5f4ef !important;
 }
 
-#view-campaigns #camp-prod-edit-view,
+#camp-prod-edit-view.camp-subview.cpe-studio,
 #camp-prod-edit-view {
   margin-top: 0 !important;
   padding-top: 2px !important;
@@ -1743,90 +1743,39 @@
   gap: 8px !important;
 }
 
-/* 상단 헤더: 다크 브라운 바 형태로 통일 */
-#camp-prod-edit-view .prod-edit-topbar {
-  background: #1c140d !important;
-  border: 1px solid #2e2217 !important;
-  border-radius: 12px !important;
-  padding: 10px 12px !important;
-  align-items: center !important;
-}
-
-#camp-prod-edit-view .prod-edit-eyebrow {
-  font-size: 9.5px !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.08em !important;
-  color: #c79a44 !important;
-}
-
-#camp-prod-edit-view .prod-edit-title {
-  margin-top: 2px !important;
-  font-size: 16px !important;
-  font-weight: 800 !important;
-  color: #ffffff !important;
-  letter-spacing: -0.02em !important;
-}
-
-/* '목록으로' 버튼 */
-#camp-prod-edit-view button.prod-ghost-btn {
-  padding: 5px 10px !important;
-  border-radius: 8px !important;
-  background: rgba(255, 255, 255, 0.08) !important;
-  border: 1px solid rgba(212, 168, 83, 0.35) !important;
-  color: #f5efe4 !important;
-  font-size: 11.5px !important;
-  font-weight: 700 !important;
-}
-
-#camp-prod-edit-view button.prod-ghost-btn:hover {
-  background: rgba(212, 168, 83, 0.18) !important;
-}
-
-/* 공유 / 링크 복사 / 행사 변경 & 삭제 / 품절 / 숨김·노출 버튼 */
-#camp-prod-edit-view .prod-action-strip,
-#camp-prod-edit-view .prod-status-bar {
-  gap: 6px !important;
-}
-
-#camp-prod-edit-view button.prod-pill-btn,
-#camp-prod-edit-view button.prod-status-btn {
-  padding: 7px 6px !important;
+/* '목록으로' / 상단 액션 버튼(.cpe-pill-btn 등) */
+#camp-prod-edit-view .cpe-pill-btn,
+#camp-prod-edit-view button.cpe-pill-btn {
+  padding: 6px 10px !important;
+  height: auto !important;
+  min-height: 30px !important;
   border-radius: 8px !important;
   font-size: 11.5px !important;
   font-weight: 700 !important;
   line-height: 1.15 !important;
   background: #ffffff !important;
-  border: 1px solid #e5dec9 !important;
-  color: #261e16 !important;
+  border: 1px solid #e2dac6 !important;
+  color: #241c14 !important;
   box-shadow: 0 1px 2px rgba(28, 20, 13, 0.04) !important;
 }
 
-#camp-prod-edit-view button.prod-pill-btn:hover,
-#camp-prod-edit-view button.prod-status-btn:hover {
+#camp-prod-edit-view .cpe-pill-btn:hover,
+#camp-prod-edit-view button.cpe-pill-btn:hover {
   background: #faf6ec !important;
-  border-color: #c8a45d !important;
+  border-color: #c79a44 !important;
 }
 
-/* 삭제 버튼: 차분한 레드 톤 */
-#camp-prod-edit-view button.prod-status-btn.is-danger {
-  background: #fff8f7 !important;
-  border: 1px solid #f2c6c2 !important;
-  color: #a82822 !important;
+/* 상태 버튼 행(.cpe-status-row) */
+#camp-prod-edit-view .cpe-status-row {
+  gap: 6px !important;
 }
 
-/* 숨김/노출 버튼: 사이트 시그니처 딥 브라운/골드 톤 */
-#camp-prod-edit-view button.prod-status-btn.is-accent {
-  background: #1c140d !important;
-  border: 1px solid #1c140d !important;
-  color: #f3d08a !important;
-}
-
-/* 카드 간격 및 모서리 통일 */
-#camp-prod-edit-view .prod-edit-card {
-  padding: 12px !important;
-  gap: 10px !important;
-  border-radius: 12px !important;
-  border: 1px solid #e7e0ce !important;
-  background: #ffffff !important;
-  box-shadow: 0 2px 8px rgba(28, 20, 13, 0.04) !important;
+#camp-prod-edit-view .cpe-status-row button {
+  padding: 7px 6px !important;
+  height: auto !important;
+  min-height: 32px !important;
+  border-radius: 8px !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  line-height: 1.15 !important;
 }
