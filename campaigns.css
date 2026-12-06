@@ -1726,61 +1726,63 @@
 }
 
 /* =========================================================================
-   행사상품 수정 상단 여백 축소 및 버튼 고급화 (우선순위 강화 버전)
+   행사상품 수정 화면: 사이트 브랜드 톤(딥 브라운·골드·크림) & 컴팩트 버튼
    ========================================================================= */
 #view-campaigns #campaigns-module.camp-wrap,
 #campaigns-module.camp-wrap {
-  padding-top: 0 !important;
+  padding-top: 2px !important;
   margin-top: 0 !important;
+  background: #f5f4ef !important;
 }
 
 #view-campaigns #camp-prod-edit-view,
 #camp-prod-edit-view {
   margin-top: 0 !important;
-  padding-top: 4px !important;
+  padding-top: 2px !important;
   padding-bottom: 24px !important;
   gap: 8px !important;
 }
 
-/* 상단 타이틀 & '목록으로' 버튼 */
+/* 상단 헤더: 다크 브라운 바 형태로 통일 */
 #camp-prod-edit-view .prod-edit-topbar {
-  padding: 2px 2px 6px !important;
-  border-bottom: 1px solid #e2e8f0 !important;
+  background: #1c140d !important;
+  border: 1px solid #2e2217 !important;
+  border-radius: 12px !important;
+  padding: 10px 12px !important;
   align-items: center !important;
 }
 
 #camp-prod-edit-view .prod-edit-eyebrow {
-  font-size: 10px !important;
-  font-weight: 700 !important;
+  font-size: 9.5px !important;
+  font-weight: 800 !important;
   letter-spacing: 0.08em !important;
-  color: #64748b !important;
+  color: #c79a44 !important;
 }
 
 #camp-prod-edit-view .prod-edit-title {
   margin-top: 2px !important;
-  font-size: 18px !important;
+  font-size: 16px !important;
   font-weight: 800 !important;
-  color: #0f172a !important;
+  color: #ffffff !important;
   letter-spacing: -0.02em !important;
 }
 
+/* '목록으로' 버튼 */
 #camp-prod-edit-view button.prod-ghost-btn {
-  padding: 6px 12px !important;
+  padding: 5px 10px !important;
   border-radius: 8px !important;
-  background: #ffffff !important;
-  border: 1px solid #cbd5e1 !important;
-  color: #1e293b !important;
-  font-size: 12px !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: 1px solid rgba(212, 168, 83, 0.35) !important;
+  color: #f5efe4 !important;
+  font-size: 11.5px !important;
   font-weight: 700 !important;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
 }
 
 #camp-prod-edit-view button.prod-ghost-btn:hover {
-  background: #f8fafc !important;
-  border-color: #94a3b8 !important;
+  background: rgba(212, 168, 83, 0.18) !important;
 }
 
-/* 공유 / 링크 복사 / 행사 변경 & 삭제 / 품절 / 숨김·노출 버튼 행 */
+/* 공유 / 링크 복사 / 행사 변경 & 삭제 / 품절 / 숨김·노출 버튼 */
 #camp-prod-edit-view .prod-action-strip,
 #camp-prod-edit-view .prod-status-bar {
   gap: 6px !important;
@@ -1788,53 +1790,43 @@
 
 #camp-prod-edit-view button.prod-pill-btn,
 #camp-prod-edit-view button.prod-status-btn {
-  padding: 8px 6px !important;
+  padding: 7px 6px !important;
   border-radius: 8px !important;
-  font-size: 12px !important;
+  font-size: 11.5px !important;
   font-weight: 700 !important;
-  line-height: 1.2 !important;
+  line-height: 1.15 !important;
   background: #ffffff !important;
-  border: 1px solid #cbd5e1 !important;
-  color: #1e293b !important;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+  border: 1px solid #e5dec9 !important;
+  color: #261e16 !important;
+  box-shadow: 0 1px 2px rgba(28, 20, 13, 0.04) !important;
 }
 
 #camp-prod-edit-view button.prod-pill-btn:hover,
 #camp-prod-edit-view button.prod-status-btn:hover {
-  background: #f1f5f9 !important;
-  border-color: #94a3b8 !important;
+  background: #faf6ec !important;
+  border-color: #c8a45d !important;
 }
 
 /* 삭제 버튼: 차분한 레드 톤 */
 #camp-prod-edit-view button.prod-status-btn.is-danger {
-  background: #ffffff !important;
-  border: 1px solid #fca5a5 !important;
-  color: #b91c1c !important;
+  background: #fff8f7 !important;
+  border: 1px solid #f2c6c2 !important;
+  color: #a82822 !important;
 }
 
-#camp-prod-edit-view button.prod-status-btn.is-danger:hover {
-  background: #fef2f2 !important;
-  border-color: #ef4444 !important;
-}
-
-/* 숨김/노출 버튼: 세련된 딥 슬레이트/다크 포인트 */
+/* 숨김/노출 버튼: 사이트 시그니처 딥 브라운/골드 톤 */
 #camp-prod-edit-view button.prod-status-btn.is-accent {
-  background: #0f172a !important;
-  border: 1px solid #0f172a !important;
-  color: #ffffff !important;
+  background: #1c140d !important;
+  border: 1px solid #1c140d !important;
+  color: #f3d08a !important;
 }
 
-#camp-prod-edit-view button.prod-status-btn.is-accent:hover {
-  background: #1e293b !important;
-  border-color: #1e293b !important;
-}
-
-/* 카드 간격 및 모서리 정돈 */
+/* 카드 간격 및 모서리 통일 */
 #camp-prod-edit-view .prod-edit-card {
-  padding: 13px !important;
-  gap: 11px !important;
+  padding: 12px !important;
+  gap: 10px !important;
   border-radius: 12px !important;
-  border: 1px solid #e2e8f0 !important;
+  border: 1px solid #e7e0ce !important;
   background: #ffffff !important;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04) !important;
+  box-shadow: 0 2px 8px rgba(28, 20, 13, 0.04) !important;
 }
