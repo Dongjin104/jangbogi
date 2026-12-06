@@ -4501,6 +4501,12 @@
             pendingSecretGateIsQuick = false;
         }
 
+        function submitDirectWithoutSecretGate(basePayload, isQuick) {
+            pendingSecretGatePayload = basePayload;
+            pendingSecretGateIsQuick = Boolean(isQuick);
+            handleSecretGateNormalSubmit();
+        }
+
         function proceedAfterSecretGate(finalPayload, isQuick) {
             hideModal('secretCodeGateModal');
             clearSecretGateError();
@@ -6618,8 +6624,8 @@
                 secretCode: '',
                 secretCodeValid: false
             };
-
-            openSecretCodeGateModal(payload, true);
+            submitDirectWithoutSecretGate(payload, true);
+            //openSecretCodeGateModal(payload, true);
         }
 
         document.getElementById('orderForm').addEventListener('submit', function (e) {
@@ -6690,8 +6696,8 @@
                 secretCode: '',
                 secretCodeValid: false
             };
-
-            openSecretCodeGateModal(payload, false);
+            submitDirectWithoutSecretGate(payload, false);
+            //openSecretCodeGateModal(payload, false);
         });
 
         function cancelWarningOrder() {
