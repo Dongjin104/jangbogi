@@ -667,47 +667,71 @@ function mergeServerAndLocalOrders(serverOrders, localOrders) {
 async function syncOrdersFromSheetInBackground() {
   if (!MYPAGE_GAS_URL) return;
   try {
-    const [ordersRes, productsRes] = await Promise.allSettled([
-      fetch(`${MYPAGE_GAS_URL}?action=getOrders`, { cache: 'no-store' }),
-      fetch(`${MYPAGE_GAS_URL}?action=getProducts`, { cache: 'no-store' })
-    ]);
+    const actions = ['getOrders', 'getProducts', 'getCampaignProducts', 'getDeals'];
+    const responses = await Promise.allSettled(
+      actions.map((act) => fetch(`${MYPAGE_GAS_URL}?action=${encodeURIComponent(act)}`, { cache: 'no-store' }))
+    );
 
-    if (productsRes.status === 'fulfilled' && productsRes.value && productsRes.value.ok) {
+    const nextMap = { ...(mypageFilterState.productImageMap || {}) };
+    const collectedProducts = [];
+
+    const registerProd = (p) => {
+      if (!p || typeof p !== 'object') return;
+      const img = extractImageUrl(p);
+      if (!img) return;
+      const id = String(p.productId || p.id || p.dealId || p.itemId || '').trim();
+      const name = String(p.name || p.productTitle || p.title || p.productName || '').trim();
+      if (id) nextMap[`id:${id}`] = img;
+      if (name) {
+        nextMap[`name:${name}`] = img;
+        const cleanName = name.replace(/\s*\[[^\]]*\]\s*$/g, '').trim();
+        if (cleanName) nextMap[`name:${cleanName}`] = img;
+      }
+      collectedProducts.push(p);
+    };
+
+    for (let i = 1; i < responses.length; i++) {
+      const res = responses[i];
+      if (res.status !== 'fulfilled' || !res.value || !res.value.ok) continue;
       try {
-        const pData = await productsRes.value.json();
-        const rawList = Array.isArray(pData?.products)
-          ? pData.products
-          : Array.isArray(pData?.items)
-          ? pData.items
-          : Array.isArray(pData?.data)
-          ? pData.data
-          : [];
-
-        if (rawList.length > 0) {
-          const nextMap = { ...(mypageFilterState.productImageMap || {}) };
-          rawList.forEach((p) => {
-            if (!p || typeof p !== 'object') return;
-            const img = extractImageUrl(p);
-            if (!img) return;
-            const id = String(p.productId || p.id || p.dealId || p.itemId || '').trim();
-            const name = String(p.name || p.productTitle || p.title || p.productName || '').trim();
-            if (id) nextMap[`id:${id}`] = img;
-            if (name) nextMap[`name:${name}`] = img;
-          });
-          mypageFilterState.productImageMap = nextMap;
-          try {
-            localStorage.setItem('gonggu_products', JSON.stringify(rawList));
-          } catch (e) {}
-        }
+        const data = await res.value.json();
+        const candidates = [
+          data?.products,
+          data?.items,
+          data?.deals,
+          data?.campaignProducts,
+          data?.data
+        ];
+        candidates.forEach((arr) => {
+          if (Array.isArray(arr)) {
+            arr.forEach(registerProd);
+          } else if (arr && typeof arr === 'object') {
+            Object.values(arr).forEach(registerProd);
+          }
+        });
       } catch (e) {}
     }
 
+    mypageFilterState.productImageMap = nextMap;
+    if (collectedProducts.length > 0) {
+      try {
+        localStorage.setItem('gonggu_products', JSON.stringify(collectedProducts));
+      } catch (e) {}
+    }
+
+    const ordersRes = responses[0];
     if (ordersRes.status !== 'fulfilled' || !ordersRes.value || !ordersRes.value.ok) return;
     const data = await ordersRes.value.json();
     if (!data || !data.ok || !Array.isArray(data.orders)) return;
 
     const localOrders = getLocalOrders();
-    const merged = mergeServerAndLocalOrders(data.orders, localOrders);
+    const merged = mergeServerAndLocalOrders(data.orders, localOrders).map((ord) => ({
+      ...ord,
+      items: (ord.items || []).map((it) => {
+        const resolvedImg = getOrderItemImageSrc(it);
+        return resolvedImg ? { ...it, image: resolvedImg, imageUrl: resolvedImg } : it;
+      })
+    }));
 
     if (mypageFilterState.busyOrderKeys.size > 0 || mypageFilterState.isModalOpen) return;
 
