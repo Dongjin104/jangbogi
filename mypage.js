@@ -121,6 +121,38 @@ function getTodayYmd() {
   return `${y}-${m}-${d}`;
 }
 
+function getCleanOptionName(item) {
+  const raw = String(
+    item?.optionName ??
+    item?.optionTitle ??
+    item?.optionValue ??
+    item?.selectedOption ??
+    ''
+  ).trim();
+
+  if (!raw) return '';
+
+  const ignored = [
+    '기본 구성',
+    '기본구성',
+    '기본옵션',
+    '기본 옵션',
+    '선택 안 함',
+    '선택안함',
+    '옵션 없음',
+    '옵션없음',
+    '없음',
+    '단품'
+  ];
+
+  return ignored.includes(raw) ? '' : raw;
+}
+
+function formatOptionSuffix(item) {
+  const cleanOpt = getCleanOptionName(item);
+  return cleanOpt ? ` [${cleanOpt}]` : '';
+}
+
 function getLocalOrders() {
   try {
     const raw = localStorage.getItem(ORDERS_STORAGE_KEY);
@@ -184,7 +216,7 @@ function populateReceiptModal(order) {
     mypageEls.rcptItemsList.innerHTML = items.map((item) => {
       const itemCanceled = item.itemStatus === '취소됨' || isCanceled;
       const itemPrice = Number(item.price || 0) * Number(item.qty || 0);
-      const optionPart = item.optionName ? ` [${item.optionName}]` : '';
+      const optionPart = formatOptionSuffix(item);
       const statusSuffix = itemCanceled ? ' (취소됨)' : '';
       return `
         <div class="receipt-item-line ${itemCanceled ? 'is-canceled' : ''}">
@@ -220,7 +252,7 @@ function buildReceiptKakaoText(order) {
   const customerName = order.customerName || currentUser?.name || '고객';
   const itemLines = (order.items || []).map((item) => {
     const itemCanceled = item.itemStatus === '취소됨' || order.status === '전체취소';
-    const optionPart = item.optionName ? ` [${item.optionName}]` : '';
+    const optionPart = formatOptionSuffix(item);
     return `- ${item.productTitle}${optionPart}, ${item.qty}개${itemCanceled ? ' (취소됨)' : ''}`;
   });
 
@@ -246,7 +278,7 @@ function buildReceiptKakaoText(order) {
   ].join('\n');
 }
 
-const KAKAO_CUSTOM_TEMPLATE_ID = 139602; // 카카오 개발자 콘솔에서 만든 템플릿 숫자 ID로 교체
+const KAKAO_CUSTOM_TEMPLATE_ID = 139602;
 
 function getTodayKeyKst() {
   const now = new Date();
@@ -306,16 +338,14 @@ async function handleShareReceiptToKakao(orderId) {
     const itemSummaryText = (order.items || [])
       .map((item) => {
         const itemCanceled = item.itemStatus === '취소됨' || order.status === '전체취소';
-        const optText = item.optionName ? ` (${item.optionName})` : '';
-        return `- ${item.productTitle}${optText}, ${item.qty}개${itemCanceled ? ' (취소됨)' : ''}`;
+        const optionPart = formatOptionSuffix(item);
+        return `- ${item.productTitle}${optionPart}, ${item.qty}개${itemCanceled ? ' (취소됨)' : ''}`;
       })
       .join('\n');
 
     if (isMobile && window.Kakao && Kakao.isInitialized() && Kakao.Share) {
-      const useCustom =
-        !isCustomFallbackActiveToday() &&
-        typeof Kakao.Share.sendCustom === 'function' &&
-        Number(KAKAO_CUSTOM_TEMPLATE_ID) > 0;
+      // 피드 템플릿(139602)은 본문이 짧게 잘리므로 전체 영수증이 보이도록 텍스트 공유 우선 사용
+      const useCustom = false;
 
       if (useCustom) {
         try {
@@ -426,17 +456,41 @@ async function handleSaveReceiptImage(orderId) {
   }
 }
 
+function extractImageUrl(obj) {
+  if (!obj || typeof obj !== 'object') return '';
+  const raw = String(
+    obj.imageUrl ||
+    obj.image ||
+    obj.thumbUrl ||
+    obj.thumbnail ||
+    obj.imgUrl ||
+    obj.photo ||
+    obj.pic ||
+    ''
+  ).trim();
+  return raw;
+}
+
 function loadProductImagesFromLocal() {
   const map = {};
   const registerProd = (p) => {
-    if (!p) return;
-    const img = String(p.image || p.imageUrl || p.thumbUrl || p.thumbnail || '').trim();
+    if (!p || typeof p !== 'object') return;
+    const img = extractImageUrl(p);
     if (!img) return;
     const id = String(p.productId || p.id || '').trim();
     const name = String(p.name || p.productTitle || p.title || '').trim();
     if (id) map[`id:${id}`] = img;
     if (name) map[`name:${name}`] = img;
   };
+
+  const candidateKeys = ['gonggu_products', 'gonggu_deals', 'gonggu_items', 'products', 'deals'];
+  candidateKeys.forEach((key) => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(key) || 'null');
+      const list = Array.isArray(raw) ? raw : Object.values(raw || {});
+      list.forEach(registerProd);
+    } catch (e) {}
+  });
 
   try {
     const cartRaw = JSON.parse(localStorage.getItem('gonggu_cart') || '{}');
@@ -458,7 +512,7 @@ function loadProductImagesFromLocal() {
 }
 
 function getOrderItemImageSrc(item) {
-  const direct = String((item && (item.imageUrl || item.image || item.thumbUrl || item.thumbnail)) || '').trim();
+  const direct = extractImageUrl(item);
   if (direct) return direct;
 
   const map = mypageFilterState.productImageMap || {};
@@ -480,7 +534,7 @@ function normalizeOrdersList(orders) {
       } catch (e) {}
     }
     const enrichedItems = parsedItems.map((it) => {
-      const resolvedImg = it.imageUrl || it.image || it.thumbUrl || getOrderItemImageSrc(it);
+      const resolvedImg = extractImageUrl(it) || getOrderItemImageSrc(it);
       return {
         ...it,
         image: resolvedImg,
@@ -526,7 +580,7 @@ function mergeServerAndLocalOrders(serverOrders, localOrders) {
 
     const enrichedItems = parsedItems.map((it, idx) => {
       const localIt = Array.isArray(localMatch?.items) ? localMatch.items[idx] : null;
-      const resolvedImg = it.imageUrl || it.image || it.thumbUrl || localIt?.imageUrl || localIt?.image || getOrderItemImageSrc(it);
+      const resolvedImg = extractImageUrl(it) || extractImageUrl(localIt) || getOrderItemImageSrc(it);
       const key = `${idx}:${it.productTitle || ''}:${it.optionName || ''}`;
       const keepCanceled = localFullCanceled || localIt?.itemStatus === '취소됨' || localCanceledMap.has(key);
 
@@ -782,7 +836,7 @@ function applySearchAndCounts(userOrders) {
       || String(order.memo || '').toLowerCase().includes(q);
     const inItems = Array.isArray(order.items) && order.items.some((item) => {
       return String(item.productTitle || '').toLowerCase().includes(q)
-        || String(item.optionName || '').toLowerCase().includes(q);
+        || getCleanOptionName(item).toLowerCase().includes(q);
     });
     return inOrder || inItems;
   });
@@ -877,7 +931,7 @@ function renderMyOrders(allOrders) {
     const itemsHtml = (order.items || []).map((item, idx) => {
       const itemCanceled = item.itemStatus === '취소됨' || isCanceled;
       const itemPrice = Number(item.price || 0) * Number(item.qty || 0);
-      const optionPart = item.optionName ? ` [${item.optionName}]` : '';
+      const optionPart = formatOptionSuffix(item);
       const imgSrc = getOrderItemImageSrc(item);
       const thumbHtml = imgSrc
         ? `<img src="${imgSrc}" alt="${item.productTitle}" class="mypage-item-thumb" style="width:56px;height:56px;border-radius:12px;object-fit:cover;flex-shrink:0;" onerror="this.outerHTML='<span class=\\'mypage-item-thumb-placeholder\\'>상품</span>';" />`
@@ -972,7 +1026,7 @@ async function handlePartialCancel(orderId, itemIndex) {
   mypageFilterState.busyOrderKeys.add(itemKey);
   renderMyOrders(orders);
 
-  const itemLabel = `${targetItem.productTitle || '선택 상품'}${targetItem.optionName ? ` [${targetItem.optionName}]` : ''} ${targetItem.qty || 1}개`;
+  const itemLabel = `${targetItem.productTitle || '선택 상품'}${formatOptionSuffix(targetItem)} ${targetItem.qty || 1}개`;
   const ok = await openCustomCancelModal({
     title: '상품 취소 확인',
     message: `'${itemLabel}'을(를) 취소하시겠습니까?`,
