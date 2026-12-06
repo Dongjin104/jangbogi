@@ -2948,8 +2948,12 @@ window.addEventListener('pageshow', restoreAdminTopbar);
       document.querySelector(".d2-date-chip, .d2-live-chip, .d-live-chip");
 
     if (dateChip) {
-      if (dateChip.id !== "pe-live-clock-badge") dateChip.id = "pe-live-clock-badge";
-      if (dateChip.textContent !== textNow) dateChip.textContent = textNow;
+      if (dateChip.id !== "pe-live-clock-badge") {
+        dateChip.id = "pe-live-clock-badge";
+      }
+      if (dateChip.textContent !== textNow) {
+        dateChip.textContent = textNow;
+      }
       dateChip.style.setProperty("font-size", "13.5px", "important");
       dateChip.style.setProperty("font-weight", "700", "important");
       dateChip.style.setProperty("line-height", "1.25", "important");
@@ -2990,7 +2994,7 @@ window.addEventListener('pageshow', restoreAdminTopbar);
   }
 
   function startClockLoop() {
-    runDashboardMaintenance();
+    pinTopbarAndBrand();
     updateDashboardLiveClock();
     if (clockTimer) clearInterval(clockTimer);
     clockTimer = setInterval(updateDashboardLiveClock, 1000);
