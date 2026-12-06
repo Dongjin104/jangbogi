@@ -3186,6 +3186,11 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     closeDropdown();
     closeExistingDrawer();
     returnToEditAfterPromo = Boolean(fromEdit);
+    if (!fromEdit && location.hash !== "#templates") {
+      try {
+        history.replaceState(null, "", location.pathname + location.search + "#templates");
+      } catch (_) {}
+    }
     const page = ensureTemplatePage();
     const heading = page.querySelector("#pe-ts-heading");
     const hubView = page.querySelector("#pe-ts-hub-view");
@@ -3203,6 +3208,11 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     closeExistingDrawer();
     if (fromEdit) returnToEditAfterPromo = true;
     if (targetInput) activeTargetInput = targetInput;
+    if (!returnToEditAfterPromo && location.hash !== "#templates") {
+      try {
+        history.replaceState(null, "", location.pathname + location.search + "#templates");
+      } catch (_) {}
+    }
 
     const page = ensureTemplatePage();
     const heading = page.querySelector("#pe-ts-heading");
@@ -3305,9 +3315,8 @@ window.addEventListener('pageshow', restoreAdminTopbar);
       if (!page || page.style.display === "none") {
         showTemplateHub(false);
       }
-    } else if (page && page.style.display !== "none") {
+    } else if (!returnToEditAfterPromo && page && page.style.display !== "none") {
       page.style.setProperty("display", "none", "important");
-      returnToEditAfterPromo = false;
     }
   }
 
