@@ -1377,11 +1377,11 @@ function bindEvents() {
   els.btnModalOrder.addEventListener('click', handleGoOrder);
 
   els.btnConfirmOrderComplete?.addEventListener('click', () => {
-    location.href = 'mypage.html';
+    location.href = '/mypage';
   });
 
   els.btnCloseCompleteModal?.addEventListener('click', () => {
-    location.href = 'mypage.html';
+    location.href = '/mypage';
   });
 }
 
