@@ -2895,43 +2895,6 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     return `${yyyy}/${mm}/${dd} ${hh}:${mi}:${ss}`;
   }
 
-  function updateDashboardLiveClock() {
-    const textNow = formatLiveDateTime(new Date());
-
-    const heroTop = document.querySelector(".d-hero-top");
-    if (heroTop) {
-      heroTop.style.setProperty("display", "flex", "important");
-      heroTop.style.setProperty("align-items", "center", "important");
-      heroTop.style.setProperty("justify-content", "flex-start", "important");
-      heroTop.style.setProperty("gap", "8px", "important");
-    }
-
-    const heroTitle = document.querySelector(".d-hero-title");
-    if (heroTitle) {
-      heroTitle.textContent = "";
-      heroTitle.style.setProperty("display", "none", "important");
-    }
-
-    const guideBtn = document.getElementById("btnGuide") || document.querySelector(".d-guide-btn");
-    if (guideBtn) {
-      guideBtn.style.setProperty("display", "none", "important");
-    }
-
-    const liveChip =
-      document.getElementById("pe-live-clock-badge") ||
-      document.querySelector(".d-live-chip");
-
-    if (liveChip) {
-      liveChip.id = "pe-live-clock-badge";
-      liveChip.textContent = textNow;
-      liveChip.style.setProperty("display", "inline-flex", "important");
-      liveChip.style.setProperty("align-items", "center", "important");
-      if (heroTop && liveChip.parentElement !== heroTop) {
-        heroTop.prepend(liveChip);
-      }
-    }
-  }
-
   function pinTopbarAndBrand() {
     const header = document.querySelector("header.admin-topbar") || document.querySelector("header");
     if (header) {
@@ -2960,6 +2923,48 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     if (page && header) {
       const h = Math.max(52, Math.round(header.getBoundingClientRect().height || 56));
       page.style.setProperty("top", `${h}px`, "important");
+    }
+  }
+
+  function updateDashboardLiveClock() {
+    const textNow = formatLiveDateTime(new Date());
+
+    const topBar = document.querySelector(".d2-topbar") || document.querySelector(".d-hero-top");
+    if (topBar) {
+      topBar.style.setProperty("display", "flex", "important");
+      topBar.style.setProperty("align-items", "center", "important");
+      topBar.style.setProperty("justify-content", "flex-start", "important");
+      topBar.style.setProperty("gap", "8px", "important");
+    }
+
+    const heroTitle =
+      document.querySelector(".d2-hero-title") || document.querySelector(".d-hero-title");
+    if (heroTitle) {
+      heroTitle.textContent = "";
+      heroTitle.style.setProperty("display", "none", "important");
+    }
+
+    const guideBtn =
+      document.getElementById("btnGuide") ||
+      document.querySelector(".d2-guide-btn") ||
+      document.querySelector(".d-guide-btn");
+    if (guideBtn) {
+      guideBtn.style.setProperty("display", "none", "important");
+    }
+
+    const liveChip =
+      document.getElementById("pe-live-clock-badge") ||
+      document.querySelector(".d2-live-chip") ||
+      document.querySelector(".d-live-chip");
+
+    if (liveChip) {
+      liveChip.id = "pe-live-clock-badge";
+      liveChip.textContent = textNow;
+      liveChip.style.setProperty("display", "inline-flex", "important");
+      liveChip.style.setProperty("align-items", "center", "important");
+      if (topBar && liveChip.parentElement !== topBar) {
+        topBar.prepend(liveChip);
+      }
     }
   }
 
@@ -2995,7 +3000,7 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     memoryPromos = clean;
     try {
       window.localStorage?.setItem(STORAGE_KEY, JSON.stringify(clean));
-    } catch (_) { }
+    } catch (_) {}
   }
 
   function getCombinedPromos() {
@@ -3054,10 +3059,10 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     });
 
     if (typeof closeDrawer === "function") {
-      try { closeDrawer(); } catch (_) { }
+      try { closeDrawer(); } catch (_) {}
     }
     if (window.AdminDrawer && typeof window.AdminDrawer.close === "function") {
-      try { window.AdminDrawer.close(); } catch (_) { }
+      try { window.AdminDrawer.close(); } catch (_) {}
     }
 
     setTimeout(restoreDrawerStyles, 150);
@@ -3068,7 +3073,7 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     try {
       history.pushState({ peTemplateStudio: true }, "");
       templateHistoryPushed = true;
-    } catch (_) { }
+    } catch (_) {}
   }
 
   function ensureTemplatePage() {
@@ -3357,7 +3362,7 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     if (wasPushed) {
       try {
         history.back();
-      } catch (_) { }
+      } catch (_) {}
     }
   }
 
@@ -3503,6 +3508,7 @@ window.addEventListener('pageshow', restoreAdminTopbar);
   window.PePromoTemplates = {
     openHub: showTemplateHub,
     openPromoEditor: showPromoTemplateView,
-    getAll: getCombinedPromos
+    getAll: getCombinedPromos,
+    refreshClock: updateDashboardLiveClock
   };
 })();
