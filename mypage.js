@@ -479,17 +479,59 @@ function extractImageUrl(obj) {
     obj.image,
     obj.thumbUrl,
     obj.thumbnail,
+    obj.thumbnailUrl,
     obj.imgUrl,
+    obj.img,
     obj.photo,
+    obj.photoUrl,
     obj.pic,
+    obj.src,
+    obj.url,
     obj.productImage,
     obj.productImg
   ];
   for (const val of candidates) {
     const s = String(val ?? '').trim();
-    if (s) return s;
+    if (s && (s.startsWith('http://') || s.startsWith('https://') || s.startsWith('/') || s.startsWith('data:image/'))) {
+      return s;
+    }
   }
   return '';
+}
+
+function collectProductsFromAny(raw, registerProd) {
+  if (!raw) return;
+  if (Array.isArray(raw)) {
+    raw.forEach((entry) => {
+      if (entry && Array.isArray(entry.products)) {
+        entry.products.forEach(registerProd);
+      } else if (entry && Array.isArray(entry.items)) {
+        entry.items.forEach(registerProd);
+      } else {
+        registerProd(entry);
+      }
+    });
+    return;
+  }
+  if (typeof raw === 'object') {
+    const nestedArrays = [raw.products, raw.items, raw.deals, raw.campaignProducts, raw.list, raw.rows, raw.data];
+    let foundNested = false;
+    nestedArrays.forEach((arr) => {
+      if (Array.isArray(arr)) {
+        foundNested = true;
+        arr.forEach(registerProd);
+      }
+    });
+    if (!foundNested) {
+      Object.values(raw).forEach((val) => {
+        if (Array.isArray(val)) {
+          val.forEach(registerProd);
+        } else if (val && typeof val === 'object') {
+          registerProd(val);
+        }
+      });
+    }
+  }
 }
 
 function loadProductImagesFromLocal() {
@@ -498,47 +540,32 @@ function loadProductImagesFromLocal() {
     if (!p || typeof p !== 'object') return;
     const img = extractImageUrl(p);
     if (!img) return;
-    const id = String(p.productId || p.id || p.dealId || p.itemId || '').trim();
-    const name = String(p.name || p.productTitle || p.title || p.productName || '').trim();
+    const id = String(p.productId || p.id || p.dealId || p.itemId || p.code || '').trim();
+    const name = String(p.productTitle || p.name || p.title || p.productName || p.itemName || '').trim();
     if (id) map[`id:${id}`] = img;
-    if (name) map[`name:${name}`] = img;
+    if (name) {
+      map[`name:${name}`] = img;
+      const cleanName = name.replace(/\s*\[[^\]]*\]\s*$/g, '').replace(/\s*\([^)]*\)\s*$/g, '').trim();
+      if (cleanName) {
+        map[`name:${cleanName}`] = img;
+        map[`name:${cleanName.replace(/\s+/g, '')}`] = img;
+      }
+    }
   };
 
-  const candidateKeys = [
-    'gonggu_products',
-    'gonggu_deals',
-    'gonggu_items',
-    'gonggu_campaigns',
-    'products',
-    'deals',
-    'items'
-  ];
-  candidateKeys.forEach((key) => {
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (!key) continue;
+    if (!/gonggu|product|deal|item|menu|catalog|order/i.test(key)) continue;
     try {
-      const raw = JSON.parse(localStorage.getItem(key) || 'null');
-      const list = Array.isArray(raw)
-        ? raw
-        : Array.isArray(raw?.products)
-        ? raw.products
-        : Array.isArray(raw?.items)
-        ? raw.items
-        : Object.values(raw || {});
-      list.forEach(registerProd);
+      const parsed = JSON.parse(localStorage.getItem(key) || 'null');
+      if (key === ORDERS_STORAGE_KEY && Array.isArray(parsed)) {
+        parsed.forEach((o) => (o?.items || []).forEach(registerProd));
+      } else {
+        collectProductsFromAny(parsed, registerProd);
+      }
     } catch (e) {}
-  });
-
-  try {
-    const cartRaw = JSON.parse(localStorage.getItem('gonggu_cart') || '{}');
-    const cartList = Array.isArray(cartRaw) ? cartRaw : Object.values(cartRaw || {});
-    cartList.forEach(registerProd);
-  } catch (e) {}
-
-  try {
-    const localOrders = getLocalOrders();
-    localOrders.forEach((o) => {
-      (o.items || []).forEach(registerProd);
-    });
-  } catch (e) {}
+  }
 
   mypageFilterState.productImageMap = {
     ...mypageFilterState.productImageMap,
@@ -551,9 +578,9 @@ function getOrderItemImageSrc(item) {
   if (direct) return direct;
 
   const map = mypageFilterState.productImageMap || {};
-  const pid = String((item && (item.productId || item.id || item.dealId || item.itemId)) || '').trim();
-  const title = String((item && (item.productTitle || item.name || item.title || item.productName)) || '').trim();
-  const cleanTitle = title.replace(/\s*\[[^\]]*\]\s*$/g, '').trim();
+  const pid = String((item && (item.productId || item.id || item.dealId || item.itemId || item.code)) || '').trim();
+  const title = String((item && (item.productTitle || item.name || item.title || item.productName || item.itemName)) || '').trim();
+  const cleanTitle = title.replace(/\s*\[[^\]]*\]\s*$/g, '').replace(/\s*\([^)]*\)\s*$/g, '').trim();
   const noSpaceTitle = cleanTitle.replace(/\s+/g, '');
 
   if (pid && map[`id:${pid}`]) return map[`id:${pid}`];
@@ -681,7 +708,7 @@ function mergeServerAndLocalOrders(serverOrders, localOrders) {
 async function syncOrdersFromSheetInBackground() {
   if (!MYPAGE_GAS_URL) return;
   try {
-    const actions = ['getOrders', 'getProducts', 'getCampaignProducts', 'getDeals'];
+    const actions = ['getOrders', 'getProducts', 'getCampaignProducts', 'getDeals', 'getMenu'];
     const responses = await Promise.allSettled(
       actions.map((act) => fetch(`${MYPAGE_GAS_URL}?action=${encodeURIComponent(act)}`, { cache: 'no-store' }))
     );
@@ -693,13 +720,16 @@ async function syncOrdersFromSheetInBackground() {
       if (!p || typeof p !== 'object') return;
       const img = extractImageUrl(p);
       if (!img) return;
-      const id = String(p.productId || p.id || p.dealId || p.itemId || '').trim();
-      const name = String(p.name || p.productTitle || p.title || p.productName || '').trim();
+      const id = String(p.productId || p.id || p.dealId || p.itemId || p.code || '').trim();
+      const name = String(p.productTitle || p.name || p.title || p.productName || p.itemName || '').trim();
       if (id) nextMap[`id:${id}`] = img;
       if (name) {
         nextMap[`name:${name}`] = img;
-        const cleanName = name.replace(/\s*\[[^\]]*\]\s*$/g, '').trim();
-        if (cleanName) nextMap[`name:${cleanName}`] = img;
+        const cleanName = name.replace(/\s*\[[^\]]*\]\s*$/g, '').replace(/\s*\([^)]*\)\s*$/g, '').trim();
+        if (cleanName) {
+          nextMap[`name:${cleanName}`] = img;
+          nextMap[`name:${cleanName.replace(/\s+/g, '')}`] = img;
+        }
       }
       collectedProducts.push(p);
     };
@@ -709,20 +739,7 @@ async function syncOrdersFromSheetInBackground() {
       if (res.status !== 'fulfilled' || !res.value || !res.value.ok) continue;
       try {
         const data = await res.value.json();
-        const candidates = [
-          data?.products,
-          data?.items,
-          data?.deals,
-          data?.campaignProducts,
-          data?.data
-        ];
-        candidates.forEach((arr) => {
-          if (Array.isArray(arr)) {
-            arr.forEach(registerProd);
-          } else if (arr && typeof arr === 'object') {
-            Object.values(arr).forEach(registerProd);
-          }
-        });
+        collectProductsFromAny(data, registerProd);
       } catch (e) {}
     }
 
