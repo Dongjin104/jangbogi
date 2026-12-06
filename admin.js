@@ -3201,15 +3201,21 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     });
   }
 
+let templateHistoryPushed = false;
+
+  function pushTemplateHistoryState() {
+    if (templateHistoryPushed) return;
+    try {
+      history.pushState({ peTemplateStudio: true }, "");
+      templateHistoryPushed = true;
+    } catch (_) {}
+  }
+
   function showTemplateHub(fromEdit = false) {
     closeDropdown();
     closeExistingDrawer();
     returnToEditAfterPromo = Boolean(fromEdit);
-    if (!fromEdit && location.hash !== "#templates") {
-      try {
-        history.replaceState(null, "", location.pathname + location.search + "#templates");
-      } catch (_) {}
-    }
+    pushTemplateHistoryState();
     const page = ensureTemplatePage();
     const heading = page.querySelector("#pe-ts-heading");
     const hubView = page.querySelector("#pe-ts-hub-view");
@@ -3227,11 +3233,7 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     closeExistingDrawer();
     if (fromEdit) returnToEditAfterPromo = true;
     if (targetInput) activeTargetInput = targetInput;
-    if (!returnToEditAfterPromo && location.hash !== "#templates") {
-      try {
-        history.replaceState(null, "", location.pathname + location.search + "#templates");
-      } catch (_) {}
-    }
+    pushTemplateHistoryState();
 
     const page = ensureTemplatePage();
     const heading = page.querySelector("#pe-ts-heading");
@@ -3244,19 +3246,25 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     page.style.setProperty("display", "block", "important");
   }
 
-  function closeTemplatePage() {
+  function hideTemplateDomOnly() {
     const page = document.getElementById("pe-template-studio");
     if (page) page.style.setProperty("display", "none", "important");
     restoreDrawerStyles();
-    if (location.hash === "#templates") {
-      try {
-        history.replaceState(null, "", location.pathname + location.search);
-      } catch (_) {}
-    }
     if (returnToEditAfterPromo && activeTargetInput) {
       activeTargetInput.focus();
     }
     returnToEditAfterPromo = false;
+    templateHistoryPushed = false;
+  }
+
+  function closeTemplatePage() {
+    const wasPushed = templateHistoryPushed;
+    hideTemplateDomOnly();
+    if (wasPushed) {
+      try {
+        history.back();
+      } catch (_) {}
+    }
   }
 
   function findRowPromoInput(triggerEl) {
@@ -3384,6 +3392,12 @@ window.addEventListener('pageshow', restoreAdminTopbar);
   }, true);
 
   window.addEventListener("hashchange", syncByHash);
+  window.addEventListener("popstate", () => {
+    const page = document.getElementById("pe-template-studio");
+    if (page && page.style.display !== "none") {
+      hideTemplateDomOnly();
+    }
+  });
   setInterval(syncByHash, 300);
   syncByHash();
 
