@@ -1383,17 +1383,93 @@ const AdminOrders = (() => {
       return `<div class="ao-item-row"><span>${ord.itemsSummary || '-'}</span></div>`;
     }
 
+    const meta = getMetaMap()[ord.orderId] || {};
+    const orderActorRaw = String(
+      ord?.cancelBy ||
+        ord?.cancelledBy ||
+        ord?.canceledBy ||
+        ord?.cancelActor ||
+        ord?.actor ||
+        meta?.cancelBy ||
+        ''
+    )
+      .trim()
+      .toUpperCase();
+
+    const orderIsCustomerCancel =
+      orderActorRaw === '고객취소' ||
+      orderActorRaw === '고객' ||
+      orderActorRaw === 'CUSTOMER' ||
+      orderActorRaw === 'USER' ||
+      orderActorRaw === 'MYPAGE';
+
+    const orderIsStoreCancel =
+      orderActorRaw === '매장취소' ||
+      orderActorRaw === '매장' ||
+      orderActorRaw === 'ADMIN' ||
+      orderActorRaw === 'STORE' ||
+      orderActorRaw === 'MANAGER';
+
     return ord.items.map((it, idx) => {
-      const itemCanceled = it.itemStatus === '취소됨' || it.itemStatus === '고객취소' || it.itemStatus === '매장취소' || isCanceledOrder;
-      const itemPicked = it.itemStatus === '픽업완료' || (isCompletedOrder && !itemCanceled);
+      const st = String(it.itemStatus || '').trim();
+      const itemActorRaw = String(
+        it?.cancelBy ||
+          it?.cancelledBy ||
+          it?.canceledBy ||
+          it?.cancelActor ||
+          it?.actor ||
+          ''
+      )
+        .trim()
+        .toUpperCase();
+
+      const itemIsCustomerCancel =
+        st === '고객취소' ||
+        itemActorRaw === '고객취소' ||
+        itemActorRaw === '고객' ||
+        itemActorRaw === 'CUSTOMER' ||
+        itemActorRaw === 'USER' ||
+        itemActorRaw === 'MYPAGE';
+
+      const itemIsStoreCancel =
+        st === '매장취소' ||
+        itemActorRaw === '매장취소' ||
+        itemActorRaw === '매장' ||
+        itemActorRaw === 'ADMIN' ||
+        itemActorRaw === 'STORE' ||
+        itemActorRaw === 'MANAGER';
+
+      const itemCanceled =
+        st === '취소됨' ||
+        st === '취소' ||
+        itemIsCustomerCancel ||
+        itemIsStoreCancel ||
+        Boolean(isCanceledOrder);
+
+      const itemPicked = st === '픽업완료' || (Boolean(isCompletedOrder) && !itemCanceled);
       const lineAmt = Number(it.price || 0) * Number(it.qty || 0);
       const optPart = it.optionName ? ` [${it.optionName}]` : '';
       const strikeClass = itemCanceled ? 'ao-strike' : '';
 
       let rightHtml = '';
       if (itemCanceled) {
-        const cLabel = it.itemStatus === '매장취소' ? '매장취소' : '고객취소';
-        rightHtml = `<span class="ao-badge is-cancel">${cLabel}</span>`;
+        let cLabel = '고객취소';
+        if (itemIsCustomerCancel) {
+          cLabel = '고객취소';
+        } else if (itemIsStoreCancel) {
+          cLabel = '매장취소';
+        } else if (orderIsCustomerCancel) {
+          cLabel = '고객취소';
+        } else if (orderIsStoreCancel) {
+          cLabel = '매장취소';
+        } else if (st === '취소됨' || st === '취소') {
+          cLabel = '고객취소';
+        } else {
+          cLabel = '매장취소';
+        }
+
+        const badgeModClass = cLabel === '고객취소' ? 'is-customer-cancel' : 'is-store-cancel';
+        rightHtml = `<span class="ao-badge is-cancel ${badgeModClass}">${cLabel}</span>`;
       } else if (itemPicked) {
         rightHtml = `<span class="ao-badge is-done">픽업완료</span>`;
       } else if (!isCanceledOrder) {
