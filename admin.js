@@ -684,21 +684,36 @@ function enforceLiveOrdersView() {
 
   if (active === 'live-orders' || active === 'realtime') {
     [dashView, ordersView].forEach((el) => {
-      if (el) {
+      if (!el) return;
+      if (!el.classList.contains('hidden')) {
         el.classList.remove('dash-active');
         el.classList.add('hidden');
+      }
+      if (el.style.display !== 'none') {
         el.style.setProperty('display', 'none', 'important');
       }
     });
     if (liveView) {
-      liveView.classList.remove('hidden');
-      liveView.style.setProperty('display', 'block', 'important');
-      liveView.style.setProperty('visibility', 'visible', 'important');
-      liveView.style.setProperty('opacity', '1', 'important');
+      if (liveView.classList.contains('hidden')) {
+        liveView.classList.remove('hidden');
+      }
+      if (liveView.style.display !== 'block') {
+        liveView.style.setProperty('display', 'block', 'important');
+      }
+      if (liveView.style.visibility !== 'visible') {
+        liveView.style.setProperty('visibility', 'visible', 'important');
+      }
+      if (liveView.style.opacity !== '1') {
+        liveView.style.setProperty('opacity', '1', 'important');
+      }
     }
   } else if (liveView) {
-    liveView.classList.add('hidden');
-    liveView.style.setProperty('display', 'none', 'important');
+    if (!liveView.classList.contains('hidden')) {
+      liveView.classList.add('hidden');
+    }
+    if (liveView.style.display !== 'none') {
+      liveView.style.setProperty('display', 'none', 'important');
+    }
   }
 }
 
