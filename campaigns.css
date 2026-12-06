@@ -1724,3 +1724,106 @@
 .pe-delete-btn:hover {
   background: #ffe4e6;
 }
+
+/* =========================================================================
+   행사상품 수정 화면 상단 여백 축소 및 버튼 스타일 고급화
+   ========================================================================= */
+#camp-prod-edit-view {
+  margin-top: 0 !important;
+  padding-top: 6px !important;
+  padding-bottom: 24px !important;
+  gap: 8px !important;
+}
+
+/* 행사상품 수정 상단 헤더 및 '목록으로' 버튼 */
+#camp-prod-edit-view .prod-edit-topbar {
+  padding: 2px 2px 4px !important;
+  border-bottom: 1px solid #e6e1d6;
+}
+
+#camp-prod-edit-view .prod-edit-eyebrow {
+  font-size: 10px !important;
+  letter-spacing: 0.08em !important;
+  color: #78716c !important;
+}
+
+#camp-prod-edit-view .prod-edit-title {
+  font-size: 18px !important;
+  font-weight: 800 !important;
+  color: #18181b !important;
+}
+
+#camp-prod-edit-view .prod-ghost-btn {
+  padding: 6px 11px !important;
+  border-radius: 9px !important;
+  background: #ffffff !important;
+  border: 1px solid #d4d4d8 !important;
+  color: #27272a !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+#camp-prod-edit-view .prod-ghost-btn:hover {
+  background: #f4f4f5 !important;
+  border-color: #a1a1aa !important;
+}
+
+/* 액션 스트립(공유, 링크 복사, 행사 변경) & 상태 바(삭제, 품절, 숨김/노출) */
+#camp-prod-edit-view .prod-action-strip,
+#camp-prod-edit-view .prod-status-bar {
+  gap: 6px !important;
+}
+
+#camp-prod-edit-view .prod-pill-btn,
+#camp-prod-edit-view .prod-status-btn {
+  padding: 7px 6px !important;
+  border-radius: 9px !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  line-height: 1.2 !important;
+  background: #ffffff !important;
+  border: 1px solid #e4e4e7 !important;
+  color: #27272a !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+#camp-prod-edit-view .prod-pill-btn:hover,
+#camp-prod-edit-view .prod-status-btn:hover {
+  background: #fafafa !important;
+  border-color: #cbd5e1 !important;
+  transform: translateY(-1px);
+}
+
+/* 삭제 버튼: 절제된 레드 포인트 */
+#camp-prod-edit-view .prod-status-btn.is-danger {
+  background: #fffafa !important;
+  border-color: #fecaca !important;
+  color: #b91c1c !important;
+}
+
+#camp-prod-edit-view .prod-status-btn.is-danger:hover {
+  background: #fef2f2 !important;
+  border-color: #f87171 !important;
+}
+
+/* 숨김/노출 버튼: 세련된 다크/슬레이트 강조 */
+#camp-prod-edit-view .prod-status-btn.is-accent {
+  background: #18181b !important;
+  border-color: #18181b !important;
+  color: #ffffff !important;
+}
+
+#camp-prod-edit-view .prod-status-btn.is-accent:hover {
+  background: #27272a !important;
+  border-color: #27272a !important;
+}
+
+/* 카드 간격 및 내부 패딩도 살짝 조여 전체 레이아웃 밀도 개선 */
+#camp-prod-edit-view .prod-edit-card {
+  padding: 13px !important;
+  gap: 11px !important;
+  border-radius: 14px !important;
+  border-color: #e4e4e7 !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04) !important;
+}
