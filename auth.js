@@ -21,12 +21,12 @@ const Auth = {
     if (window.Kakao && window.Kakao.Auth && window.Kakao.Auth.getAccessToken()) {
       try {
         window.Kakao.Auth.logout(() => {
-          location.href = 'login.html';
+          location.href = '/login';
         });
         return;
       } catch (e) {}
     }
-    location.href = 'login.html';
+    location.href = '/login';
   },
 
   // 로그인 필수 페이지에서 호출 (미로그인 시 login.html로 이동)
@@ -34,8 +34,9 @@ const Auth = {
     const user = this.getUser();
     if (!user) {
       const currentFile = location.pathname.split('/').pop() || '';
-      const redirectParam = currentFile ? `?redirect=${encodeURIComponent(currentFile)}` : '';
-      location.replace(`login.html${redirectParam}`);
+      const cleanFile = currentFile.replace(/\.html$/i, '');
+      const redirectParam = cleanFile ? `?redirect=${encodeURIComponent(`/${cleanFile}`)}` : '';
+      location.replace(`/login${redirectParam}`);
       return null;
     }
     return user;
@@ -62,7 +63,7 @@ const Auth = {
       location.href = targetPath;
       return;
     }
-    location.href = `login.html?redirect=${encodeURIComponent(targetPath)}`;
+    location.href = `/login?redirect=${encodeURIComponent(targetPath)}`;
   },
 
   // 돈가스 예약 -> 공동구매 복귀 이동

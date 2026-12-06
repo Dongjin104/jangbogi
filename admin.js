@@ -844,7 +844,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     if (ok) {
       AdminAuth.clearSession();
-      location.replace('admin-login.html');
+      location.replace('/admin-login');
     }
   });
 

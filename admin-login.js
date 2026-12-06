@@ -43,7 +43,7 @@ const AdminAuth = (() => {
     const session = getSession();
     if (!session) {
       clearSession();
-      location.replace('admin-login.html');
+      location.replace('/admin-login');
       throw new Error('ADMIN_AUTH_REQUIRED');
     }
     return session;
