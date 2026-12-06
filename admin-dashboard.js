@@ -1806,6 +1806,59 @@ window.AdminDashboard = (() => {
     }, 0);
   }
 
+  function getCancelSourceLabel(it, ord) {
+    const rawItemStatus = String((it && it.itemStatus) || '').trim();
+    const rawItemActor = String(
+      (it && (it.cancelBy || it.cancelledBy || it.canceledBy || it.cancelActor || it.actor)) || ''
+    )
+      .trim()
+      .toUpperCase();
+    const rawOrdActor = String(
+      (ord && (ord.cancelBy || ord.cancelledBy || ord.canceledBy || ord.cancelActor || ord.actor)) || ''
+    )
+      .trim()
+      .toUpperCase();
+    const rawOrdStatus = String((ord && ord.status) || '').trim();
+
+    const isCustomer =
+      rawItemStatus === '고객취소' ||
+      rawItemActor === '고객취소' ||
+      rawItemActor === '고객' ||
+      rawItemActor === 'CUSTOMER' ||
+      rawItemActor === 'USER' ||
+      rawItemActor === 'MYPAGE' ||
+      rawOrdStatus === '취소(고객)' ||
+      rawOrdActor === '고객취소' ||
+      rawOrdActor === '고객' ||
+      rawOrdActor === 'CUSTOMER' ||
+      rawOrdActor === 'USER' ||
+      rawOrdActor === 'MYPAGE';
+
+    if (isCustomer) return '고객취소';
+
+    const isStore =
+      rawItemStatus === '매장취소' ||
+      rawItemActor === '매장취소' ||
+      rawItemActor === '매장' ||
+      rawItemActor === 'ADMIN' ||
+      rawItemActor === 'STORE' ||
+      rawItemActor === 'MANAGER' ||
+      rawOrdActor === '매장취소' ||
+      rawOrdActor === '매장' ||
+      rawOrdActor === 'ADMIN' ||
+      rawOrdActor === 'STORE' ||
+      rawOrdActor === 'MANAGER';
+
+    if (isStore) return '매장취소';
+
+    // 고객 마이페이지 취소 시 '취소됨' / '취소'로 저장되는 경우 기본 '고객취소'로 표시
+    if (rawItemStatus === '취소됨' || rawItemStatus === '취소') {
+      return '고객취소';
+    }
+
+    return '매장취소';
+  }
+
   function renderCustomerGroupsHtml(orders) {
     if (!orders.length) {
       return `
@@ -1908,11 +1961,19 @@ window.AdminDashboard = (() => {
           const opt = it.optionName ? ` [${escapeHtml(it.optionName)}]` : '';
           const qty = Number(it.qty || 1);
           const lineAmt = getItemLineAmount(it);
+          const cancelSourceLabel = canceledIt ? getCancelSourceLabel(it, ord) : '';
+          const isCustomerCancelBadge = cancelSourceLabel === '고객취소';
 
           const tags = [];
           if (prepaidIt) tags.push(`<span class="ql-item-tag-done">선입금확정</span>`);
-          if (canceledIt) tags.push(`<span class="ql-item-tag-cancel">매장취소</span>`);
-          else if (pickedIt) tags.push(`<span class="ql-item-tag-done">픽업완료</span>`);
+          if (canceledIt) {
+            const badgeStyle = isCustomerCancelBadge
+              ? 'background:rgba(37,99,235,0.12);color:#1d4ed8;border:1px solid rgba(37,99,235,0.25);'
+              : '';
+            tags.push(`<span class="ql-item-tag-cancel" style="${badgeStyle}">${escapeHtml(cancelSourceLabel)}</span>`);
+          } else if (pickedIt) {
+            tags.push(`<span class="ql-item-tag-done">픽업완료</span>`);
+          }
 
           const tagsHtml = tags.length ? `<span class="ql-item-tags">${tags.join('')}</span>` : '';
 
