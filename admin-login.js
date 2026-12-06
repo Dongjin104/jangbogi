@@ -163,17 +163,6 @@ const AdminAuth = (() => {
     }
   }
 
-    const data = await res.json();
-    if (!data || !data.ok || !data.admin || data.admin.status !== '승인') {
-      clearSavedCredential();
-      clearSession();
-      return null;
-    }
-
-    saveVerifiedCredential(data.admin);
-    return setSession(data.admin);
-  }
-
   return {
     getSession,
     setSession,
