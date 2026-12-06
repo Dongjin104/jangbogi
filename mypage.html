@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>나의 주문내역 - 우리동네 공동구매</title>
+  <title>나의 주문내역 - 장보기좋은날 동천점</title>
   <link rel="stylesheet" href="style.css" />
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="https://t1.kakaocdn.net/kakao_js_sdk/2.7.2/kakao.min.js"></script>
   <style>
     .page-main {
       padding: 14px 16px 40px;
@@ -355,7 +356,13 @@
       color: var(--primary-dark);
     }
 
-    /* 영수증 팝업 모달 (화면 아무 곳이나 터치하면 닫힘) */
+    /* 뒷배경 스크롤 잠금용 */
+    body.modal-scroll-locked {
+      overflow: hidden !important;
+      touch-action: none;
+    }
+
+    /* 영수증 팝업 모달 (은은한 뒷배경 블러 + 아무 곳이나 터치하면 닫힘) */
     .receipt-modal-backdrop {
       position: fixed;
       inset: 0;
@@ -363,67 +370,74 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 18px;
-      background: rgba(35, 31, 26, 0.62);
+      padding: 16px;
+      background: rgba(28, 23, 17, 0.56);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      overscroll-behavior: contain;
       cursor: pointer;
     }
     .receipt-sheet {
       width: 100%;
-      max-width: 400px;
-      max-height: 88vh;
+      max-width: 420px;
+      max-height: 92vh;
       overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
       background: #fffdf9;
       border: 1.5px solid #e2d1b0;
       border-radius: 22px;
-      box-shadow: 0 18px 42px rgba(24, 18, 13, 0.28);
+      box-shadow: 0 22px 48px rgba(24, 18, 13, 0.34);
       color: var(--text-main);
       cursor: pointer;
     }
     .receipt-top-banner {
       background: linear-gradient(135deg, #2b2218 0%, #754e14 100%);
       color: #fff8eb;
-      padding: 18px 20px;
+      padding: 22px 22px 20px;
     }
     .receipt-top-tag {
       display: inline-block;
-      padding: 3px 10px;
+      padding: 4px 11px;
       border-radius: 999px;
       background: rgba(255, 248, 235, 0.18);
-      font-size: 11.5px;
+      font-size: 12px;
       font-weight: 800;
-      margin-bottom: 6px;
+      margin-bottom: 8px;
     }
     .receipt-top-title {
       margin: 0;
-      font-size: 19px;
+      font-size: 21px;
       font-weight: 800;
       letter-spacing: -0.02em;
     }
     .receipt-content {
-      padding: 18px 20px 20px;
-      font-size: 14.5px;
-      line-height: 1.55;
+      padding: 22px 22px 24px;
+      font-size: 15px;
+      line-height: 1.65;
     }
     .receipt-greeting {
-      margin: 0 0 14px;
-      padding-bottom: 12px;
+      margin: 0 0 16px;
+      padding-bottom: 15px;
       border-bottom: 1px dashed #dfd2b6;
       color: var(--text-main);
+      font-size: 15px;
       font-weight: 600;
+      line-height: 1.6;
     }
     .receipt-group-title {
-      font-size: 13px;
+      font-size: 13.5px;
       font-weight: 800;
       color: var(--primary-dark);
-      margin: 12px 0 6px;
+      margin: 16px 0 8px;
     }
     .receipt-info-line {
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
-      gap: 12px;
-      margin-bottom: 7px;
-      font-size: 14px;
+      gap: 14px;
+      margin-bottom: 9px;
+      font-size: 14.5px;
     }
     .receipt-info-label {
       color: var(--text-sub);
@@ -434,11 +448,12 @@
       color: var(--text-main);
       font-weight: 800;
       text-align: right;
-      word-break: break-word;
+      word-break: keep-all;
+      line-height: 1.45;
     }
     .receipt-items-box {
       margin-top: 8px;
-      padding: 12px 14px;
+      padding: 14px 15px;
       border-radius: 14px;
       background: var(--bg-soft);
       border: 1px solid var(--border);
@@ -446,10 +461,24 @@
     .receipt-item-line {
       display: flex;
       justify-content: space-between;
-      gap: 8px;
-      font-size: 14px;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 14.5px;
       font-weight: 700;
-      padding: 4px 0;
+      padding: 6px 0;
+      border-bottom: 1px solid rgba(223, 210, 182, 0.55);
+    }
+    .receipt-item-line:last-child {
+      border-bottom: none;
+    }
+    .receipt-item-name {
+      flex: 1;
+      word-break: keep-all;
+      line-height: 1.4;
+    }
+    .receipt-item-price {
+      flex-shrink: 0;
+      font-weight: 800;
     }
     .receipt-item-line.is-canceled {
       text-decoration: line-through;
@@ -457,21 +486,28 @@
     }
     .receipt-total-box {
       margin-top: 10px;
-      padding-top: 10px;
-      border-top: 1px dashed #d7c7a6;
+      padding-top: 12px;
+      border-top: 1.5px dashed #d7c7a6;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: 16px;
+      font-size: 17px;
       font-weight: 800;
       color: var(--primary-dark);
     }
+    .receipt-contact-sub {
+      margin-top: 6px;
+      font-size: 13px;
+      color: var(--text-sub);
+      font-weight: 600;
+      text-align: right;
+    }
     .receipt-tap-guide {
-      margin-top: 16px;
-      padding-top: 12px;
+      margin-top: 18px;
+      padding-top: 14px;
       border-top: 1px solid #efe6d5;
       text-align: center;
-      font-size: 12.5px;
+      font-size: 13px;
       font-weight: 700;
       color: var(--text-muted);
     }
@@ -738,41 +774,38 @@
     <div id="receiptCaptureBox" class="receipt-sheet">
       <div class="receipt-top-banner">
         <span id="receiptStatusTag" class="receipt-top-tag">주문접수 완료</span>
-        <h2 id="receiptPopupTitle" class="receipt-top-title">공동구매 주문 영수증</h2>
+        <h2 id="receiptPopupTitle" class="receipt-top-title">공동구매 주문서</h2>
       </div>
       <div class="receipt-content">
         <p id="receiptGreeting" class="receipt-greeting">
           안녕하세요. 고객님.<br />
-          <strong>우리동네 공동구매</strong> 주문내역입니다.
+          <strong>장보기좋은날 동천점</strong>입니다.<br />
+          주문서를 전달드립니다.
         </p>
 
-        <div class="receipt-group-title">※ 주문 및 픽업 안내</div>
+        <div class="receipt-group-title">※ 주문서 정보</div>
         <div class="receipt-info-line">
-          <span class="receipt-info-label">수령일</span>
+          <span class="receipt-info-label">1. 수령일</span>
           <span id="rcptPickupDate" class="receipt-info-val">-</span>
         </div>
         <div class="receipt-info-line">
-          <span class="receipt-info-label">주문일시</span>
+          <span class="receipt-info-label">2. 주문일시</span>
           <span id="rcptOrderTime" class="receipt-info-val">-</span>
         </div>
         <div class="receipt-info-line">
-          <span class="receipt-info-label">주문유형</span>
-          <span id="rcptOrderType" class="receipt-info-val">픽업</span>
+          <span class="receipt-info-label">3. 주문/결제</span>
+          <span id="rcptOrderPayType" class="receipt-info-val">픽업 · 오프라인 결제</span>
         </div>
         <div class="receipt-info-line">
-          <span class="receipt-info-label">결제유형</span>
-          <span id="rcptPaymentType" class="receipt-info-val">오프라인 결제</span>
+          <span class="receipt-info-label">4. 픽업 주소지</span>
+          <span id="rcptStoreAddress" class="receipt-info-val">경기 용인시 수지구 손곡로 95 (동천동) 112호 장보기좋은날</span>
         </div>
         <div class="receipt-info-line">
-          <span class="receipt-info-label">픽업장소</span>
-          <span id="rcptStoreAddress" class="receipt-info-val">우리동네 공동구매 매장</span>
-        </div>
-        <div class="receipt-info-line">
-          <span class="receipt-info-label">요청사항</span>
+          <span class="receipt-info-label">5. 요청사항</span>
           <span id="rcptMemo" class="receipt-info-val">-</span>
         </div>
 
-        <div class="receipt-group-title">※ 주문 상품 내역</div>
+        <div class="receipt-group-title">※ 주문 상품</div>
         <div class="receipt-items-box">
           <div id="rcptItemsList"></div>
           <div class="receipt-total-box">
@@ -781,11 +814,12 @@
           </div>
         </div>
 
-        <div class="receipt-group-title">※ 매장 문의</div>
+        <div class="receipt-group-title">※ 문의처</div>
         <div class="receipt-info-line" style="margin-bottom:0;">
-          <span class="receipt-info-label">문의처</span>
-          <span id="rcptStoreContact" class="receipt-info-val">우리동네 공동구매</span>
+          <span class="receipt-info-label">매장 안내</span>
+          <span id="rcptStoreContact" class="receipt-info-val">장보기좋은날 동천점, 010-4253-5328</span>
         </div>
+        <div class="receipt-contact-sub">주문 관련 문의는 담당자에게 연락 주세요.</div>
 
         <div id="rcptTapGuide" class="receipt-tap-guide">
           화면을 아무 곳이나 터치하면 닫힙니다

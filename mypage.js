@@ -1,12 +1,21 @@
 const currentUser = Auth.requireLogin();
 const ORDERS_STORAGE_KEY = 'gonggu_orders';
 const MYPAGE_GAS_URL = 'https://script.google.com/macros/s/AKfycby1gbK-xkntABPX__yqfG7NmMC_S3s36MtrTkTCGaNWduZ0L0YL6AnXd-oYopg7lFLlnQ/exec';
+const KAKAO_JS_KEY = 'db06049bca3d739bbf1d8d9d0cad1b5b';
 
-// 매장 영수증 표시 정보 (필요시 아래 문구만 수정하세요)
+if (window.Kakao && !Kakao.isInitialized()) {
+  try {
+    Kakao.init(KAKAO_JS_KEY);
+  } catch (e) {
+    console.warn('Kakao SDK 초기화 실패:', e);
+  }
+}
+
+// 매장 영수증 표시 정보 (알림톡 양식과 동일하게 구성)
 const RECEIPT_STORE_INFO = {
-  storeName: '우리동네 공동구매',
-  storeAddress: '매장 방문 픽업',
-  storeContact: '우리동네 공동구매'
+  storeName: '장보기좋은날 동천점',
+  storeAddress: '경기 용인시 수지구 손곡로 95 (동천동) 112호 장보기좋은날',
+  storeContact: '장보기좋은날 동천점, 010-4253-5328'
 };
 
 // 관리자에서 이 상태로 바꾸면 손님이 취소하지 못하도록 잠금
@@ -43,8 +52,7 @@ const mypageEls = {
   receiptGreeting: document.getElementById('receiptGreeting'),
   rcptPickupDate: document.getElementById('rcptPickupDate'),
   rcptOrderTime: document.getElementById('rcptOrderTime'),
-  rcptOrderType: document.getElementById('rcptOrderType'),
-  rcptPaymentType: document.getElementById('rcptPaymentType'),
+  rcptOrderPayType: document.getElementById('rcptOrderPayType'),
   rcptStoreAddress: document.getElementById('rcptStoreAddress'),
   rcptMemo: document.getElementById('rcptMemo'),
   rcptItemsList: document.getElementById('rcptItemsList'),
@@ -144,15 +152,19 @@ function populateReceiptModal(order) {
   const customerName = order.customerName || currentUser?.name || '고객';
 
   if (mypageEls.receiptStatusTag) {
-    mypageEls.receiptStatusTag.textContent = order.status || '주문접수';
+    mypageEls.receiptStatusTag.textContent = order.status || '주문접수 완료';
   }
   if (mypageEls.receiptGreeting) {
-    mypageEls.receiptGreeting.innerHTML = `안녕하세요. <strong>${customerName}</strong>님.<br /><strong>${RECEIPT_STORE_INFO.storeName}</strong> 주문내역입니다.`;
+    mypageEls.receiptGreeting.innerHTML =
+      `안녕하세요. <strong>${customerName}</strong>님.<br />` +
+      `<strong>${RECEIPT_STORE_INFO.storeName}</strong>입니다.<br />` +
+      `주문서를 전달드립니다.`;
   }
   if (mypageEls.rcptPickupDate) mypageEls.rcptPickupDate.textContent = pickupText;
   if (mypageEls.rcptOrderTime) mypageEls.rcptOrderTime.textContent = formatOrderDate(order.createdAt);
-  if (mypageEls.rcptOrderType) mypageEls.rcptOrderType.textContent = deliveryLabel;
-  if (mypageEls.rcptPaymentType) mypageEls.rcptPaymentType.textContent = order.paymentType || '오프라인 결제';
+  if (mypageEls.rcptOrderPayType) {
+    mypageEls.rcptOrderPayType.textContent = `${deliveryLabel} · ${order.paymentType || '오프라인 결제'}`;
+  }
   if (mypageEls.rcptStoreAddress) mypageEls.rcptStoreAddress.textContent = RECEIPT_STORE_INFO.storeAddress;
   if (mypageEls.rcptMemo) mypageEls.rcptMemo.textContent = order.memo || '-';
   if (mypageEls.rcptStoreContact) mypageEls.rcptStoreContact.textContent = RECEIPT_STORE_INFO.storeContact;
@@ -166,8 +178,8 @@ function populateReceiptModal(order) {
       const statusSuffix = itemCanceled ? ' (취소됨)' : '';
       return `
         <div class="receipt-item-line ${itemCanceled ? 'is-canceled' : ''}">
-          <span>${item.productTitle}${optionPart} × ${item.qty}개${statusSuffix}</span>
-          <span>${formatWon(itemPrice)}</span>
+          <span class="receipt-item-name">- ${item.productTitle}${optionPart}, ${item.qty}개${statusSuffix}</span>
+          <span class="receipt-item-price">${formatWon(itemPrice)}</span>
         </div>
       `;
     }).join('');
@@ -181,46 +193,78 @@ function openReceiptModal(orderId) {
   const order = findOrderById(orderId);
   if (!order || !mypageEls.receiptPopupModal) return;
   populateReceiptModal(order);
+  if (mypageEls.receiptCaptureBox) {
+    mypageEls.receiptCaptureBox.scrollTop = 0;
+  }
+  document.body.classList.add('modal-scroll-locked');
   mypageEls.receiptPopupModal.classList.remove('hidden');
 }
 
 function closeReceiptModal() {
   mypageEls.receiptPopupModal?.classList.add('hidden');
+  document.body.classList.remove('modal-scroll-locked');
 }
 
-function buildReceiptShareText(order) {
-  const { activeQtySum, pickupText, deliveryLabel } = getOrderSummaryMetrics(order);
+function buildReceiptKakaoText(order) {
+  const { pickupText, deliveryLabel } = getOrderSummaryMetrics(order);
   const customerName = order.customerName || currentUser?.name || '고객';
-  const lines = (order.items || []).map((item) => {
+  const itemLines = (order.items || []).map((item) => {
     const itemCanceled = item.itemStatus === '취소됨' || order.status === '전체취소';
-    const itemPrice = Number(item.price || 0) * Number(item.qty || 0);
     const optionPart = item.optionName ? ` [${item.optionName}]` : '';
-    return `- ${item.productTitle}${optionPart} (${item.qty}개, ${formatWon(itemPrice)})${itemCanceled ? ' [취소됨]' : ''}`;
+    return `- ${item.productTitle}${optionPart}, ${item.qty}개${itemCanceled ? ' (취소됨)' : ''}`;
   });
 
   return [
-    `[${RECEIPT_STORE_INFO.storeName} 주문 영수증]`,
-    `안녕하세요. ${customerName}님 (${order.status || '주문접수'})`,
-    `• 수령일: ${pickupText}`,
-    `• 주문일시: ${formatOrderDate(order.createdAt)}`,
-    `• 주문/결제: ${deliveryLabel} · ${order.paymentType || '오프라인 결제'}`,
-    `• 픽업장소: ${RECEIPT_STORE_INFO.storeAddress}`,
-    `• 요청사항: ${order.memo || '-'}`,
-    `• 상품내역:\n${lines.join('\n')}`,
-    `• 결제금액: 총 ${activeQtySum}개 · ${formatWon(order.totalPrice)}`,
-    `• 문의처: ${RECEIPT_STORE_INFO.storeContact}`
+    `주문해주셔서 감사합니다.`,
+    `[공동구매 주문톡]`,
+    ``,
+    `안녕하세요. ${customerName}님.`,
+    `${RECEIPT_STORE_INFO.storeName} 입니다.`,
+    `주문서를 전달드립니다.`,
+    ``,
+    `※ 주문서 정보`,
+    `1. 수령일 : ${pickupText}`,
+    `2. 주문일시 : ${formatOrderDate(order.createdAt)}`,
+    `3. 주문/결제 : ${deliveryLabel} · ${order.paymentType || '오프라인 결제'}`,
+    `4. 픽업 주소지 : ${RECEIPT_STORE_INFO.storeAddress}`,
+    `5. 요청사항 : ${order.memo || '-'}`,
+    `6. 주문 상품 : ${formatWon(order.totalPrice)}`,
+    ...itemLines,
+    ``,
+    `※ 문의처 : ${RECEIPT_STORE_INFO.storeContact}`,
+    `주문 관련 문의는 담당자에게 연락 주세요.`
   ].join('\n');
 }
 
 async function handleShareReceiptToKakao(orderId) {
   const order = findOrderById(orderId);
   if (!order) return;
-  const shareText = buildReceiptShareText(order);
+  const shareText = buildReceiptKakaoText(order);
+  const mypageUrl = `${window.location.origin}/mypage`;
 
+  // 1순위: 카카오 공유 SDK (나와의 채팅 선택 가능)
+  if (window.Kakao && Kakao.isInitialized() && Kakao.Share) {
+    try {
+      Kakao.Share.sendDefault({
+        objectType: 'text',
+        text: shareText,
+        link: {
+          mobileWebUrl: mypageUrl,
+          webUrl: mypageUrl
+        },
+        buttonTitle: '내 주문내역 확인하기'
+      });
+      return;
+    } catch (err) {
+      console.warn('Kakao.Share 호출 실패, 기본 공유로 전환:', err);
+    }
+  }
+
+  // 2순위: 모바일 기본 공유 시트
   if (navigator.share) {
     try {
       await navigator.share({
-        title: `${RECEIPT_STORE_INFO.storeName} 주문 영수증`,
+        title: `${RECEIPT_STORE_INFO.storeName} 주문서`,
         text: shareText
       });
       return;
@@ -229,9 +273,10 @@ async function handleShareReceiptToKakao(orderId) {
     }
   }
 
+  // 3순위: 클립보드 복사 안내
   try {
     await navigator.clipboard.writeText(shareText);
-    UI.toast('주문 영수증이 복사되었습니다. 카톡 내 채팅방에 붙여넣어 보관해 주세요.', 'success', 2800);
+    UI.toast('주문서가 복사되었습니다. 카톡 내 채팅방에 붙여넣어 보관해 주세요.', 'success', 2800);
   } catch (e) {
     UI.toast('공유 기능을 지원하지 않는 환경입니다. [이미지 저장]을 이용해 주세요.', 'error');
   }
@@ -243,7 +288,14 @@ async function handleSaveReceiptImage(orderId) {
 
   populateReceiptModal(order);
   if (mypageEls.rcptTapGuide) mypageEls.rcptTapGuide.style.visibility = 'hidden';
+  document.body.classList.add('modal-scroll-locked');
   mypageEls.receiptPopupModal.classList.remove('hidden');
+
+  // 메뉴가 많아 스크롤이 생기는 경우에도 전체 영수증이 잘리지 않고 캡처되도록 임시 확장
+  const prevMaxHeight = mypageEls.receiptCaptureBox.style.maxHeight;
+  const prevOverflow = mypageEls.receiptCaptureBox.style.overflowY;
+  mypageEls.receiptCaptureBox.style.maxHeight = 'none';
+  mypageEls.receiptCaptureBox.style.overflowY = 'visible';
 
   try {
     if (typeof html2canvas !== 'function') {
@@ -263,6 +315,8 @@ async function handleSaveReceiptImage(orderId) {
     console.error('영수증 이미지 저장 오류:', err);
     UI.toast('이미지 저장 중 문제가 발생했습니다.', 'error');
   } finally {
+    mypageEls.receiptCaptureBox.style.maxHeight = prevMaxHeight;
+    mypageEls.receiptCaptureBox.style.overflowY = prevOverflow;
     if (mypageEls.rcptTapGuide) mypageEls.rcptTapGuide.style.visibility = 'visible';
   }
 }
@@ -910,9 +964,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   const initialOrders = await loadOrdersFromSheetOrLocal();
   renderMyOrders(initialOrders);
 
+  // 영수증 모달: 화면 아무 곳이나 터치하면 닫힘
   mypageEls.receiptPopupModal?.addEventListener('click', () => {
     closeReceiptModal();
   });
+
+  // 뒷배경 터치 드래그 시 스크롤 전파 차단 (영수증 내부만 스크롤 허용)
+  mypageEls.receiptPopupModal?.addEventListener('touchmove', (e) => {
+    if (!mypageEls.receiptCaptureBox?.contains(e.target)) {
+      e.preventDefault();
+    }
+  }, { passive: false });
 
   mypageEls.btnOpenMyInfo?.addEventListener('click', () => {
     renderMyInfoModal();
