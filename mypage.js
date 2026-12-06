@@ -553,12 +553,26 @@ function getOrderItemImageSrc(item) {
   const map = mypageFilterState.productImageMap || {};
   const pid = String((item && (item.productId || item.id || item.dealId || item.itemId)) || '').trim();
   const title = String((item && (item.productTitle || item.name || item.title || item.productName)) || '').trim();
+  const cleanTitle = title.replace(/\s*\[[^\]]*\]\s*$/g, '').trim();
+  const noSpaceTitle = cleanTitle.replace(/\s+/g, '');
 
   if (pid && map[`id:${pid}`]) return map[`id:${pid}`];
   if (title && map[`name:${title}`]) return map[`name:${title}`];
-
-  const cleanTitle = title.replace(/\s*\[[^\]]*\]\s*$/g, '').trim();
   if (cleanTitle && map[`name:${cleanTitle}`]) return map[`name:${cleanTitle}`];
+  if (noSpaceTitle && map[`name:${noSpaceTitle}`]) return map[`name:${noSpaceTitle}`];
+
+  const lowerClean = cleanTitle.toLowerCase();
+  for (const [k, v] of Object.entries(map)) {
+    if (!v || !k.startsWith('name:')) continue;
+    const candidateName = k.slice(5).trim();
+    if (
+      candidateName === cleanTitle ||
+      candidateName.replace(/\s+/g, '') === noSpaceTitle ||
+      candidateName.toLowerCase() === lowerClean
+    ) {
+      return v;
+    }
+  }
 
   return '';
 }
