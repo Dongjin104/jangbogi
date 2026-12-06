@@ -1,7 +1,8 @@
 const KAKAO_JS_KEY = 'db06049bca3d739bbf1d8d9d0cad1b5b';
+const KAKAO_REST_API_KEY = 'efc3848cbf8f3b13459cd0e773107535';
 const KAKAO_REDIRECT_URI = 'https://jangbogi-vhsk.onrender.com/login';
-// 선택 사항: 서버 또는 Apps Script에서 인가코드(?code=)를 사용자 정보로 바꿔주는 엔드포인트 URL이 있다면 입력하세요.
-const KAKAO_AUTH_EXCHANGE_URL = '';
+// 배포하신 Google Apps Script 웹 앱 URL을 입력하세요 (예: https://script.google.com/macros/s/.../exec)
+const KAKAO_AUTH_EXCHANGE_URL = 'https://script.google.com/macros/s/AKfycby1gbK-xkntABPX__yqfG7NmMC_S3s36MtrTkTCGaNWduZ0L0YL6AnXd-oYopg7lFLlnQ/exec';
 const AUTH_STORAGE_KEY = 'gonggu_user';
 
 const Auth = {
@@ -85,20 +86,13 @@ const Auth = {
   },
 
   loginWithKakao() {
-    const ready = this.initKakao();
-    if (!ready || !window.Kakao?.Auth || typeof window.Kakao.Auth.authorize !== 'function') {
-      if (typeof UI !== 'undefined' && UI.toast) {
-        UI.toast('카카오 로그인을 준비하지 못했습니다. 전화번호 로그인을 이용해 주세요.', 'error');
-      } else {
-        alert('카카오 로그인을 준비하지 못했습니다. 전화번호 로그인을 이용해 주세요.');
-      }
-      return;
-    }
-
-    window.Kakao.Auth.authorize({
-      redirectUri: KAKAO_REDIRECT_URI,
+    const params = new URLSearchParams({
+      client_id: KAKAO_REST_API_KEY || KAKAO_JS_KEY,
+      redirect_uri: KAKAO_REDIRECT_URI,
+      response_type: 'code',
       scope: 'profile_nickname'
     });
+    location.href = `https://kauth.kakao.com/oauth/authorize?${params.toString()}`;
   },
 
   async handleKakaoCallbackIfPresent() {
@@ -108,7 +102,6 @@ const Auth = {
 
     if (!code && !oauthError) return false;
 
-    // 주소창의 ?code=... 파라미터를 깔끔하게 제거
     const cleanUrl = `${location.origin}/login`;
     window.history.replaceState({}, document.title, cleanUrl);
 
@@ -119,7 +112,7 @@ const Auth = {
       return false;
     }
 
-    if (KAKAO_AUTH_EXCHANGE_URL) {
+    if (KAKAO_AUTH_EXCHANGE_URL && !KAKAO_AUTH_EXCHANGE_URL.includes('YOUR_APPS_SCRIPT_WEB_APP_URL')) {
       try {
         const res = await fetch(KAKAO_AUTH_EXCHANGE_URL, {
           method: 'POST',
@@ -148,7 +141,6 @@ const Auth = {
       }
     }
 
-    // 백엔드 교환 엔드포인트가 없는 정적 환경에서는 인가 완료 상태로 로그인 세션 생성
     this.setUser({
       id: `kakao_${code.slice(0, 12)}`,
       provider: 'kakao',
