@@ -1,7 +1,16 @@
 const ADMIN_SESSION_KEY = 'gonggu_admin_session_v1';
+const ADMIN_SAVED_CRED_KEY = 'gonggu_admin_saved_cred_v1';
 const ADMIN_LOGIN_ENDPOINT = 'https://script.google.com/macros/s/AKfycby1gbK-xkntABPX__yqfG7NmMC_S3s36MtrTkTCGaNWduZ0L0YL6AnXd-oYopg7lFLlnQ/exec';
 
 const AdminAuth = (() => {
+  function getEndpoint(endpointUrl) {
+    return (
+      endpointUrl ||
+      (typeof GAS_WEB_APP_URL !== 'undefined' && GAS_WEB_APP_URL) ||
+      ADMIN_LOGIN_ENDPOINT
+    );
+  }
+
   function getSession() {
     try {
       const raw = sessionStorage.getItem(ADMIN_SESSION_KEY);
@@ -33,10 +42,52 @@ const AdminAuth = (() => {
     return cleanSess;
   }
 
+  function saveVerifiedCredential(adminObj) {
+    if (!adminObj || !adminObj.adminId || !adminObj.passwordHash || adminObj.status !== '승인') {
+      return;
+    }
+    try {
+      localStorage.setItem(
+        ADMIN_SAVED_CRED_KEY,
+        JSON.stringify({
+          adminId: String(adminObj.adminId || '').trim(),
+          passwordHash: String(adminObj.passwordHash || '').trim().toLowerCase(),
+          savedAt: new Date().toISOString()
+        })
+      );
+    } catch (e) {}
+  }
+
+  function getSavedCredential() {
+    try {
+      const raw = localStorage.getItem(ADMIN_SAVED_CRED_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !parsed.adminId || !parsed.passwordHash) return null;
+      return {
+        adminId: String(parsed.adminId).trim(),
+        passwordHash: String(parsed.passwordHash).trim().toLowerCase()
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function clearSavedCredential() {
+    try {
+      localStorage.removeItem(ADMIN_SAVED_CRED_KEY);
+    } catch (e) {}
+  }
+
   function clearSession() {
     try {
       sessionStorage.removeItem(ADMIN_SESSION_KEY);
     } catch (e) {}
+  }
+
+  function logout() {
+    clearSession();
+    clearSavedCredential();
   }
 
   function requireAdmin() {
@@ -50,11 +101,7 @@ const AdminAuth = (() => {
   }
 
   async function loginWithCredentials(adminId, password, endpointUrl) {
-    const targetUrl =
-      endpointUrl ||
-      (typeof GAS_WEB_APP_URL !== 'undefined' && GAS_WEB_APP_URL) ||
-      ADMIN_LOGIN_ENDPOINT;
-
+    const targetUrl = getEndpoint(endpointUrl);
     const cleanId = String(adminId || '').trim();
     const rawPw = String(password || '');
 
@@ -77,6 +124,33 @@ const AdminAuth = (() => {
       throw new Error((data && data.message) || '아이디 또는 비밀번호를 확인해 주세요.');
     }
 
+    saveVerifiedCredential(data.admin);
+    return setSession(data.admin);
+  }
+
+  async function autoLoginFromSaved(endpointUrl) {
+    const saved = getSavedCredential();
+    if (!saved) return null;
+
+    const targetUrl = getEndpoint(endpointUrl);
+    const res = await fetch(targetUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'adminSessionLogin',
+        adminId: saved.adminId,
+        passwordHash: saved.passwordHash
+      })
+    });
+
+    const data = await res.json();
+    if (!data || !data.ok || !data.admin || data.admin.status !== '승인') {
+      clearSavedCredential();
+      clearSession();
+      return null;
+    }
+
+    saveVerifiedCredential(data.admin);
     return setSession(data.admin);
   }
 
@@ -84,8 +158,10 @@ const AdminAuth = (() => {
     getSession,
     setSession,
     clearSession,
+    logout,
     requireAdmin,
-    loginWithCredentials
+    loginWithCredentials,
+    autoLoginFromSaved
   };
 })();
 
@@ -138,7 +214,7 @@ function hideLoginFeedback() {
   }
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   const form = document.getElementById('adminLoginForm');
   const idInput = document.getElementById('adminEmail');
   const passwordInput = document.getElementById('adminPassword');
@@ -147,6 +223,24 @@ document.addEventListener('DOMContentLoaded', () => {
   if (idInput) {
     idInput.placeholder = '관리자 아이디';
     idInput.type = 'text';
+  }
+
+  // 저장된 값으로 자동 로그인 시도 (시트의 비밀번호 해시 및 '승인' 상태 대조)
+  try {
+    if (submitBtn) submitBtn.disabled = true;
+    showLoginFeedback('저장된 관리자 정보를 확인하는 중입니다...', 'success');
+
+    const autoSess = await AdminAuth.autoLoginFromSaved();
+    if (autoSess) {
+      showLoginFeedback('승인된 관리자 계정으로 자동 입장합니다.', 'success');
+      location.replace('admin.html');
+      return;
+    }
+    hideLoginFeedback();
+  } catch (e) {
+    hideLoginFeedback();
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
   }
 
   form?.addEventListener('submit', async (e) => {
