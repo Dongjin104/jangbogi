@@ -117,9 +117,20 @@
         }
 
         @keyframes pulse {
-            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.5); }
-            70% { transform: scale(1); box-shadow: 0 0 0 5px rgba(34, 197, 94, 0); }
-            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+            0% {
+                transform: scale(0.95);
+                box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.5);
+            }
+
+            70% {
+                transform: scale(1);
+                box-shadow: 0 0 0 5px rgba(34, 197, 94, 0);
+            }
+
+            100% {
+                transform: scale(0.95);
+                box-shadow: 0 0 0 0 rgba(34, 197, 94, 0);
+            }
         }
 
         .badge-text {
@@ -468,8 +479,10 @@
         </div>
 
         <div class="header-right">
-            <div class="status-badge">대기: <span id="unconfirmedCount" style="color:#ef4444; font-weight:bold;">0</span> / 총
-                <span id="totalCount">0</span></div>
+            <div class="status-badge">대기: <span id="unconfirmedCount" style="color:#ef4444; font-weight:bold;">0</span>
+                / 총
+                <span id="totalCount">0</span>
+            </div>
             <button type="button" class="key-reset-btn" onclick="openAdminKeyModal('저장된 관리자 키를 변경합니다.')">키 변경</button>
         </div>
     </header>
@@ -480,8 +493,8 @@
             <p id="admin-key-desc" style="font-size: 13px; color: var(--text-sub); margin-top: 8px; line-height: 1.45;">
                 최초 1회 입력하면 이 브라우저에 저장됩니다.
             </p>
-            <input type="password" id="admin-key-input" class="admin-key-input" placeholder="관리자 키 입력" autocomplete="off"
-                onkeydown="if(event.key==='Enter') submitAdminKey()">
+            <input type="password" id="admin-key-input" class="admin-key-input" placeholder="관리자 키 입력"
+                autocomplete="off" onkeydown="if(event.key==='Enter') submitAdminKey()">
             <div id="admin-key-err" class="admin-key-err"></div>
             <button type="button" class="admin-key-submit" onclick="submitAdminKey()">확인 및 저장</button>
         </div>
@@ -491,8 +504,10 @@
         style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); backdrop-filter: blur(6px); z-index: 9999; justify-content: center; align-items: center;">
         <div
             style="background: var(--surface-color); border: 1px solid var(--border-color); border-radius: 14px; padding: 26px; width: 330px; box-shadow: 0 20px 40px rgba(0,0,0,0.6); text-align: center; color: #fff;">
-            <h3 id="modal-title" style="margin: 0 0 10px 0; font-size: 17px; font-weight: 800; color: var(--accent-gold);">수령 완료 처리</h3>
-            <p id="modal-desc" style="margin: 0 0 22px 0; font-size: 14px; color: var(--text-sub); line-height: 1.5;">고객에게 돈가스를 전달하고<br>수령 완료 처리하시겠습니까?</p>
+            <h3 id="modal-title"
+                style="margin: 0 0 10px 0; font-size: 17px; font-weight: 800; color: var(--accent-gold);">수령 완료 처리</h3>
+            <p id="modal-desc" style="margin: 0 0 22px 0; font-size: 14px; color: var(--text-sub); line-height: 1.5;">
+                고객에게 돈가스를 전달하고<br>수령 완료 처리하시겠습니까?</p>
             <div style="display: flex; gap: 8px;">
                 <button id="modal-cancel-btn"
                     style="flex: 1; padding: 11px; background: var(--surface-sub); color: var(--text-sub); border: 1px solid var(--border-color); border-radius: 6px; cursor: pointer; font-weight: 700;">취소</button>
@@ -531,49 +546,54 @@
                 } else {
                     localStorage.removeItem(ADMIN_STORAGE_KEY);
                 }
-            } catch (e) {}
+            } catch (e) { }
         }
 
         function openAdminKeyModal(message, errorText = "") {
-    const modal = document.getElementById("admin-key-modal");
-    const desc = document.getElementById("admin-key-desc");
-    const input = document.getElementById("admin-key-input");
-    const errEl = document.getElementById("admin-key-err");
-    const isAlreadyOpen = modal && modal.style.display === "flex";
-
-    if (desc && message) desc.textContent = message;
-    if (errEl) errEl.textContent = errorText || "";
-
-    if (!isAlreadyOpen && input) {
-        input.value = getSavedAdminKey();
-    }
-    if (modal) modal.style.display = "flex";
-    if (!isAlreadyOpen && input) {
-        setTimeout(() => input.focus(), 50);
-    }
-}
-
-function handleAuthErrorIfNeeded(data) {
-    if (data && typeof data === "object" && data.result === "error") {
-        const msg = String(data.message || "");
-        if (
-            msg.indexOf("인증") !== -1 ||
-            msg.toLowerCase().indexOf("auth") !== -1 ||
-            msg.toLowerCase().indexOf("key") !== -1
-        ) {
             const modal = document.getElementById("admin-key-modal");
+            const desc = document.getElementById("admin-key-desc");
+            const input = document.getElementById("admin-key-input");
+            const errEl = document.getElementById("admin-key-err");
             const isAlreadyOpen = modal && modal.style.display === "flex";
-            setSavedAdminKey("");
-            if (!isAlreadyOpen) {
-                const input = document.getElementById("admin-key-input");
-                if (input) input.value = "";
+
+            if (isAlreadyOpen) {
+                if (errEl && errorText) {
+                    errEl.textContent = errorText;
+                }
+                return;
             }
-            openAdminKeyModal("관리자 키가 없거나 일치하지 않습니다. 다시 입력하세요.", msg);
-            return true;
+
+            if (desc && message) desc.textContent = message;
+            if (errEl) errEl.textContent = errorText || "";
+            if (input) {
+                input.value = getSavedAdminKey();
+            }
+            if (modal) modal.style.display = "flex";
+            if (input) {
+                setTimeout(() => input.focus(), 50);
+            }
         }
-    }
-    return false;
-}
+        function handleAuthErrorIfNeeded(data) {
+            if (data && typeof data === "object" && data.result === "error") {
+                const msg = String(data.message || "");
+                if (
+                    msg.indexOf("인증") !== -1 ||
+                    msg.toLowerCase().indexOf("auth") !== -1 ||
+                    msg.toLowerCase().indexOf("key") !== -1
+                ) {
+                    const modal = document.getElementById("admin-key-modal");
+                    const isAlreadyOpen = modal && modal.style.display === "flex";
+                    setSavedAdminKey("");
+                    if (!isAlreadyOpen) {
+                        const input = document.getElementById("admin-key-input");
+                        if (input) input.value = "";
+                    }
+                    openAdminKeyModal("관리자 키가 없거나 일치하지 않습니다. 다시 입력하세요.", msg);
+                    return true;
+                }
+            }
+            return false;
+        }
 
         function closeAdminKeyModal() {
             const modal = document.getElementById("admin-key-modal");
@@ -636,7 +656,7 @@ function handleAuthErrorIfNeeded(data) {
                         localStorage.setItem("jnal_kakao_id", normUrl);
                         sessionStorage.setItem("jnal_kakao_id", normUrl);
                         localStorage.setItem("donkatsu_kakao_id", normUrl);
-                    } catch (e) {}
+                    } catch (e) { }
                     return normUrl;
                 }
             }
@@ -664,7 +684,7 @@ function handleAuthErrorIfNeeded(data) {
                 }
             }
             if (audioCtx && audioCtx.state === 'suspended') {
-                audioCtx.resume().catch(() => {});
+                audioCtx.resume().catch(() => { });
             }
             return audioCtx;
         }
@@ -704,7 +724,7 @@ function handleAuthErrorIfNeeded(data) {
 
             const removeScriptTag = () => {
                 if (script.parentNode) {
-                    try { script.parentNode.removeChild(script); } catch (e) {}
+                    try { script.parentNode.removeChild(script); } catch (e) { }
                 }
             };
 
@@ -940,7 +960,7 @@ function handleAuthErrorIfNeeded(data) {
             }
         }
 
-        window.addEventListener('click', function(e) {
+        window.addEventListener('click', function (e) {
             const container = document.querySelector('.online-status-container');
             if (container && !container.contains(e.target)) {
                 const panel = document.getElementById('onlineDropdownPanel');
@@ -953,7 +973,7 @@ function handleAuthErrorIfNeeded(data) {
         function fetchActiveUsers() {
             if (isFetchingActiveUsers) return;
             isFetchingActiveUsers = true;
-            callGasAPI('getActiveUsers', {}, function(data) {
+            callGasAPI('getActiveUsers', {}, function (data) {
                 isFetchingActiveUsers = false;
                 if (!data || typeof data !== 'object') return;
                 const badge = document.getElementById('activeVisitorsBadge');
