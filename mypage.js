@@ -525,28 +525,18 @@ async function pushOrderUpdateToSheet(order) {
     }
     const text = await res.text();
     if (text) {
-      try {
-        const data = JSON.parse(text);
-        if (data && data.ok === false) {
-          throw new Error(data.message || '주문 상태 반영 실패');
-        }
-      } catch (parseErr) {
-        if (parseErr instanceof SyntaxError) return;
-        throw parseErr;
+      const data = JSON.parse(text);
+      if (data && data.ok === false) {
+        throw new Error(data.message || '주문 상태 반영 실패');
       }
     }
   } catch (err) {
-    try {
-      await fetch(MYPAGE_GAS_URL, {
-        method: 'POST',
-        mode: 'no-cors',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: payload
-      });
-      return;
-    } catch (fallbackErr) {
-      throw err;
-    }
+    await fetch(MYPAGE_GAS_URL, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: payload
+    });
   } finally {
     if (timer) clearTimeout(timer);
   }
