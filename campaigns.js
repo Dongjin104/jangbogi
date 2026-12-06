@@ -2562,6 +2562,200 @@ let editingProductContext = { campaignId: null, productId: null };
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  function enhanceProductEditToolbar(camp, prod) {
+  const editView = document.getElementById("camp-prod-edit-view");
+  if (!editView || !prod) return;
+
+  let toolbarHost = document.getElementById("pe-enhanced-toolbar");
+  if (!toolbarHost) {
+    toolbarHost = document.createElement("div");
+    toolbarHost.id = "pe-enhanced-toolbar";
+    editView.prepend(toolbarHost);
+  }
+
+  const isHidden = Boolean(prod.hidden);
+  const isSoldOut = Boolean(prod.soldOut);
+  const campList =
+    (typeof campaigns !== "undefined" && Array.isArray(campaigns) && campaigns) ||
+    (Array.isArray(window.campaigns) && window.campaigns) ||
+    [];
+
+  toolbarHost.innerHTML = `
+    <div class="pe-top-header">
+      <div>
+        <span class="pe-top-kicker">STORE PRODUCT STUDIO</span>
+        <h2 class="pe-top-title">행사상품 수정</h2>
+      </div>
+      <button type="button" id="pe-top-back-btn" class="pe-back-btn">목록으로</button>
+    </div>
+
+    <div class="pe-utility-bar">
+      <button type="button" id="pe-act-share" class="pe-util-btn">공유</button>
+      <button type="button" id="pe-act-copy-link" class="pe-util-btn">링크 복사</button>
+      <button type="button" id="pe-act-change-camp" class="pe-util-btn">행사 변경</button>
+    </div>
+
+    <div class="pe-state-bar">
+      <button type="button" id="pe-act-toggle-hide" class="pe-state-btn ${isHidden ? "is-active-amber" : ""}">
+        ${isHidden ? "숨김 중 · 노출하기" : "노출 중 · 숨기기"}
+      </button>
+      <button type="button" id="pe-act-toggle-soldout" class="pe-state-btn ${isSoldOut ? "is-active-dark" : ""}">
+        ${isSoldOut ? "품절 중 · 판매재개" : "판매 중 · 품절처리"}
+      </button>
+      <button type="button" id="pe-act-delete-prod" class="pe-delete-btn">삭제</button>
+    </div>
+  `;
+
+  const toast = (msg) => {
+    if (typeof showToast === "function") {
+      showToast(msg);
+    } else if (window.UI && typeof UI.toast === "function") {
+      UI.toast(msg, "success");
+    }
+  };
+
+  const copyText = (txt, okMsg) => {
+    if (typeof copyToClipboard === "function") {
+      copyToClipboard(txt, okMsg);
+    } else if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(() => toast(okMsg));
+    }
+  };
+
+  const targetCampId = String((camp && (camp.id || camp.campaignId)) || editingProductContext.campaignId || "");
+  const targetProdId = String((prod && (prod.id || prod.productId)) || editingProductContext.productId || "");
+  const shareUrl = `${window.location.origin}/?campaign=${encodeURIComponent(targetCampId)}&product=${encodeURIComponent(targetProdId)}`;
+
+  const backBtn = toolbarHost.querySelector("#pe-top-back-btn");
+  if (backBtn) {
+    backBtn.onclick = () => {
+      const origBack = document.getElementById("btn-prod-edit-back");
+      if (origBack) origBack.click();
+    };
+  }
+
+  const shareBtn = toolbarHost.querySelector("#pe-act-share");
+  if (shareBtn) {
+    shareBtn.onclick = async () => {
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: prod.name || "행사상품",
+            text: `${prod.name || "행사상품"} (${Number(prod.price || 0).toLocaleString()}원)`,
+            url: shareUrl
+          });
+          return;
+        } catch (_) {}
+      }
+      copyText(`${prod.name || "행사상품"}\n${shareUrl}`, "상품 공유 정보가 복사되었습니다.");
+    };
+  }
+
+  const copyBtn = toolbarHost.querySelector("#pe-act-copy-link");
+  if (copyBtn) {
+    copyBtn.onclick = () => copyText(shareUrl, "상품 링크가 복사되었습니다.");
+  }
+
+  const changeCampBtn = toolbarHost.querySelector("#pe-act-change-camp");
+  if (changeCampBtn) {
+    changeCampBtn.onclick = async () => {
+      if (!campList.length) {
+        toast("변경할 다른 행사가 없습니다.");
+        return;
+      }
+      const choices = campList
+        .map((c, i) => `${i + 1}. ${c.name} (${c.pickupDate || ""})`)
+        .join("\n");
+      const picked = window.prompt(`이동할 행사 번호를 입력하세요:\n${choices}`, "1");
+      const idx = Number(picked) - 1;
+      const nextCamp = campList[idx];
+      if (!nextCamp) return;
+
+      const nextCampId = String(nextCamp.id || nextCamp.campaignId);
+      if (nextCampId === targetCampId) {
+        toast("이미 해당 행사에 포함된 상품입니다.");
+        return;
+      }
+
+      if (camp && Array.isArray(camp.products)) {
+        camp.products = camp.products.filter((p) => String(p.id || p.productId) !== targetProdId);
+      }
+      const movedProd = { ...prod, campaignId: nextCampId };
+      nextCamp.products = nextCamp.products || [];
+      nextCamp.products.unshift(movedProd);
+      editingProductContext.campaignId = nextCampId;
+
+      if (typeof syncProductToSheet === "function") {
+        await syncProductToSheet(nextCampId, movedProd);
+      }
+      toast(`'${nextCamp.name}' 행사로 상품을 이동했습니다.`);
+      if (typeof renderCampaignProducts === "function") renderCampaignProducts();
+    };
+  }
+
+  const hideBtn = toolbarHost.querySelector("#pe-act-toggle-hide");
+  if (hideBtn) {
+    hideBtn.onclick = async () => {
+      prod.hidden = !Boolean(prod.hidden);
+      if (typeof syncProductToSheet === "function") {
+        await syncProductToSheet(targetCampId, prod);
+      }
+      toast(prod.hidden ? "고객 화면에서 숨김 처리했습니다." : "고객 화면에 다시 노출합니다.");
+      enhanceProductEditToolbar(camp, prod);
+      if (typeof renderCampaignProducts === "function") renderCampaignProducts();
+    };
+  }
+
+  const soldOutBtn = toolbarHost.querySelector("#pe-act-toggle-soldout");
+  if (soldOutBtn) {
+    soldOutBtn.onclick = async () => {
+      prod.soldOut = !Boolean(prod.soldOut);
+      if (typeof syncProductToSheet === "function") {
+        await syncProductToSheet(targetCampId, prod);
+      }
+      toast(prod.soldOut ? "품절 처리되었습니다." : "품절이 해제되었습니다.");
+      enhanceProductEditToolbar(camp, prod);
+      if (typeof renderCampaignProducts === "function") renderCampaignProducts();
+    };
+  }
+
+  const delBtn = toolbarHost.querySelector("#pe-act-delete-prod");
+  if (delBtn) {
+    delBtn.onclick = async () => {
+      const ok = window.confirm(`'${prod.name || "이 상품"}'을(를) 행사에서 삭제할까요?`);
+      if (!ok) return;
+
+      if (camp && Array.isArray(camp.products)) {
+        camp.products = camp.products.filter((p) => String(p.id || p.productId) !== targetProdId);
+      }
+      if (typeof deleteProductFromSheet === "function") {
+        await deleteProductFromSheet(targetCampId, targetProdId);
+      }
+      toast("상품이 삭제되었습니다.");
+      const origBack = document.getElementById("btn-prod-edit-back");
+      if (origBack) origBack.click();
+      if (typeof renderCampaignProducts === "function") renderCampaignProducts();
+    };
+  }
+}
+
+(() => {
+  if (typeof window.openCampaignProductEdit === "function") {
+    const _baseOpenPe = window.openCampaignProductEdit;
+    window.openCampaignProductEdit = function (campaignId, productId) {
+      const res = _baseOpenPe.apply(this, arguments);
+      const allCamps =
+        (typeof campaigns !== "undefined" && Array.isArray(campaigns) && campaigns) ||
+        (Array.isArray(window.campaigns) && window.campaigns) ||
+        [];
+      const c = allCamps.find((x) => String(x.id || x.campaignId) === String(campaignId)) || null;
+      const p = (c?.products || []).find((x) => String(x.id || x.productId) === String(productId)) || null;
+      enhanceProductEditToolbar(c, p);
+      return res;
+    };
+  }
+})();
+
 // =========================================================================
 // 행사상품 등록 화면 '판매문구' 팝업 동작
 // =========================================================================

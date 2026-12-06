@@ -5,7 +5,7 @@ const SHEET_NAME_CAMPAIGN_PRODUCTS = 'campaign_products';
 const SHEET_NAME_LIVE_CONFIRMED = 'live_confirmed_orders';
 
 const KAKAO_REST_API_KEY = 'efc3848cbf8f3b13459cd0e773107535';
-const KAKAO_CLIENT_SECRET = 'NEoy7XBY6bvOafQSoykUvMPWWqmFbt7Z';
+const KAKAO_CLIENT_SECRET = 'NEoy7XBY6bVOafQSoykUvMPWWqmFbt7Z';
 
 const ORDER_HEADERS = [
   'orderId',
@@ -1014,7 +1014,7 @@ function exchangeKakaoCode_(data) {
   ).trim();
 
   if (!code) {
-    throw new Error('카카오 인가코드(code)가 없습니다.');
+    return { ok: false, message: '카카오 인가코드(code)가 없습니다.' };
   }
 
   const payload = {
@@ -1033,9 +1033,23 @@ function exchangeKakaoCode_(data) {
     muteHttpExceptions: true
   });
 
-  const tokenJson = JSON.parse(tokenRes.getContentText() || '{}');
-  if (!tokenRes.getResponseCode() || tokenRes.getResponseCode() >= 400 || !tokenJson.access_token) {
-    throw new Error(tokenJson.error_description || tokenJson.error || '카카오 토큰 발급에 실패했습니다.');
+  const tokenStatus = tokenRes.getResponseCode();
+  const tokenText = tokenRes.getContentText() || '{}';
+  let tokenJson = {};
+  try {
+    tokenJson = JSON.parse(tokenText);
+  } catch (e) {
+    tokenJson = {};
+  }
+
+  if (tokenStatus >= 400 || !tokenJson.access_token) {
+    return {
+      ok: false,
+      stage: 'token',
+      status: tokenStatus,
+      message: tokenJson.error_description || tokenJson.error || '카카오 토큰 발급 실패',
+      raw: tokenText
+    };
   }
 
   const userRes = UrlFetchApp.fetch('https://kapi.kakao.com/v2/user/me', {
@@ -1046,14 +1060,39 @@ function exchangeKakaoCode_(data) {
     muteHttpExceptions: true
   });
 
-  const userJson = JSON.parse(userRes.getContentText() || '{}');
-  if (!userRes.getResponseCode() || userRes.getResponseCode() >= 400 || !userJson.id) {
-    throw new Error('카카오 회원정보 조회에 실패했습니다.');
+  const userStatus = userRes.getResponseCode();
+  const userText = userRes.getContentText() || '{}';
+  let userJson = {};
+  try {
+    userJson = JSON.parse(userText);
+  } catch (e) {
+    userJson = {};
+  }
+
+  if (userStatus >= 400 || !userJson.id) {
+    return {
+      ok: false,
+      stage: 'user',
+      status: userStatus,
+      message: userJson.msg || '카카오 회원정보 조회 실패',
+      raw: userText
+    };
   }
 
   const kakaoAccount = userJson.kakao_account || {};
   const profile = kakaoAccount.profile || {};
-  const nickname = String(profile.nickname || '카카오회원');
+  const props = userJson.properties || {};
+  const nickname = String(profile.nickname || props.nickname || '').trim();
+
+  if (!nickname) {
+    return {
+      ok: false,
+      stage: 'nickname',
+      id: String(userJson.id),
+      message: '카카오 응답에 닉네임이 비어 있습니다.',
+      raw: userJson
+    };
+  }
 
   return {
     ok: true,
