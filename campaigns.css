@@ -388,7 +388,7 @@
   font-weight: 800;
 }
 
-/* 3. 타임라인 피드 리스트 (외주 박스 카드와 전혀 다른 뼈대) */
+/* 3. 타임라인 피드 리스트 */
 .camp-list-meta-bar {
   display: flex;
   align-items: center;
@@ -556,7 +556,8 @@
   margin: 18px 0 8px;
 }
 
-.page-btn {
+.page-btn,
+.camp-page-btn {
   min-width: 34px;
   height: 34px;
   border: 1px solid #d4d1c7;
@@ -568,7 +569,8 @@
   cursor: pointer;
 }
 
-.page-btn.active {
+.page-btn.active,
+.camp-page-btn.active {
   background: #141413;
   border-color: #141413;
   color: #ffffff;
@@ -1353,429 +1355,454 @@
 .cpr-pitch-cancel-btn { height: 42px; border: 1px solid #d4d1c7; background: #ffffff; color: #292524; border-radius: 10px; font-size: 14px; font-weight: 700; cursor: pointer; }
 .cpr-pitch-save-btn { height: 42px; border: none; background: #141413; color: #ffffff; border-radius: 10px; font-size: 14px; font-weight: 800; cursor: pointer; }
 
+/* =========================================================================
+   행사상품 수정 스튜디오 (.cpe-) - Deep Espresso / Gold / Cream·Ivory
+   ========================================================================= */
 #camp-prod-edit-view {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding-bottom: 32px;
-}
-
-.prod-edit-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 4px 2px;
-}
-
-.prod-edit-eyebrow {
-  display: block;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  color: #9a6712;
-}
-
-.prod-edit-title {
-  margin: 2px 0 0;
-  font-size: 20px;
-  font-weight: 800;
-  color: #1d1a16;
-  letter-spacing: -0.02em;
-}
-
-.prod-ghost-btn,
-.prod-pill-btn,
-.prod-status-btn,
-.prod-media-btn {
-  border-radius: 12px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
-}
-
-.prod-ghost-btn {
-  padding: 8px 14px;
-  background: #fffdf9;
-  border: 1px solid #dfd3bc;
-  color: #3a3228;
-  font-size: 12.5px;
-}
-
-.prod-action-strip {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-
-.prod-pill-btn {
-  padding: 10px 8px;
-  background: #f7f1e3;
-  border: 1px solid #e4d7bc;
-  color: #2b251e;
-  font-size: 12.5px;
-}
-
-.prod-status-bar {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-
-.prod-status-btn {
-  padding: 11px 8px;
-  background: #fffdf9;
-  border: 1px solid #ded2ba;
-  color: #2b251e;
-  font-size: 13px;
-}
-
-.prod-status-btn.is-danger {
-  border-color: #e6b8b2;
-  color: #a8322d;
-  background: #fff8f7;
-}
-
-.prod-status-btn.is-accent {
-  border-color: #dfb972;
-  color: #8a580c;
-  background: #fcf6e8;
-}
-
-.prod-edit-card {
-  background: #fffdf9;
-  border: 1px solid #e7decb;
-  border-radius: 18px;
-  padding: 16px;
-  box-shadow: 0 8px 24px rgba(29, 26, 22, 0.04);
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.prod-media-row {
-  display: flex;
-  gap: 14px;
-  align-items: center;
-}
-
-.prod-thumb-preview {
-  width: 108px;
-  height: 108px;
-  border-radius: 14px;
-  object-fit: cover;
-  border: 1px solid #e6dcc7;
-  background: #f5efe2;
-  flex-shrink: 0;
-}
-
-.prod-media-actions {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.prod-media-btn {
-  padding: 9px 12px;
-  font-size: 12.5px;
-  background: #f5efe2;
-  border: 1px solid #e2d5bc;
-  color: #26211b;
-}
-
-.prod-media-btn.is-primary {
-  background: #1d1a16;
-  border-color: #1d1a16;
-  color: #fffdf9;
-}
-
-.prod-field-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.prod-label {
-  font-size: 12.5px;
-  font-weight: 700;
-  color: #5a5146;
-}
-
-.prod-req {
-  color: #c2412d;
-}
-
-.prod-input {
-  width: 100%;
-  padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px solid #dfd3bc;
-  background: #faf6ed;
-  color: #1d1a16;
-  font-size: 14px;
-  font-weight: 600;
-  box-sizing: border-box;
-}
-
-.prod-help {
-  margin: 0;
-  font-size: 12px;
-  color: #82786a;
-}
-
-.prod-check-row {
-  display: flex;
-  align-items: center;
   gap: 10px;
-  padding: 4px 0;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: #241f19;
-  cursor: pointer;
+  padding-bottom: 32px;
+  color: #1c140d;
 }
 
-.prod-check-row input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
-  accent-color: #1d1a16;
-}
-
-.prod-save-btn {
-  width: 100%;
-  padding: 15px;
-  border: none;
-  border-radius: 14px;
-  background: #1d1a16;
-  color: #fffdf9;
-  font-size: 15px;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.prod-save-btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.prod-editor-card {
-  padding: 0;
-  overflow: hidden;
-  gap: 0;
-}
-
-.prod-editor-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  border-bottom: 1px solid #ece3d2;
-  background: #faf5ea;
-  flex-wrap: wrap;
-}
-
-.prod-editor-badge {
-  font-size: 12px;
-  font-weight: 700;
-  color: #6b6052;
-  margin-right: 4px;
-}
-
-.prod-tool-btn,
-.prod-tool-img-btn {
-  padding: 6px 10px;
-  border-radius: 8px;
-  border: 1px solid #dfd3bc;
-  background: #fffdf9;
-  color: #241f19;
-  font-size: 12.5px;
-  cursor: pointer;
-}
-
-.prod-editor-body {
-  min-height: 220px;
-  padding: 16px;
-  font-size: 13.5px;
-  line-height: 1.6;
-  color: #1d1a16;
-  outline: none;
-}
-
-/* =========================================================================
-   행사상품 수정 상단 액션 툴바 & 상태 세그먼트 고급화
-   ========================================================================= */
-.pe-top-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  background: linear-gradient(145deg, #161412 0%, #24201b 100%);
-  color: #ffffff;
+.cpe-hero-header {
+  background: linear-gradient(145deg, #1c140d 0%, #2b1f15 100%);
+  color: #f5f4ef;
+  border: 1px solid rgba(199, 154, 68, 0.35);
   border-radius: 16px;
   padding: 14px 16px;
-  margin-bottom: 10px;
 }
 
-.pe-top-kicker {
+.cpe-hero-kicker {
   display: block;
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.1em;
-  color: #e6b45c;
+  color: #c79a44;
   margin-bottom: 2px;
 }
 
-.pe-top-title {
+.cpe-hero-title {
   margin: 0;
-  font-size: 18px;
+  font-size: 19px;
   font-weight: 800;
-  color: #ffffff;
+  color: #f5f4ef;
   letter-spacing: -0.02em;
 }
 
-.pe-back-btn {
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
-  border-radius: 10px;
-  padding: 7px 12px;
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.pe-back-btn:hover {
-  background: rgba(255, 255, 255, 0.16);
-}
-
-.pe-utility-bar {
+.cpe-utility-bar {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
   background: #ffffff;
-  border: 1px solid #e4e1d8;
-  border-radius: 13px;
+  border: 1px solid #e4decb;
+  border-radius: 12px;
   padding: 6px;
-  margin-bottom: 8px;
 }
 
-.pe-util-btn {
-  border: none;
-  background: transparent;
-  color: #292524;
+.cpe-util-btn {
+  border: 1px solid #e4decb;
+  background: #faf8f2;
+  color: #1c140d;
   border-radius: 9px;
   padding: 8px 6px;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.pe-util-btn:hover {
-  background: #f5f4ef;
-  color: #141413;
+.cpe-util-btn.is-share {
+  background: #f5e5b8;
+  border-color: #c79a44;
+  color: #1c140d;
+  font-weight: 800;
 }
 
-.pe-state-bar {
+.cpe-status-row {
   display: grid;
-  grid-template-columns: 1fr 1fr auto;
-  gap: 7px;
-  margin-bottom: 12px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
 }
 
-.pe-state-btn {
-  border: 1px solid #dfd9cb;
-  background: #ffffff;
-  color: #141413;
-  border-radius: 11px;
-  padding: 9px 10px;
-  font-size: 12.5px;
+.cpe-btn-delete {
+  border: 1px solid #e5b5b0;
+  background: #fff6f5;
+  color: #a82822;
+  border-radius: 8px;
+  padding: 8px 6px;
+  font-size: 12px;
   font-weight: 800;
   cursor: pointer;
-  white-space: nowrap;
-  transition: all 0.15s ease;
 }
 
-.pe-state-btn.is-active-amber {
-  background: #fef3c7;
-  border-color: #d97706;
-  color: #92400e;
+.cpe-btn-soldout {
+  border: 1px solid #d6cfc2;
+  background: #f5f4ef;
+  color: #2c241c;
+  border-radius: 8px;
+  padding: 8px 6px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
 }
 
-.pe-state-btn.is-active-dark {
-  background: #141413;
-  border-color: #141413;
+.cpe-btn-soldout.is-active {
+  background: #1c140d;
+  border-color: #1c140d;
   color: #f0c26e;
 }
 
-.pe-delete-btn {
-  border: 1px solid #fecdd3;
-  background: #fff1f2;
-  color: #9f1239;
-  border-radius: 11px;
-  padding: 9px 13px;
+.cpe-btn-expose {
+  border: 1px solid #c79a44;
+  background: #fcf7eb;
+  color: #8c5d12;
+  border-radius: 8px;
+  padding: 8px 6px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.cpe-btn-expose.is-hidden-state {
+  background: #fef3c7;
+  border-color: #b45309;
+  color: #78350f;
+}
+
+.cpe-card {
+  background: #ffffff;
+  border: 1px solid #e4decb;
+  border-radius: 16px;
+  padding: 14px;
+  box-shadow: 0 6px 20px rgba(28, 20, 13, 0.04);
+}
+
+.cpe-media-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.cpe-thumb-box {
+  width: 104px;
+  height: 104px;
+  border-radius: 12px;
+  border: 1px solid #e4decb;
+  background: #faf8f2;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cpe-thumb-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cpe-media-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex: 1;
+}
+
+.cpe-btn-gray {
+  height: 36px;
+  border-radius: 9px;
+  border: 1px solid #dcd4c0;
+  background: #f5f4ef;
+  color: #1c140d;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cpe-btn-dark {
+  height: 36px;
+  border-radius: 9px;
+  border: none;
+  background: #1c140d;
+  color: #f5f4ef;
   font-size: 12.5px;
   font-weight: 800;
   cursor: pointer;
-  white-space: nowrap;
 }
 
-.pe-delete-btn:hover {
-  background: #ffe4e6;
+.cpe-field {
+  position: relative;
+  background: #faf8f2;
+  border: 1px solid #e4decb;
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
 }
 
-/* =========================================================================
-   행사상품 수정(.cpe-studio) 상단 여백 축소 & 사이트 브랜드 톤 버튼 스타일
-   ========================================================================= */
-#view-campaigns #campaigns-module.camp-wrap,
-#campaigns-module.camp-wrap {
-  padding-top: 2px !important;
-  margin-top: 0 !important;
-  background: #f5f4ef !important;
+.cpe-field-label {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #6e6253;
+  margin-bottom: 4px;
 }
 
-#camp-prod-edit-view.camp-subview.cpe-studio,
-#camp-prod-edit-view {
-  margin-top: 0 !important;
-  padding-top: 2px !important;
-  padding-bottom: 24px !important;
-  gap: 8px !important;
+.cpe-field-label .req {
+  color: #dc2626;
 }
 
-/* '목록으로' / 상단 액션 버튼(.cpe-pill-btn 등) */
-#camp-prod-edit-view .cpe-pill-btn,
-#camp-prod-edit-view button.cpe-pill-btn {
-  padding: 6px 10px !important;
-  height: auto !important;
-  min-height: 30px !important;
-  border-radius: 8px !important;
-  font-size: 11.5px !important;
-  font-weight: 700 !important;
-  line-height: 1.15 !important;
-  background: #ffffff !important;
-  border: 1px solid #e2dac6 !important;
-  color: #241c14 !important;
-  box-shadow: 0 1px 2px rgba(28, 20, 13, 0.04) !important;
+.cpe-input {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #1c140d;
+  outline: none;
 }
 
-#camp-prod-edit-view .cpe-pill-btn:hover,
-#camp-prod-edit-view button.cpe-pill-btn:hover {
-  background: #faf6ec !important;
-  border-color: #c79a44 !important;
+.cpe-dropdown-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: none;
+  background: transparent;
+  padding: 2px 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #1c140d;
+  cursor: pointer;
 }
 
-/* 상태 버튼 행(.cpe-status-row) */
-#camp-prod-edit-view .cpe-status-row {
-  gap: 6px !important;
+.cpe-dropdown-menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 40;
+  background: #ffffff;
+  border: 1px solid #d8cfb8;
+  border-radius: 12px;
+  box-shadow: 0 12px 28px rgba(28, 20, 13, 0.14);
+  overflow: hidden;
 }
 
-#camp-prod-edit-view .cpe-status-row button {
-  padding: 7px 6px !important;
-  height: auto !important;
-  min-height: 32px !important;
-  border-radius: 8px !important;
-  font-size: 11.5px !important;
-  font-weight: 700 !important;
-  line-height: 1.15 !important;
+.cpe-dropdown-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: none;
+  background: #ffffff;
+  padding: 11px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #1c140d;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cpe-dropdown-option.is-selected {
+  background: #efede6;
+  font-weight: 800;
+}
+
+.cpe-check-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 10px 0 6px;
+}
+
+.cpe-check-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #1c140d;
+  cursor: pointer;
+}
+
+.cpe-check-label input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #1c140d;
+}
+
+.cpe-helper-text {
+  margin: 4px 0 8px 27px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #7c7163;
+}
+
+.cpe-mini-add-btn {
+  border: 1px solid #c79a44;
+  background: #fcf7eb;
+  color: #8c5d12;
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.cpe-dynamic-box {
+  background: #faf8f2;
+  border: 1px solid #e4decb;
+  border-radius: 12px;
+  padding: 10px;
+  margin-top: 8px;
+}
+
+.cpe-row-item {
+  position: relative;
+  background: #ffffff;
+  border: 1px solid #ebe5d5;
+  border-radius: 10px;
+  padding: 10px;
+  margin-bottom: 8px;
+}
+
+.cpe-row-item:last-child {
+  margin-bottom: 0;
+}
+
+.cpe-remove-x {
+  border: none;
+  background: transparent;
+  color: #dc2626;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.cpe-primary-btn {
+  width: 100%;
+  height: 44px;
+  border: none;
+  border-radius: 12px;
+  background: #1c140d;
+  color: #f5f4ef;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.cpe-primary-btn:hover {
+  background: #2f2217;
+}
+
+.cpe-blue-btn {
+  width: 100%;
+  height: 42px;
+  border: none;
+  border-radius: 10px;
+  background: #1c140d;
+  color: #f0c26e;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.cpe-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 105;
+  background: rgba(28, 20, 13, 0.52);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.cpe-sheet-panel {
+  width: 100%;
+  max-width: 560px;
+  background: #ffffff;
+  border-radius: 20px 20px 0 0;
+  padding: 12px 18px 22px;
+}
+
+.cpe-download-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: none;
+  border-bottom: 1px solid #f0ece1;
+  background: #ffffff;
+  padding: 14px 4px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cpe-download-option strong {
+  display: block;
+  font-size: 14.5px;
+  color: #1c140d;
+}
+
+.cpe-download-option span {
+  display: block;
+  font-size: 12px;
+  color: #7c7163;
+  margin-top: 2px;
+}
+
+.cpe-download-meta {
+  font-size: 13px;
+  font-weight: 700;
+  color: #6e6253;
+}
+
+.cpe-editor-wrap {
+  border: 1px solid #e4decb;
+  border-radius: 14px;
+  background: #ffffff;
+  overflow: hidden;
+  margin-top: 8px;
+}
+
+.cpe-editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  background: #faf8f2;
+  border-bottom: 1px solid #e4decb;
+}
+
+.cpe-editor-select,
+.cpe-editor-btn {
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid #dcd4c0;
+  background: #ffffff;
+  color: #1c140d;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 0 9px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cpe-editor-body {
+  min-height: 220px;
+  padding: 14px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #1c140d;
+  outline: none;
 }
