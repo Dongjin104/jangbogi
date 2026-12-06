@@ -408,6 +408,76 @@ function normalizeOrdersList(orders) {
   });
 }
 
+function mergeServerAndLocalOrders(serverOrders, localOrders) {
+  const localMap = new Map((localOrders || []).map((o) => [String(o.orderId), o]));
+
+  return (serverOrders || []).map((sheetOrder) => {
+    const localMatch = localMap.get(String(sheetOrder.orderId));
+    let parsedItems = Array.isArray(sheetOrder.items) ? sheetOrder.items : [];
+
+    if (parsedItems.length === 0 && sheetOrder.itemsJson) {
+      try {
+        const j = typeof sheetOrder.itemsJson === 'string'
+          ? JSON.parse(sheetOrder.itemsJson)
+          : sheetOrder.itemsJson;
+        if (Array.isArray(j)) parsedItems = j;
+      } catch (e) {
+        parsedItems = localMatch?.items || [];
+      }
+    }
+
+    const localCanceledMap = new Map();
+    if (Array.isArray(localMatch?.items)) {
+      localMatch.items.forEach((locIt, i) => {
+        if (locIt?.itemStatus === '취소됨') {
+          localCanceledMap.set(`${i}:${locIt.productTitle || ''}:${locIt.optionName || ''}`, true);
+        }
+      });
+    }
+
+    const localFullCanceled = localMatch?.status === '전체취소';
+    const localPartialCanceled = localMatch?.status === '부분취소';
+
+    const enrichedItems = parsedItems.map((it, idx) => {
+      const localIt = Array.isArray(localMatch?.items) ? localMatch.items[idx] : null;
+      const resolvedImg = it.imageUrl || it.image || it.thumbUrl || localIt?.imageUrl || localIt?.image || getOrderItemImageSrc(it);
+      const key = `${idx}:${it.productTitle || ''}:${it.optionName || ''}`;
+      const keepCanceled = localFullCanceled || localIt?.itemStatus === '취소됨' || localCanceledMap.has(key);
+
+      return {
+        ...localIt,
+        ...it,
+        itemStatus: keepCanceled ? '취소됨' : it.itemStatus,
+        image: resolvedImg,
+        imageUrl: resolvedImg
+      };
+    });
+
+    let resolvedStatus = sheetOrder.status;
+    let resolvedTotalPrice = Number(sheetOrder.totalPrice || 0);
+
+    if (localFullCanceled && sheetOrder.status !== '픽업완료') {
+      resolvedStatus = '전체취소';
+      resolvedTotalPrice = 0;
+    } else if (localPartialCanceled && sheetOrder.status !== '픽업완료' && sheetOrder.status !== '전체취소') {
+      const activeItems = enrichedItems.filter((it) => it.itemStatus !== '취소됨');
+      resolvedTotalPrice = activeItems.reduce(
+        (sum, it) => sum + Number(it.price || 0) * Number(it.qty || 0),
+        0
+      );
+      resolvedStatus = activeItems.length === 0 ? '전체취소' : '부분취소';
+    }
+
+    return {
+      ...localMatch,
+      ...sheetOrder,
+      status: resolvedStatus,
+      totalPrice: resolvedTotalPrice,
+      items: enrichedItems
+    };
+  });
+}
+
 async function syncOrdersFromSheetInBackground() {
   if (!MYPAGE_GAS_URL) return;
   try {
@@ -417,40 +487,7 @@ async function syncOrdersFromSheetInBackground() {
     if (!data || !data.ok || !Array.isArray(data.orders)) return;
 
     const localOrders = getLocalOrders();
-    const localMap = new Map(localOrders.map((o) => [String(o.orderId), o]));
-
-    const merged = data.orders.map((sheetOrder) => {
-      const localMatch = localMap.get(String(sheetOrder.orderId));
-      let parsedItems = Array.isArray(sheetOrder.items) ? sheetOrder.items : [];
-
-      if (parsedItems.length === 0 && sheetOrder.itemsJson) {
-        try {
-          const j = typeof sheetOrder.itemsJson === 'string'
-            ? JSON.parse(sheetOrder.itemsJson)
-            : sheetOrder.itemsJson;
-          if (Array.isArray(j)) parsedItems = j;
-        } catch (e) {
-          parsedItems = localMatch?.items || [];
-        }
-      }
-
-      const enrichedItems = parsedItems.map((it, idx) => {
-        const localIt = Array.isArray(localMatch?.items) ? localMatch.items[idx] : null;
-        const resolvedImg = it.imageUrl || it.image || it.thumbUrl || localIt?.imageUrl || localIt?.image || getOrderItemImageSrc(it);
-        return {
-          ...localIt,
-          ...it,
-          image: resolvedImg,
-          imageUrl: resolvedImg
-        };
-      });
-
-      return {
-        ...localMatch,
-        ...sheetOrder,
-        items: enrichedItems
-      };
-    });
+    const merged = mergeServerAndLocalOrders(data.orders, localOrders);
 
     if (mypageFilterState.busyOrderKeys.size > 0) return;
 
@@ -546,7 +583,7 @@ function openCustomCancelModal({ title, message, confirmLabel }) {
         mypageFilterState.isModalOpen = false;
         mypageEls.btnCancelModalConfirm.removeEventListener('click', onConfirm);
         mypageEls.btnCancelModalClose?.removeEventListener('click', onClose);
-        mypageEls.btnCancelModalClose?.removeEventListener('click', onClose);
+        mypageEls.btnCloseCancelModal?.removeEventListener('click', onClose);
         modal.removeEventListener('click', onBackdrop);
         resolve(result);
       };
@@ -559,7 +596,7 @@ function openCustomCancelModal({ title, message, confirmLabel }) {
 
       mypageEls.btnCancelModalConfirm.addEventListener('click', onConfirm);
       mypageEls.btnCancelModalClose?.addEventListener('click', onClose);
-      mypageEls.btnCancelModalClose?.addEventListener('click', onClose);
+      mypageEls.btnCloseCancelModal?.addEventListener('click', onClose);
       modal.addEventListener('click', onBackdrop);
       return;
     }

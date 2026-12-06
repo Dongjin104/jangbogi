@@ -738,6 +738,7 @@
             overflow-wrap: break-word;
             display: -webkit-box;
             -webkit-line-clamp: 2;
+            line-clamp: 2;
             -webkit-box-orient: vertical;
             overflow: hidden;
         }
@@ -5086,7 +5087,7 @@
                     }
                     return true;
                 }
-            
+
                 try {
                     const resp = await fetch('./kakaologin.html', { cache: 'default' });
                     if (resp.ok) {
