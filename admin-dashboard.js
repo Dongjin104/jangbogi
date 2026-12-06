@@ -3076,10 +3076,16 @@ window.AdminDashboard = (() => {
         <div class="d2-topbar">
           <div class="d2-topbar-head">
             <div class="d2-brand-group">
-              <h2 class="d2-title">${escapeHtml(STORE_TITLE)}</h2>
-              <span class="d2-date-chip">${monthKey} 실시간</span>
+              <span class="d2-date-chip">${escapeHtml(
+                typeof formatLiveDateTime === "function"
+                  ? formatLiveDateTime(new Date())
+                  : (() => {
+                      const d = new Date();
+                      const pad = (n) => String(n).padStart(2, "0");
+                      return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+                    })()
+              )}</span>
             </div>
-            <button type="button" id="btnDashGuide" class="d2-guide-btn">도움말</button>
           </div>
           <div class="d2-pulse-strip">
             <button type="button" class="d2-pulse-cell" data-dash-nav="orders">
