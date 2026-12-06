@@ -2936,32 +2936,17 @@ window.addEventListener('pageshow', restoreAdminTopbar);
         ? `left:${Math.round(shellRect.left)}px;width:${Math.round(shellRect.width)}px;`
         : "left:0;right:0;") +
       "background:linear-gradient(180deg,#faf7f2 0%,#f3eee6 100%);" +
-      "color:#1f1a17;padding:18px 16px 64px;box-sizing:border-box;" +
+      "color:#1f1a17;padding:20px 16px 64px;box-sizing:border-box;" +
       "font-family:'Pretendard','Noto Sans KR',sans-serif;";
 
     page.innerHTML = `
       <div style="max-width:560px;margin:0 auto;">
-        <div style="
-          display:flex;align-items:center;justify-content:space-between;gap:12px;
-          background:#231b15;color:#f9f5ef;padding:13px 16px;border-radius:16px;
-          box-shadow:0 8px 22px rgba(35,27,21,0.14);margin-bottom:14px;
-        ">
-          <div>
-            <div style="font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:#d6b37c;font-weight:700;">
-              TEMPLATE STUDIO
-            </div>
-            <div id="pe-ts-heading" style="font-size:16px;font-weight:800;margin-top:2px;">
-              나의 문구 서식
-            </div>
-          </div>
-          <button type="button" id="pe-ts-close" style="
-            border:1px solid rgba(249,245,239,0.22);background:rgba(255,255,255,0.08);
-            color:#f9f5ef;border-radius:10px;padding:7px 13px;font-size:12.5px;
-            font-weight:700;cursor:pointer;
-          ">닫기</button>
-        </div>
-
         <div id="pe-ts-hub-view">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+            <h2 id="pe-ts-heading" style="margin:0;font-size:20px;font-weight:800;color:#1f1a17;">나의 문구 서식</h2>
+            <button type="button" id="pe-ts-hub-close" style="display:none;border:1px solid #d8cec0;background:#fffdf9;color:#4a3f35;border-radius:10px;padding:6px 12px;font-size:12.5px;font-weight:700;cursor:pointer;">닫기</button>
+          </div>
+
           <div style="display:flex;flex-direction:column;gap:12px;">
             <button type="button" data-ts-open="sales" style="
               text-align:left;width:100%;padding:18px;border-radius:16px;
@@ -2996,8 +2981,8 @@ window.addEventListener('pageshow', restoreAdminTopbar);
         </div>
 
         <div id="pe-ts-promo-view" style="display:none;">
-          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-            <strong style="font-size:18px;font-weight:800;color:#1f1a17;">상품 홍보 문구 서식</strong>
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+            <h2 style="margin:0;font-size:20px;font-weight:800;color:#1f1a17;">상품 홍보 문구 서식</h2>
             <button type="button" id="pe-ts-back-hub" style="
               border:none;background:transparent;color:#6b5e53;font-size:13px;
               font-weight:700;text-decoration:underline;cursor:pointer;padding:4px;
@@ -3045,7 +3030,11 @@ window.addEventListener('pageshow', restoreAdminTopbar);
 
     document.body.appendChild(page);
 
-    page.querySelector("#pe-ts-close").onclick = () => closeTemplatePage();
+    const hubCloseBtn = page.querySelector("#pe-ts-hub-close");
+    if (hubCloseBtn) {
+      hubCloseBtn.style.display = returnToEditAfterPromo ? "inline-block" : "none";
+      hubCloseBtn.onclick = () => closeTemplatePage();
+    }
     page.querySelector("#pe-ts-back-hub").onclick = () => showTemplateHub(returnToEditAfterPromo);
 
     page.querySelectorAll("[data-ts-open]").forEach((btn) => {
