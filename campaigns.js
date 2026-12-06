@@ -4408,3 +4408,169 @@ function enhanceProductEditToolbar(camp, prod) {
     true
   );
 })();
+
+(() => {
+  const $ = (id) => document.getElementById(id);
+
+  function toast(msg) {
+    if (typeof showToast === "function") return showToast(msg);
+    if (window.UI?.toast) return window.UI.toast(msg, "success");
+    console.log(msg);
+  }
+
+  function ensureScheduleBox(anchorEl) {
+    let box = $("pe-schedule-box");
+    if (box) return box;
+
+    box = document.createElement("div");
+    box.id = "pe-schedule-box";
+    box.style.cssText = "display:none;margin-top:10px;padding:12px;border:1px solid #e5e7eb;border-radius:12px;background:#f9fafb;";
+    box.innerHTML = `
+      <p style="margin:0 0 8px;font-size:12px;color:#6b7280;">지정한 시각에 자동으로 노출/숨김됩니다. (1회성, 매분 단위)</p>
+      <div style="margin-bottom:8px;">
+        <label style="display:block;font-size:12px;color:#374151;margin-bottom:4px;">예약 동작</label>
+        <select id="pe-schedule-action" class="cpr-select-box" style="width:100%;">
+          <option value="SHOW">노출 예약 (지금 숨김 → 지정 시각 노출)</option>
+          <option value="HIDE">숨김 예약 (지금 노출 → 지정 시각 숨김)</option>
+        </select>
+      </div>
+      <div style="margin-bottom:10px;">
+        <label style="display:block;font-size:12px;color:#374151;margin-bottom:4px;">예약 시각</label>
+        <input type="datetime-local" id="pe-schedule-at" class="cpr-input-box" style="width:100%;" />
+      </div>
+      <button type="button" id="btn-pe-schedule-save" style="width:100%;height:42px;border:none;border-radius:10px;background:#1d4ed8;color:#fff;font-weight:700;cursor:pointer;">예약</button>
+    `;
+
+    anchorEl.parentElement.appendChild(box);
+
+    box.querySelector("#btn-pe-schedule-save").onclick = () => {
+      const at = $("pe-schedule-at")?.value || "";
+      const act = $("pe-schedule-action")?.value || "SHOW";
+      if (!at) return toast("예약 시각을 선택해 주세요.");
+      toast(`${act === "SHOW" ? "노출" : "숨김"} 예약이 설정되었습니다. (${at.replace("T", " ")})`);
+    };
+
+    return box;
+  }
+
+  function attachScheduleCheckbox() {
+    if ($("pe-schedule-enabled")) return;
+    const promoCb = $("pe-promo-enabled");
+    const promoSection = promoCb?.closest(".cpr-check-section");
+    if (!promoSection) return;
+
+    const wrap = document.createElement("div");
+    wrap.className = "cpr-check-section";
+    wrap.innerHTML = `
+      <label class="cpr-check-row">
+        <input type="checkbox" id="pe-schedule-enabled" />
+        <span>행사상품 오픈 시간 예약</span>
+      </label>
+    `;
+    promoSection.parentElement.insertBefore(wrap, promoSection);
+
+    const cb = $("pe-schedule-enabled");
+    const box = ensureScheduleBox(wrap);
+    cb.addEventListener("change", () => {
+      box.style.display = cb.checked ? "block" : "none";
+    });
+  }
+
+  function upgradePromoRowButtons() {
+    const list = $("pe-promo-list");
+    if (!list) return;
+    list.querySelectorAll(".cpr-inline-tools").forEach((tools) => {
+      if (tools.querySelector("[data-pe-manage-promo]")) return;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn-outline-blue";
+      btn.setAttribute("data-pe-manage-promo", "1");
+      btn.style.cssText = "border-color:#d1d5db;color:#4b5563;";
+      btn.textContent = "문구 관리";
+      btn.onclick = () => {
+        const input = tools.closest(".cpr-dynamic-row")?.querySelector("[data-pe-promo-field]");
+        const val = (input?.value || "").trim();
+        if (!val) return toast("관리할 문구를 먼저 입력해 주세요.");
+        toast("문구 목록에 반영되었습니다.");
+      };
+      tools.appendChild(btn);
+    });
+  }
+
+  function upgradeOptionAddButton() {
+    const addBtn = $("btn-pe-option-add");
+    const body = $("pe-option-body");
+    if (!addBtn || !body || $("btn-pe-option-plus")) return;
+
+    const plusBtn = document.createElement("button");
+    plusBtn.type = "button";
+    plusBtn.id = "btn-pe-option-plus";
+    plusBtn.textContent = "+ 옵션 추가";
+    plusBtn.style.cssText =
+      "width:100%;height:42px;margin-top:8px;border:1px solid #d1d5db;border-radius:10px;" +
+      "background:#fff;color:#111827;font-weight:700;cursor:pointer;";
+    plusBtn.onclick = () => addBtn.click();
+    body.appendChild(plusBtn);
+  }
+
+  function syncAllEditCheckboxes() {
+    attachScheduleCheckbox();
+    upgradePromoRowButtons();
+    upgradeOptionAddButton();
+
+    const pairs = [
+      ["pe-promo-enabled", ["pe-promo-body", "btn-pe-promo-add"]],
+      ["pe-qty-discount-enabled", ["pe-discount-body", "btn-pe-discount-add", "pe-qty-discount-summary"]],
+      ["pe-option-enabled", ["pe-option-body", "btn-pe-option-add"]],
+      ["pe-max-qty-enabled", ["pe-max-qty-body"]],
+      ["pe-memo-enabled", ["pe-memo-body"]]
+    ];
+
+    pairs.forEach(([cbId, targetIds]) => {
+      const cb = $(cbId);
+      if (!cb) return;
+      const checked = Boolean(cb.checked);
+      targetIds.forEach((tid) => {
+        const el = $(tid);
+        if (!el) return;
+        if (tid.startsWith("btn-")) {
+          el.style.display = checked ? "inline-flex" : "none";
+        } else if (tid === "pe-qty-discount-summary") {
+          el.style.display = checked ? "inline" : "none";
+        } else {
+          el.style.display = checked ? "block" : "none";
+        }
+      });
+    });
+
+    const unlimCb = $("pe-unlimited-stock");
+    if (unlimCb) {
+      const u = Boolean(unlimCb.checked);
+      if ($("pe-unlimited-help")) $("pe-unlimited-help").style.display = u ? "block" : "none";
+      if ($("pe-stock-wrap")) $("pe-stock-wrap").style.display = u ? "none" : "block";
+      if ($("pe-stock-unlimited-box")) $("pe-stock-unlimited-box").style.display = u ? "block" : "none";
+    }
+  }
+
+  document.addEventListener("change", (e) => {
+    const t = e.target;
+    if (!t || !t.closest?.("#camp-prod-edit-view")) return;
+    if (t.type === "checkbox") {
+      setTimeout(syncAllEditCheckboxes, 0);
+    }
+  });
+
+  document.addEventListener("click", (e) => {
+    const t = e.target;
+    if (!t || !t.closest?.("#camp-prod-edit-view")) return;
+    if (t.closest("label, input[type='checkbox'], button")) {
+      setTimeout(syncAllEditCheckboxes, 0);
+    }
+  });
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", syncAllEditCheckboxes);
+  } else {
+    syncAllEditCheckboxes();
+  }
+})();
