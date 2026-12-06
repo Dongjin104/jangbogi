@@ -2917,6 +2917,25 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     }
   }
 
+  function restoreDrawerStyles() {
+    const targets = [
+      "#drawerBackdrop",
+      "#drawerPanel",
+      "#menuBackdrop",
+      "#sideMenuBackdrop",
+      ".drawer-backdrop",
+      ".drawer-panel"
+    ];
+    targets.forEach((sel) => {
+      document.querySelectorAll(sel).forEach((el) => {
+        el.style.removeProperty("display");
+        el.style.removeProperty("transform");
+        el.style.removeProperty("opacity");
+        el.style.removeProperty("pointer-events");
+      });
+    });
+  }
+
   function closeExistingDrawer() {
     const closeSelectors = [
       "#drawerBackdrop",
@@ -2934,10 +2953,8 @@ window.addEventListener('pageshow', restoreAdminTopbar);
         el.classList.remove("open", "active", "show", "is-open");
         if (el.id === "drawerPanel" || el.classList.contains("drawer-panel")) {
           el.style.setProperty("transform", "translateX(-100%)", "important");
-          el.style.setProperty("display", "none", "important");
         }
         if (el.id === "drawerBackdrop" || el.classList.contains("drawer-backdrop")) {
-          el.style.setProperty("display", "none", "important");
           el.style.setProperty("opacity", "0", "important");
           el.style.setProperty("pointer-events", "none", "important");
         }
@@ -2950,6 +2967,8 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     if (window.AdminDrawer && typeof window.AdminDrawer.close === "function") {
       try { window.AdminDrawer.close(); } catch (_) {}
     }
+
+    setTimeout(restoreDrawerStyles, 150);
   }
 
   function ensureTemplatePage() {
@@ -3228,6 +3247,7 @@ window.addEventListener('pageshow', restoreAdminTopbar);
   function closeTemplatePage() {
     const page = document.getElementById("pe-template-studio");
     if (page) page.style.setProperty("display", "none", "important");
+    restoreDrawerStyles();
     if (location.hash === "#templates") {
       try {
         history.replaceState(null, "", location.pathname + location.search);
@@ -3317,6 +3337,7 @@ window.addEventListener('pageshow', restoreAdminTopbar);
       }
     } else if (!returnToEditAfterPromo && page && page.style.display !== "none") {
       page.style.setProperty("display", "none", "important");
+      restoreDrawerStyles();
     }
   }
 
@@ -3350,7 +3371,6 @@ window.addEventListener('pageshow', restoreAdminTopbar);
       return;
     }
 
-    // 상단 헤더 타이틀이나 다른 화면 이동 버튼 클릭 시 서식 화면 닫기
     const headerTitleClicked = Boolean(
       target.closest("header .brand, header .title, header [class*='title'], header [class*='brand']")
     );
