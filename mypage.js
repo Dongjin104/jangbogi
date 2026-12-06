@@ -1,11 +1,10 @@
 const currentUser = Auth.requireLogin();
 const ORDERS_STORAGE_KEY = 'gonggu_orders';
 const MYPAGE_GAS_URL = 'https://script.google.com/macros/s/AKfycby1gbK-xkntABPX__yqfG7NmMC_S3s36MtrTkTCGaNWduZ0L0YL6AnXd-oYopg7lFLlnQ/exec';
-const KAKAO_JS_KEY = 'db06049bca3d739bbf1d8d9d0cad1b5b';
 
 if (window.Kakao && !Kakao.isInitialized()) {
   try {
-    Kakao.init(KAKAO_JS_KEY);
+    Kakao.init(typeof KAKAO_JS_KEY !== 'undefined' ? KAKAO_JS_KEY : 'db06049bca3d739bbf1d8d9d0cad1b5b');
   } catch (e) {
     console.warn('Kakao SDK 초기화 실패:', e);
   }
