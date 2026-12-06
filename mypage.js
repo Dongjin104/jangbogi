@@ -256,8 +256,9 @@ async function handleShareReceiptToKakao(orderId) {
     if (!order) return;
     const shareText = buildReceiptKakaoText(order);
     const mypageUrl = `${window.location.origin}/mypage`;
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
 
-    if (window.Kakao && Kakao.isInitialized() && Kakao.Share) {
+    if (isMobile && window.Kakao && Kakao.isInitialized() && Kakao.Share) {
       try {
         Kakao.Share.sendDefault({
           objectType: 'text',
@@ -272,7 +273,7 @@ async function handleShareReceiptToKakao(orderId) {
       } catch (err) {}
     }
 
-    if (navigator.share) {
+    if (isMobile && typeof navigator.share === 'function') {
       try {
         await navigator.share({
           title: `${RECEIPT_STORE_INFO.storeName} 주문서`,
