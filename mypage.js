@@ -354,7 +354,6 @@ async function handleShareReceiptToKakao(orderId) {
       .join('\n');
 
     if (isMobile && window.Kakao && Kakao.isInitialized() && Kakao.Share) {
-      // 피드 템플릿(139602)은 본문이 짧게 잘리므로 전체 영수증이 보이도록 텍스트 공유 우선 사용
       const useCustom = false;
 
       if (useCustom) {
@@ -415,7 +414,7 @@ async function handleShareReceiptToKakao(orderId) {
     document.body.removeChild(textarea);
     UI.toast('주문서가 복사되었습니다. 카톡 채팅방에 붙여넣어 보관해 주세요.', 'success', 2800);
   } catch (err) {
-    UI.toast('공유/복사 중 문제가 발생했습니다. [이미지 저장]을 이용해 주세요.', 'error');
+    UI.toast('공유/복사 중 문제가 발생했습니다. [영수증 저장]을 이용해 주세요.', 'error');
   } finally {
     setTimeout(() => mypageFilterState.busyActions.delete(lockKey), 500);
   }
@@ -457,7 +456,7 @@ async function handleSaveReceiptImage(orderId) {
     link.click();
     UI.toast('영수증 이미지가 저장되었습니다.', 'success');
   } catch (err) {
-    UI.toast('이미지 저장 중 문제가 발생했습니다.', 'error');
+    UI.toast('영수증 저장 중 문제가 발생했습니다.', 'error');
   } finally {
     mypageEls.receiptCaptureBox.style.maxHeight = prevMaxHeight;
     mypageEls.receiptCaptureBox.style.overflowY = prevOverflow;
@@ -654,7 +653,7 @@ async function syncOrdersFromSheetInBackground() {
 }
 
 async function pushOrderUpdateToSheet(order) {
-  if (!MYPAGE_GAS_URL) return;
+  if (!MYPAGE_GAS_URL || !order) return;
   const payload = JSON.stringify({
     action: 'updateOrder',
     orderId: order.orderId,
@@ -675,6 +674,8 @@ async function pushOrderUpdateToSheet(order) {
       signal: controller ? controller.signal : undefined,
       body: payload
     });
+  } catch (err) {
+    // 백그라운드 동기화 지연/타임아웃은 화면 표시를 방해하지 않도록 조용히 처리
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -913,11 +914,10 @@ function openMemoEditModal(orderId) {
       if (targetOrder) {
         await pushOrderUpdateToSheet(targetOrder);
       }
-    } catch (err) {
-      UI.toast('화면에 반영됐지만 서버 저장이 지연되고 있습니다.', 'error');
     } finally {
       mypageFilterState.busyOrderKeys.delete(orderKey);
       if (saveBtn) saveBtn.disabled = false;
+      renderMyOrders(orders);
     }
   };
 
@@ -1304,13 +1304,13 @@ function renderMyOrders(allOrders) {
 
         <div class="receipt-action-bar">
           <button type="button" class="receipt-action-btn is-primary" data-action="open-receipt" data-order-id="${order.orderId}">
-            영수증 보기
+            영수증 확인
           </button>
           <button type="button" class="receipt-action-btn" data-action="share-kakao" data-order-id="${order.orderId}">
             카톡으로 보관
           </button>
           <button type="button" class="receipt-action-btn" data-action="save-receipt-img" data-order-id="${order.orderId}">
-            이미지 저장
+            영수증 저장
           </button>
         </div>
 
@@ -1380,11 +1380,9 @@ async function handlePartialCancel(orderId, itemIndex) {
 
   try {
     await pushOrderUpdateToSheet(order);
-  } catch (err) {
-    UI.toast('화면에 반영됐지만 서버 저장이 지연되고 있습니다.', 'error');
   } finally {
     mypageFilterState.busyOrderKeys.delete(orderKey);
-    renderMyOrders();
+    renderMyOrders(orders);
   }
 }
 
@@ -1431,11 +1429,9 @@ async function handleFullCancel(orderId) {
 
   try {
     await pushOrderUpdateToSheet(order);
-  } catch (err) {
-    UI.toast('화면에 반영됐지만 서버 저장이 지연되고 있습니다.', 'error');
   } finally {
     mypageFilterState.busyOrderKeys.delete(orderKey);
-    renderMyOrders();
+    renderMyOrders(orders);
   }
 }
 
