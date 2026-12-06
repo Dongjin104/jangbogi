@@ -278,7 +278,25 @@ function hideAllStandardViews() {
 }
 
 async function switchMenu(menuKey) {
-  const rawKey = menuKey || 'dashboard';
+  let rawKey = menuKey;
+  if (!rawKey) {
+    try {
+      const hashView = String(window.location.hash || '').replace(/^#/, '').trim();
+      const savedView = typeof getSavedActiveAdminView === 'function' ? getSavedActiveAdminView() : '';
+      const activeView = hashView || savedView || 'dashboard';
+      if (
+        window.__adminBootSwitching &&
+        (activeView === 'live-orders' || activeView === 'realtime')
+      ) {
+        rawKey = activeView;
+      } else {
+        rawKey = 'dashboard';
+      }
+    } catch (e) {
+      rawKey = 'dashboard';
+    }
+  }
+
   const targetKey = rawKey === 'phrase' || rawKey === 'phrases' ? 'promo' : rawKey;
   saveActiveAdminView(targetKey);
 
