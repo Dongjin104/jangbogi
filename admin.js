@@ -2855,8 +2855,6 @@ document.addEventListener('DOMContentLoaded', () => {
 window.addEventListener('pageshow', restoreAdminTopbar);
 
 (() => {
-  if (window.PePromoTemplates) return;
-
   const STORAGE_KEY = "jangbogi_promo_templates_v1";
   const MAX_CUSTOM = 5;
 
@@ -2916,6 +2914,41 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     if (activeDropdown) {
       activeDropdown.remove();
       activeDropdown = null;
+    }
+  }
+
+  function closeExistingDrawer() {
+    const closeSelectors = [
+      "#drawerBackdrop",
+      "#drawerPanel",
+      "#menuBackdrop",
+      "#sideMenuBackdrop",
+      ".drawer-backdrop.open",
+      ".drawer-backdrop.active",
+      ".drawer-panel.open",
+      ".drawer-panel.active"
+    ];
+
+    closeSelectors.forEach((sel) => {
+      document.querySelectorAll(sel).forEach((el) => {
+        el.classList.remove("open", "active", "show", "is-open");
+        if (el.id === "drawerPanel" || el.classList.contains("drawer-panel")) {
+          el.style.setProperty("transform", "translateX(-100%)", "important");
+          el.style.setProperty("display", "none", "important");
+        }
+        if (el.id === "drawerBackdrop" || el.classList.contains("drawer-backdrop")) {
+          el.style.setProperty("display", "none", "important");
+          el.style.setProperty("opacity", "0", "important");
+          el.style.setProperty("pointer-events", "none", "important");
+        }
+      });
+    });
+
+    if (typeof closeDrawer === "function") {
+      try { closeDrawer(); } catch (_) {}
+    }
+    if (window.AdminDrawer && typeof window.AdminDrawer.close === "function") {
+      try { window.AdminDrawer.close(); } catch (_) {}
     }
   }
 
@@ -3149,41 +3182,6 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     });
   }
 
-  function closeExistingDrawer() {
-    const closeSelectors = [
-      "#drawerBackdrop",
-      "#drawerPanel",
-      "#menuBackdrop",
-      "#sideMenuBackdrop",
-      ".drawer-backdrop.open",
-      ".drawer-backdrop.active",
-      ".drawer-panel.open",
-      ".drawer-panel.active"
-    ];
-
-    closeSelectors.forEach((sel) => {
-      document.querySelectorAll(sel).forEach((el) => {
-        el.classList.remove("open", "active", "show", "is-open");
-        if (el.id === "drawerPanel" || el.classList.contains("drawer-panel")) {
-          el.style.setProperty("transform", "translateX(-100%)", "important");
-          el.style.setProperty("display", "none", "important");
-        }
-        if (el.id === "drawerBackdrop" || el.classList.contains("drawer-backdrop")) {
-          el.style.setProperty("display", "none", "important");
-          el.style.setProperty("opacity", "0", "important");
-          el.style.setProperty("pointer-events", "none", "important");
-        }
-      });
-    });
-
-    if (typeof closeDrawer === "function") {
-      try { closeDrawer(); } catch (_) {}
-    }
-    if (window.AdminDrawer && typeof window.AdminDrawer.close === "function") {
-      try { window.AdminDrawer.close(); } catch (_) {}
-    }
-  }
-
   function showTemplateHub(fromEdit = false) {
     closeDropdown();
     closeExistingDrawer();
@@ -3192,7 +3190,9 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     const heading = page.querySelector("#pe-ts-heading");
     const hubView = page.querySelector("#pe-ts-hub-view");
     const promoView = page.querySelector("#pe-ts-promo-view");
+    const hubCloseBtn = page.querySelector("#pe-ts-hub-close");
     if (heading) heading.textContent = "나의 문구 서식";
+    if (hubCloseBtn) hubCloseBtn.style.display = returnToEditAfterPromo ? "inline-block" : "none";
     if (hubView) hubView.style.setProperty("display", "block", "important");
     if (promoView) promoView.style.setProperty("display", "none", "important");
     page.style.setProperty("display", "block", "important");
@@ -3200,6 +3200,7 @@ window.addEventListener('pageshow', restoreAdminTopbar);
 
   function showPromoTemplateView(fromEdit = false, targetInput = null) {
     closeDropdown();
+    closeExistingDrawer();
     if (fromEdit) returnToEditAfterPromo = true;
     if (targetInput) activeTargetInput = targetInput;
 
@@ -3299,11 +3300,14 @@ window.addEventListener('pageshow', restoreAdminTopbar);
   }
 
   function syncByHash() {
+    const page = document.getElementById("pe-template-studio");
     if (location.hash === "#templates") {
-      const page = document.getElementById("pe-template-studio");
       if (!page || page.style.display === "none") {
         showTemplateHub(false);
       }
+    } else if (page && page.style.display !== "none") {
+      page.style.setProperty("display", "none", "important");
+      returnToEditAfterPromo = false;
     }
   }
 
@@ -3335,6 +3339,14 @@ window.addEventListener('pageshow', restoreAdminTopbar);
       activeTargetInput = null;
       showTemplateHub(false);
       return;
+    }
+
+    // 상단 헤더 타이틀이나 다른 화면 이동 버튼 클릭 시 서식 화면 닫기
+    const headerTitleClicked = Boolean(
+      target.closest("header .brand, header .title, header [class*='title'], header [class*='brand']")
+    );
+    if (headerTitleClicked && !btn) {
+      closeTemplatePage();
     }
 
     if (activeDropdown && !activeDropdown.contains(target)) {
