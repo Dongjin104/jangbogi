@@ -2929,19 +2929,10 @@ window.addEventListener('pageshow', restoreAdminTopbar);
   function updateDashboardLiveClock() {
     const textNow = formatLiveDateTime(new Date());
 
-    const topBar = document.querySelector(".d2-topbar") || document.querySelector(".d-hero-top");
-    if (topBar) {
-      topBar.style.setProperty("display", "flex", "important");
-      topBar.style.setProperty("align-items", "center", "important");
-      topBar.style.setProperty("justify-content", "flex-start", "important");
-      topBar.style.setProperty("gap", "8px", "important");
-    }
-
     const heroTitle =
       document.querySelector(".d2-hero-title") || document.querySelector(".d-hero-title");
     if (heroTitle) {
-      heroTitle.textContent = "";
-      heroTitle.style.setProperty("display", "none", "important");
+      heroTitle.remove();
     }
 
     const guideBtn =
@@ -2949,7 +2940,7 @@ window.addEventListener('pageshow', restoreAdminTopbar);
       document.querySelector(".d2-guide-btn") ||
       document.querySelector(".d-guide-btn");
     if (guideBtn) {
-      guideBtn.style.setProperty("display", "none", "important");
+      guideBtn.remove();
     }
 
     const liveChip =
@@ -2960,11 +2951,6 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     if (liveChip) {
       liveChip.id = "pe-live-clock-badge";
       liveChip.textContent = textNow;
-      liveChip.style.setProperty("display", "inline-flex", "important");
-      liveChip.style.setProperty("align-items", "center", "important");
-      if (topBar && liveChip.parentElement !== topBar) {
-        topBar.prepend(liveChip);
-      }
     }
   }
 
