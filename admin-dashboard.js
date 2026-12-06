@@ -3313,13 +3313,17 @@ window.AdminDashboard = (() => {
       });
 
       container.querySelectorAll('[data-dash-nav]').forEach((btn) => {
-        if (btn.hasAttribute('data-d2-tab')) return;
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const target = btn.dataset.dashNav;
-          if (target && typeof switchMenu === 'function') switchMenu(target);
-        });
-      });
+  if (btn.hasAttribute('data-d2-tab')) return;
+  if (btn.dataset.dashNavBound === '1') return;
+  btn.dataset.dashNavBound = '1';
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const target = btn.dataset.dashNav;
+    if (target && typeof switchMenu === 'function') {
+      switchMenu(target);
+    }
+  });
+});
 
       container.querySelectorAll('[data-copy-url]').forEach((btn) => {
         btn.addEventListener('click', async (e) => {
