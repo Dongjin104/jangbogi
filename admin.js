@@ -820,6 +820,11 @@ function openLiveOrdersScreen() {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  window.__adminBootSwitching = true;
+  setTimeout(() => {
+    window.__adminBootSwitching = false;
+  }, 1500);
+
   if (dom.newProdDate) dom.newProdDate.value = todayStr();
   syncCategorySelects();
 
@@ -1014,12 +1019,19 @@ document.addEventListener('DOMContentLoaded', async () => {
   const initialSavedView =
     hashKey === 'phrases' || hashKey === 'phrase' || hashKey === 'promo'
       ? 'promo'
+      : hashKey === 'live-orders' || hashKey === 'realtime'
+      ? 'live-orders'
       : getSavedActiveAdminView();
 
   if (initialSavedView === 'promo') {
     await switchMenu('promo');
-  } else if (initialSavedView === 'live-orders') {
-    openLiveOrdersScreen();
+  } else if (initialSavedView === 'live-orders' || initialSavedView === 'realtime') {
+    if (typeof openLiveOrdersScreen === 'function') {
+      openLiveOrdersScreen();
+    }
+    if (typeof enforceLiveOrdersView === 'function') {
+      enforceLiveOrdersView();
+    }
   } else if (initialSavedView === 'orders') {
     await switchMenu('orders');
   } else if (initialSavedView === 'products') {
@@ -1061,8 +1073,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (typeof AdminProducts !== 'undefined' && typeof AdminProducts.render === 'function') {
           AdminProducts.render();
         }
-      } else if (currentActiveAdminView === 'live-orders') {
-        enforceLiveOrdersView();
+      } else if (currentActiveAdminView === 'live-orders' || currentActiveAdminView === 'realtime') {
+        if (typeof enforceLiveOrdersView === 'function') {
+          enforceLiveOrdersView();
+        }
       } else if (currentActiveAdminView === 'orders') {
         enforceAdminViewVisibility();
       }
