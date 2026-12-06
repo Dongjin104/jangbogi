@@ -474,17 +474,22 @@ async function handleSaveReceiptImage(orderId) {
 
 function extractImageUrl(obj) {
   if (!obj || typeof obj !== 'object') return '';
-  const raw = String(
-    obj.imageUrl ||
-    obj.image ||
-    obj.thumbUrl ||
-    obj.thumbnail ||
-    obj.imgUrl ||
-    obj.photo ||
-    obj.pic ||
-    ''
-  ).trim();
-  return raw;
+  const candidates = [
+    obj.imageUrl,
+    obj.image,
+    obj.thumbUrl,
+    obj.thumbnail,
+    obj.imgUrl,
+    obj.photo,
+    obj.pic,
+    obj.productImage,
+    obj.productImg
+  ];
+  for (const val of candidates) {
+    const s = String(val ?? '').trim();
+    if (s) return s;
+  }
+  return '';
 }
 
 function loadProductImagesFromLocal() {
@@ -546,11 +551,15 @@ function getOrderItemImageSrc(item) {
   if (direct) return direct;
 
   const map = mypageFilterState.productImageMap || {};
-  const pid = String((item && (item.productId || item.id)) || '').trim();
-  const title = String((item && (item.productTitle || item.name || item.title)) || '').trim();
+  const pid = String((item && (item.productId || item.id || item.dealId || item.itemId)) || '').trim();
+  const title = String((item && (item.productTitle || item.name || item.title || item.productName)) || '').trim();
 
   if (pid && map[`id:${pid}`]) return map[`id:${pid}`];
   if (title && map[`name:${title}`]) return map[`name:${title}`];
+
+  const cleanTitle = title.replace(/\s*\[[^\]]*\]\s*$/g, '').trim();
+  if (cleanTitle && map[`name:${cleanTitle}`]) return map[`name:${cleanTitle}`];
+
   return '';
 }
 
