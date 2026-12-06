@@ -2929,28 +2929,23 @@ window.addEventListener('pageshow', restoreAdminTopbar);
   function updateDashboardLiveClock() {
     const textNow = formatLiveDateTime(new Date());
 
-    const heroTitle =
-      document.querySelector(".d2-hero-title") || document.querySelector(".d-hero-title");
-    if (heroTitle) {
-      heroTitle.remove();
-    }
+    document.querySelectorAll(".d2-title, .d2-hero-title, .d-hero-title").forEach((el) => {
+      el.remove();
+    });
 
-    const guideBtn =
-      document.getElementById("btnGuide") ||
-      document.querySelector(".d2-guide-btn") ||
-      document.querySelector(".d-guide-btn");
-    if (guideBtn) {
-      guideBtn.remove();
-    }
+    document.querySelectorAll("button").forEach((btn) => {
+      if ((btn.textContent || "").trim() === "도움말" && !btn.closest("#pe-template-studio")) {
+        btn.remove();
+      }
+    });
 
-    const liveChip =
+    const dateChip =
       document.getElementById("pe-live-clock-badge") ||
-      document.querySelector(".d2-live-chip") ||
-      document.querySelector(".d-live-chip");
+      document.querySelector(".d2-date-chip, .d2-live-chip, .d-live-chip");
 
-    if (liveChip) {
-      liveChip.id = "pe-live-clock-badge";
-      liveChip.textContent = textNow;
+    if (dateChip) {
+      dateChip.id = "pe-live-clock-badge";
+      dateChip.textContent = textNow;
     }
   }
 
