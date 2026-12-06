@@ -2535,22 +2535,88 @@ let editingProductContext = { campaignId: null, productId: null };
   }
 
   function resolveCampAndProd(campaignId, productId) {
-    const list = getCampaignsList();
+    const list = typeof getCampaignsList === "function" ? getCampaignsList() : [];
     const current = typeof getEditingCampaign === "function" ? getEditingCampaign() : null;
 
-    const camp =
-      (campaignId && list.find((c) => String(c.id ?? c.campaignId ?? "") === String(campaignId))) ||
-      (current && (!campaignId || String(current.id ?? current.campaignId ?? "") === String(campaignId))
+    let camp =
+      (campaignId && list.find((c) => String(c.id ?? c.campaignId ?? c.campId ?? "") === String(campaignId))) ||
+      (current && (!campaignId || String(current.id ?? current.campaignId ?? current.campId ?? "") === String(campaignId))
         ? current
         : null) ||
-      list.find((c) => Array.isArray(c.products) && c.products.some((p) => String(p.id ?? p.productId ?? "") === String(productId))) ||
+      list.find(
+        (c) =>
+          Array.isArray(c.products) &&
+          c.products.some((p) => String(p.id ?? p.productId ?? p.prodId ?? "") === String(productId))
+      ) ||
       current ||
       null;
 
-    const prod =
-      (camp?.products || []).find(
-        (p) => String(p.id ?? p.productId ?? p.prodId ?? "") === String(productId)
-      ) || null;
+    const prodList = Array.isArray(camp?.products) ? camp.products : [];
+    let prod =
+      prodList.find((p) => String(p.id ?? p.productId ?? p.prodId ?? "") === String(productId)) || null;
+
+    if (!prod && productId) {
+      const escaped = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(String(productId)) : String(productId);
+      const trigger =
+        document.querySelector(`[data-open-prod-edit="${escaped}"]`) ||
+        document.querySelector(`[data-prod-id="${escaped}"]`);
+      const card = trigger?.closest(".prod-item-card, .camp-prod-card, [data-prod-id]") || trigger || null;
+
+      let name = "";
+      let category = "오늘공구";
+      let price = 0;
+      let stock = 0;
+      let unlimitedStock = false;
+      let image = typeof DEFAULT_PE_IMG !== "undefined" ? DEFAULT_PE_IMG : "https://placehold.co/160x160/f3f4f6/9ca3af?text=ITEM";
+
+      if (card) {
+        name =
+          card.querySelector(".prod-title-line strong, .prod-name, strong, h4")?.textContent?.trim() || "";
+        category =
+          card.querySelector(".prod-cat-label, .prod-category")?.textContent?.trim() || "오늘공구";
+        const imgEl = card.querySelector("img");
+        if (imgEl && imgEl.getAttribute("src")) image = imgEl.getAttribute("src");
+
+        card.querySelectorAll(".camp-meta-row, tr, .meta-item").forEach((row) => {
+          const txt = row.textContent || "";
+          const nums = Number(txt.replace(/[^0-9]/g, "")) || 0;
+          if (txt.includes("가격")) price = nums;
+          else if (txt.includes("판매재고")) {
+            if (txt.includes("무제한") || txt.includes("제한 없음")) unlimitedStock = true;
+            else stock = nums;
+          }
+        });
+      }
+
+      prod = {
+        id: String(productId),
+        campaignId: String((camp && (camp.id ?? camp.campaignId)) || campaignId || ""),
+        name: name || `상품 (${productId})`,
+        category,
+        price,
+        stock,
+        unlimitedStock,
+        sold: 0,
+        pending: 0,
+        hidden: false,
+        soldOut: false,
+        image,
+        options: [],
+        optionDetails: [],
+        quantityDiscounts: [],
+        promos: [],
+        maxOrderQty: null,
+        taxType: "TAXABLE",
+        pitch: "",
+        memo: "",
+        detailHtml: ""
+      };
+
+      if (camp) {
+        camp.products = camp.products || [];
+        camp.products.push(prod);
+      }
+    }
 
     return { camp, prod };
   }
@@ -3143,21 +3209,23 @@ let editingProductContext = { campaignId: null, productId: null };
   window.openCampaignProductEdit = function (campaignId, productId) {
     const { camp, prod } = resolveCampAndProd(campaignId, productId);
     if (!prod) {
-      console.warn("상품 정보를 찾지 못했습니다:", { campaignId, productId });
+      if (typeof peToast === "function") peToast("상품 정보를 불러올 수 없습니다.");
       return;
     }
 
     isOpeningProdEdit = true;
     editingProductContext = {
-      campaignId: String((camp && camp.id) || campaignId || prod.campaignId || ""),
-      productId: String(prod.id)
+      campaignId: String((camp && (camp.id ?? camp.campaignId)) || campaignId || prod.campaignId || ""),
+      productId: String(prod.id ?? prod.productId ?? prod.prodId ?? productId)
     };
 
     showOnlyProdEditView();
     populatePeForm(camp, prod);
     enhanceProductEditToolbar(camp, prod);
     window.scrollTo({ top: 0, behavior: "smooth" });
-    setTimeout(() => { isOpeningProdEdit = false; }, 60);
+    setTimeout(() => {
+      isOpeningProdEdit = false;
+    }, 60);
   };
 
   window.closeCampaignProductEditView = function () {
