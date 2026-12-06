@@ -1292,4 +1292,3 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 });
-```[cite: 13]
