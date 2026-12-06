@@ -151,9 +151,10 @@ const AdminAuth = (() => {
       });
 
       const data = await res.json();
-      if (data && data.ok) {
+      if (data && data.ok && data.admin) {
         autoLoginCompleted = true;
-        return data;
+        saveVerifiedCredential(data.admin);
+        return setSession(data.admin);
       }
       return null;
     } catch (err) {
