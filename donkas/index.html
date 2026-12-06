@@ -5191,23 +5191,46 @@
 
         function getGongguSharedUser() {
             try {
+                let u = null;
                 const raw = localStorage.getItem('gonggu_user');
-                if (!raw) return null;
-                const u = JSON.parse(raw);
-                if (!u || (!u.id && !u.name && !u.nickname)) return null;
+                if (raw) {
+                    u = JSON.parse(raw);
+                }
 
-                const cleanName = String(u.name || u.nickname || '단골고객').trim();
-                const cleanPhone = String(u.phone || '').trim();
-                const cleanId = String(u.id || `gonggu_${cleanName}`).trim();
+                const params = new URLSearchParams(location.search);
+                const qId = (params.get('gg_id') || '').trim();
+                const qNick = (params.get('gg_nick') || '').trim();
+                const qIdent = (params.get('gg_ident') || '').trim();
+                const qP4 = (params.get('gg_p4') || '').replace(/[^0-9]/g, '').slice(-4);
+
+                if (!u && !qId && !qNick && !qIdent) return null;
+
+                const baseObj = u || {};
+                const rawFullOrName = String(qIdent || baseObj.name || baseObj.nickname || qNick || '단골고객').trim();
+                const rawPhoneDigits = String(qP4 || baseObj.phone || '').replace(/[^0-9]/g, '');
+                const phone4 = rawPhoneDigits.slice(-4);
+
+                let baseNick = String(qNick || baseObj.kakaoNickname || rawFullOrName).trim();
+                if (phone4 && baseNick.endsWith(phone4) && baseNick.length > phone4.length) {
+                    baseNick = baseNick.slice(0, -phone4.length).trim();
+                }
+
+                const identifier = rawFullOrName.endsWith(phone4) || !phone4
+                    ? rawFullOrName
+                    : `${baseNick}${phone4}`;
+
+                const cleanId = String(qId || baseObj.id || `gonggu_${identifier}`).trim();
 
                 return {
                     id: cleanId,
                     kakaoId: cleanId,
-                    provider: u.provider || 'kakao',
-                    name: cleanName,
-                    nickname: cleanName,
-                    phone: cleanPhone,
-                    phone4: cleanPhone.replace(/[^0-9]/g, '').slice(-4)
+                    provider: baseObj.provider || 'kakao',
+                    name: identifier,
+                    nickname: identifier,
+                    kakaoNickname: baseNick || identifier,
+                    identifier: identifier,
+                    phone: rawPhoneDigits,
+                    phone4: phone4
                 };
             } catch (e) {
                 return null;
@@ -5221,18 +5244,41 @@
             try {
                 if (typeof currentUser === 'object' && currentUser !== null) {
                     currentUser.id = currentUser.id || shared.id;
-                    currentUser.name = currentUser.name || shared.name;
-                    currentUser.nickname = currentUser.nickname || shared.nickname;
+                    currentUser.name = shared.nickname;
+                    currentUser.nickname = shared.nickname;
                     if (shared.phone) currentUser.phone = currentUser.phone || shared.phone;
                 }
             } catch (e) { }
 
             try {
-                if (window.KakaoAuthManager && typeof window.KakaoAuthManager === 'object') {
-                    window.KakaoAuthManager.user = window.KakaoAuthManager.user || shared;
-                    if (typeof window.KakaoAuthManager.isLoggedIn === 'function') {
-                        window.KakaoAuthManager.isLoggedIn = () => true;
+                if (typeof globalUserNickname !== 'undefined') {
+                    globalUserNickname = shared.nickname;
+                }
+                window.globalUserNickname = shared.nickname;
+            } catch (e) { }
+
+            try {
+                const authObj = window.KakaoAuthManager || (typeof KakaoAuthManager !== 'undefined' ? KakaoAuthManager : null);
+                if (authObj && typeof authObj === 'object') {
+                    authObj.user = shared;
+                    authObj.session = Object.assign({}, authObj.session || {}, {
+                        kakaoId: shared.kakaoId,
+                        kakaoNickname: shared.kakaoNickname,
+                        identifier: shared.identifier,
+                        phone4: shared.phone4
+                    });
+                    if (typeof authObj.isLoggedIn === 'function') {
+                        authObj.isLoggedIn = () => true;
                     }
+                }
+            } catch (e) { }
+
+            try {
+                if (typeof TripleStorage !== 'undefined' && TripleStorage && typeof TripleStorage.save === 'function') {
+                    TripleStorage.save('savedNickname', shared.identifier);
+                    if (shared.phone4) TripleStorage.save('savedPhone4', shared.phone4);
+                } else {
+                    localStorage.setItem('savedNickname', shared.identifier);
                 }
             } catch (e) { }
 
@@ -5602,6 +5648,15 @@
                         if (st === "확인" && document.getElementById('searchModal').classList.contains('active')) {
                             closeSearchModal();
                             showModal('lockedModal');
+                        }
+
+                        const cleanPhone4 = String(sess.phone4 || '').replace(/[^0-9]/g, '').slice(-4);
+                        if (reservationData && reservationData.nickname) {
+                            let nickStr = String(reservationData.nickname).trim();
+                            if (cleanPhone4 && nickStr.endsWith(cleanPhone4 + cleanPhone4)) {
+                                nickStr = nickStr.slice(0, -cleanPhone4.length);
+                            }
+                            reservationData.nickname = nickStr;
                         }
 
                         if ((typeof isAlreadyOrderedScreenVisible === 'function' && isAlreadyOrderedScreenVisible()) || !isOrderFormEditingActive()) {

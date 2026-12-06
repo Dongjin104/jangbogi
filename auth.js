@@ -213,8 +213,20 @@ const Auth = {
   goToDonkas(targetPath = 'donkas/') {
     const user = this.getUser();
     if (user) {
-      location.href = targetPath;
-      return;
+      try {
+        const cleanBaseNick = String(user.name || '').replace(new RegExp(`${String(user.phone || '').replace(/[^0-9]/g, '').slice(-4)}$`), '').trim();
+        const phone4 = String(user.phone || '').replace(/[^0-9]/g, '').slice(-4);
+        const url = new URL(targetPath, location.href);
+        if (user.id) url.searchParams.set('gg_id', String(user.id));
+        if (cleanBaseNick) url.searchParams.set('gg_nick', cleanBaseNick);
+        if (user.name) url.searchParams.set('gg_ident', String(user.name));
+        if (phone4) url.searchParams.set('gg_p4', phone4);
+        location.href = url.toString();
+        return;
+      } catch (e) {
+        location.href = targetPath;
+        return;
+      }
     }
     location.href = `/login?redirect=${encodeURIComponent(targetPath)}`;
   },
