@@ -254,20 +254,49 @@ async function handleShareReceiptToKakao(orderId) {
   try {
     const order = findOrderById(orderId);
     if (!order) return;
+
+    const { pickupText, deliveryLabel } = getOrderSummaryMetrics(order);
+    const customerName = order.customerName || currentUser?.name || '고객';
     const shareText = buildReceiptKakaoText(order);
     const mypageUrl = `${window.location.origin}/mypage`;
+    const thumbUrl = `${window.location.origin}/public/jangbogi-thumb.png`;
     const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+
+    const itemSummaryLines = (order.items || []).map((item) => {
+      const itemCanceled = item.itemStatus === '취소됨' || order.status === '전체취소';
+      const optText = item.optionName ? ` (${item.optionName})` : '';
+      return `• ${item.productTitle}${optText} ${item.qty}개${itemCanceled ? ' [취소]' : ''}`;
+    });
+
+    const compactDesc = [
+      `${customerName}님 · ${deliveryLabel} · ${order.status || '접수'}`,
+      `수령: ${pickupText}`,
+      ...itemSummaryLines,
+      `합계: ${formatWon(order.totalPrice)}`
+    ].join('\n');
 
     if (isMobile && window.Kakao && Kakao.isInitialized() && Kakao.Share) {
       try {
         Kakao.Share.sendDefault({
-          objectType: 'text',
-          text: shareText,
-          link: {
-            mobileWebUrl: mypageUrl,
-            webUrl: mypageUrl
+          objectType: 'feed',
+          content: {
+            title: `${RECEIPT_STORE_INFO.storeName} 주문서`,
+            description: compactDesc,
+            imageUrl: thumbUrl,
+            link: {
+              mobileWebUrl: mypageUrl,
+              webUrl: mypageUrl
+            }
           },
-          buttonTitle: '내 주문내역 확인하기'
+          buttons: [
+            {
+              title: '주문내역 보기',
+              link: {
+                mobileWebUrl: mypageUrl,
+                webUrl: mypageUrl
+              }
+            }
+          ]
         });
         return;
       } catch (err) {}
