@@ -641,12 +641,18 @@ function renderCategoryList() {
 function enforceAdminViewVisibility() {
   const dashView = document.getElementById('view-dashboard');
   const ordersView = document.getElementById('view-orders');
+  const liveView = document.getElementById('view-live-orders');
+  const active = typeof currentActiveAdminView !== 'undefined' ? currentActiveAdminView : 'dashboard';
 
-  if (currentActiveAdminView === 'orders') {
+  if (active === 'orders') {
     if (dashView) {
       dashView.classList.remove('dash-active');
       dashView.classList.add('hidden');
       dashView.style.setProperty('display', 'none', 'important');
+    }
+    if (liveView) {
+      liveView.classList.add('hidden');
+      liveView.style.setProperty('display', 'none', 'important');
     }
     if (ordersView) {
       ordersView.classList.remove('hidden');
@@ -654,10 +660,14 @@ function enforceAdminViewVisibility() {
       ordersView.style.setProperty('visibility', 'visible', 'important');
       ordersView.style.setProperty('opacity', '1', 'important');
     }
-  } else if (currentActiveAdminView === 'dashboard') {
+  } else if (active === 'dashboard') {
     if (ordersView) {
       ordersView.classList.add('hidden');
       ordersView.style.setProperty('display', 'none', 'important');
+    }
+    if (liveView) {
+      liveView.classList.add('hidden');
+      liveView.style.setProperty('display', 'none', 'important');
     }
     if (dashView) {
       dashView.classList.remove('hidden');
@@ -670,8 +680,9 @@ function enforceLiveOrdersView() {
   const liveView = document.getElementById('view-live-orders');
   const dashView = document.getElementById('view-dashboard');
   const ordersView = document.getElementById('view-orders');
+  const active = typeof currentActiveAdminView !== 'undefined' ? currentActiveAdminView : 'dashboard';
 
-  if (currentActiveAdminView === 'live-orders') {
+  if (active === 'live-orders' || active === 'realtime') {
     [dashView, ordersView].forEach((el) => {
       if (el) {
         el.classList.remove('dash-active');
