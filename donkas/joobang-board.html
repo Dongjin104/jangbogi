@@ -541,12 +541,17 @@
             const errEl = document.getElementById("admin-key-err");
             const isAlreadyOpen = modal && modal.style.display === "flex";
 
+            if (isAlreadyOpen) {
+                return;
+            }
+
             if (desc && message) desc.textContent = message;
             if (errEl) errEl.textContent = errorText || "";
-            if (modal) modal.style.display = "flex";
-
-            if (!isAlreadyOpen && input) {
+            if (input) {
                 input.value = getSavedAdminKey();
+            }
+            if (modal) modal.style.display = "flex";
+            if (input) {
                 setTimeout(() => input.focus(), 50);
             }
         }
