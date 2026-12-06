@@ -602,20 +602,20 @@
         }
 
         function submitAdminKey() {
-            const input = document.getElementById("admin-key-input");
-            const errEl = document.getElementById("admin-key-err");
-            const val = (input ? input.value : "").trim();
-            if (!val) {
-                if (errEl) errEl.textContent = "관리자 키를 입력하세요.";
-                return;
-            }
-            setSavedAdminKey(val);
-            if (errEl) errEl.textContent = "";
-            closeAdminKeyModal();
-            lastOrderSignature = "";
-            isInitialLoad = true;
-            fetchOrders();
+        const input = document.getElementById("admin-key-input");
+        const errEl = document.getElementById("admin-key-err");
+        const val = (input ? input.value : "").trim();
+        if (!val) {
+            if (errEl) errEl.textContent = "관리자 키를 입력하세요.";
+            return;
         }
+        setSavedAdminKey(val);
+        if (errEl) errEl.textContent = "";
+        closeAdminKeyModal();
+        lastOrderSignature = "";
+        isInitialLoad = true;
+        fetchOrders();
+    }
 
         function escapeHtml(str) {
             return String(str === null || str === undefined ? '' : str)
