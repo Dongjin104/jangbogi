@@ -557,42 +557,39 @@
             const errEl = document.getElementById("admin-key-err");
             const isAlreadyOpen = modal && modal.style.display === "flex";
 
+            if (desc && message) desc.textContent = message;
+            if (errEl && errorText) errEl.textContent = errorText;
+
             if (isAlreadyOpen) {
-                if (errEl && errorText) {
-                    errEl.textContent = errorText;
-                }
                 return;
             }
 
-            if (desc && message) desc.textContent = message;
-            if (errEl) errEl.textContent = errorText || "";
+            if (errEl && !errorText) errEl.textContent = "";
             if (input) {
-                input.value = getSavedAdminKey();
+                input.value = getSavedAdminKey() || "";
             }
             if (modal) modal.style.display = "flex";
             if (input) {
                 setTimeout(() => input.focus(), 50);
             }
         }
+
         function handleAuthErrorIfNeeded(data) {
-            if (data && typeof data === "object" && data.result === "error") {
-                const msg = String(data.message || "");
-                if (msg.indexOf("인증") !== -1 || msg.toLowerCase().indexOf("auth") !== -1 || msg.toLowerCase().indexOf("key") !== -1) {
-                    const modal = document.getElementById("admin-key-modal");
-                    const isAlreadyOpen = modal && modal.style.display === "flex";
-                    setSavedAdminKey("");
-                    if (!isAlreadyOpen) {
-                        const input = document.getElementById("admin-key-input");
-                        if (input) input.value = "";
-                        openAdminKeyModal("관리자 키가 없거나 일치하지 않습니다. 다시 입력하세요.", msg);
-                    } else if (msg) {
-                        const errEl = document.getElementById("admin-key-err");
-                        if (errEl) errEl.textContent = msg;
-                    }
-                    return true;
-                }
-            }
-            return false;
+            if (!data || typeof data !== "object") return false;
+            const msg = String(data.message || data.error || "");
+            const isAuthErr =
+                data.authError === true ||
+                data.unauthorized === true ||
+                /인증|권한|unauthorized|forbidden|invalid.*key|admin.*key/i.test(msg);
+
+            if (!isAuthErr) return false;
+
+            setSavedAdminKey("");
+            openAdminKeyModal(
+                "관리자 키가 없거나 일치하지 않습니다. 다시 입력하세요.",
+                msg || "관리자 인증이 필요합니다."
+            );
+            return true;
         }
 
         function closeAdminKeyModal() {
