@@ -2853,3 +2853,469 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 window.addEventListener('pageshow', restoreAdminTopbar);
+
+(() => {
+  if (window.PePromoTemplates) return;
+
+  const STORAGE_KEY = "jangbogi_promo_templates_v1";
+  const MAX_CUSTOM = 5;
+
+  const DEFAULT_PROMOS = [
+    "🔥 인기상품! 지금 바로 주문하세요",
+    "⏰ 마감 임박! 한정 수량",
+    "🆕 신상품! 첫 선보임",
+    "💰 3개 이상 구매 시 추가 할인",
+    "✨ 오늘 입고! 신선 보장",
+    "🚚 오늘 주문! 빠른 수령 가능",
+    "🎁 이번 행사 한정 특별 구성",
+    "👍 재구매 많은 만족 상품",
+    "🥇 많이 찾는 베스트 상품이에요",
+    "🛒 같이 담으면 더 좋은 상품이에요"
+  ];
+
+  let memoryPromos = null;
+  let activeDropdown = null;
+  let activeTargetInput = null;
+  let returnToEditAfterPromo = false;
+
+  function notify(msg) {
+    if (typeof showToast === "function") return showToast(msg);
+    if (window.UI?.toast) return window.UI.toast(msg, "success");
+  }
+
+  function readCustomPromos() {
+    if (Array.isArray(memoryPromos)) return memoryPromos.slice(0, MAX_CUSTOM);
+    try {
+      const raw = window.localStorage?.getItem(STORAGE_KEY);
+      const arr = JSON.parse(raw || "[]");
+      memoryPromos = Array.isArray(arr)
+        ? arr.map((v) => String(v || "").trim()).filter(Boolean).slice(0, MAX_CUSTOM)
+        : [];
+    } catch (_) {
+      memoryPromos = [];
+    }
+    return memoryPromos.slice(0, MAX_CUSTOM);
+  }
+
+  function writeCustomPromos(list) {
+    const clean = (Array.isArray(list) ? list : [])
+      .map((v) => String(v || "").trim())
+      .filter(Boolean)
+      .slice(0, MAX_CUSTOM);
+    memoryPromos = clean;
+    try {
+      window.localStorage?.setItem(STORAGE_KEY, JSON.stringify(clean));
+    } catch (_) {}
+  }
+
+  function getCombinedPromos() {
+    return [...readCustomPromos(), ...DEFAULT_PROMOS];
+  }
+
+  function closeDropdown() {
+    if (activeDropdown) {
+      activeDropdown.remove();
+      activeDropdown = null;
+    }
+  }
+
+  function ensureTemplatePage() {
+    let page = document.getElementById("pe-template-studio");
+    if (page) return page;
+
+    page = document.createElement("section");
+    page.id = "pe-template-studio";
+    page.style.cssText =
+      "display:none;position:fixed;inset:0;z-index:2147483000;overflow-y:auto;" +
+      "background:linear-gradient(180deg,#faf7f2 0%,#f3eee6 100%);" +
+      "color:#1f1a17;padding:20px 16px 64px;box-sizing:border-box;" +
+      "font-family:'Pretendard','Noto Sans KR',sans-serif;";
+
+    page.innerHTML = `
+      <div style="max-width:560px;margin:0 auto;">
+        <div style="
+          display:flex;align-items:center;justify-content:space-between;gap:12px;
+          background:#231b15;color:#f9f5ef;padding:14px 18px;border-radius:16px;
+          box-shadow:0 10px 26px rgba(35,27,21,0.16);margin-bottom:16px;
+        ">
+          <div>
+            <div style="font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:#d6b37c;font-weight:700;">
+              TEMPLATE STUDIO
+            </div>
+            <div id="pe-ts-heading" style="font-size:17px;font-weight:800;margin-top:2px;">
+              나의 문구 서식
+            </div>
+          </div>
+          <button type="button" id="pe-ts-close" style="
+            border:1px solid rgba(249,245,239,0.22);background:rgba(255,255,255,0.08);
+            color:#f9f5ef;border-radius:10px;padding:8px 14px;font-size:13px;
+            font-weight:700;cursor:pointer;
+          ">닫기</button>
+        </div>
+
+        <div id="pe-ts-hub-view">
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <button type="button" data-ts-open="sales" style="
+              text-align:left;width:100%;padding:18px;border-radius:16px;
+              background:#fffdf9;border:1px solid #e6ddd0;cursor:pointer;
+              box-shadow:0 4px 14px rgba(35,27,21,0.05);
+            ">
+              <div style="font-size:15px;font-weight:800;color:#1f1a17;">판매문구 서식</div>
+              <div style="font-size:12.5px;color:#6b5e53;margin-top:4px;">판매문구 발송에 쓰는 서식을 관리합니다.</div>
+            </button>
+
+            <button type="button" data-ts-open="notice" style="
+              text-align:left;width:100%;padding:18px;border-radius:16px;
+              background:#fffdf9;border:1px solid #e6ddd0;cursor:pointer;
+              box-shadow:0 4px 14px rgba(35,27,21,0.05);
+            ">
+              <div style="font-size:15px;font-weight:800;color:#1f1a17;">행사공지 서식</div>
+              <div style="font-size:12.5px;color:#6b5e53;margin-top:4px;">자주 쓰는 행사공지를 저장하고 작성 화면에서 불러옵니다. (최대 15개)</div>
+            </button>
+
+            <button type="button" data-ts-open="promo" style="
+              text-align:left;width:100%;padding:18px;border-radius:16px;
+              background:#fffdf9;border:1.5px solid #c89d54;cursor:pointer;
+              box-shadow:0 6px 18px rgba(35,27,21,0.08);
+            ">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span style="font-size:15px;font-weight:800;color:#1f1a17;">상품 홍보 문구 서식</span>
+                <span style="font-size:11px;font-weight:700;color:#8c6223;background:#fbf2e2;padding:3px 9px;border-radius:999px;">추천 문구 연동</span>
+              </div>
+              <div style="font-size:12.5px;color:#6b5e53;margin-top:4px;">직접 만든 상품 홍보 문구를 저장하고 상품 수정 화면에서 불러옵니다. (기본 문구 포함 최대 15개)</div>
+            </button>
+          </div>
+        </div>
+
+        <div id="pe-ts-promo-view" style="display:none;">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+            <strong style="font-size:18px;font-weight:800;color:#1f1a17;">상품 홍보 문구 서식</strong>
+            <button type="button" id="pe-ts-back-hub" style="
+              border:none;background:transparent;color:#6b5e53;font-size:13px;
+              font-weight:700;text-decoration:underline;cursor:pointer;padding:4px;
+            ">나의 문구 서식</button>
+          </div>
+
+          <div style="
+            background:#fffdf9;border:1px solid #e6ddd0;border-radius:16px;
+            padding:16px;box-shadow:0 6px 18px rgba(35,27,21,0.05);margin-bottom:16px;
+          ">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+              <span style="font-size:13.5px;font-weight:800;color:#1f1a17;">문구 등록</span>
+              <span id="pe-ts-count" style="font-size:12px;color:#7a6c5e;">(0/5 · 기본 문구 10개 별도)</span>
+            </div>
+            <input type="text" id="pe-ts-new-input" placeholder="예시) 🔥 인기상품! 지금 바로 주문하세요" style="
+              width:100%;box-sizing:border-box;height:44px;padding:0 13px;
+              border:1px solid #d8cec0;border-radius:12px;background:#f9f6f0;
+              font-size:14px;color:#1f1a17;margin-bottom:10px;outline:none;
+            " />
+            <button type="button" id="pe-ts-register-btn" style="
+              width:100%;height:44px;border:none;border-radius:12px;
+              background:#1f4d3a;color:#fffdf9;font-size:14px;font-weight:800;
+              cursor:pointer;letter-spacing:0.02em;
+            ">등록</button>
+          </div>
+
+          <div style="
+            background:#fffdf9;border:1px solid #e6ddd0;border-radius:16px;
+            padding:16px;box-shadow:0 6px 18px rgba(35,27,21,0.05);margin-bottom:16px;
+          ">
+            <div style="font-size:13.5px;font-weight:800;color:#1f1a17;margin-bottom:10px;">내 등록 문구</div>
+            <div id="pe-ts-custom-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+          </div>
+
+          <div style="
+            background:#fffdf9;border:1px solid #e6ddd0;border-radius:16px;
+            padding:16px;box-shadow:0 6px 18px rgba(35,27,21,0.05);
+          ">
+            <div style="font-size:13.5px;font-weight:800;color:#1f1a17;margin-bottom:10px;">기본 문구 (고정)</div>
+            <div id="pe-ts-default-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(page);
+
+    page.querySelector("#pe-ts-close").onclick = () => closeTemplatePage();
+    page.querySelector("#pe-ts-back-hub").onclick = () => showTemplateHub(returnToEditAfterPromo);
+
+    page.querySelectorAll("[data-ts-open]").forEach((btn) => {
+      btn.onclick = () => {
+        const mode = btn.getAttribute("data-ts-open");
+        if (mode === "promo") {
+          showPromoTemplateView(returnToEditAfterPromo, activeTargetInput);
+        } else {
+          notify("해당 서식 기능은 추후 순차 반영될 예정입니다.");
+        }
+      };
+    });
+
+    page.querySelector("#pe-ts-register-btn").onclick = () => {
+      const inp = page.querySelector("#pe-ts-new-input");
+      const val = (inp?.value || "").trim();
+      if (!val) {
+        notify("등록할 홍보 문구를 입력해 주세요.");
+        inp?.focus();
+        return;
+      }
+      const current = readCustomPromos();
+      if (current.length >= MAX_CUSTOM) {
+        notify(`내 문구는 최대 ${MAX_CUSTOM}개까지 등록할 수 있어요.`);
+        return;
+      }
+      writeCustomPromos([val, ...current]);
+      if (inp) inp.value = "";
+      renderPromoTemplateLists();
+      notify("홍보 문구가 등록되었습니다.");
+    };
+
+    page.querySelector("#pe-ts-new-input").addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        page.querySelector("#pe-ts-register-btn")?.click();
+      }
+    });
+
+    return page;
+  }
+
+  function renderPromoTemplateLists() {
+    const page = ensureTemplatePage();
+    const customList = readCustomPromos();
+
+    const countEl = page.querySelector("#pe-ts-count");
+    if (countEl) {
+      countEl.textContent = `(${customList.length}/${MAX_CUSTOM} · 기본 문구 10개 별도)`;
+    }
+
+    const customWrap = page.querySelector("#pe-ts-custom-list");
+    if (customWrap) {
+      if (!customList.length) {
+        customWrap.innerHTML = `<div style="font-size:13px;color:#8c7f73;padding:4px 2px;">등록된 문구가 없습니다.</div>`;
+      } else {
+        customWrap.innerHTML = customList
+          .map(
+            (txt, idx) => `
+            <div style="
+              display:flex;align-items:center;justify-content:space-between;gap:10px;
+              padding:11px 14px;border:1px solid #e6ddd0;border-radius:12px;background:#faf7f2;
+            ">
+              <button type="button" class="pe-ts-select-item" data-val="${txt.replace(/"/g, "&quot;")}" style="
+                flex:1;text-align:left;border:none;background:transparent;padding:0;
+                font-size:13.5px;font-weight:600;color:#1f1a17;cursor:pointer;
+              ">${txt.replace(/</g, "&lt;")}</button>
+              <button type="button" class="pe-ts-del-item" data-idx="${idx}" title="삭제" style="
+                border:none;background:transparent;color:#c93b3b;font-size:15px;
+                font-weight:800;cursor:pointer;padding:2px 6px;
+              ">✕</button>
+            </div>
+          `
+          )
+          .join("");
+
+        customWrap.querySelectorAll(".pe-ts-del-item").forEach((delBtn) => {
+          delBtn.onclick = () => {
+            const idx = Number(delBtn.getAttribute("data-idx"));
+            writeCustomPromos(readCustomPromos().filter((_, i) => i !== idx));
+            renderPromoTemplateLists();
+            notify("문구가 삭제되었습니다.");
+          };
+        });
+      }
+    }
+
+    const defaultWrap = page.querySelector("#pe-ts-default-list");
+    if (defaultWrap) {
+      defaultWrap.innerHTML = DEFAULT_PROMOS.map(
+        (txt) => `
+          <button type="button" class="pe-ts-select-item" data-val="${txt.replace(/"/g, "&quot;")}" style="
+            width:100%;text-align:left;padding:11px 14px;border:1px solid #e6ddd0;
+            border-radius:12px;background:#faf7f2;font-size:13.5px;font-weight:500;
+            color:#1f1a17;cursor:pointer;
+          ">${txt.replace(/</g, "&lt;")}</button>
+        `
+      ).join("");
+    }
+
+    page.querySelectorAll(".pe-ts-select-item").forEach((pickBtn) => {
+      pickBtn.onclick = () => {
+        const chosen = pickBtn.getAttribute("data-val") || "";
+        if (activeTargetInput) {
+          activeTargetInput.value = chosen;
+          activeTargetInput.dispatchEvent(new Event("input", { bubbles: true }));
+          activeTargetInput.dispatchEvent(new Event("change", { bubbles: true }));
+          notify("선택한 문구가 반영되었습니다.");
+          closeTemplatePage();
+        }
+      };
+    });
+  }
+
+  function showTemplateHub(fromEdit = false) {
+    closeDropdown();
+    returnToEditAfterPromo = Boolean(fromEdit);
+    const page = ensureTemplatePage();
+    const heading = page.querySelector("#pe-ts-heading");
+    const hubView = page.querySelector("#pe-ts-hub-view");
+    const promoView = page.querySelector("#pe-ts-promo-view");
+    if (heading) heading.textContent = "나의 문구 서식";
+    if (hubView) hubView.style.setProperty("display", "block", "important");
+    if (promoView) promoView.style.setProperty("display", "none", "important");
+    page.style.setProperty("display", "block", "important");
+  }
+
+  function showPromoTemplateView(fromEdit = false, targetInput = null) {
+    closeDropdown();
+    if (fromEdit) returnToEditAfterPromo = true;
+    if (targetInput) activeTargetInput = targetInput;
+
+    const page = ensureTemplatePage();
+    const heading = page.querySelector("#pe-ts-heading");
+    const hubView = page.querySelector("#pe-ts-hub-view");
+    const promoView = page.querySelector("#pe-ts-promo-view");
+    if (heading) heading.textContent = "상품 홍보 문구 서식";
+    if (hubView) hubView.style.setProperty("display", "none", "important");
+    if (promoView) promoView.style.setProperty("display", "block", "important");
+    renderPromoTemplateLists();
+    page.style.setProperty("display", "block", "important");
+  }
+
+  function closeTemplatePage() {
+    const page = document.getElementById("pe-template-studio");
+    if (page) page.style.setProperty("display", "none", "important");
+    if (location.hash === "#templates") {
+      try {
+        history.replaceState(null, "", location.pathname + location.search);
+      } catch (_) {}
+    }
+    if (returnToEditAfterPromo && activeTargetInput) {
+      activeTargetInput.focus();
+    }
+    returnToEditAfterPromo = false;
+  }
+
+  function findRowPromoInput(triggerEl) {
+    const row =
+      triggerEl.closest(".pe-ref-promo-row, .cpe-promo-row, .promo-row, [class*='promo']") ||
+      triggerEl.parentElement?.parentElement;
+    if (!row) return null;
+    return (
+      row.querySelector("input.pe-promo-txt") ||
+      row.querySelector('input[type="text"]') ||
+      null
+    );
+  }
+
+  function openPromoListDropdown(btn) {
+    const sameBtn = activeDropdown && activeDropdown._ownerBtn === btn;
+    closeDropdown();
+    if (sameBtn) return;
+
+    const inputEl = findRowPromoInput(btn);
+    const items = getCombinedPromos();
+
+    const menu = document.createElement("div");
+    menu._ownerBtn = btn;
+    menu.style.cssText =
+      "position:fixed;z-index:2147483010;min-width:250px;max-width:340px;max-height:290px;" +
+      "overflow-y:auto;background:#fffdf9;border:1px solid #dfd4c3;border-radius:14px;" +
+      "padding:6px;box-shadow:0 14px 32px rgba(35,27,21,0.18);" +
+      "font-family:'Pretendard','Noto Sans KR',sans-serif;";
+
+    menu.innerHTML = items
+      .map(
+        (txt) => `
+        <button type="button" class="pe-dd-option" style="
+          display:block;width:100%;text-align:left;padding:10px 12px;border:none;
+          border-radius:9px;background:transparent;color:#1f1a17;font-size:13.5px;
+          font-weight:500;cursor:pointer;line-height:1.4;
+        ">${txt.replace(/</g, "&lt;")}</button>
+      `
+      )
+      .join("");
+
+    menu.querySelectorAll(".pe-dd-option").forEach((optBtn, idx) => {
+      optBtn.onmouseenter = () => { optBtn.style.background = "#f4ece0"; };
+      optBtn.onmouseleave = () => { optBtn.style.background = "transparent"; };
+      optBtn.onclick = (ev) => {
+        ev.stopPropagation();
+        if (inputEl) {
+          inputEl.value = items[idx];
+          inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+          inputEl.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        closeDropdown();
+      };
+    });
+
+    document.body.appendChild(menu);
+    activeDropdown = menu;
+
+    const rect = btn.getBoundingClientRect();
+    const width = Math.min(340, Math.max(250, rect.width));
+    menu.style.width = `${width}px`;
+    const left = Math.min(window.innerWidth - width - 12, Math.max(12, rect.left));
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const top =
+      spaceBelow >= 210
+        ? rect.bottom + 6
+        : Math.max(12, rect.top - Math.min(290, menu.scrollHeight) - 6);
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+  }
+
+  function syncByHash() {
+    if (location.hash === "#templates") {
+      const page = document.getElementById("pe-template-studio");
+      if (!page || page.style.display === "none") {
+        showTemplateHub(false);
+      }
+    }
+  }
+
+  document.addEventListener("click", (e) => {
+    const target = e.target;
+    if (!target || typeof target.closest !== "function") return;
+
+    const btn = target.closest("button, a, [role='button']");
+    const label = (btn?.textContent || "").trim();
+
+    if (btn && (btn.classList.contains("pe-rec-btn") || label.startsWith("추천 문구"))) {
+      e.preventDefault();
+      e.stopPropagation();
+      openPromoListDropdown(btn);
+      return;
+    }
+
+    if (btn && (btn.classList.contains("pe-mgr-btn") || label === "문구 관리")) {
+      e.preventDefault();
+      e.stopPropagation();
+      showPromoTemplateView(true, findRowPromoInput(btn));
+      return;
+    }
+
+    if (btn && label === "나의 문구 서식" && !btn.closest("#pe-template-studio")) {
+      e.preventDefault();
+      e.stopPropagation();
+      returnToEditAfterPromo = false;
+      activeTargetInput = null;
+      showTemplateHub(false);
+      return;
+    }
+
+    if (activeDropdown && !activeDropdown.contains(target)) {
+      closeDropdown();
+    }
+  }, true);
+
+  window.addEventListener("hashchange", syncByHash);
+  setInterval(syncByHash, 300);
+  syncByHash();
+
+  window.PePromoTemplates = {
+    openHub: showTemplateHub,
+    openPromoEditor: showPromoTemplateView,
+    getAll: getCombinedPromos
+  };
+})();
