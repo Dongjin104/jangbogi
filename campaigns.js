@@ -3241,9 +3241,69 @@ function enhanceProductEditToolbar(camp, prod) {
       }
     }
 
+    if (!prod && (ctx.productId || (document.getElementById("pe-name")?.value || "").trim())) {
+      const nameVal = (document.getElementById("pe-name")?.value || "").trim() || "행사상품";
+      const priceVal = Number(document.getElementById("pe-price")?.value || 0);
+      const stockVal = Number(document.getElementById("pe-stock")?.value || 0);
+      const unlimVal = Boolean(document.getElementById("pe-unlimited-stock")?.checked);
+      const catVal = document.getElementById("pe-category")?.value || "오늘공구";
+      const imgVal = document.getElementById("pe-image-preview")?.getAttribute("src") || "";
+
+      prod = {
+        id: String(ctx.productId || ("p-" + Date.now())),
+        campaignId: String(camp?.id ?? camp?.campaignId ?? ctx.campaignId ?? ""),
+        name: nameVal,
+        category: catVal,
+        price: priceVal,
+        stock: stockVal,
+        unlimitedStock: unlimVal,
+        sold: 0,
+        pending: 0,
+        hidden: false,
+        soldOut: false,
+        image: imgVal
+      };
+      if (camp) {
+        camp.products = camp.products || [];
+        camp.products.unshift(prod);
+      }
+    }
+
     const campId = String(camp?.id ?? camp?.campaignId ?? ctx.campaignId ?? "");
     const prodId = String(prod?.id ?? prod?.productId ?? prod?.prodId ?? ctx.productId ?? "");
     return { camp, prod, campId, prodId };
+  }
+
+  function refreshProdListAndCards(prodId, patch = {}) {
+    if (prodId) {
+      const card = document.querySelector(`.prod-item-card[data-prod-id="${CSS.escape(String(prodId))}"]`);
+      if (card) {
+        if (patch.deleted) {
+          card.remove();
+        } else if (patch.soldOut) {
+          const titleLine = card.querySelector(".prod-title-line");
+          if (titleLine && !titleLine.textContent.includes("품절")) {
+            const badge = document.createElement("span");
+            badge.className = "badge-ended";
+            badge.textContent = "품절";
+            titleLine.appendChild(badge);
+          }
+          card.querySelectorAll(".camp-meta-row").forEach((row) => {
+            const k = row.querySelector(".camp-meta-key")?.textContent?.trim();
+            const vEl = row.querySelector(".camp-meta-val");
+            if (!vEl) return;
+            if (k === "판매재고" && typeof patch.stock === "number") {
+              vEl.textContent = `${patch.stock}개`;
+            } else if (k === "재고수량") {
+              vEl.textContent = "0개";
+            }
+          });
+        }
+      }
+    }
+    if (typeof renderCampaignProducts === "function") {
+      renderCampaignProducts();
+    }
   }
 
   document.addEventListener(
@@ -3273,9 +3333,10 @@ function enhanceProductEditToolbar(camp, prod) {
                 (p) => String(p.id ?? p.productId ?? p.prodId ?? "") !== prodId
               );
             }
-            if (typeof deleteProductFromSheet === "function" && campId && prodId) {
+            if (typeof deleteProductFromSheet === "function" && prodId) {
               await deleteProductFromSheet(campId, prodId);
             }
+            refreshProdListAndCards(prodId, { deleted: true });
             toast("상품이 삭제되었습니다.");
             const backBtn =
               document.getElementById("btn-prod-edit-back") ||
@@ -3285,9 +3346,6 @@ function enhanceProductEditToolbar(camp, prod) {
               backBtn.click();
             } else if (typeof window.closeCampaignProductEditView === "function") {
               window.closeCampaignProductEditView();
-            }
-            if (typeof renderCampaignProducts === "function") {
-              renderCampaignProducts();
             }
           }
         });
@@ -3301,7 +3359,7 @@ function enhanceProductEditToolbar(camp, prod) {
         e.stopImmediatePropagation();
 
         const toast = getCpeToast();
-        const { camp, prod, campId } = resolveCurrentCampAndProd();
+        const { camp, prod, campId, prodId } = resolveCurrentCampAndProd();
 
         showCpeConfirmModal({
           title: "품절 처리",
@@ -3321,13 +3379,14 @@ function enhanceProductEditToolbar(camp, prod) {
             const unlimChk = document.getElementById("pe-unlimited-stock");
             if (unlimChk) unlimChk.checked = false;
 
-            if (typeof syncProductToSheet === "function" && campId && prod) {
-              await syncProductToSheet(campId, prod);
+            soldOutBtn.classList.add("is-active");
+            soldOutBtn.textContent = "품절됨";
+
+            if (typeof syncProductToSheet === "function" && prod) {
+              await syncProductToSheet(campId || prod.campaignId || "", prod);
             }
+            refreshProdListAndCards(prodId, { soldOut: true, stock: currentSold });
             toast(`품절 처리되었습니다. (판매재고 ${currentSold}개)`);
-            if (typeof renderCampaignProducts === "function") {
-              renderCampaignProducts();
-            }
           }
         });
       }
