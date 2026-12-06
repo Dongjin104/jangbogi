@@ -128,20 +128,40 @@ const AdminAuth = (() => {
     return setSession(data.admin);
   }
 
+  let isAutoLoggingIn = false;
+  let autoLoginCompleted = false;
+
   async function autoLoginFromSaved(endpointUrl) {
+    if (isAutoLoggingIn || autoLoginCompleted) return null;
+
     const saved = getSavedCredential();
     if (!saved) return null;
 
-    const targetUrl = getEndpoint(endpointUrl);
-    const res = await fetch(targetUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        action: 'adminSessionLogin',
-        adminId: saved.adminId,
-        passwordHash: saved.passwordHash
-      })
-    });
+    isAutoLoggingIn = true;
+    try {
+      const targetUrl = getEndpoint(endpointUrl);
+      const res = await fetch(targetUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'adminSessionLogin',
+          adminId: saved.adminId,
+          passwordHash: saved.passwordHash
+        })
+      });
+
+      const data = await res.json();
+      if (data && data.ok) {
+        autoLoginCompleted = true;
+        return data;
+      }
+      return null;
+    } catch (err) {
+      return null;
+    } finally {
+      isAutoLoggingIn = false;
+    }
+  }
 
     const data = await res.json();
     if (!data || !data.ok || !data.admin || data.admin.status !== '승인') {
