@@ -1,7 +1,6 @@
 const KAKAO_JS_KEY = 'db06049bca3d739bbf1d8d9d0cad1b5b';
 const KAKAO_REST_API_KEY = 'efc3848cbf8f3b13459cd0e773107535';
 const KAKAO_REDIRECT_URI = 'https://jangbogi-vhsk.onrender.com/login';
-// 배포하신 Google Apps Script 웹 앱 URL을 입력하세요 (예: https://script.google.com/macros/s/.../exec)
 const KAKAO_AUTH_EXCHANGE_URL = 'https://script.google.com/macros/s/AKfycby1gbK-xkntABPX__yqfG7NmMC_S3s36MtrTkTCGaNWduZ0L0YL6AnXd-oYopg7lFLlnQ/exec';
 const AUTH_STORAGE_KEY = 'gonggu_user';
 
@@ -156,7 +155,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   const btnKakao = document.getElementById('btnKakaoLogin');
   const btnShowPhone = document.getElementById('btnShowPhoneLogin');
   const phoneForm = document.getElementById('phoneLoginForm');
-  const agreeBox = document.getElementById('agreeRequired');
 
   if (!btnKakao && !btnShowPhone && !phoneForm) return;
 
@@ -170,10 +168,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   if (btnKakao) {
     btnKakao.addEventListener('click', () => {
-      if (agreeBox && !agreeBox.checked) {
-        UI.toast('필수 이용 안내에 동의해 주셔야 로그인할 수 있습니다.', 'error');
-        return;
-      }
       Auth.loginWithKakao();
     });
   }
@@ -190,17 +184,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (phoneForm) {
     phoneForm.addEventListener('submit', (e) => {
       e.preventDefault();
-      if (agreeBox && !agreeBox.checked) {
-        UI.toast('필수 이용 안내에 동의해 주셔야 로그인할 수 있습니다.', 'error');
-        return;
-      }
       const nameEl = document.getElementById('loginName');
       const phoneEl = document.getElementById('loginPhone');
       const name = nameEl ? nameEl.value.trim() : '';
       const phone = phoneEl ? phoneEl.value.trim() : '';
 
       if (!name || !phone) {
-        UI.toast('닉네임(이름)과 휴대폰 번호를 모두 입력해 주세요.', 'error');
+        if (typeof UI !== 'undefined' && UI.toast) {
+          UI.toast('닉네임(이름)과 휴대폰 번호를 모두 입력해 주세요.', 'error');
+        } else {
+          alert('닉네임(이름)과 휴대폰 번호를 모두 입력해 주세요.');
+        }
         return;
       }
 

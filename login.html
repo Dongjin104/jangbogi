@@ -2,293 +2,322 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>로그인 - 우리동네 공동구매</title>
-  <link rel="stylesheet" href="style.css" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>로그인 · 장보기좋은날 동천점</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <script src="https://t1.kakaocdn.net/kakao_js_sdk/2.7.2/kakao.min.js" crossorigin="anonymous"></script>
   <style>
-    .auth-page {
+    :root {
+      --bg-canvas: #f7f4ee;
+      --bg-card: #ffffff;
+      --bg-subtle: #faf8f4;
+      --ink-primary: #1f1b16;
+      --ink-secondary: #5c5349;
+      --ink-muted: #8a7f72;
+      --line-soft: #ebe5da;
+      --line-strong: #ddd4c5;
+      --kakao-yellow: #fee500;
+      --kakao-yellow-hover: #f5dc00;
+      --kakao-ink: #191600;
+      --accent-gold: #8c6239;
+      --accent-gold-bg: #f6efe6;
+      --shadow-card: 0 18px 44px rgba(31, 27, 22, 0.06), 0 2px 8px rgba(31, 27, 22, 0.03);
+      --radius-xl: 24px;
+      --radius-lg: 16px;
+      --radius-md: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+      background:
+        radial-gradient(circle at top center, #fdfbf7 0%, var(--bg-canvas) 68%);
+      color: var(--ink-primary);
       min-height: 100dvh;
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 24px 18px;
-      background:
-        radial-gradient(circle at top, rgba(156, 107, 33, 0.08) 0%, transparent 58%),
-        var(--bg-page);
+      padding: 24px 16px;
+      -webkit-font-smoothing: antialiased;
     }
 
-    .auth-card {
+    .login-shell {
       width: 100%;
       max-width: 420px;
-      background: #fffdf9;
-      border: 1px solid var(--border);
-      border-radius: 24px;
-      padding: 30px 22px 26px;
-      box-shadow: 0 14px 36px rgba(35, 31, 26, 0.07);
     }
 
-    .auth-head {
+    .login-card {
+      background: var(--bg-card);
+      border: 1px solid var(--line-soft);
+      border-radius: var(--radius-xl);
+      box-shadow: var(--shadow-card);
+      padding: 36px 26px 30px;
+    }
+
+    .brand-header {
       text-align: center;
-      margin-bottom: 24px;
+      margin-bottom: 28px;
     }
 
-    .auth-kicker {
+    .brand-badge {
       display: inline-flex;
       align-items: center;
-      padding: 5px 12px;
-      border-radius: 999px;
-      background: var(--primary-soft);
-      border: 1px solid #ead8b3;
-      color: var(--primary-dark);
-      font-size: 12px;
-      font-weight: 800;
+      gap: 6px;
+      background: var(--accent-gold-bg);
+      color: var(--accent-gold);
+      border: 1px solid #eadcc9;
+      font-size: 12.5px;
+      font-weight: 700;
       letter-spacing: -0.01em;
-      margin-bottom: 12px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      margin-bottom: 14px;
     }
 
-    .auth-title {
-      margin: 0 0 8px;
-      font-size: 23px;
+    .brand-title {
+      font-size: 25px;
       font-weight: 800;
+      line-height: 1.3;
       letter-spacing: -0.025em;
-      line-height: 1.28;
-      color: var(--text-main);
+      color: var(--ink-primary);
+      margin-bottom: 10px;
     }
 
-    .auth-desc {
-      margin: 0;
+    .brand-desc {
       font-size: 14.5px;
       line-height: 1.55;
-      color: var(--text-sub);
+      color: var(--ink-secondary);
       word-break: keep-all;
     }
 
-    .auth-agree-box {
+    .auth-actions {
       display: flex;
-      align-items: flex-start;
-      gap: 10px;
-      padding: 13px 14px;
-      margin-bottom: 18px;
-      border-radius: 14px;
-      background: var(--bg-soft);
-      border: 1px solid #ece2ce;
-      font-size: 13px;
-      line-height: 1.45;
-      color: var(--text-sub);
-      cursor: pointer;
-      word-break: keep-all;
+      flex-direction: column;
+      gap: 12px;
     }
 
-    .auth-agree-box input[type="checkbox"] {
-      width: 20px;
-      height: 20px;
-      margin-top: 1px;
-      flex-shrink: 0;
-      accent-color: var(--primary-dark);
-      cursor: pointer;
-    }
-
-    .auth-agree-box strong {
-      color: var(--text-main);
-    }
-
-    .auth-kakao-btn {
+    .btn-kakao {
       width: 100%;
-      height: 54px;
-      border: 1px solid #ebd200;
-      border-radius: 14px;
-      background: #fee500;
-      color: #191919;
+      min-height: 56px;
+      border: none;
+      border-radius: var(--radius-lg);
+      background: var(--kakao-yellow);
+      color: var(--kakao-ink);
+      font-family: inherit;
       font-size: 16px;
-      font-weight: 800;
+      font-weight: 700;
       letter-spacing: -0.015em;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 9px;
+      gap: 10px;
       cursor: pointer;
-      box-shadow: 0 4px 12px rgba(25, 25, 25, 0.06);
-      transition: transform 0.14s ease, filter 0.14s ease;
+      transition: transform 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+      box-shadow: 0 4px 12px rgba(254, 229, 0, 0.28);
     }
 
-    .auth-kakao-btn:hover {
-      filter: brightness(0.98);
+    .btn-kakao:hover {
+      background: var(--kakao-yellow-hover);
+      transform: translateY(-1px);
     }
 
-    .auth-kakao-btn:active {
-      transform: scale(0.99);
+    .btn-kakao:active {
+      transform: translateY(0);
     }
 
-    .auth-kakao-icon {
-      width: 20px;
-      height: 20px;
-      flex-shrink: 0;
-    }
-
-    .auth-divider {
+    .divider {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 12px;
       margin: 18px 0 14px;
-      color: var(--text-muted);
-      font-size: 12px;
-      font-weight: 700;
+      color: var(--ink-muted);
+      font-size: 12.5px;
+      font-weight: 500;
     }
 
-    .auth-divider::before,
-    .auth-divider::after {
-      content: "";
+    .divider::before,
+    .divider::after {
+      content: '';
       flex: 1;
       height: 1px;
-      background: #ebe2d0;
+      background: var(--line-soft);
     }
 
-    .auth-phone-toggle {
+    .btn-phone-toggle {
+      width: 100%;
+      min-height: 52px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-lg);
+      background: var(--bg-subtle);
+      color: var(--ink-primary);
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      cursor: pointer;
+      transition: background-color 0.14s ease, border-color 0.14s ease;
+    }
+
+    .btn-phone-toggle:hover {
+      background: #f3efe7;
+      border-color: #cfc3b0;
+    }
+
+    .phone-form {
+      margin-top: 14px;
+      padding: 18px 16px;
+      border-radius: var(--radius-lg);
+      background: var(--bg-subtle);
+      border: 1px solid var(--line-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .phone-form.hidden {
+      display: none;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink-secondary);
+    }
+
+    .field-input {
       width: 100%;
       height: 46px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
+      padding: 0 14px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-md);
       background: #ffffff;
-      color: var(--text-main);
-      font-size: 14.5px;
+      color: var(--ink-primary);
+      font-family: inherit;
+      font-size: 15px;
+      outline: none;
+      transition: border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+
+    .field-input:focus {
+      border-color: var(--accent-gold);
+      box-shadow: 0 0 0 3px rgba(140, 98, 57, 0.12);
+    }
+
+    .btn-phone-submit {
+      width: 100%;
+      min-height: 50px;
+      border: none;
+      border-radius: var(--radius-md);
+      background: var(--ink-primary);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 15px;
       font-weight: 700;
       cursor: pointer;
-      transition: background-color 0.15s ease, border-color 0.15s ease;
+      margin-top: 2px;
+      transition: opacity 0.14s ease;
     }
 
-    .auth-phone-toggle:hover {
-      background: var(--bg-soft);
-      border-color: #d6c7a9;
+    .btn-phone-submit:hover {
+      opacity: 0.92;
     }
 
-    .auth-phone-form {
-      margin-top: 14px;
-      padding: 16px;
-      border-radius: 16px;
-      background: var(--bg-soft);
-      border: 1px solid #e7dcc7;
-      text-align: left;
-    }
-
-    .auth-field-label {
-      display: block;
-      font-size: 13.5px;
-      font-weight: 800;
-      color: var(--text-main);
-      margin-bottom: 6px;
-    }
-
-    .auth-field-input {
-      width: 100%;
-      height: 48px;
-      padding: 0 14px;
-      margin-bottom: 12px;
-      border-radius: 11px;
-      border: 1.5px solid #dfd3bc;
-      background: #ffffff;
-      color: var(--text-main);
-      font-size: 15.5px;
-      font-weight: 600;
-      transition: border-color 0.15s ease;
-    }
-
-    .auth-field-input:focus {
-      outline: none;
-      border-color: var(--primary);
-    }
-
-    .auth-submit-btn {
-      width: 100%;
-      height: 50px;
-      border: none;
-      border-radius: 12px;
-      background: #231f1a;
-      color: #fff8eb;
-      font-size: 15.5px;
-      font-weight: 800;
-      cursor: pointer;
-      transition: background-color 0.15s ease;
-    }
-
-    .auth-submit-btn:active {
-      background: #3a3228;
-    }
-
-    .auth-footnote {
-      margin: 18px 0 0;
+    .notice-box {
+      margin-top: 24px;
+      padding-top: 18px;
+      border-top: 1px solid var(--line-soft);
       text-align: center;
-      font-size: 12px;
-      line-height: 1.5;
-      color: var(--text-muted);
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: var(--ink-muted);
       word-break: keep-all;
+    }
+
+    @media (max-width: 420px) {
+      .login-card {
+        padding: 30px 20px 24px;
+        border-radius: 20px;
+      }
+
+      .brand-title {
+        font-size: 22.5px;
+      }
     }
   </style>
 </head>
-<body style="padding-bottom: 0;">
-  <main class="auth-page">
-    <section class="auth-card" aria-label="공동구매 로그인">
-      <div class="auth-head">
-        <span class="auth-kicker">장보기좋은날 동천점 · 매장 픽업</span>
-        <h1 class="auth-title">우리동네 공동구매</h1>
-        <p class="auth-desc">
+<body>
+  <main class="login-shell">
+    <section class="login-card" aria-label="공동구매 로그인">
+      <header class="brand-header">
+        <div class="brand-badge">장보기좋은날 동천점 · 매장 픽업</div>
+        <h1 class="brand-title">우리동네 공동구매</h1>
+        <p class="brand-desc">
           편하신 방법으로 로그인하시고<br />
           오늘의 신선한 공구 상품을 예약해 보세요.
         </p>
+      </header>
+
+      <div class="auth-actions">
+        <button type="button" id="btnKakaoLogin" class="btn-kakao">
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="currentColor" d="M12 3c-5.52 0-10 3.58-10 8 0 2.86 1.88 5.37 4.71 6.78-.16.58-.58 2.11-.67 2.44-.1.41.15.4.31.29.13-.09 2.04-1.39 2.87-1.95.89.13 1.82.2 2.78.2 5.52 0 10-3.58 10-8s-4.48-8-10-8z"/>
+          </svg>
+          <span>카카오톡으로 간편 로그인</span>
+        </button>
       </div>
 
-      <label class="auth-agree-box" for="agreeRequired">
-        <input type="checkbox" id="agreeRequired" checked />
-        <span>
-          <strong>[필수]</strong> 주문 접수, 주문내역 확인 및 매장 픽업 안내를 위한 닉네임·연락처 이용에 동의합니다.
-        </span>
-      </label>
+      <div class="divider">또는</div>
 
-      <button type="button" id="btnKakaoLogin" class="auth-kakao-btn">
-        <svg class="auth-kakao-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <path fill="#191919" d="M12 3C6.48 3 2 6.58 2 11c0 2.83 1.88 5.32 4.72 6.74l-.96 3.56c-.08.3.26.54.52.37l4.23-2.82c.48.05.98.08 1.49.08 5.52 0 10-3.58 10-8s-4.48-8-10-8z"/>
-        </svg>
-        <span>카카오톡으로 간편 로그인</span>
-      </button>
-
-      <div class="auth-divider">또는</div>
-
-      <button type="button" id="btnShowPhoneLogin" class="auth-phone-toggle">
+      <button type="button" id="btnShowPhoneLogin" class="btn-phone-toggle">
         전화번호로 간편 로그인하기
       </button>
 
-      <form id="phoneLoginForm" class="auth-phone-form hidden">
-        <label class="auth-field-label" for="loginName">닉네임 또는 이름 (필수)</label>
-        <input
-          type="text"
-          id="loginName"
-          class="auth-field-input"
-          placeholder="예: 햇살맘 / 김민지"
-          autocomplete="name"
-          required
-        />
-
-        <label class="auth-field-label" for="loginPhone">휴대폰 번호 (필수)</label>
-        <input
-          type="tel"
-          id="loginPhone"
-          class="auth-field-input"
-          placeholder="010-1234-5678"
-          autocomplete="tel"
-          required
-        />
-
-        <button type="submit" class="auth-submit-btn">로그인하고 상품 보기</button>
+      <form id="phoneLoginForm" class="phone-form hidden" novalidate>
+        <div class="field-group">
+          <label for="loginName" class="field-label">닉네임(또는 성함)</label>
+          <input
+            type="text"
+            id="loginName"
+            class="field-input"
+            placeholder="예: 동천동 엄마 / 홍길동"
+            autocomplete="name"
+          />
+        </div>
+        <div class="field-group">
+          <label for="loginPhone" class="field-label">휴대폰 번호</label>
+          <input
+            type="tel"
+            id="loginPhone"
+            class="field-input"
+            placeholder="010-0000-0000"
+            autocomplete="tel"
+          />
+        </div>
+        <button type="submit" class="btn-phone-submit">
+          입력한 정보로 시작하기
+        </button>
       </form>
 
-      <p class="auth-footnote">
-        온라인 예약 후 매장에서 픽업하실 때<br />
-        주문내역과 영수증을 언제든 다시 확인하실 수 있습니다.
+      <p class="notice-box">
+        입력하신 닉네임과 연락처는 공동구매 주문 접수,<br />
+        주문내역 확인 및 매장 픽업 안내에만 사용됩니다.
       </p>
     </section>
   </main>
 
-  <script src="https://t1.kakaocdn.net/kakao_js_sdk/2.7.2/kakao.min.js"></script>
-  <script src="ui.js"></script>
-  <script src="auth.js"></script>
+  <script src="/auth.js"></script>
 </body>
 </html>
