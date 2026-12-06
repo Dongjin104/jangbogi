@@ -1029,19 +1029,15 @@ const initRange = getDefaultRange(new Date());
     if ($("cpr-stock-unlimited-box")) $("cpr-stock-unlimited-box").style.display = unlimited ? "block" : "none";
   }
 
-let promoPickCursor = 0;
-
   function renderPromoRows() {
     const box = $("cpr-promo-list");
     if (!box) return;
-    if (!Array.isArray(cprDraft.promos) || !cprDraft.promos.length) {
-      cprDraft.promos = [""];
-    }
+    if (!cprDraft.promos.length) cprDraft.promos = [""];
 
     box.innerHTML = cprDraft.promos.map((text, idx) => `
       <div class="cpr-dynamic-row" data-promo-idx="${idx}">
-        ${cprDraft.promos.length > 1 ? `<button type="button" class="cpr-remove-x" data-rm-promo="${idx}" aria-label="홍보 문구 삭제">✕</button>` : ""}
-        <input type="text" class="camp-input cpr-promo-input" data-promo-field="${idx}" value="${String(text || "").replace(/"/g, "&quot;")}" placeholder="상품 홍보 문구 입력 또는 추천 문구 선택" />
+        ${cprDraft.promos.length > 1 ? `<button type="button" class="cpr-remove-x" data-rm-promo="${idx}">✕</button>` : ""}
+        <input type="text" class="camp-input cpr-promo-input" data-promo-field="${idx}" value="${text.replace(/"/g, "&quot;")}" placeholder="상품 문구 입력 또는 아래에서 추천 문구 선택" />
         <div class="cpr-inline-tools">
           <button type="button" class="btn-outline-blue" data-rec-promo="${idx}">추천 문구 ▾</button>
           <button type="button" class="btn-act-gray" data-mgr-promo="${idx}">문구 관리</button>
@@ -1050,15 +1046,12 @@ let promoPickCursor = 0;
     `).join("");
 
     box.querySelectorAll("[data-promo-field]").forEach((inp) => {
-      inp.oninput = () => {
-        cprDraft.promos[Number(inp.dataset.promoField)] = inp.value;
-      };
+      inp.oninput = () => { cprDraft.promos[Number(inp.dataset.promoField)] = inp.value; };
     });
 
     box.querySelectorAll("[data-rm-promo]").forEach((btn) => {
       btn.onclick = () => {
-        const i = Number(btn.dataset.rmPromo);
-        cprDraft.promos.splice(i, 1);
+        cprDraft.promos.splice(Number(btn.dataset.rmPromo), 1);
         renderPromoRows();
       };
     });
@@ -1066,21 +1059,22 @@ let promoPickCursor = 0;
     box.querySelectorAll("[data-rec-promo]").forEach((btn) => {
       btn.onclick = () => {
         const i = Number(btn.dataset.recPromo);
-        const picked = RECOMMENDED_PROMOS[promoPickCursor % RECOMMENDED_PROMOS.length];
-        promoPickCursor += 1;
+        const picked = RECOMMENDED_PROMOS[i % RECOMMENDED_PROMOS.length];
         cprDraft.promos[i] = picked;
         renderPromoRows();
         showToast("추천 문구가 입력되었습니다.");
       };
     });
 
-    box.querySelectorAll("[data-mgr-promo]").forEach(() => {
-      showToast("추천 문구를 누르거나 직접 입력해 여러 개를 추가할 수 있어요.");
+    box.querySelectorAll("[data-mgr-promo]").forEach((btn) => {
+      btn.onclick = () => {
+        showToast("추천 문구 목록에서 선택하거나 직접 입력할 수 있습니다.");
+      };
     });
   }
 
   function updateDiscountSummary() {
-    const first = (cprDraft.discounts && cprDraft.discounts[0]) || { minQty: 2, unitPrice: "" };
+    const first = cprDraft.discounts[0] || { minQty: 2, unitPrice: "" };
     const priceNum = Number(first.unitPrice) || 0;
     if ($("cpr-qty-discount-summary")) {
       $("cpr-qty-discount-summary").textContent = `(${first.minQty || 2}개 이상 ${priceNum.toLocaleString()}원)`;
@@ -1090,22 +1084,20 @@ let promoPickCursor = 0;
   function renderDiscountRows() {
     const box = $("cpr-discount-list");
     if (!box) return;
-    if (!Array.isArray(cprDraft.discounts) || !cprDraft.discounts.length) {
-      cprDraft.discounts = [{ minQty: 2, unitPrice: "" }];
-    }
+    if (!cprDraft.discounts.length) cprDraft.discounts = [{ minQty: 2, unitPrice: "" }];
     updateDiscountSummary();
 
     box.innerHTML = cprDraft.discounts.map((row, idx) => `
       <div class="cpr-dynamic-row" data-disc-idx="${idx}">
-        ${cprDraft.discounts.length > 1 ? `<button type="button" class="cpr-remove-x" data-rm-disc="${idx}" aria-label="수량 할인 삭제">✕</button>` : ""}
+        ${cprDraft.discounts.length > 1 ? `<button type="button" class="cpr-remove-x" data-rm-disc="${idx}">✕</button>` : ""}
         <div class="cpr-two-col" style="margin-top:0;">
           <div>
             <span class="cpr-mini-label">수량기준 *</span>
-            <input type="number" class="camp-input" min="2" data-disc-qty="${idx}" value="${row.minQty ?? 2}" placeholder="2" />
+            <input type="number" class="camp-input" min="2" data-disc-qty="${idx}" value="${row.minQty}" placeholder="2" />
           </div>
           <div>
             <span class="cpr-mini-label">개당 판매가 *</span>
-            <input type="number" class="camp-input" min="0" data-disc-price="${idx}" value="${row.unitPrice ?? ""}" placeholder="개당 판매가 *" />
+            <input type="number" class="camp-input" min="0" data-disc-price="${idx}" value="${row.unitPrice}" placeholder="개당 판매가 *" />
           </div>
         </div>
       </div>
@@ -1127,8 +1119,7 @@ let promoPickCursor = 0;
 
     box.querySelectorAll("[data-rm-disc]").forEach((btn) => {
       btn.onclick = () => {
-        const i = Number(btn.dataset.rmDisc);
-        cprDraft.discounts.splice(i, 1);
+        cprDraft.discounts.splice(Number(btn.dataset.rmDisc), 1);
         renderDiscountRows();
       };
     });
@@ -1137,13 +1128,11 @@ let promoPickCursor = 0;
   function renderOptionRows() {
     const box = $("cpr-option-list");
     if (!box) return;
-    if (!Array.isArray(cprDraft.options) || !cprDraft.options.length) {
-      cprDraft.options = [{ label: "", priceAdj: "-", stock: "" }];
-    }
+    if (!cprDraft.options.length) cprDraft.options = [{ label: "", priceAdj: "-", stock: "" }];
 
     box.innerHTML = cprDraft.options.map((opt, idx) => `
       <div class="cpr-dynamic-row" data-opt-idx="${idx}">
-        ${cprDraft.options.length > 1 ? `<button type="button" class="cpr-remove-x" data-rm-opt="${idx}" aria-label="옵션 삭제">✕</button>` : ""}
+        ${cprDraft.options.length > 1 ? `<button type="button" class="cpr-remove-x" data-rm-opt="${idx}">✕</button>` : ""}
         <div>
           <span class="cpr-mini-label">옵션값(15자 이내) *</span>
           <input type="text" class="camp-input" maxlength="15" data-opt-label="${idx}" value="${String(opt.label || "").replace(/"/g, "&quot;")}" placeholder="옵션값(15자 이내) *" />
@@ -1162,24 +1151,17 @@ let promoPickCursor = 0;
     `).join("");
 
     box.querySelectorAll("[data-opt-label]").forEach((inp) => {
-      inp.oninput = () => {
-        cprDraft.options[Number(inp.dataset.optLabel)].label = inp.value.slice(0, 15);
-      };
+      inp.oninput = () => { cprDraft.options[Number(inp.dataset.optLabel)].label = inp.value.slice(0, 15); };
     });
     box.querySelectorAll("[data-opt-adj]").forEach((inp) => {
-      inp.oninput = () => {
-        cprDraft.options[Number(inp.dataset.optAdj)].priceAdj = inp.value;
-      };
+      inp.oninput = () => { cprDraft.options[Number(inp.dataset.optAdj)].priceAdj = inp.value; };
     });
     box.querySelectorAll("[data-opt-stock]").forEach((inp) => {
-      inp.oninput = () => {
-        cprDraft.options[Number(inp.dataset.optStock)].stock = inp.value;
-      };
+      inp.oninput = () => { cprDraft.options[Number(inp.dataset.optStock)].stock = inp.value; };
     });
     box.querySelectorAll("[data-rm-opt]").forEach((btn) => {
       btn.onclick = () => {
-        const i = Number(btn.dataset.rmOpt);
-        cprDraft.options.splice(i, 1);
+        cprDraft.options.splice(Number(btn.dataset.rmOpt), 1);
         renderOptionRows();
       };
     });

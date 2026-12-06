@@ -1292,337 +1292,66 @@
   white-space: nowrap;
 }
 
-/* =========================================================================
-   행사상품 등록·수정 프리미엄 UX (시니어 & 학부모 가독성 특화)
-   ========================================================================= */
-#camp-prod-register-view .cpr-page-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  background: linear-gradient(145deg, #161310 0%, #262019 100%);
-  color: #fffdf9;
-  border-radius: 18px;
-  padding: 15px 16px;
-  margin-bottom: 12px;
-  border: 1px solid rgba(230, 180, 92, 0.28);
-}
+/* 행사상품 신규 등록 (#camp-prod-register-view) */
+.cpr-page-head { padding: 4px 2px 12px; }
+.cpr-main-title { margin: 0; font-size: 20px; font-weight: 800; color: #141413; }
+.cpr-campaign-sub { margin: 3px 0 0; font-size: 12.5px; color: #78716c; }
+.cpr-form-sheet { background: #ffffff; border: 1px solid #e4e1d8; border-radius: 14px; padding: 16px; }
+.cpr-top-media { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.cpr-img-box { width: 104px; height: 104px; border-radius: 12px; background: #faf9f5; border: 1px solid #e4e1d8; overflow: hidden; flex-shrink: 0; }
+.cpr-img-box img { width: 100%; height: 100%; object-fit: cover; }
+.cpr-media-actions { display: flex; flex-direction: column; gap: 7px; }
+.cpr-btn-gray { display: inline-flex; align-items: center; justify-content: center; height: 34px; padding: 0 12px; border-radius: 8px; background: #faf9f5; border: 1px solid #d4d1c7; color: #141413; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.cpr-btn-blue { display: inline-flex; align-items: center; justify-content: center; height: 34px; padding: 0 12px; border-radius: 8px; background: #141413; color: #ffffff; font-size: 12.5px; font-weight: 800; cursor: pointer; border: none; }
+.cpr-btn-outline-blue { border: 1px solid #d4d1c7; background: #ffffff; color: #141413; border-radius: 7px; padding: 4px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.cpr-stack { display: flex; flex-direction: column; gap: 11px; }
+.cpr-input-box, .cpr-select-box { width: 100%; min-height: 42px; padding: 9px 12px; border-radius: 10px; border: 1px solid #e4e1d8; background: #faf9f5; font-size: 14px; font-weight: 600; color: #141413; outline: none; }
+.cpr-input-box:focus, .cpr-select-box:focus { border-color: #141413; background: #ffffff; }
+.cpr-textarea { resize: vertical; min-height: 76px; }
+.cpr-readonly-box { width: 100%; padding: 9px 12px; border-radius: 10px; background: #faf9f5; border: 1px solid #e4e1d8; }
+.cpr-mini-label { display: block; font-size: 11.5px; color: #78716c; margin-bottom: 2px; }
+.cpr-bare-select { width: 100%; border: none; background: transparent; font-size: 14px; font-weight: 700; color: #141413; outline: none; padding: 0; }
+.cpr-help-text { margin: 5px 2px 0; font-size: 12px; color: #78716c; line-height: 1.45; }
+.cpr-check-section { padding-top: 2px; }
+.cpr-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cpr-check-row { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; color: #292524; cursor: pointer; }
+.cpr-check-row input[type="checkbox"] { width: 17px; height: 17px; margin: 0; accent-color: #141413; }
+.cpr-sub-hint { font-size: 12px; font-weight: 600; color: #b45309; }
+.cpr-dynamic-row { position: relative; background: #faf9f5; border: 1px solid #e4e1d8; border-radius: 10px; padding: 10px 30px 10px 10px; margin-top: 8px; }
+.cpr-remove-x { position: absolute; right: 7px; top: 7px; border: none; background: transparent; color: #9f1239; font-size: 15px; font-weight: 700; cursor: pointer; }
+.cpr-two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.cpr-inline-tools { display: flex; gap: 8px; margin-top: 8px; }
+.cpr-inline-tools > * { flex: 1; }
+.cpr-submit-btn { width: 100%; height: 44px; border: none; border-radius: 10px; background: #141413; color: #ffffff; font-size: 15px; font-weight: 800; cursor: pointer; margin-top: 4px; }
+.cpr-editor-wrap { border: 1px solid #d4d1c7; border-radius: 10px; overflow: hidden; margin-top: 4px; background: #ffffff; }
+.cpr-editor-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 7px; border-bottom: 1px solid #e4e1d8; background: #faf9f5; }
+.cpr-ed-select, .cpr-ed-btn { border: 1px solid #d4d1c7; background: #ffffff; border-radius: 6px; height: 30px; padding: 0 8px; font-size: 12.5px; color: #141413; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.cpr-color-a { border-bottom: 3px solid #141413; padding: 0 2px; font-weight: 700; }
+.cpr-color-palette { position: absolute; top: 36px; left: 0; z-index: 30; display: grid; grid-template-columns: repeat(7, 22px); gap: 4px; padding: 8px; background: #ffffff; border: 1px solid #d4d1c7; border-radius: 10px; }
+.cpr-swatch { width: 22px; height: 22px; border-radius: 4px; border: 1px solid rgba(20, 20, 19, 0.12); cursor: pointer; }
+.cpr-align-menu { position: absolute; top: 36px; left: 0; z-index: 30; display: flex; flex-direction: column; min-width: 110px; background: #ffffff; border: 1px solid #d4d1c7; border-radius: 8px; overflow: hidden; }
+.cpr-align-menu button { border: none; background: #ffffff; padding: 8px 12px; text-align: left; font-size: 12.5px; cursor: pointer; }
+.cpr-editor-body { min-height: 140px; padding: 12px; font-size: 13.5px; line-height: 1.5; outline: none; }
 
-#camp-prod-register-view .cpr-main-title {
-  margin: 0;
-  font-size: 20px;
-  font-weight: 800;
-  color: #fffdf9;
-  letter-spacing: -0.025em;
-}
-
-#camp-prod-register-view .cpr-campaign-sub {
-  margin: 3px 0 0;
-  font-size: 13px;
-  font-weight: 600;
-  color: #e6b45c;
-}
-
-#camp-prod-register-view .cpr-form-sheet {
-  background: #fffdf9;
-  border: 1px solid #e5dccb;
-  border-radius: 18px;
-  padding: 16px;
-  box-shadow: 0 10px 26px rgba(22, 19, 16, 0.05);
-}
-
-#camp-prod-register-view .cpr-top-media {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-bottom: 16px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid #efe7d8;
-}
-
-#camp-prod-register-view .cpr-img-box {
-  width: 112px;
-  height: 112px;
-  border-radius: 16px;
-  background: #f6f1e7;
-  border: 1px solid #dfd3bc;
-  overflow: hidden;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-#camp-prod-register-view .cpr-img-box img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-#camp-prod-register-view .cpr-media-actions {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-}
-
-#camp-prod-register-view .cpr-btn-gray {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 42px;
-  padding: 0 14px;
-  border-radius: 12px;
-  background: #f7f2e7;
-  border: 1px solid #d6c8ae;
-  color: #1c1814;
-  font-size: 14px;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-#camp-prod-register-view .cpr-btn-blue {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 42px;
-  padding: 0 14px;
-  border-radius: 12px;
-  background: #171411;
-  border: 1px solid #171411;
-  color: #f6d388;
-  font-size: 14px;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-#camp-prod-register-view .cpr-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-#camp-prod-register-view .cpr-input-box,
-#camp-prod-register-view .cpr-select-box {
-  width: 100%;
-  min-height: 48px;
-  padding: 11px 14px;
-  border-radius: 12px;
-  border: 1px solid #ddd2be;
-  background: #faf6ee;
-  font-size: 15px;
-  font-weight: 700;
-  color: #171411;
-  outline: none;
-}
-
-#camp-prod-register-view .cpr-input-box:focus,
-#camp-prod-register-view .cpr-select-box:focus {
-  border-color: #171411;
-  background: #ffffff;
-  box-shadow: 0 0 0 3px rgba(214, 168, 92, 0.22);
-}
-
-#camp-prod-register-view .cpr-readonly-box {
-  width: 100%;
-  padding: 11px 14px;
-  border-radius: 12px;
-  background: #f6f1e7;
-  border: 1px solid #e2d6c1;
-}
-
-#camp-prod-register-view .cpr-mini-label {
-  display: block;
-  font-size: 12.5px;
-  font-weight: 700;
-  color: #6b6154;
-  margin-bottom: 4px;
-}
-
-#camp-prod-register-view .cpr-bare-select {
-  width: 100%;
-  border: none;
-  background: transparent;
-  font-size: 15px;
-  font-weight: 800;
-  color: #171411;
-  outline: none;
-  padding: 0;
-}
-
-#camp-prod-register-view .cpr-help-text {
-  margin: 6px 2px 0;
-  font-size: 13px;
-  font-weight: 500;
-  color: #6e6457;
-  line-height: 1.5;
-}
-
-#camp-prod-register-view .cpr-check-section {
-  background: #faf7f0;
-  border: 1px solid #e8dfd0;
-  border-radius: 14px;
-  padding: 12px 14px;
-}
-
-#camp-prod-register-view .cpr-section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-#camp-prod-register-view .cpr-check-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 15px;
-  font-weight: 800;
-  color: #1c1814;
-  cursor: pointer;
-  line-height: 1.35;
-}
-
-#camp-prod-register-view .cpr-check-row input[type="checkbox"] {
-  width: 20px;
-  height: 20px;
-  margin: 0;
-  accent-color: #171411;
-  flex-shrink: 0;
-}
-
-#camp-prod-register-view .cpr-sub-hint {
-  font-size: 13px;
-  font-weight: 800;
-  color: #9a5b13;
-  background: #fef3c7;
-  padding: 2px 8px;
-  border-radius: 999px;
-}
-
-#camp-prod-register-view .cpr-btn-outline-blue {
-  min-height: 34px;
-  padding: 0 12px;
-  border-radius: 9px;
-  border: 1px solid #171411;
-  background: #ffffff;
-  color: #171411;
-  font-size: 13px;
-  font-weight: 800;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-#camp-prod-register-view .cpr-btn-outline-blue:hover {
-  background: #171411;
-  color: #f6d388;
-}
-
-#camp-prod-register-view .cpr-dynamic-row {
-  position: relative;
-  background: #ffffff;
-  border: 1px solid #dfd3bc;
-  border-radius: 12px;
-  padding: 12px 38px 12px 12px;
-  margin-top: 10px;
-  box-shadow: 0 3px 10px rgba(23, 20, 17, 0.04);
-}
-
-#camp-prod-register-view .cpr-remove-x {
-  position: absolute;
-  right: 8px;
-  top: 8px;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  border: 1px solid #fecdd3;
-  background: #fff1f2;
-  color: #9f1239;
-  font-size: 14px;
-  font-weight: 800;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-#camp-prod-register-view .cpr-two-col {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin-top: 10px;
-}
-
-#camp-prod-register-view .cpr-inline-tools {
-  display: flex;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-#camp-prod-register-view .cpr-inline-tools > * {
-  flex: 1;
-  min-height: 38px;
-  font-size: 13px;
-  font-weight: 800;
-}
-
-#camp-prod-register-view .cpr-submit-btn {
-  width: 100%;
-  min-height: 50px;
-  border: none;
-  border-radius: 14px;
-  background: linear-gradient(145deg, #171411 0%, #2c251e 100%);
-  color: #f6d388;
-  font-size: 16px;
-  font-weight: 900;
-  letter-spacing: -0.01em;
-  cursor: pointer;
-  margin-top: 4px;
-  box-shadow: 0 8px 20px rgba(23, 20, 17, 0.16);
-}
-
-#camp-prod-register-view .cpr-editor-wrap {
-  border: 1px solid #ddd2be;
-  border-radius: 14px;
-  overflow: hidden;
-  margin-top: 6px;
-  background: #ffffff;
-}
-
-#camp-prod-register-view .cpr-editor-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 9px;
-  border-bottom: 1px solid #ece3d2;
-  background: #faf6ee;
-}
-
-#camp-prod-register-view .cpr-ed-select,
-#camp-prod-register-view .cpr-ed-btn {
-  border: 1px solid #d6c8ae;
-  background: #ffffff;
-  border-radius: 8px;
-  height: 34px;
-  padding: 0 10px;
-  font-size: 13px;
-  font-weight: 700;
-  color: #171411;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-#camp-prod-register-view .cpr-editor-body {
-  min-height: 150px;
-  padding: 14px;
-  font-size: 14.5px;
-  line-height: 1.6;
-  color: #171411;
-  outline: none;
-}
+#cpr-pitch-modal.camp-modal-backdrop { position: fixed; inset: 0; z-index: 9999; background: rgba(20, 20, 19, 0.54); display: flex; align-items: flex-end; justify-content: center; }
+#cpr-pitch-modal .cpr-pitch-sheet { width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto; background: #ffffff; border-radius: 20px 20px 0 0; padding: 18px 18px 22px; }
+.cpr-pitch-top { display: flex; align-items: center; justify-content: space-between; padding-bottom: 10px; border-bottom: 1px solid #f5f4ef; }
+.cpr-pitch-top-title { font-size: 14px; font-weight: 800; color: #141413; }
+.cpr-pitch-close { border: none; background: transparent; font-size: 19px; color: #78716c; cursor: pointer; }
+.cpr-pitch-sec { margin-top: 14px; }
+.cpr-pitch-sec-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; }
+.cpr-pitch-sec-head strong { font-size: 14px; font-weight: 800; color: #141413; }
+.cpr-pitch-copy-btn { border: 1px solid #d4d1c7; background: #ffffff; color: #141413; border-radius: 7px; padding: 5px 12px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.cpr-pitch-textarea { width: 100%; min-height: 135px; border: 1px solid #e4e1d8; background: #faf9f5; border-radius: 10px; padding: 11px 12px; font-size: 13.5px; line-height: 1.5; color: #141413; resize: vertical; outline: none; }
+.cpr-pitch-tpl-card { margin-top: 14px; padding: 12px; border-radius: 12px; background: #faf9f5; border: 1px solid #e4e1d8; }
+.cpr-pitch-new-tpl { border: none; background: transparent; color: #b45309; font-size: 12px; font-weight: 800; cursor: pointer; padding: 0; }
+.cpr-pitch-select { width: 100%; height: 40px; border: 1px solid #e4e1d8; background: #ffffff; border-radius: 9px; padding: 0 10px; font-size: 13.5px; font-weight: 600; color: #141413; }
+.cpr-pitch-hint { margin: 7px 0 10px; font-size: 12px; color: #78716c; }
+.cpr-pitch-gen-btn { width: 100%; height: 40px; border: none; border-radius: 9px; background: #141413; color: #ffffff; font-size: 13.5px; font-weight: 800; cursor: pointer; }
+.cpr-pitch-gen-btn:disabled { background: #a8a29e; cursor: not-allowed; }
+.cpr-pitch-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+.cpr-pitch-cancel-btn { height: 42px; border: 1px solid #d4d1c7; background: #ffffff; color: #292524; border-radius: 10px; font-size: 14px; font-weight: 700; cursor: pointer; }
+.cpr-pitch-save-btn { height: 42px; border: none; background: #141413; color: #ffffff; border-radius: 10px; font-size: 14px; font-weight: 800; cursor: pointer; }
 
 #camp-prod-edit-view {
   display: flex;
