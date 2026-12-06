@@ -493,17 +493,31 @@ function loadProductImagesFromLocal() {
     if (!p || typeof p !== 'object') return;
     const img = extractImageUrl(p);
     if (!img) return;
-    const id = String(p.productId || p.id || '').trim();
-    const name = String(p.name || p.productTitle || p.title || '').trim();
+    const id = String(p.productId || p.id || p.dealId || p.itemId || '').trim();
+    const name = String(p.name || p.productTitle || p.title || p.productName || '').trim();
     if (id) map[`id:${id}`] = img;
     if (name) map[`name:${name}`] = img;
   };
 
-  const candidateKeys = ['gonggu_products', 'gonggu_deals', 'gonggu_items', 'products', 'deals'];
+  const candidateKeys = [
+    'gonggu_products',
+    'gonggu_deals',
+    'gonggu_items',
+    'gonggu_campaigns',
+    'products',
+    'deals',
+    'items'
+  ];
   candidateKeys.forEach((key) => {
     try {
       const raw = JSON.parse(localStorage.getItem(key) || 'null');
-      const list = Array.isArray(raw) ? raw : Object.values(raw || {});
+      const list = Array.isArray(raw)
+        ? raw
+        : Array.isArray(raw?.products)
+        ? raw.products
+        : Array.isArray(raw?.items)
+        ? raw.items
+        : Object.values(raw || {});
       list.forEach(registerProd);
     } catch (e) {}
   });
@@ -644,9 +658,43 @@ function mergeServerAndLocalOrders(serverOrders, localOrders) {
 async function syncOrdersFromSheetInBackground() {
   if (!MYPAGE_GAS_URL) return;
   try {
-    const res = await fetch(`${MYPAGE_GAS_URL}?action=getOrders`, { cache: 'no-store' });
-    if (!res.ok) return;
-    const data = await res.json();
+    const [ordersRes, productsRes] = await Promise.allSettled([
+      fetch(`${MYPAGE_GAS_URL}?action=getOrders`, { cache: 'no-store' }),
+      fetch(`${MYPAGE_GAS_URL}?action=getProducts`, { cache: 'no-store' })
+    ]);
+
+    if (productsRes.status === 'fulfilled' && productsRes.value && productsRes.value.ok) {
+      try {
+        const pData = await productsRes.value.json();
+        const rawList = Array.isArray(pData?.products)
+          ? pData.products
+          : Array.isArray(pData?.items)
+          ? pData.items
+          : Array.isArray(pData?.data)
+          ? pData.data
+          : [];
+
+        if (rawList.length > 0) {
+          const nextMap = { ...(mypageFilterState.productImageMap || {}) };
+          rawList.forEach((p) => {
+            if (!p || typeof p !== 'object') return;
+            const img = extractImageUrl(p);
+            if (!img) return;
+            const id = String(p.productId || p.id || p.dealId || p.itemId || '').trim();
+            const name = String(p.name || p.productTitle || p.title || p.productName || '').trim();
+            if (id) nextMap[`id:${id}`] = img;
+            if (name) nextMap[`name:${name}`] = img;
+          });
+          mypageFilterState.productImageMap = nextMap;
+          try {
+            localStorage.setItem('gonggu_products', JSON.stringify(rawList));
+          } catch (e) {}
+        }
+      } catch (e) {}
+    }
+
+    if (ordersRes.status !== 'fulfilled' || !ordersRes.value || !ordersRes.value.ok) return;
+    const data = await ordersRes.value.json();
     if (!data || !data.ok || !Array.isArray(data.orders)) return;
 
     const localOrders = getLocalOrders();
