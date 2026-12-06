@@ -3160,8 +3160,44 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     });
   }
 
+  function closeExistingDrawer() {
+    const closeSelectors = [
+      "#drawerBackdrop",
+      "#drawerPanel",
+      "#menuBackdrop",
+      "#sideMenuBackdrop",
+      ".drawer-backdrop.open",
+      ".drawer-backdrop.active",
+      ".drawer-panel.open",
+      ".drawer-panel.active"
+    ];
+
+    closeSelectors.forEach((sel) => {
+      document.querySelectorAll(sel).forEach((el) => {
+        el.classList.remove("open", "active", "show", "is-open");
+        if (el.id === "drawerPanel" || el.classList.contains("drawer-panel")) {
+          el.style.setProperty("transform", "translateX(-100%)", "important");
+          el.style.setProperty("display", "none", "important");
+        }
+        if (el.id === "drawerBackdrop" || el.classList.contains("drawer-backdrop")) {
+          el.style.setProperty("display", "none", "important");
+          el.style.setProperty("opacity", "0", "important");
+          el.style.setProperty("pointer-events", "none", "important");
+        }
+      });
+    });
+
+    if (typeof closeDrawer === "function") {
+      try { closeDrawer(); } catch (_) {}
+    }
+    if (window.AdminDrawer && typeof window.AdminDrawer.close === "function") {
+      try { window.AdminDrawer.close(); } catch (_) {}
+    }
+  }
+
   function showTemplateHub(fromEdit = false) {
     closeDropdown();
+    closeExistingDrawer();
     returnToEditAfterPromo = Boolean(fromEdit);
     const page = ensureTemplatePage();
     const heading = page.querySelector("#pe-ts-heading");
