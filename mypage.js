@@ -511,30 +511,14 @@ async function pushOrderUpdateToSheet(order) {
   });
 
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = controller ? setTimeout(() => controller.abort(), 8000) : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 3500) : null;
 
   try {
-    const res = await fetch(MYPAGE_GAS_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      signal: controller ? controller.signal : undefined,
-      body: payload
-    });
-    if (!res.ok) {
-      throw new Error('서버 응답 오류');
-    }
-    const text = await res.text();
-    if (text) {
-      const data = JSON.parse(text);
-      if (data && data.ok === false) {
-        throw new Error(data.message || '주문 상태 반영 실패');
-      }
-    }
-  } catch (err) {
     await fetch(MYPAGE_GAS_URL, {
       method: 'POST',
       mode: 'no-cors',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      signal: controller ? controller.signal : undefined,
       body: payload
     });
   } finally {

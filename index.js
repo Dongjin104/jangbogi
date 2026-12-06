@@ -1106,10 +1106,11 @@ async function handleGoOrder() {
 
   if (els.btnGoOrder) {
     els.btnGoOrder.disabled = true;
-    els.btnGoOrder.textContent = '재고 확인 중...';
+    els.btnGoOrder.textContent = '처리중...';
   }
   if (els.btnModalOrder) {
     els.btnModalOrder.disabled = true;
+    els.btnModalOrder.textContent = '처리중...';
   }
 
   try {
@@ -1177,10 +1178,6 @@ async function handleGoOrder() {
       return;
     }
 
-    if (els.btnGoOrder) {
-      els.btnGoOrder.textContent = '주문 접수 중...';
-    }
-
     const customerName = currentUser?.name || '단골고객';
     const customerPhone = currentUser?.phone || '';
     const now = new Date();
@@ -1214,7 +1211,13 @@ async function handleGoOrder() {
     localStorage.removeItem(CART_STORAGE_KEY);
     els.cartModal?.classList.add('hidden');
     els.optionModal?.classList.add('hidden');
-    await fetchCampaignsAndProducts({ silent: true });
+    fetchCampaignsAndProducts({ silent: true }).then(() => {
+      loadCartState();
+      renderDateTabs();
+      renderCategoryTabs();
+      renderProducts();
+      updateBottomBar();
+    });
     renderDateTabs();
     renderCategoryTabs();
     renderProducts();
@@ -1246,6 +1249,7 @@ async function handleGoOrder() {
     }
     if (els.btnModalOrder) {
       els.btnModalOrder.disabled = false;
+      els.btnModalOrder.textContent = '주문하기';
     }
   }
 }
