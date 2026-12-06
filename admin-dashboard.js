@@ -392,19 +392,42 @@ window.AdminDashboard = (() => {
     return document.body;
   }
 
-  function isDashboardViewActive() {
+  let isDashboardDirtyWhileHidden = false;
+
+  function getActiveViewName() {
     try {
       if (typeof currentActiveAdminView !== 'undefined' && currentActiveAdminView) {
-        return String(currentActiveAdminView) === 'dashboard';
+        return String(currentActiveAdminView).replace(/^#/, '').trim();
       }
-      const viewDash = document.getElementById('view-dashboard');
-      if (viewDash && viewDash.classList.contains('active')) return true;
+    } catch (e) {}
+
+    try {
       const hashName = String(location.hash || '').replace(/^#/, '').trim();
-      if (hashName) return hashName === 'dashboard';
-      return true;
-    } catch (e) {
-      return true;
+      if (hashName) return hashName;
+    } catch (e) {}
+
+    try {
+      const activeSection = document.querySelector('.admin-view-section.active, [data-view].active');
+      if (activeSection) {
+        const id = String(activeSection.id || '').replace(/^view-/, '').trim();
+        if (id) return id;
+      }
+    } catch (e) {}
+
+    return 'dashboard';
+  }
+
+  function isDashboardViewActive() {
+    const activeView = getActiveViewName();
+    if (activeView && activeView !== 'dashboard') return false;
+
+    const viewDash = document.getElementById('view-dashboard');
+    if (viewDash) {
+      if (viewDash.classList.contains('hidden')) return false;
+      const styleDisp = viewDash.style && viewDash.style.display;
+      if (styleDisp === 'none') return false;
     }
+    return true;
   }
 
   function ensureDashboardContainer() {
@@ -421,8 +444,7 @@ window.AdminDashboard = (() => {
         container.style.setProperty('display', 'none', 'important');
       }
       host.prepend(container);
-    } else if (host && container.parentElement !== host) {
-      host.prepend(container);
+      return container;
     }
 
     if (!isActive) {
@@ -436,6 +458,10 @@ window.AdminDashboard = (() => {
         container.style.setProperty('display', 'none', 'important');
       }
       return container;
+    }
+
+    if (host && container.parentElement !== host) {
+      host.prepend(container);
     }
 
     if (container.classList.contains('hidden')) {
@@ -3402,6 +3428,10 @@ window.AdminDashboard = (() => {
       (Date.now() - lastTypingAt < 2500)
     );
     if (isTypingInQuickBox) return;
+    if (!isDashboardViewActive() && !lookupState.isOpen) {
+      isDashboardDirtyWhileHidden = true;
+      return;
+    }
     render();
   }
 
