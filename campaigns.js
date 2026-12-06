@@ -3074,8 +3074,17 @@ function enhanceProductEditToolbar(camp, prod) {
       return;
     }
 
-// 3) 그 외 다른 화면/탭으로 이동할 때는 행사상품 수정 화면이 따라다니지 않게 숨김
-    if (!isOpeningProdEdit && !target.closest("#camp-prod-edit-view")) {
+// 3) 모달/팝업 클릭이 아닌 실제 다른 영역 이동일 때만 행사상품 수정 화면 숨김
+    const isInsideModalOrPopup =
+      target.closest("#cpe-action-confirm-modal") ||
+      target.closest("#cpr-pitch-modal") ||
+      target.closest("#camp-dialog-modal") ||
+      target.closest("#quick-edit-modal") ||
+      target.closest("#prod-register-modal") ||
+      target.closest("#prod-add-modal") ||
+      target.closest(".camp-modal-backdrop");
+
+    if (!isOpeningProdEdit && !isInsideModalOrPopup && !target.closest("#camp-prod-edit-view")) {
       setTimeout(() => {
         if (!isOpeningProdEdit) {
           hideProdEditView();
