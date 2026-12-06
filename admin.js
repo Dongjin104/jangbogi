@@ -2857,6 +2857,7 @@ window.addEventListener('pageshow', restoreAdminTopbar);
 (() => {
   const STORAGE_KEY = "jangbogi_promo_templates_v1";
   const MAX_CUSTOM = 5;
+  const HEADER_TITLE = "장보기좋은날 동천점";
 
   const DEFAULT_PROMOS = [
     "🔥 인기상품! 지금 바로 주문하세요",
@@ -2875,10 +2876,87 @@ window.addEventListener('pageshow', restoreAdminTopbar);
   let activeDropdown = null;
   let activeTargetInput = null;
   let returnToEditAfterPromo = false;
+  let templateHistoryPushed = false;
+  let clockTimer = null;
 
   function notify(msg) {
     if (typeof showToast === "function") return showToast(msg);
     if (window.UI?.toast) return window.UI.toast(msg, "success");
+  }
+
+  function formatLiveDateTime(d = new Date()) {
+    const pad = (n) => String(n).padStart(2, "0");
+    const yy = String(d.getFullYear()).slice(-2);
+    const mm = pad(d.getMonth() + 1);
+    const dd = pad(d.getDate());
+    const hh = pad(d.getHours());
+    const mi = pad(d.getMinutes());
+    const ss = pad(d.getSeconds());
+    return `${yy}/${mm}/${dd} ${hh}:${mi}:${ss}`;
+  }
+
+  function pinTopbarAndBrand() {
+    const header = document.querySelector("header.admin-topbar") || document.querySelector("header");
+    if (header) {
+      header.style.setProperty("position", "sticky", "important");
+      header.style.setProperty("top", "0px", "important");
+      header.style.setProperty("z-index", "30", "important");
+      header.style.setProperty("display", "flex", "important");
+      header.style.setProperty("visibility", "visible", "important");
+      header.style.setProperty("opacity", "1", "important");
+
+      const titleCandidate = header.querySelector(
+        ".topbar-title, .brand-title, .header-title, h1, h2, a, span, strong"
+      );
+      if (titleCandidate && titleCandidate.textContent.trim() !== HEADER_TITLE) {
+        const hasOnlyTextOrSmallBadge =
+          titleCandidate.children.length === 0 ||
+          titleCandidate.textContent.includes("우리동네") ||
+          titleCandidate.textContent.includes("파트너");
+        if (hasOnlyTextOrSmallBadge) {
+          titleCandidate.textContent = HEADER_TITLE;
+        }
+      }
+    }
+
+    const page = document.getElementById("pe-template-studio");
+    if (page && header) {
+      const h = Math.max(52, Math.round(header.getBoundingClientRect().height || 56));
+      page.style.setProperty("top", `${h}px`, "important");
+    }
+  }
+
+  function updateDashboardLiveClock() {
+    const textNow = formatLiveDateTime(new Date());
+    const liveBadge =
+      document.getElementById("pe-live-clock-badge") ||
+      document.querySelector(".live-pill, .realtime-badge, [class*='live-badge'], [class*='realtime']");
+
+    if (liveBadge) {
+      liveBadge.id = "pe-live-clock-badge";
+      liveBadge.textContent = textNow;
+      return;
+    }
+
+    // 대시보드 상단 다크 요약 카드에서 "실시간"이 포함된 배지 요소를 찾아 교체
+    const allEls = document.querySelectorAll("span, div, button, small");
+    for (const el of allEls) {
+      if (el.children.length === 0 && /실시간/.test(el.textContent || "")) {
+        el.id = "pe-live-clock-badge";
+        el.textContent = textNow;
+        return;
+      }
+    }
+  }
+
+  function startClockLoop() {
+    pinTopbarAndBrand();
+    updateDashboardLiveClock();
+    if (clockTimer) clearInterval(clockTimer);
+    clockTimer = setInterval(() => {
+      pinTopbarAndBrand();
+      updateDashboardLiveClock();
+    }, 1000);
   }
 
   function readCustomPromos() {
@@ -2969,6 +3047,14 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     }
 
     setTimeout(restoreDrawerStyles, 150);
+  }
+
+  function pushTemplateHistoryState() {
+    if (templateHistoryPushed) return;
+    try {
+      history.pushState({ peTemplateStudio: true }, "");
+      templateHistoryPushed = true;
+    } catch (_) {}
   }
 
   function ensureTemplatePage() {
@@ -3081,6 +3167,7 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     `;
 
     document.body.appendChild(page);
+    pinTopbarAndBrand();
 
     const hubCloseBtn = page.querySelector("#pe-ts-hub-close");
     if (hubCloseBtn) {
@@ -3201,16 +3288,6 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     });
   }
 
-let templateHistoryPushed = false;
-
-  function pushTemplateHistoryState() {
-    if (templateHistoryPushed) return;
-    try {
-      history.pushState({ peTemplateStudio: true }, "");
-      templateHistoryPushed = true;
-    } catch (_) {}
-  }
-
   function showTemplateHub(fromEdit = false) {
     closeDropdown();
     closeExistingDrawer();
@@ -3226,6 +3303,7 @@ let templateHistoryPushed = false;
     if (hubView) hubView.style.setProperty("display", "block", "important");
     if (promoView) promoView.style.setProperty("display", "none", "important");
     page.style.setProperty("display", "block", "important");
+    pinTopbarAndBrand();
   }
 
   function showPromoTemplateView(fromEdit = false, targetInput = null) {
@@ -3244,12 +3322,14 @@ let templateHistoryPushed = false;
     if (promoView) promoView.style.setProperty("display", "block", "important");
     renderPromoTemplateLists();
     page.style.setProperty("display", "block", "important");
+    pinTopbarAndBrand();
   }
 
   function hideTemplateDomOnly() {
     const page = document.getElementById("pe-template-studio");
     if (page) page.style.setProperty("display", "none", "important");
     restoreDrawerStyles();
+    pinTopbarAndBrand();
     if (returnToEditAfterPromo && activeTargetInput) {
       activeTargetInput.focus();
     }
@@ -3338,6 +3418,8 @@ let templateHistoryPushed = false;
   }
 
   function syncByHash() {
+    pinTopbarAndBrand();
+    updateDashboardLiveClock();
     const page = document.getElementById("pe-template-studio");
     if (location.hash === "#templates") {
       if (!page || page.style.display === "none") {
@@ -3397,8 +3479,11 @@ let templateHistoryPushed = false;
     if (page && page.style.display !== "none") {
       hideTemplateDomOnly();
     }
+    pinTopbarAndBrand();
+    updateDashboardLiveClock();
   });
-  setInterval(syncByHash, 300);
+
+  startClockLoop();
   syncByHash();
 
   window.PePromoTemplates = {
