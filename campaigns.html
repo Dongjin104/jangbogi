@@ -409,180 +409,6 @@
   </section>
 </div>
 
-<section id="camp-prod-edit-view" class="camp-subview" style="display:none;flex-direction:column;gap:14px;">
-  <div id="pe-enhanced-toolbar"></div>
-
-  <div class="cpr-page-head">
-    <h2 id="pe-page-title" class="cpr-main-title">행사상품 수정</h2>
-    <p id="pe-campaign-sub" class="cpr-campaign-sub"></p>
-  </div>
-
-  <div class="cpr-form-sheet">
-    <div class="cpr-top-media">
-      <div class="cpr-img-box">
-        <img id="pe-image-preview" src="" alt="상품 이미지" style="display:block;width:100%;height:100%;object-fit:cover;" />
-      </div>
-      <div class="cpr-media-actions">
-        <label for="pe-image-file" class="cpr-btn-gray">이미지 변경</label>
-        <input type="file" id="pe-image-file" accept="image/*" style="display:none;" />
-        <button type="button" id="btn-pe-open-pitch-modal" class="cpr-btn-blue">판매문구</button>
-        <button type="button" id="btn-pe-download-img" class="cpr-btn-gray">이미지 다운로드</button>
-      </div>
-    </div>
-
-    <div class="cpr-stack">
-      <select id="pe-category" class="cpr-select-box">
-        <option value="">카테고리 선택</option>
-        <option value="오늘공구">오늘공구</option>
-        <option value="정육/밀키트">정육/밀키트</option>
-        <option value="수제돈가스">수제돈가스</option>
-        <option value="과일/반찬">과일/반찬</option>
-        <option value="과일/농산물">과일/농산물</option>
-      </select>
-
-      <input type="text" id="pe-name" class="cpr-input-box" placeholder="상품명 *" />
-      <input type="number" id="pe-price" class="cpr-input-box" min="0" placeholder="가격 *" />
-
-      <div class="cpr-block">
-        <label class="cpr-check-row">
-          <input type="checkbox" id="pe-unlimited-stock" />
-          <span>재고 제한 없이 주문받기</span>
-        </label>
-        <p id="pe-unlimited-help" class="cpr-help-text" style="display:none;">
-          재고 수량을 입력하지 않고 주문을 받습니다.<br />주문을 중단하려면 '품절'로 변경해 주세요.
-        </p>
-
-        <div id="pe-stock-wrap" style="margin-top:10px;">
-          <input type="number" id="pe-stock" class="cpr-input-box" min="0" placeholder="판매재고 *" />
-          <p id="pe-stock-status-hint" class="cpr-help-text"></p>
-        </div>
-
-        <div id="pe-stock-unlimited-box" style="display:none;margin-top:10px;">
-          <div class="cpr-readonly-box">
-            <span class="cpr-mini-label">판매재고</span>
-            <strong>재고 제한 없음</strong>
-          </div>
-        </div>
-      </div>
-
-      <div class="cpr-readonly-box cpr-select-card">
-        <span class="cpr-mini-label">면세여부 (온라인 결제 시)</span>
-        <select id="pe-tax-type" class="cpr-bare-select">
-          <option value="TAXABLE" selected>과세상품</option>
-          <option value="TAX_FREE">면세상품</option>
-          <option value="ZERO_TAX">영세상품</option>
-        </select>
-      </div>
-
-      <div class="cpr-check-section">
-        <div class="cpr-section-head">
-          <label class="cpr-check-row">
-            <input type="checkbox" id="pe-promo-enabled" />
-            <span>상품 홍보 문구 노출</span>
-          </label>
-          <button type="button" id="btn-pe-promo-add" class="cpr-btn-outline-blue" style="display:none;">추가</button>
-        </div>
-        <div id="pe-promo-body" style="display:none;">
-          <div id="pe-promo-list"></div>
-        </div>
-      </div>
-
-      <div class="cpr-check-section">
-        <div class="cpr-section-head">
-          <label class="cpr-check-row">
-            <input type="checkbox" id="pe-qty-discount-enabled" />
-            <span>수량 할인 적용</span>
-            <span id="pe-qty-discount-summary" class="cpr-sub-hint" style="display:none;">(2개 이상 0원)</span>
-          </label>
-          <button type="button" id="btn-pe-discount-add" class="cpr-btn-outline-blue" style="display:none;">추가</button>
-        </div>
-        <div id="pe-discount-body" style="display:none;">
-          <div id="pe-discount-list"></div>
-        </div>
-      </div>
-
-      <div class="cpr-check-section">
-        <div class="cpr-section-head">
-          <label class="cpr-check-row">
-            <input type="checkbox" id="pe-option-enabled" />
-            <span>상품 옵션 사용</span>
-          </label>
-          <button type="button" id="btn-pe-option-add" class="cpr-btn-outline-blue" style="display:none;">추가</button>
-        </div>
-        <div id="pe-option-body" style="display:none;">
-          <div id="pe-option-list"></div>
-        </div>
-      </div>
-
-      <div class="cpr-check-section">
-        <label class="cpr-check-row">
-          <input type="checkbox" id="pe-max-qty-enabled" />
-          <span>최대 주문가능 수량 적용</span>
-        </label>
-        <div id="pe-max-qty-body" style="display:none;margin-top:10px;">
-          <input type="number" id="pe-max-qty" class="cpr-input-box" min="1" placeholder="최대 주문가능 수량 *" />
-        </div>
-      </div>
-
-      <div class="cpr-check-section">
-        <label class="cpr-check-row">
-          <input type="checkbox" id="pe-memo-enabled" />
-          <span>상품 메모(내부용)</span>
-        </label>
-        <div id="pe-memo-body" style="display:none;margin-top:10px;">
-          <textarea id="pe-memo" class="cpr-input-box cpr-textarea" rows="3" placeholder="상품관리를 위한 메모를 입력해주세요. (발주, 단가 등)"></textarea>
-        </div>
-      </div>
-
-      <div class="cpr-editor-wrap">
-        <div class="cpr-editor-toolbar">
-          <select id="pe-ed-size" class="cpr-ed-select" aria-label="글자 크기">
-            <option value="12px" selected>12px</option>
-            <option value="14px">14px</option>
-            <option value="16px">16px</option>
-            <option value="18px">18px</option>
-            <option value="20px">20px</option>
-            <option value="24px">24px</option>
-            <option value="32px">32px</option>
-          </select>
-
-          <div style="position:relative;">
-            <button type="button" id="btn-pe-ed-color" class="cpr-ed-btn" title="글자 색상">
-              <span id="pe-ed-color-indicator" class="cpr-color-a">A</span>
-            </button>
-            <div id="pe-color-palette" class="cpr-color-palette" style="display:none;"></div>
-          </div>
-
-          <button type="button" id="btn-pe-ed-bold" class="cpr-ed-btn" title="굵게"><strong>B</strong></button>
-          <button type="button" id="btn-pe-ed-list" class="cpr-ed-btn" title="글머리 기호">≡</button>
-
-          <div style="position:relative;">
-            <button type="button" id="btn-pe-ed-align" class="cpr-ed-btn" title="정렬">☰</button>
-            <div id="pe-align-menu" class="cpr-align-menu" style="display:none;">
-              <button type="button" data-align="justifyLeft">왼쪽 정렬</button>
-              <button type="button" data-align="justifyCenter">가운데 정렬</button>
-              <button type="button" data-align="justifyRight">오른쪽 정렬</button>
-              <button type="button" data-align="justifyFull">양쪽 정렬</button>
-            </div>
-          </div>
-
-          <label for="pe-ed-img-file" class="cpr-ed-btn cpr-ed-img-btn">이미지 추가</label>
-          <input type="file" id="pe-ed-img-file" accept="image/*" style="display:none;" />
-        </div>
-
-        <div id="pe-detail-editor" class="cpr-editor-body" contenteditable="true">
-          <p><br /></p>
-        </div>
-      </div>
-
-      <div style="display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-top:6px;">
-        <button type="button" id="btn-prod-edit-back" class="btn-outline-blue" style="width:100%;">취소</button>
-        <button type="button" id="btn-pe-save" class="cpr-submit-btn" style="width:100%;margin-top:0;">수정 저장</button>
-      </div>
-    </div>
-  </div>
-</section>
-
 <!-- 빠른 수정 바텀시트 모달 -->
 <div id="quick-edit-modal" class="camp-modal-backdrop" style="display:none;">
   <div class="camp-bottom-sheet">
@@ -656,43 +482,203 @@
 </div>
 
 <!-- 행사상품 전체 수정 모달 -->
-<div id="prod-register-modal" class="camp-modal-backdrop" style="display:none;">
-  <div class="camp-full-modal">
-    <div class="camp-header-row">
-      <h3 id="pr-modal-title" class="camp-title" style="font-size:19px;">행사상품 수정</h3>
-      <button type="button" id="btn-pr-close" class="btn-outline-blue">닫기</button>
-    </div>
+<section id="camp-prod-edit-view" class="camp-subview" style="display:none;flex-direction:column;gap:14px;">
+  <div id="pe-enhanced-toolbar"></div>
 
-    <div class="pr-image-row">
-      <img id="pr-preview-img" class="pr-preview-box" src="https://placehold.co/160x160/f3f4f6/9ca3af?text=NO+IMG" alt="미리보기" />
-      <div style="display:flex;flex-direction:column;gap:8px;">
-        <label class="btn-gray-pill">
-          이미지 등록
-          <input type="file" id="pr-image-file" accept="image/*" style="display:none;" />
-        </label>
-        <button type="button" id="btn-pr-gen-pitch" class="btn-solid-blue" style="font-size:13px;padding:7px 12px;">판매문구 자동생성</button>
+  <div class="cpr-page-head">
+    <h2 id="pe-page-title" class="cpr-main-title">행사상품 수정</h2>
+    <p id="pe-campaign-sub" class="cpr-campaign-sub"></p>
+  </div>
+
+  <div class="cpr-form-sheet">
+    <div class="cpr-top-media">
+      <div class="cpr-img-box">
+        <img id="pe-image-preview" src="" alt="상품 이미지" style="display:block;width:100%;height:100%;object-fit:cover;" />
+      </div>
+      <div class="cpr-media-actions">
+        <label for="pe-image-file" class="cpr-btn-gray">이미지 변경</label>
+        <input type="file" id="pe-image-file" accept="image/*" style="display:none;" />
+        <button type="button" id="btn-pe-open-pitch-modal" class="cpr-btn-blue">판매문구</button>
+        <button type="button" id="btn-pe-download-img" class="cpr-btn-gray">이미지 다운로드</button>
       </div>
     </div>
 
-    <div class="camp-form-stack" style="margin-top:14px;">
-      <select id="pr-category" class="camp-select">
-        <option value="오늘공구">카테고리: 오늘공구</option>
-        <option value="수제돈가스">카테고리: 수제돈가스</option>
-        <option value="정육/밀키트">카테고리: 정육/밀키트</option>
-        <option value="과일/농산물">카테고리: 과일/농산물</option>
+    <div class="cpr-stack">
+      <select id="pe-category" class="cpr-select-box">
+        <option value="">카테고리 선택</option>
+        <option value="오늘공구">오늘공구</option>
+        <option value="정육/밀키트">정육/밀키트</option>
+        <option value="수제돈가스">수제돈가스</option>
+        <option value="과일/반찬">과일/반찬</option>
+        <option value="과일/농산물">과일/농산물</option>
       </select>
-      <input type="text" id="pr-name" class="camp-input" placeholder="상품명 *" />
-      <input type="number" id="pr-price" class="camp-input" placeholder="가격 * (원)" />
-      <label class="camp-check-row"><input type="checkbox" id="pr-unlimited" /> <span>재고 제한 없이 주문받기</span></label>
-      <input type="number" id="pr-stock" class="camp-input" placeholder="판매재고 * (개)" />
-      <input type="text" id="pr-options" class="camp-input" placeholder="상품 옵션 (쉼표로 구분, 예: 화이트, 파랑, 초록)" />
-      <textarea id="pr-pitch" class="camp-input" rows="3" placeholder="상품 홍보 / 오픈톡 판매문구"></textarea>
-      <input type="text" id="pr-memo" class="camp-input" placeholder="상품 메모 (내부용)" />
-    </div>
 
-    <button type="button" id="btn-pr-submit" class="btn-search" style="width:100%;margin-top:16px;">수정 저장</button>
+      <input type="text" id="pe-name" class="cpr-input-box" placeholder="상품명 *" />
+      <input type="number" id="pe-price" class="cpr-input-box" min="0" placeholder="가격 *" />
+
+      <div class="cpr-block">
+        <label class="cpr-check-row">
+          <input type="checkbox" id="pe-unlimited-stock" />
+          <span>재고 제한 없이 주문받기</span>
+        </label>
+        <p id="pe-unlimited-help" class="cpr-help-text" style="display:none;">
+          재고 수량을 입력하지 않고 주문을 받습니다.<br />주문을 중단하려면 '품절'로 변경해 주세요.
+        </p>
+
+        <div id="pe-stock-wrap" style="margin-top:10px;">
+          <input type="number" id="pe-stock" class="cpr-input-box" min="0" placeholder="판매재고 *" />
+          <p id="pe-stock-status-hint" class="cpr-help-text"></p>
+        </div>
+
+        <div id="pe-stock-unlimited-box" style="display:none;margin-top:10px;">
+          <div class="cpr-readonly-box">
+            <span class="cpr-mini-label">판매재고</span>
+            <strong>재고 제한 없음</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="cpr-readonly-box cpr-select-card">
+        <span class="cpr-mini-label">면세여부 (온라인 결제 시)</span>
+        <select id="pe-tax-type" class="cpr-bare-select">
+          <option value="TAXABLE" selected>과세상품</option>
+          <option value="TAX_FREE">면세상품</option>
+          <option value="ZERO_TAX">영세상품</option>
+        </select>
+      </div>
+
+      <div class="cpr-check-section">
+        <label class="cpr-check-row">
+          <input type="checkbox" id="pe-schedule-enabled" />
+          <span>행사상품 오픈 시간 예약</span>
+        </label>
+        <div id="pe-schedule-body" style="display:none;margin-top:10px;">
+          <p class="cpr-help-text" style="margin-bottom:8px;">지정한 시각에 자동으로 노출/숨김됩니다. (1회성, 매분 단위)</p>
+          <div class="cpr-readonly-box cpr-select-card" style="margin-bottom:8px;">
+            <span class="cpr-mini-label">예약 동작</span>
+            <select id="pe-schedule-action" class="cpr-bare-select">
+              <option value="SHOW">노출 예약 (지금 숨김 → 지정 시각 노출)</option>
+              <option value="HIDE">숨김 예약 (지금 노출 → 지정 시각 숨김)</option>
+            </select>
+          </div>
+          <div class="cpr-readonly-box cpr-select-card" style="margin-bottom:10px;">
+            <span class="cpr-mini-label">예약 시각</span>
+            <input type="datetime-local" id="pe-schedule-at" class="cpr-input-box" style="margin-top:4px;" />
+          </div>
+          <button type="button" id="btn-pe-schedule-save" class="cpr-btn-blue" style="width:100%;">예약</button>
+        </div>
+      </div>
+
+      <div class="cpr-check-section">
+        <div class="cpr-section-head">
+          <label class="cpr-check-row">
+            <input type="checkbox" id="pe-promo-enabled" />
+            <span>상품 홍보 문구 노출</span>
+          </label>
+          <button type="button" id="btn-pe-promo-add" class="cpr-btn-outline-blue" style="display:none;">추가</button>
+        </div>
+        <div id="pe-promo-body" style="display:none;margin-top:10px;">
+          <div id="pe-promo-list"></div>
+        </div>
+      </div>
+
+      <div class="cpr-check-section">
+        <div class="cpr-section-head">
+          <label class="cpr-check-row">
+            <input type="checkbox" id="pe-qty-discount-enabled" />
+            <span>수량 할인 적용</span>
+            <span id="pe-qty-discount-summary" class="cpr-sub-hint" style="display:none;">(2개 이상 0원)</span>
+          </label>
+          <button type="button" id="btn-pe-discount-add" class="cpr-btn-outline-blue" style="display:none;">추가</button>
+        </div>
+        <div id="pe-discount-body" style="display:none;margin-top:10px;">
+          <div id="pe-discount-list"></div>
+        </div>
+      </div>
+
+      <div class="cpr-check-section">
+        <div class="cpr-section-head">
+          <label class="cpr-check-row">
+            <input type="checkbox" id="pe-option-enabled" />
+            <span>상품 옵션 사용</span>
+          </label>
+        </div>
+        <div id="pe-option-body" style="display:none;margin-top:10px;">
+          <div id="pe-option-list"></div>
+          <button type="button" id="btn-pe-option-add" class="btn-outline-blue" style="width:100%;margin-top:8px;">+ 옵션 추가</button>
+        </div>
+      </div>
+
+      <div class="cpr-check-section">
+        <label class="cpr-check-row">
+          <input type="checkbox" id="pe-max-qty-enabled" />
+          <span>최대 주문가능 수량 적용</span>
+        </label>
+        <div id="pe-max-qty-body" style="display:none;margin-top:10px;">
+          <input type="number" id="pe-max-qty" class="cpr-input-box" min="1" placeholder="최대 주문가능 수량 *" />
+        </div>
+      </div>
+
+      <div class="cpr-check-section">
+        <label class="cpr-check-row">
+          <input type="checkbox" id="pe-memo-enabled" />
+          <span>상품 메모(내부용)</span>
+        </label>
+        <div id="pe-memo-body" style="display:none;margin-top:10px;">
+          <textarea id="pe-memo" class="cpr-input-box cpr-textarea" rows="3" placeholder="상품관리를 위한 메모를 입력해주세요. (발주, 단가 등)"></textarea>
+        </div>
+      </div>
+
+      <button type="button" id="pe-save-top" class="cpr-btn-blue" style="width:100%;height:46px;font-size:15px;font-weight:700;">저장</button>
+
+      <div class="cpr-editor-wrap">
+        <div class="cpr-editor-toolbar">
+          <select id="pe-ed-size" class="cpr-ed-select" aria-label="글자 크기">
+            <option value="12px" selected>12px</option>
+            <option value="14px">14px</option>
+            <option value="16px">16px</option>
+            <option value="18px">18px</option>
+            <option value="20px">20px</option>
+            <option value="24px">24px</option>
+            <option value="32px">32px</option>
+          </select>
+
+          <div style="position:relative;">
+            <button type="button" id="btn-pe-ed-color" class="cpr-ed-btn" title="글자 색상">
+              <span id="pe-ed-color-indicator" class="cpr-color-a">A</span>
+            </button>
+            <div id="pe-color-palette" class="cpr-color-palette" style="display:none;"></div>
+          </div>
+
+          <button type="button" id="btn-pe-ed-bold" class="cpr-ed-btn" title="굵게"><strong>B</strong></button>
+          <button type="button" id="btn-pe-ed-list" class="cpr-ed-btn" title="글머리 기호">≡</button>
+
+          <div style="position:relative;">
+            <button type="button" id="btn-pe-ed-align" class="cpr-ed-btn" title="정렬">☰</button>
+            <div id="pe-align-menu" class="cpr-align-menu" style="display:none;">
+              <button type="button" data-align="justifyLeft">왼쪽 정렬</button>
+              <button type="button" data-align="justifyCenter">가운데 정렬</button>
+              <button type="button" data-align="justifyRight">오른쪽 정렬</button>
+              <button type="button" data-align="justifyFull">양쪽 정렬</button>
+            </div>
+          </div>
+
+          <label for="pe-ed-img-file" class="cpr-ed-btn cpr-ed-img-btn">이미지 추가</label>
+          <input type="file" id="pe-ed-img-file" accept="image/*" style="display:none;" />
+        </div>
+
+        <div id="pe-detail-editor" class="cpr-editor-body" contenteditable="true">
+          <p><br /></p>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-top:6px;">
+        <button type="button" id="btn-prod-edit-back" class="btn-outline-blue" style="width:100%;">취소</button>
+        <button type="button" id="btn-pe-save" class="cpr-submit-btn" style="width:100%;margin-top:0;">수정 저장</button>
+      </div>
+    </div>
   </div>
-</div>
+</section>
 
 <!-- 기존 상품 추가 모달 -->
 <div id="prod-add-modal" class="camp-modal-backdrop" style="display:none;">
