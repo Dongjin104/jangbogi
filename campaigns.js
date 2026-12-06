@@ -3130,3 +3130,199 @@ function enhanceProductEditToolbar(camp, prod) {
     }
   };
 })();
+
+(() => {
+  function getCpeToast() {
+    if (typeof showToast === "function") return showToast;
+    if (window.UI && typeof window.UI.toast === "function") {
+      return (msg) => window.UI.toast(msg, "success");
+    }
+    return (msg) => {
+      const t = document.getElementById("camp-toast");
+      if (!t) return;
+      t.textContent = msg;
+      t.style.display = "block";
+      clearTimeout(t._cpeTimer);
+      t._cpeTimer = setTimeout(() => {
+        t.style.display = "none";
+      }, 2200);
+    };
+  }
+
+  function showCpeConfirmModal({ title, messageHtml, confirmText, confirmBg, confirmColor, onConfirm }) {
+    const old = document.getElementById("cpe-action-confirm-modal");
+    if (old) old.remove();
+
+    const backdrop = document.createElement("div");
+    backdrop.id = "cpe-action-confirm-modal";
+    backdrop.style.cssText =
+      "position:fixed;inset:0;z-index:999999;background:rgba(20,18,16,0.52);" +
+      "display:flex;align-items:center;justify-content:center;padding:18px;";
+
+    backdrop.innerHTML = `
+      <div role="dialog" aria-modal="true" style="
+        width:100%;max-width:390px;background:#fffdf9;border:1px solid #e6dfd1;
+        border-radius:18px;padding:20px 20px 18px;box-shadow:0 20px 50px rgba(20,18,16,0.24);
+        font-family:'Pretendard','Noto Sans KR',sans-serif;
+      ">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;">
+          <strong style="font-size:17px;font-weight:800;color:#171513;letter-spacing:-0.02em;">${title}</strong>
+          <button type="button" id="cpe-m-close-x" aria-label="닫기" style="
+            border:none;background:transparent;font-size:20px;line-height:1;
+            color:#8f887d;cursor:pointer;padding:2px 6px;
+          ">✕</button>
+        </div>
+
+        <p style="
+          margin:6px 0 24px;text-align:center;font-size:15px;font-weight:500;
+          color:#2c2722;line-height:1.55;
+        ">${messageHtml}</p>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <button type="button" id="cpe-m-cancel" style="
+            height:46px;border-radius:12px;border:1px solid #dfd6c5;
+            background:#f5f2eb;color:#4a443c;font-size:14.5px;font-weight:700;
+            cursor:pointer;
+          ">취소</button>
+          <button type="button" id="cpe-m-confirm" style="
+            height:46px;border-radius:12px;border:none;
+            background:${confirmBg};color:${confirmColor};font-size:14.5px;font-weight:800;
+            cursor:pointer;
+          ">${confirmText}</button>
+        </div>
+      </div>
+    `;
+
+    const closeModal = () => backdrop.remove();
+    backdrop.addEventListener("click", (ev) => {
+      if (ev.target === backdrop) closeModal();
+    });
+    backdrop.querySelector("#cpe-m-close-x").onclick = closeModal;
+    backdrop.querySelector("#cpe-m-cancel").onclick = closeModal;
+    backdrop.querySelector("#cpe-m-confirm").onclick = async () => {
+      closeModal();
+      if (typeof onConfirm === "function") await onConfirm();
+    };
+
+    document.body.appendChild(backdrop);
+  }
+
+  function resolveCurrentCampAndProd() {
+    const ctx = window.editingProductContext || {};
+    const campList =
+      (typeof campaigns !== "undefined" && Array.isArray(campaigns) && campaigns) ||
+      (Array.isArray(window.campaigns) && window.campaigns) ||
+      [];
+
+    let camp =
+      campList.find((c) => String(c.id ?? c.campaignId ?? "") === String(ctx.campaignId ?? "")) ||
+      (typeof getEditingCampaign === "function" ? getEditingCampaign() : null) ||
+      campList[0] ||
+      null;
+
+    const prodList = camp?.products || camp?.items || [];
+    let prod =
+      prodList.find((p) => String(p.id ?? p.productId ?? p.prodId ?? "") === String(ctx.productId ?? "")) ||
+      null;
+
+    if (!prod) {
+      const nameVal = (document.getElementById("pe-name")?.value || "").trim();
+      if (nameVal) {
+        prod = prodList.find((p) => String(p.name || "").trim() === nameVal) || null;
+      }
+    }
+
+    const campId = String(camp?.id ?? camp?.campaignId ?? ctx.campaignId ?? "");
+    const prodId = String(prod?.id ?? prod?.productId ?? prod?.prodId ?? ctx.productId ?? "");
+    return { camp, prod, campId, prodId };
+  }
+
+  document.addEventListener(
+    "click",
+    (e) => {
+      const target = e.target;
+      if (!target || typeof target.closest !== "function") return;
+
+      const delBtn = target.closest("#btn-prod-delete");
+      if (delBtn && target.closest("#camp-prod-edit-view")) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+
+        const toast = getCpeToast();
+        const { camp, prod, campId, prodId } = resolveCurrentCampAndProd();
+
+        showCpeConfirmModal({
+          title: "상품 삭제",
+          messageHtml: "정말 삭제하시겠습니까?",
+          confirmText: "삭제",
+          confirmBg: "#ff0055",
+          confirmColor: "#ffffff",
+          onConfirm: async () => {
+            if (camp && Array.isArray(camp.products) && prodId) {
+              camp.products = camp.products.filter(
+                (p) => String(p.id ?? p.productId ?? p.prodId ?? "") !== prodId
+              );
+            }
+            if (typeof deleteProductFromSheet === "function" && campId && prodId) {
+              await deleteProductFromSheet(campId, prodId);
+            }
+            toast("상품이 삭제되었습니다.");
+            const backBtn =
+              document.getElementById("btn-prod-edit-back") ||
+              document.getElementById("pe-top-back-btn") ||
+              document.querySelector("#camp-prod-edit-view [data-back-to-prod-list]");
+            if (backBtn) {
+              backBtn.click();
+            } else if (typeof window.closeCampaignProductEditView === "function") {
+              window.closeCampaignProductEditView();
+            }
+            if (typeof renderCampaignProducts === "function") {
+              renderCampaignProducts();
+            }
+          }
+        });
+        return;
+      }
+
+      const soldOutBtn = target.closest("#btn-prod-soldout");
+      if (soldOutBtn && target.closest("#camp-prod-edit-view")) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+
+        const toast = getCpeToast();
+        const { camp, prod, campId } = resolveCurrentCampAndProd();
+
+        showCpeConfirmModal({
+          title: "품절 처리",
+          messageHtml: "품절 처리하시겠습니까?<br />판매재고가 현재 판매수량으로 설정됩니다.",
+          confirmText: "품절 처리",
+          confirmBg: "#f59e0b",
+          confirmColor: "#ffffff",
+          onConfirm: async () => {
+            const currentSold = Math.max(0, Number(prod?.sold || 0));
+            if (prod) {
+              prod.unlimitedStock = false;
+              prod.stock = currentSold;
+              prod.soldOut = true;
+            }
+            const stockInput = document.getElementById("pe-stock");
+            if (stockInput) stockInput.value = String(currentSold);
+            const unlimChk = document.getElementById("pe-unlimited-stock");
+            if (unlimChk) unlimChk.checked = false;
+
+            if (typeof syncProductToSheet === "function" && campId && prod) {
+              await syncProductToSheet(campId, prod);
+            }
+            toast(`품절 처리되었습니다. (판매재고 ${currentSold}개)`);
+            if (typeof renderCampaignProducts === "function") {
+              renderCampaignProducts();
+            }
+          }
+        });
+      }
+    },
+    true
+  );
+})();
