@@ -1,5 +1,5 @@
-// 실제 운영 시 카카오 디벨로퍼스 JavaScript 키 입력 (빈 값이면 테스트용 간편 로그인으로 동작)
-const KAKAO_JS_KEY = '';
+// 카카오 디벨로퍼스 JavaScript 키
+const KAKAO_JS_KEY = 'db06049bca3d739bbf1d8d9d0cad1b5b';
 const AUTH_STORAGE_KEY = 'gonggu_user';
 
 const Auth = {
@@ -18,6 +18,14 @@ const Auth = {
 
   logout() {
     localStorage.removeItem(AUTH_STORAGE_KEY);
+    if (window.Kakao && window.Kakao.Auth && window.Kakao.Auth.getAccessToken()) {
+      try {
+        window.Kakao.Auth.logout(() => {
+          location.href = 'login.html';
+        });
+        return;
+      } catch (e) {}
+    }
     location.href = 'login.html';
   },
 
@@ -34,20 +42,20 @@ const Auth = {
   },
 
   getRedirectTarget() {
-  const params = new URLSearchParams(location.search);
-  const redirect = params.get('redirect');
-  if (!redirect || /^(\.\/|\/)?index\.html(\?.*)?$/i.test(redirect)) {
-    return '/';
-  }
+    const params = new URLSearchParams(location.search);
+    const redirect = params.get('redirect');
+    if (!redirect || /^(\.\/|\/)?index\.html(\?.*)?$/i.test(redirect)) {
+      return '/';
+    }
 
-  // 하위 폴더(donkas/)에서 login.html로 온 경우 경로 보정
-  if (location.pathname.includes('/donkas/') && !redirect.startsWith('../') && !redirect.startsWith('/')) {
-    return `../${redirect}`;
-  }
-  return redirect;
-},
+    // 하위 폴더(donkas/)에서 login.html로 온 경우 경로 보정
+    if (location.pathname.includes('/donkas/') && !redirect.startsWith('../') && !redirect.startsWith('/')) {
+      return `../${redirect}`;
+    }
+    return redirect;
+  },
 
-  // 공동구매 -> 돈가스 예약 이동 (로그인 되어 있으면 바로 이동, 아니면 로그인 후 돈가스 페이지로 이동)
+  // 공동구매 -> 돈가스 예약 이동
   goToDonkas(targetPath = 'donkas/') {
     const user = this.getUser();
     if (user) {
@@ -57,7 +65,7 @@ const Auth = {
     location.href = `login.html?redirect=${encodeURIComponent(targetPath)}`;
   },
 
-  // 돈가스 예약 -> 공동구매 복귀 이동 (이미 로그인 상태이므로 바로 이동)
+  // 돈가스 예약 -> 공동구매 복귀 이동
   goToGonggu(targetPath = '../') {
     location.href = targetPath;
   },
@@ -71,44 +79,36 @@ const Auth = {
   loginWithKakao() {
     this.initKakao();
 
-    // 1) 실제 카카오 SDK 키가 설정된 경우
-    if (KAKAO_JS_KEY && window.Kakao && window.Kakao.isInitialized()) {
-      window.Kakao.Auth.login({
-        scope: 'profile_nickname,talk_message',
-        success: () => {
-          window.Kakao.API.request({
-            url: '/v2/user/me',
-            success: (res) => {
-              const kakaoAccount = res.kakao_account || {};
-              const profile = kakaoAccount.profile || {};
-              this.setUser({
-                id: `kakao_${res.id}`,
-                provider: 'kakao',
-                name: profile.nickname || '카카오회원',
-                phone: ''
-              });
-              location.replace(this.getRedirectTarget());
-            },
-            fail: () => {
-              alert('카카오 회원정보를 불러오지 못했습니다. 다시 시도해 주세요.');
-            }
-          });
-        },
-        fail: () => {
-          alert('카카오 로그인에 실패했습니다.');
-        }
-      });
+    if (!window.Kakao || !window.Kakao.isInitialized()) {
+      alert('카카오 로그인 모듈을 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.');
       return;
     }
 
-    // 2) 아직 카카오 키 연결 전 단계: 테스트용 즉시 로그인 처리
-    this.setUser({
-      id: 'kakao_test_user',
-      provider: 'kakao',
-      name: '단골고객',
-      phone: ''
+    window.Kakao.Auth.login({
+      scope: 'profile_nickname',
+      success: () => {
+        window.Kakao.API.request({
+          url: '/v2/user/me',
+          success: (res) => {
+            const kakaoAccount = res.kakao_account || {};
+            const profile = kakaoAccount.profile || {};
+            this.setUser({
+              id: `kakao_${res.id}`,
+              provider: 'kakao',
+              name: profile.nickname || '카카오회원',
+              phone: ''
+            });
+            location.replace(this.getRedirectTarget());
+          },
+          fail: () => {
+            alert('카카오 회원정보를 불러오지 못했습니다. 다시 시도해 주세요.');
+          }
+        });
+      },
+      fail: () => {
+        alert('카카오 로그인에 실패했습니다.');
+      }
     });
-    location.replace(this.getRedirectTarget());
   }
 };
 
