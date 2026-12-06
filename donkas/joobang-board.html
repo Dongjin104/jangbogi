@@ -1009,6 +1009,24 @@
                 }
             });
         }
+        (function watchAdminKeyInput() {
+            const input = document.getElementById("admin-key-input");
+            if (!input) return;
+            const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+            if (!desc || !desc.set) return;
+            Object.defineProperty(input, "value", {
+                configurable: true,
+                get: function () {
+                    return desc.get.call(this);
+                },
+                set: function (val) {
+                    if (this.value && !val) {
+                        console.warn("[ADMIN KEY CLEARED]", new Error().stack);
+                    }
+                    return desc.set.call(this, val);
+                }
+            });
+        })();
 
         if (!getSavedAdminKey()) {
             openAdminKeyModal("최초 1회 관리자 키를 입력하면 저장됩니다.");
