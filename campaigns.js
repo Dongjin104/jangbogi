@@ -2450,117 +2450,1086 @@ const initRange = getDefaultRange(new Date());
 
 let editingProductContext = { campaignId: null, productId: null };
 
-  function openCampaignProductEdit(campaignId, productId) {
-    const allCampaigns =
-      (typeof campaigns !== "undefined" && Array.isArray(campaigns) && campaigns) ||
-      (Array.isArray(window.campaigns) && window.campaigns) ||
-      [];
+  (() => {
+  const DEFAULT_PE_IMG = "https://placehold.co/160x160/f3f4f6/9ca3af?text=ITEM";
+  const PE_RECOMMENDED_PROMOS = [
+    "오늘 픽업 한정 특가! 조기 마감될 수 있어요.",
+    "매장에서 직접 준비한 신선한 구성으로 만나보세요.",
+    "1인·가족 식사 모두 추천하는 인기 메뉴입니다."
+  ];
+  const PE_PALETTE = [
+    "#000000", "#dc2626", "#ea580c", "#eab308", "#16a34a", "#2563eb", "#7c3aed",
+    "#ffffff", "#fecaca", "#fed7aa", "#fef08a", "#bbf7d0", "#bfdbfe", "#ddd6fe",
+    "#9ca3af", "#f87171", "#fb923c", "#facc15", "#4ade80", "#60a5fa", "#a78bfa",
+    "#4b5563", "#991b1b", "#9a3412", "#854d0e", "#166534", "#1e40af", "#5b21b6"
+  ];
 
-    const currentEditing =
-      typeof getEditingCampaign === "function" ? getEditingCampaign() : null;
+  const pe$ = (id) => document.getElementById(id);
+
+  window.editingProductContext = window.editingProductContext || {
+    campaignId: null,
+    productId: null
+  };
+
+  let peDraft = {
+    image: "",
+    pitch: "",
+    promos: [""],
+    discounts: [{ minQty: 2, unitPrice: "" }],
+    options: [{ label: "", priceAdj: "-", stock: "" }]
+  };
+
+  let isOpeningProdEdit = false;
+
+  function peToast(msg) {
+    if (typeof showToast === "function") {
+      showToast(msg);
+    } else if (window.UI && typeof window.UI.toast === "function") {
+      window.UI.toast(msg, "success");
+    } else {
+      const t = pe$("camp-toast");
+      if (!t) return;
+      t.textContent = msg;
+      t.style.display = "block";
+      clearTimeout(t._peTimer);
+      t._peTimer = setTimeout(() => {
+        t.style.display = "none";
+      }, 2200);
+    }
+  }
+
+  function peCopy(text, okMsg) {
+    if (!text) {
+      peToast("복사할 내용이 없습니다.");
+      return;
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => peToast(okMsg)).catch(() => fallbackPeCopy(text, okMsg));
+    } else {
+      fallbackPeCopy(text, okMsg);
+    }
+  }
+
+  function fallbackPeCopy(text, okMsg) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+      peToast(okMsg);
+    } catch (_) {
+      peToast("복사에 실패했습니다.");
+    }
+    document.body.removeChild(ta);
+  }
+
+  function getCampaignsArray() {
+    if (typeof campaigns !== "undefined" && Array.isArray(campaigns)) return campaigns;
+    if (Array.isArray(window.campaigns)) return window.campaigns;
+    return [];
+  }
+
+  function resolveCampAndProd(campaignId, productId) {
+    const campList = getCampaignsArray();
+    const currentEditing = typeof getEditingCampaign === "function" ? getEditingCampaign() : null;
 
     let camp =
-      (currentEditing && String(currentEditing.id ?? currentEditing.campaignId ?? "") === String(campaignId)
+      (campaignId && campList.find((c) => String(c.id ?? c.campaignId ?? "") === String(campaignId))) ||
+      (currentEditing && (!campaignId || String(currentEditing.id ?? currentEditing.campaignId ?? "") === String(campaignId))
         ? currentEditing
         : null) ||
-      allCampaigns.find((c) => String(c.id ?? c.campaignId ?? "") === String(campaignId)) ||
+      campList.find((c) => Array.isArray(c.products) && c.products.some((p) => String(p.id ?? p.productId ?? "") === String(productId))) ||
       currentEditing ||
       null;
 
-    const prodList = camp?.products || camp?.items || [];
-    let prod =
-      prodList.find(
-        (p) => String(p.id ?? p.productId ?? p.prodId ?? "") === String(productId)
-      ) || null;
+    const prodList = Array.isArray(camp?.products) ? camp.products : [];
+    let prod = prodList.find((p) => String(p.id ?? p.productId ?? p.prodId ?? "") === String(productId)) || null;
 
-    // 배열이 비어 있거나 스코프가 달라도 화면 카드에서 기본값 추출
-    if (!prod) {
+    if (!prod && productId) {
       const cardEl =
         document.querySelector(`.prod-item-card[data-prod-id="${CSS.escape(String(productId))}"]`) ||
         document.querySelector(`[data-open-prod-edit="${CSS.escape(String(productId))}"]`)?.closest(".prod-item-card");
 
-      if (!cardEl) {
-        console.warn("상품 정보를 찾지 못했습니다:", { campaignId, productId });
-        return;
-      }
+      if (cardEl) {
+        const nameText = cardEl.querySelector(".prod-title-line strong")?.textContent?.trim() || "";
+        const catText = cardEl.querySelector(".prod-cat-label")?.textContent?.trim() || "오늘공구";
+        const thumbSrc = cardEl.querySelector(".prod-thumb")?.getAttribute("src") || DEFAULT_PE_IMG;
+        let priceNum = 0;
+        let stockNum = 0;
+        let isUnlimited = false;
 
-      const nameText = cardEl.querySelector(".prod-title-line strong")?.textContent?.trim() || "";
-      const catText = cardEl.querySelector(".prod-cat-label")?.textContent?.trim() || "오늘공구";
-      const thumbSrc = cardEl.querySelector(".prod-thumb")?.getAttribute("src") || "";
-
-      let priceNum = 0;
-      let stockNum = 0;
-      let isUnlimited = false;
-
-      cardEl.querySelectorAll(".camp-meta-row").forEach((row) => {
-        const key = row.querySelector(".camp-meta-key")?.textContent?.trim() || "";
-        const val = row.querySelector(".camp-meta-val")?.textContent?.trim() || "";
-        if (key === "가격") {
-          priceNum = Number(val.replace(/[^0-9]/g, "")) || 0;
-        } else if (key === "판매재고") {
-          if (val.includes("무제한") || val.includes("제한 없음")) {
-            isUnlimited = true;
-          } else {
-            stockNum = Number(val.replace(/[^0-9]/g, "")) || 0;
+        cardEl.querySelectorAll(".camp-meta-row").forEach((row) => {
+          const k = row.querySelector(".camp-meta-key")?.textContent?.trim() || "";
+          const v = row.querySelector(".camp-meta-val")?.textContent?.trim() || "";
+          if (k === "가격") priceNum = Number(v.replace(/[^0-9]/g, "")) || 0;
+          else if (k === "판매재고") {
+            if (v.includes("무제한") || v.includes("제한 없음")) isUnlimited = true;
+            else stockNum = Number(v.replace(/[^0-9]/g, "")) || 0;
           }
-        }
-      });
+        });
 
-      prod = {
-        id: productId,
-        name: nameText,
-        category: catText,
-        image: thumbSrc,
-        price: priceNum,
-        stock: stockNum,
-        unlimitedStock: isUnlimited
+        prod = {
+          id: String(productId),
+          campaignId: String(camp?.id ?? camp?.campaignId ?? campaignId ?? ""),
+          name: nameText,
+          category: catText,
+          price: priceNum,
+          stock: stockNum,
+          unlimitedStock: isUnlimited,
+          sold: 0,
+          pending: 0,
+          hidden: false,
+          soldOut: false,
+          image: thumbSrc,
+          options: [],
+          optionDetails: [],
+          quantityDiscounts: [],
+          promos: [],
+          maxOrderQty: null,
+          taxType: "TAXABLE",
+          pitch: "",
+          memo: "",
+          detailHtml: ""
+        };
+
+        if (camp) {
+          camp.products = camp.products || [];
+          camp.products.push(prod);
+        }
+      }
+    }
+
+    return { camp, prod };
+  }
+
+  function hideProdEditView() {
+    const editView = pe$("camp-prod-edit-view");
+    if (editView) {
+      editView.style.setProperty("display", "none", "important");
+    }
+  }
+
+  function showOnlyProdEditView() {
+    const editView = pe$("camp-prod-edit-view");
+    if (!editView) return;
+
+    const candidateViews = [
+      pe$("camp-list-view"),
+      pe$("camp-detail-view"),
+      pe$("camp-form-view"),
+      pe$("camp-prod-register-view"),
+      pe$("camp-stock-view"),
+      pe$("camp-reorder-view")
+    ];
+
+    candidateViews.forEach((view) => {
+      if (!view) return;
+      const computed = window.getComputedStyle(view).display;
+      if (computed !== "none") {
+        view.dataset.prevProdEditActive = "true";
+      }
+      view.style.setProperty("display", "none", "important");
+    });
+
+    editView.style.removeProperty("display");
+    editView.style.setProperty("display", "flex", "important");
+    editView.style.setProperty("flex-direction", "column", "important");
+  }
+
+  function returnToCampaignEditView() {
+    hideProdEditView();
+
+    const listView = pe$("camp-list-view");
+    const detailView = pe$("camp-detail-view");
+    const formView = pe$("camp-form-view");
+
+    if (listView) {
+      listView.style.setProperty("display", "none", "important");
+    }
+
+    if (formView && (formView.dataset.prevProdEditActive === "true" || formView.querySelector(".prod-item-card"))) {
+      if (detailView) detailView.style.setProperty("display", "none", "important");
+      formView.style.removeProperty("display");
+      formView.style.setProperty("display", "block", "important");
+      formView.dataset.prevProdEditActive = "false";
+      if (typeof renderCampaignProducts === "function") renderCampaignProducts();
+      return;
+    }
+
+    if (detailView && (detailView.dataset.prevProdEditActive === "true" || detailView.querySelector(".prod-item-card"))) {
+      if (formView) formView.style.setProperty("display", "none", "important");
+      detailView.style.removeProperty("display");
+      detailView.style.setProperty("display", "block", "important");
+      detailView.dataset.prevProdEditActive = "false";
+      if (typeof renderCampaignProducts === "function") renderCampaignProducts();
+      return;
+    }
+
+    if (typeof window.showView === "function") {
+      window.showView("list");
+    }
+  }
+
+  function syncPeStockUI() {
+    const unlimited = Boolean(pe$("pe-unlimited-stock")?.checked);
+    if (pe$("pe-unlimited-help")) pe$("pe-unlimited-help").style.display = unlimited ? "block" : "none";
+    if (pe$("pe-stock-wrap")) pe$("pe-stock-wrap").style.display = unlimited ? "none" : "block";
+    if (pe$("pe-stock-unlimited-box")) pe$("pe-stock-unlimited-box").style.display = unlimited ? "block" : "none";
+  }
+
+  function updatePeDiscountSummary() {
+    const first = peDraft.discounts[0] || { minQty: 2, unitPrice: "" };
+    const priceNum = Number(first.unitPrice) || 0;
+    if (pe$("pe-qty-discount-summary")) {
+      pe$("pe-qty-discount-summary").textContent = `(${first.minQty || 2}개 이상 ${priceNum.toLocaleString()}원)`;
+    }
+  }
+
+  function renderPePromoRows() {
+    const box = pe$("pe-promo-list");
+    if (!box) return;
+    if (!peDraft.promos.length) peDraft.promos = [""];
+
+    box.innerHTML = peDraft.promos.map((text, idx) => `
+      <div class="cpr-dynamic-row" data-pe-promo-idx="${idx}">
+        ${peDraft.promos.length > 1 ? `<button type="button" class="cpr-remove-x" data-pe-rm-promo="${idx}">✕</button>` : ""}
+        <input type="text" class="camp-input cpr-promo-input" data-pe-promo-field="${idx}" value="${String(text || "").replace(/"/g, "&quot;")}" placeholder="상품 문구 입력 또는 아래에서 추천 문구 선택" />
+        <div class="cpr-inline-tools">
+          <button type="button" class="btn-outline-blue" data-pe-rec-promo="${idx}">추천 문구 ▾</button>
+        </div>
+      </div>
+    `).join("");
+
+    box.querySelectorAll("[data-pe-promo-field]").forEach((inp) => {
+      inp.oninput = () => {
+        peDraft.promos[Number(inp.dataset.pePromoField)] = inp.value;
+      };
+    });
+
+    box.querySelectorAll("[data-pe-rm-promo]").forEach((btn) => {
+      btn.onclick = () => {
+        peDraft.promos.splice(Number(btn.dataset.peRmPromo), 1);
+        renderPePromoRows();
+      };
+    });
+
+    box.querySelectorAll("[data-pe-rec-promo]").forEach((btn) => {
+      btn.onclick = () => {
+        const i = Number(btn.dataset.peRecPromo);
+        peDraft.promos[i] = PE_RECOMMENDED_PROMOS[i % PE_RECOMMENDED_PROMOS.length];
+        renderPePromoRows();
+        peToast("추천 문구가 입력되었습니다.");
+      };
+    });
+  }
+
+  function renderPeDiscountRows() {
+    const box = pe$("pe-discount-list");
+    if (!box) return;
+    if (!peDraft.discounts.length) peDraft.discounts = [{ minQty: 2, unitPrice: "" }];
+    updatePeDiscountSummary();
+
+    box.innerHTML = peDraft.discounts.map((row, idx) => `
+      <div class="cpr-dynamic-row" data-pe-disc-idx="${idx}">
+        ${peDraft.discounts.length > 1 ? `<button type="button" class="cpr-remove-x" data-pe-rm-disc="${idx}">✕</button>` : ""}
+        <div class="cpr-two-col" style="margin-top:0;">
+          <div>
+            <span class="cpr-mini-label">수량기준 *</span>
+            <input type="number" class="camp-input" min="2" data-pe-disc-qty="${idx}" value="${row.minQty ?? 2}" placeholder="2" />
+          </div>
+          <div>
+            <span class="cpr-mini-label">개당 판매가 *</span>
+            <input type="number" class="camp-input" min="0" data-pe-disc-price="${idx}" value="${row.unitPrice ?? ""}" placeholder="개당 판매가 *" />
+          </div>
+        </div>
+      </div>
+    `).join("");
+
+    box.querySelectorAll("[data-pe-disc-qty]").forEach((inp) => {
+      inp.oninput = () => {
+        peDraft.discounts[Number(inp.dataset.peDiscQty)].minQty = Math.max(2, Number(inp.value) || 2);
+        updatePeDiscountSummary();
+      };
+    });
+
+    box.querySelectorAll("[data-pe-disc-price]").forEach((inp) => {
+      inp.oninput = () => {
+        peDraft.discounts[Number(inp.dataset.peDiscPrice)].unitPrice = inp.value;
+        updatePeDiscountSummary();
+      };
+    });
+
+    box.querySelectorAll("[data-pe-rm-disc]").forEach((btn) => {
+      btn.onclick = () => {
+        peDraft.discounts.splice(Number(btn.dataset.peRmDisc), 1);
+        renderPeDiscountRows();
+      };
+    });
+  }
+
+  function renderPeOptionRows() {
+    const box = pe$("pe-option-list");
+    if (!box) return;
+    if (!peDraft.options.length) peDraft.options = [{ label: "", priceAdj: "-", stock: "" }];
+
+    box.innerHTML = peDraft.options.map((opt, idx) => `
+      <div class="cpr-dynamic-row" data-pe-opt-idx="${idx}">
+        ${peDraft.options.length > 1 ? `<button type="button" class="cpr-remove-x" data-pe-rm-opt="${idx}">✕</button>` : ""}
+        <div>
+          <span class="cpr-mini-label">옵션값(15자 이내) *</span>
+          <input type="text" class="camp-input" maxlength="15" data-pe-opt-label="${idx}" value="${String(opt.label || "").replace(/"/g, "&quot;")}" placeholder="옵션값(15자 이내) *" />
+        </div>
+        <div class="cpr-two-col">
+          <div>
+            <span class="cpr-mini-label">가격조정</span>
+            <input type="text" class="camp-input" data-pe-opt-adj="${idx}" value="${opt.priceAdj ?? "-"}" placeholder="-" />
+          </div>
+          <div>
+            <span class="cpr-mini-label">판매재고 *</span>
+            <input type="number" class="camp-input" min="0" data-pe-opt-stock="${idx}" value="${opt.stock ?? ""}" placeholder="판매재고 *" />
+          </div>
+        </div>
+      </div>
+    `).join("");
+
+    box.querySelectorAll("[data-pe-opt-label]").forEach((inp) => {
+      inp.oninput = () => {
+        peDraft.options[Number(inp.dataset.peOptLabel)].label = inp.value.slice(0, 15);
+      };
+    });
+
+    box.querySelectorAll("[data-pe-opt-adj]").forEach((inp) => {
+      inp.oninput = () => {
+        peDraft.options[Number(inp.dataset.peOptAdj)].priceAdj = inp.value;
+      };
+    });
+
+    box.querySelectorAll("[data-pe-opt-stock]").forEach((inp) => {
+      inp.oninput = () => {
+        peDraft.options[Number(inp.dataset.peOptStock)].stock = inp.value;
+      };
+    });
+
+    box.querySelectorAll("[data-pe-rm-opt]").forEach((btn) => {
+      btn.onclick = () => {
+        peDraft.options.splice(Number(btn.dataset.peRmOpt), 1);
+        renderPeOptionRows();
+      };
+    });
+  }
+
+  function renderPeColorPalette() {
+    const pal = pe$("pe-color-palette");
+    if (!pal) return;
+    pal.innerHTML = PE_PALETTE.map((hex) => `
+      <button type="button" class="cpr-swatch" style="background:${hex};" data-pe-hex="${hex}" title="${hex}"></button>
+    `).join("");
+
+    pal.querySelectorAll("[data-pe-hex]").forEach((btn) => {
+      btn.onclick = () => {
+        const hex = btn.dataset.peHex;
+        const editor = pe$("pe-detail-editor");
+        if (editor) {
+          editor.focus();
+          document.execCommand("foreColor", false, hex);
+        }
+        if (pe$("pe-ed-color-indicator")) pe$("pe-ed-color-indicator").style.borderBottomColor = hex;
+        pal.style.display = "none";
+      };
+    });
+  }
+
+  function openPeConfirmModal({ title, messageHtml, confirmText, confirmBg, confirmColor, onConfirm }) {
+    const old = document.getElementById("cpe-action-confirm-modal");
+    if (old) old.remove();
+
+    const backdrop = document.createElement("div");
+    backdrop.id = "cpe-action-confirm-modal";
+    backdrop.style.cssText =
+      "position:fixed;inset:0;z-index:999999;background:rgba(20,18,16,0.52);" +
+      "display:flex;align-items:center;justify-content:center;padding:18px;";
+
+    backdrop.innerHTML = `
+      <div role="dialog" aria-modal="true" style="
+        width:100%;max-width:390px;background:#fffdf9;border:1px solid #e6dfd1;
+        border-radius:18px;padding:20px 20px 18px;box-shadow:0 20px 50px rgba(20,18,16,0.24);
+        font-family:'Pretendard','Noto Sans KR',sans-serif;
+      ">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;">
+          <strong style="font-size:17px;font-weight:800;color:#171513;letter-spacing:-0.02em;">${title}</strong>
+          <button type="button" id="cpe-m-close-x" aria-label="닫기" style="
+            border:none;background:transparent;font-size:20px;line-height:1;
+            color:#8f887d;cursor:pointer;padding:2px 6px;
+          ">✕</button>
+        </div>
+        <p style="margin:6px 0 24px;text-align:center;font-size:15px;font-weight:500;color:#2c2722;line-height:1.55;">
+          ${messageHtml}
+        </p>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <button type="button" id="cpe-m-cancel" style="
+            height:46px;border-radius:12px;border:1px solid #dfd6c5;
+            background:#f5f2eb;color:#4a443c;font-size:14.5px;font-weight:700;cursor:pointer;
+          ">취소</button>
+          <button type="button" id="cpe-m-confirm" style="
+            height:46px;border-radius:12px;border:none;
+            background:${confirmBg};color:${confirmColor};font-size:14.5px;font-weight:800;cursor:pointer;
+          ">${confirmText}</button>
+        </div>
+      </div>
+    `;
+
+    const closeModal = () => backdrop.remove();
+    backdrop.addEventListener("click", (ev) => {
+      if (ev.target === backdrop) closeModal();
+    });
+    backdrop.querySelector("#cpe-m-close-x").onclick = closeModal;
+    backdrop.querySelector("#cpe-m-cancel").onclick = closeModal;
+    backdrop.querySelector("#cpe-m-confirm").onclick = async () => {
+      closeModal();
+      if (typeof onConfirm === "function") await onConfirm();
+    };
+
+    document.body.appendChild(backdrop);
+  }
+
+  function enhanceProductEditToolbar(camp, prod) {
+    const toolbarHost = pe$("pe-enhanced-toolbar");
+    if (!toolbarHost || !prod) return;
+
+    const isHidden = Boolean(prod.hidden);
+    const isSoldOut = Boolean(prod.soldOut);
+    const campList = getCampaignsArray();
+    const targetCampId = String((camp && (camp.id || camp.campaignId)) || window.editingProductContext.campaignId || "");
+    const targetProdId = String((prod && (prod.id || prod.productId)) || window.editingProductContext.productId || "");
+    const shareUrl = `${window.location.origin}/?campaign=${encodeURIComponent(targetCampId)}&product=${encodeURIComponent(targetProdId)}`;
+
+    toolbarHost.innerHTML = `
+      <div class="pe-top-header">
+        <div>
+          <span class="pe-top-kicker">CAMPAIGN PRODUCT STUDIO</span>
+          <h2 class="pe-top-title">행사상품 수정</h2>
+        </div>
+        <button type="button" id="pe-top-back-btn" class="pe-back-btn">목록으로</button>
+      </div>
+
+      <div class="pe-utility-bar">
+        <button type="button" id="pe-act-share" class="pe-util-btn">공유</button>
+        <button type="button" id="pe-act-copy-link" class="pe-util-btn">링크 복사</button>
+        <button type="button" id="pe-act-change-camp" class="pe-util-btn">행사 변경</button>
+      </div>
+
+      <div class="pe-state-bar">
+        <button type="button" id="pe-act-delete-prod" class="pe-delete-btn">삭제</button>
+        <button type="button" id="pe-act-toggle-soldout" class="pe-state-btn ${isSoldOut ? "is-active-dark" : ""}">
+          ${isSoldOut ? "품절 해제" : "품절"}
+        </button>
+        <button type="button" id="pe-act-toggle-hide" class="pe-state-btn ${isHidden ? "is-active-amber" : ""}">
+          ${isHidden ? "노출하기" : "숨김/노출"}
+        </button>
+      </div>
+    `;
+
+    const backBtn = toolbarHost.querySelector("#pe-top-back-btn");
+    if (backBtn) {
+      backBtn.onclick = () => {
+        returnToCampaignEditView();
+        window.scrollTo({ top: 0, behavior: "smooth" });
       };
     }
 
-    editingProductContext = {
-      campaignId: camp?.id ?? camp?.campaignId ?? campaignId,
-      productId: prod.id ?? prod.productId ?? prod.prodId ?? productId
+    const shareBtn = toolbarHost.querySelector("#pe-act-share");
+    if (shareBtn) {
+      shareBtn.onclick = async () => {
+        if (navigator.share) {
+          try {
+            await navigator.share({
+              title: prod.name || "행사상품",
+              text: `${prod.name || "행사상품"} (${Number(prod.price || 0).toLocaleString()}원)`,
+              url: shareUrl
+            });
+            return;
+          } catch (_) {}
+        }
+        peCopy(`${prod.name || "행사상품"}\n${shareUrl}`, "상품 공유 정보가 복사되었습니다.");
+      };
+    }
+
+    const copyBtn = toolbarHost.querySelector("#pe-act-copy-link");
+    if (copyBtn) {
+      copyBtn.onclick = () => peCopy(shareUrl, "상품 링크가 복사되었습니다.");
+    }
+
+    const changeCampBtn = toolbarHost.querySelector("#pe-act-change-camp");
+    if (changeCampBtn) {
+      changeCampBtn.onclick = async () => {
+        if (!campList.length) {
+          peToast("변경할 다른 행사가 없습니다.");
+          return;
+        }
+        const choices = campList.map((c, i) => `${i + 1}. ${c.name} (${c.pickupDate || ""})`).join("\n");
+        const picked = window.prompt(`이동할 행사 번호를 입력하세요:\n${choices}`, "1");
+        const idx = Number(picked) - 1;
+        const nextCamp = campList[idx];
+        if (!nextCamp) return;
+
+        const nextCampId = String(nextCamp.id || nextCamp.campaignId);
+        if (nextCampId === targetCampId) {
+          peToast("이미 해당 행사에 포함된 상품입니다.");
+          return;
+        }
+
+        if (camp && Array.isArray(camp.products)) {
+          camp.products = camp.products.filter((p) => String(p.id || p.productId) !== targetProdId);
+        }
+        const movedProd = { ...prod, campaignId: nextCampId };
+        nextCamp.products = nextCamp.products || [];
+        nextCamp.products.unshift(movedProd);
+        window.editingProductContext.campaignId = nextCampId;
+
+        if (typeof syncProductToSheet === "function") {
+          await syncProductToSheet(nextCampId, movedProd);
+        }
+        peToast(`'${nextCamp.name}' 행사로 상품을 이동했습니다.`);
+        if (typeof renderCampaignProducts === "function") renderCampaignProducts();
+        returnToCampaignEditView();
+      };
+    }
+
+    const hideBtn = toolbarHost.querySelector("#pe-act-toggle-hide");
+    if (hideBtn) {
+      hideBtn.onclick = async () => {
+        prod.hidden = !Boolean(prod.hidden);
+        if (typeof syncProductToSheet === "function") {
+          await syncProductToSheet(targetCampId, prod);
+        }
+        peToast(prod.hidden ? "고객 화면에서 숨김 처리했습니다." : "고객 화면에 다시 노출합니다.");
+        enhanceProductEditToolbar(camp, prod);
+        if (typeof renderCampaignProducts === "function") renderCampaignProducts();
+      };
+    }
+
+    const soldOutBtn = toolbarHost.querySelector("#pe-act-toggle-soldout");
+    if (soldOutBtn) {
+      soldOutBtn.onclick = async () => {
+        prod.soldOut = !Boolean(prod.soldOut);
+        if (pe$("pe-stock-status-hint")) {
+          pe$("pe-stock-status-hint").textContent = prod.soldOut
+            ? `현재 품절 상태입니다. (판매 ${prod.sold || 0}개)`
+            : `입력한 판매 가능 수량 내에서 주문을 받습니다. (판매 ${prod.sold || 0}개 · 잔여 ${Math.max(0, Number(prod.stock || 0) - Number(prod.sold || 0))}개)`;
+        }
+        if (typeof syncProductToSheet === "function") {
+          await syncProductToSheet(targetCampId, prod);
+        }
+        peToast(prod.soldOut ? "품절 처리되었습니다." : "품절이 해제되었습니다.");
+        enhanceProductEditToolbar(camp, prod);
+        if (typeof renderCampaignProducts === "function") renderCampaignProducts();
+      };
+    }
+
+    const delBtn = toolbarHost.querySelector("#pe-act-delete-prod");
+    if (delBtn) {
+      delBtn.onclick = () => {
+        openPeConfirmModal({
+          title: "상품 삭제",
+          messageHtml: "정말 삭제하시겠습니까?",
+          confirmText: "삭제",
+          confirmBg: "#ff0055",
+          confirmColor: "#ffffff",
+          onConfirm: async () => {
+            if (camp && Array.isArray(camp.products)) {
+              camp.products = camp.products.filter((p) => String(p.id || p.productId) !== targetProdId);
+            }
+            if (typeof deleteProductFromSheet === "function") {
+              await deleteProductFromSheet(targetCampId, targetProdId);
+            }
+            peToast("상품이 삭제되었습니다.");
+            returnToCampaignEditView();
+          }
+        });
+      };
+    }
+  }
+
+  function populatePeForm(camp, prod) {
+    const campName = String(camp?.name || "").trim();
+    if (pe$("pe-page-title")) {
+      pe$("pe-page-title").textContent = prod.name ? `행사상품 수정 · ${prod.name}` : "행사상품 수정";
+    }
+    if (pe$("pe-campaign-sub")) {
+      pe$("pe-campaign-sub").textContent = campName ? `행사: ${campName}` : "";
+    }
+
+    peDraft = {
+      image: prod.image || DEFAULT_PE_IMG,
+      pitch: prod.pitch || "",
+      promos: Array.isArray(prod.promos) && prod.promos.length ? [...prod.promos] : [""],
+      discounts: Array.isArray(prod.quantityDiscounts) && prod.quantityDiscounts.length
+        ? prod.quantityDiscounts.map((d) => ({ minQty: d.minQty ?? 2, unitPrice: d.unitPrice ?? "" }))
+        : [{ minQty: 2, unitPrice: "" }],
+      options: Array.isArray(prod.optionDetails) && prod.optionDetails.length
+        ? prod.optionDetails.map((o) => ({
+            label: o.label ?? o.name ?? "",
+            priceAdj: o.priceAdj ?? "-",
+            stock: o.stock ?? ""
+          }))
+        : (Array.isArray(prod.options) && prod.options.length
+            ? prod.options.map((lbl) => ({ label: String(lbl), priceAdj: "-", stock: prod.stock ?? "" }))
+            : [{ label: "", priceAdj: "-", stock: "" }])
     };
 
-    document.querySelectorAll("#view-campaigns .camp-subview, #campaigns-module .camp-subview").forEach((el) => {
-      el.style.setProperty("display", "none", "important");
+    if (pe$("pe-image-preview")) {
+      pe$("pe-image-preview").src = peDraft.image || DEFAULT_PE_IMG;
+      pe$("pe-image-preview").style.display = "block";
+    }
+    if (pe$("pe-image-file")) pe$("pe-image-file").value = "";
+
+    const catSelect = pe$("pe-category");
+    if (catSelect) {
+      const catVal = prod.category || "오늘공구";
+      if (!Array.from(catSelect.options).some((opt) => opt.value === catVal)) {
+        const optEl = document.createElement("option");
+        optEl.value = catVal;
+        optEl.textContent = catVal;
+        catSelect.appendChild(optEl);
+      }
+      catSelect.value = catVal;
+    }
+
+    if (pe$("pe-name")) pe$("pe-name").value = prod.name || "";
+    if (pe$("pe-price")) pe$("pe-price").value = Number(prod.price || 0);
+    if (pe$("pe-unlimited-stock")) pe$("pe-unlimited-stock").checked = Boolean(prod.unlimitedStock);
+    if (pe$("pe-stock")) pe$("pe-stock").value = Number(prod.stock || 0);
+    if (pe$("pe-stock-status-hint")) {
+      const remain = Math.max(0, Number(prod.stock || 0) - Number(prod.sold || 0));
+      pe$("pe-stock-status-hint").textContent =
+        `입력한 판매 가능 수량 내에서 주문을 받습니다. (판매 ${Number(prod.sold || 0)}개 · 잔여 ${remain}개${prod.soldOut ? " · 품절" : ""})`;
+    }
+    syncPeStockUI();
+
+    if (pe$("pe-tax-type")) pe$("pe-tax-type").value = prod.taxType || "TAXABLE";
+
+    const hasPromos = Array.isArray(prod.promos) && prod.promos.filter(Boolean).length > 0;
+    if (pe$("pe-promo-enabled")) pe$("pe-promo-enabled").checked = hasPromos;
+    if (pe$("btn-pe-promo-add")) pe$("btn-pe-promo-add").style.display = hasPromos ? "inline-flex" : "none";
+    if (pe$("pe-promo-body")) pe$("pe-promo-body").style.display = hasPromos ? "block" : "none";
+    renderPePromoRows();
+
+    const hasDiscounts = Array.isArray(prod.quantityDiscounts) && prod.quantityDiscounts.length > 0;
+    if (pe$("pe-qty-discount-enabled")) pe$("pe-qty-discount-enabled").checked = hasDiscounts;
+    if (pe$("btn-pe-discount-add")) pe$("btn-pe-discount-add").style.display = hasDiscounts ? "inline-flex" : "none";
+    if (pe$("pe-qty-discount-summary")) pe$("pe-qty-discount-summary").style.display = hasDiscounts ? "inline" : "none";
+    if (pe$("pe-discount-body")) pe$("pe-discount-body").style.display = hasDiscounts ? "block" : "none";
+    renderPeDiscountRows();
+
+    const hasOptions = (Array.isArray(prod.optionDetails) && prod.optionDetails.length > 0) ||
+      (Array.isArray(prod.options) && prod.options.length > 0);
+    if (pe$("pe-option-enabled")) pe$("pe-option-enabled").checked = hasOptions;
+    if (pe$("btn-pe-option-add")) pe$("btn-pe-option-add").style.display = hasOptions ? "inline-flex" : "none";
+    if (pe$("pe-option-body")) pe$("pe-option-body").style.display = hasOptions ? "block" : "none";
+    renderPeOptionRows();
+
+    const hasMaxQty = prod.maxOrderQty !== null && prod.maxOrderQty !== undefined && prod.maxOrderQty !== "";
+    if (pe$("pe-max-qty-enabled")) pe$("pe-max-qty-enabled").checked = hasMaxQty;
+    if (pe$("pe-max-qty-body")) pe$("pe-max-qty-body").style.display = hasMaxQty ? "block" : "none";
+    if (pe$("pe-max-qty")) pe$("pe-max-qty").value = hasMaxQty ? Number(prod.maxOrderQty) : "";
+
+    const hasMemo = Boolean(String(prod.memo || "").trim());
+    if (pe$("pe-memo-enabled")) pe$("pe-memo-enabled").checked = hasMemo;
+    if (pe$("pe-memo-body")) pe$("pe-memo-body").style.display = hasMemo ? "block" : "none";
+    if (pe$("pe-memo")) pe$("pe-memo").value = prod.memo || "";
+
+    if (pe$("pe-detail-editor")) {
+      pe$("pe-detail-editor").innerHTML = prod.detailHtml || "<p><br /></p>";
+      pe$("pe-detail-editor").style.fontSize = pe$("pe-ed-size")?.value || "12px";
+    }
+  }
+
+  async function savePeChanges() {
+    const { campaignId, productId } = window.editingProductContext || {};
+    const { camp, prod } = resolveCampAndProd(campaignId, productId);
+    if (!prod) {
+      peToast("수정할 상품 정보를 찾지 못했습니다.");
+      return;
+    }
+
+    const name = (pe$("pe-name")?.value || "").trim();
+    const price = Number(pe$("pe-price")?.value || 0);
+    const unlimitedStock = Boolean(pe$("pe-unlimited-stock")?.checked);
+    const rawStock = Math.max(0, Number(pe$("pe-stock")?.value || 0));
+
+    if (!name) {
+      peToast("상품명을 입력해 주세요.");
+      pe$("pe-name")?.focus();
+      return;
+    }
+    if (!price || price <= 0) {
+      peToast("가격을 입력해 주세요.");
+      pe$("pe-price")?.focus();
+      return;
+    }
+    if (!unlimitedStock && pe$("pe-stock")?.value === "") {
+      peToast("판매재고를 입력하거나 재고 제한 없음을 선택해 주세요.");
+      pe$("pe-stock")?.focus();
+      return;
+    }
+
+    const saveBtn = pe$("btn-pe-save");
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = "저장 중...";
+    }
+
+    try {
+      const stock = unlimitedStock ? 9999 : rawStock;
+      const promos = pe$("pe-promo-enabled")?.checked
+        ? peDraft.promos.map((s) => String(s || "").trim()).filter(Boolean)
+        : [];
+      const quantityDiscounts = pe$("pe-qty-discount-enabled")?.checked
+        ? peDraft.discounts
+            .filter((d) => Number(d.minQty) >= 2 && Number(d.unitPrice) > 0)
+            .map((d) => ({ minQty: Number(d.minQty), unitPrice: Number(d.unitPrice) }))
+        : [];
+      const optionDetails = pe$("pe-option-enabled")?.checked
+        ? peDraft.options
+            .filter((o) => String(o.label || "").trim())
+            .map((o) => ({
+              label: String(o.label).trim(),
+              priceAdj: String(o.priceAdj ?? "-").trim() || "-",
+              stock: Math.max(0, Number(o.stock) || 0)
+            }))
+        : [];
+
+      const maxOrderQty = pe$("pe-max-qty-enabled")?.checked
+        ? Math.max(1, Number(pe$("pe-max-qty")?.value || 0))
+        : null;
+      const memo = pe$("pe-memo-enabled")?.checked
+        ? (pe$("pe-memo")?.value || "").trim()
+        : "";
+      const detailHtml = pe$("pe-detail-editor")?.innerHTML || "";
+      const soldCount = Number(prod.sold || 0);
+      const nextSoldOut = Boolean(prod.soldOut) || (!unlimitedStock && Math.max(0, stock - soldCount) <= 0);
+
+      prod.name = name;
+      prod.category = pe$("pe-category")?.value || "오늘공구";
+      prod.price = price;
+      prod.unlimitedStock = unlimitedStock;
+      prod.stock = stock;
+      prod.soldOut = nextSoldOut;
+      prod.taxType = pe$("pe-tax-type")?.value || "TAXABLE";
+      prod.image = peDraft.image || prod.image || DEFAULT_PE_IMG;
+      prod.options = optionDetails.map((o) => o.label);
+      prod.optionDetails = optionDetails;
+      prod.quantityDiscounts = quantityDiscounts;
+      prod.promos = promos;
+      prod.maxOrderQty = maxOrderQty;
+      prod.memo = memo;
+      prod.pitch = peDraft.pitch || promos[0] || prod.pitch || "";
+      prod.detailHtml = detailHtml;
+
+      const targetCampId = String((camp && (camp.id || camp.campaignId)) || campaignId || prod.campaignId || "");
+      if (typeof syncProductToSheet === "function" && targetCampId) {
+        await syncProductToSheet(targetCampId, prod);
+      }
+
+      peToast("행사상품이 수정되었습니다.");
+      returnToCampaignEditView();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } finally {
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = "수정 저장";
+      }
+    }
+  }
+
+  window.openCampaignProductEdit = function (campaignId, productId) {
+    const { camp, prod } = resolveCampAndProd(campaignId, productId);
+    if (!prod) {
+      console.warn("상품 정보를 찾지 못했습니다:", { campaignId, productId });
+      return;
+    }
+
+    isOpeningProdEdit = true;
+    window.editingProductContext = {
+      campaignId: String((camp && (camp.id || camp.campaignId)) || campaignId || prod.campaignId || ""),
+      productId: String(prod.id ?? prod.productId ?? prod.prodId ?? productId)
+    };
+
+    showOnlyProdEditView();
+    populatePeForm(camp, prod);
+    enhanceProductEditToolbar(camp, prod);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+
+    setTimeout(() => {
+      isOpeningProdEdit = false;
+    }, 60);
+  };
+
+  window.closeCampaignProductEditView = function () {
+    returnToCampaignEditView();
+  };
+
+  function bindPeEvents() {
+    renderPeColorPalette();
+
+    pe$("pe-unlimited-stock")?.addEventListener("change", syncPeStockUI);
+
+    pe$("pe-image-file")?.addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const rawUrl = ev.target && ev.target.result ? String(ev.target.result) : "";
+        if (!rawUrl) return;
+        const img = new Image();
+        img.onload = () => {
+          const maxSide = 700;
+          let { width, height } = img;
+          if (width > maxSide || height > maxSide) {
+            if (width >= height) {
+              height = Math.max(1, Math.round((height * maxSide) / width));
+              width = maxSide;
+            } else {
+              width = Math.max(1, Math.round((width * maxSide) / height));
+              height = maxSide;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          canvas.getContext("2d").drawImage(img, 0, 0, width, height);
+          const compressed = canvas.toDataURL("image/jpeg", 0.8);
+          peDraft.image = compressed;
+          if (pe$("pe-image-preview")) pe$("pe-image-preview").src = compressed;
+          peToast("상품 이미지가 변경되었습니다.");
+        };
+        img.onerror = () => {
+          peDraft.image = rawUrl;
+          if (pe$("pe-image-preview")) pe$("pe-image-preview").src = rawUrl;
+          peToast("상품 이미지가 변경되었습니다.");
+        };
+        img.src = rawUrl;
+      };
+      reader.readAsDataURL(file);
     });
 
-    const editView = document.getElementById("camp-prod-edit-view");
-    if (!editView) return;
-    editView.style.setProperty("display", "flex", "important");
+    pe$("btn-pe-open-pitch-modal")?.addEventListener("click", () => {
+      if (pe$("cpr-pitch-text")) pe$("cpr-pitch-text").value = peDraft.pitch || "";
+      if (pe$("cpr-pitch-select")) pe$("cpr-pitch-select").value = "";
+      if (pe$("btn-cpr-pitch-generate")) pe$("btn-cpr-pitch-generate").disabled = true;
+      if (pe$("cpr-pitch-modal")) pe$("cpr-pitch-modal").style.display = "flex";
+    });
 
-    const setVal = (id, val) => {
-      const el = document.getElementById(id);
-      if (el) el.value = val ?? "";
-    };
-    const setChk = (id, checked) => {
-      const el = document.getElementById(id);
-      if (el) el.checked = Boolean(checked);
-    };
+    pe$("btn-pe-download-img")?.addEventListener("click", () => {
+      const src = peDraft.image || pe$("pe-image-preview")?.getAttribute("src") || "";
+      if (!src || src.startsWith("https://placehold.co")) {
+        peToast("다운로드할 상품 이미지가 없습니다.");
+        return;
+      }
+      const safeName = (pe$("pe-name")?.value || "product-image")
+        .trim()
+        .replace(/[\\/:*?"<>|]+/g, "_");
+      const link = document.createElement("a");
+      link.href = src;
+      link.download = `${safeName}.png`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      peToast("이미지를 다운로드합니다.");
+    });
 
-    const imgEl = document.getElementById("pe-image-preview");
-    if (imgEl) imgEl.src = prod.image || (typeof DEFAULT_IMG !== "undefined" ? DEFAULT_IMG : "");
+    pe$("btn-cpr-pitch-save")?.addEventListener("click", () => {
+      const editView = pe$("camp-prod-edit-view");
+      if (editView && window.getComputedStyle(editView).display !== "none") {
+        peDraft.pitch = (pe$("cpr-pitch-text")?.value || "").trim();
+      }
+    }, true);
 
-    setVal("pe-category", prod.category || "오늘공구");
-    setVal("pe-name", prod.name || "");
-    setVal("pe-price", Number(prod.price || 0));
-    setChk("pe-unlimited-stock", Boolean(prod.unlimitedStock));
-    setVal("pe-stock", Number(prod.stock || 0));
-    setVal("pe-tax-type", prod.taxType || "TAXABLE");
+    pe$("pe-promo-enabled")?.addEventListener("change", () => {
+      const onOff = Boolean(pe$("pe-promo-enabled")?.checked);
+      if (pe$("btn-pe-promo-add")) pe$("btn-pe-promo-add").style.display = onOff ? "inline-flex" : "none";
+      if (pe$("pe-promo-body")) pe$("pe-promo-body").style.display = onOff ? "block" : "none";
+      if (onOff) renderPePromoRows();
+    });
 
-    setChk("pe-open-schedule", Boolean(prod.openAt));
-    setChk("pe-use-pitch", Boolean(prod.pitch));
-    setChk("pe-use-qty-discount", Array.isArray(prod.quantityDiscounts) && prod.quantityDiscounts.length > 0);
-    setChk("pe-use-options", Array.isArray(prod.optionDetails) && prod.optionDetails.length > 0);
-    setChk("pe-use-max-qty", prod.maxOrderQty != null && prod.maxOrderQty !== "");
-    setChk("pe-use-memo", Boolean(prod.memo));
+    pe$("btn-pe-promo-add")?.addEventListener("click", () => {
+      peDraft.promos.push("");
+      renderPePromoRows();
+    });
 
-    const editorEl = document.getElementById("pe-detail-editor");
-    if (editorEl) editorEl.innerHTML = prod.detailHtml || "";
+    pe$("pe-qty-discount-enabled")?.addEventListener("change", () => {
+      const onOff = Boolean(pe$("pe-qty-discount-enabled")?.checked);
+      if (pe$("btn-pe-discount-add")) pe$("btn-pe-discount-add").style.display = onOff ? "inline-flex" : "none";
+      if (pe$("pe-qty-discount-summary")) pe$("pe-qty-discount-summary").style.display = onOff ? "inline" : "none";
+      if (pe$("pe-discount-body")) pe$("pe-discount-body").style.display = onOff ? "block" : "none";
+      if (onOff) renderPeDiscountRows();
+    });
 
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    pe$("btn-pe-discount-add")?.addEventListener("click", () => {
+      const last = peDraft.discounts[peDraft.discounts.length - 1];
+      const nextQty = last ? (Number(last.minQty) || 2) + 1 : 2;
+      peDraft.discounts.push({ minQty: nextQty, unitPrice: "" });
+      renderPeDiscountRows();
+    });
+
+    pe$("pe-option-enabled")?.addEventListener("change", () => {
+      const onOff = Boolean(pe$("pe-option-enabled")?.checked);
+      if (pe$("btn-pe-option-add")) pe$("btn-pe-option-add").style.display = onOff ? "inline-flex" : "none";
+      if (pe$("pe-option-body")) pe$("pe-option-body").style.display = onOff ? "block" : "none";
+      if (onOff) renderPeOptionRows();
+    });
+
+    pe$("btn-pe-option-add")?.addEventListener("click", () => {
+      peDraft.options.push({ label: "", priceAdj: "-", stock: "" });
+      renderPeOptionRows();
+    });
+
+    pe$("pe-max-qty-enabled")?.addEventListener("change", () => {
+      if (pe$("pe-max-qty-body")) {
+        pe$("pe-max-qty-body").style.display = pe$("pe-max-qty-enabled")?.checked ? "block" : "none";
+      }
+    });
+
+    pe$("pe-memo-enabled")?.addEventListener("change", () => {
+      if (pe$("pe-memo-body")) {
+        pe$("pe-memo-body").style.display = pe$("pe-memo-enabled")?.checked ? "block" : "none";
+      }
+    });
+
+    pe$("pe-ed-size")?.addEventListener("change", () => {
+      if (pe$("pe-detail-editor")) {
+        pe$("pe-detail-editor").style.fontSize = pe$("pe-ed-size")?.value || "12px";
+      }
+    });
+
+    pe$("btn-pe-ed-color")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (pe$("pe-align-menu")) pe$("pe-align-menu").style.display = "none";
+      const pal = pe$("pe-color-palette");
+      if (pal) pal.style.display = pal.style.display === "none" ? "grid" : "none";
+    });
+
+    pe$("btn-pe-ed-bold")?.addEventListener("click", () => {
+      const editor = pe$("pe-detail-editor");
+      if (editor) {
+        editor.focus();
+        document.execCommand("bold", false, null);
+      }
+    });
+
+    pe$("btn-pe-ed-list")?.addEventListener("click", () => {
+      const editor = pe$("pe-detail-editor");
+      if (editor) {
+        editor.focus();
+        document.execCommand("insertUnorderedList", false, null);
+      }
+    });
+
+    pe$("btn-pe-ed-align")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (pe$("pe-color-palette")) pe$("pe-color-palette").style.display = "none";
+      const menu = pe$("pe-align-menu");
+      if (menu) menu.style.display = menu.style.display === "none" ? "flex" : "none";
+    });
+
+    document.querySelectorAll("#pe-align-menu [data-align]").forEach((btn) => {
+      btn.onclick = () => {
+        const editor = pe$("pe-detail-editor");
+        if (editor) {
+          editor.focus();
+          document.execCommand(btn.dataset.align, false, null);
+        }
+        if (pe$("pe-align-menu")) pe$("pe-align-menu").style.display = "none";
+      };
+    });
+
+    pe$("pe-ed-img-file")?.addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      const editor = pe$("pe-detail-editor");
+      if (!file || !editor) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        editor.focus();
+        document.execCommand("insertImage", false, ev.target.result);
+      };
+      reader.readAsDataURL(file);
+    });
+
+    pe$("btn-pe-save")?.addEventListener("click", savePeChanges);
+
+    document.addEventListener("click", (e) => {
+      const target = e.target;
+      if (!target || typeof target.closest !== "function") return;
+
+      if (!target.closest("#btn-pe-ed-color") && !target.closest("#pe-color-palette")) {
+        if (pe$("pe-color-palette")) pe$("pe-color-palette").style.display = "none";
+      }
+      if (!target.closest("#btn-pe-ed-align") && !target.closest("#pe-align-menu")) {
+        if (pe$("pe-align-menu")) pe$("pe-align-menu").style.display = "none";
+      }
+
+      if (target.closest("#btn-prod-edit-back, [data-back-to-prod-list]")) {
+        e.preventDefault();
+        e.stopPropagation();
+        returnToCampaignEditView();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+
+      const prodCardTrigger = target.closest("[data-open-prod-edit], .prod-item-card");
+      if (
+        prodCardTrigger &&
+        !target.closest("#camp-prod-edit-view") &&
+        !target.closest("button, input, select, label, a")
+      ) {
+        const prodId =
+          prodCardTrigger.getAttribute("data-open-prod-edit") ||
+          prodCardTrigger.getAttribute("data-prod-id") ||
+          prodCardTrigger.querySelector("[data-open-prod-edit]")?.getAttribute("data-open-prod-edit");
+
+        if (prodId && typeof window.openCampaignProductEdit === "function") {
+          e.preventDefault();
+          e.stopPropagation();
+          const campId =
+            prodCardTrigger.getAttribute("data-camp-id") ||
+            (typeof getEditingCampaign === "function" ? getEditingCampaign()?.id : null) ||
+            window.editingProductContext?.campaignId ||
+            null;
+          window.openCampaignProductEdit(campId, prodId);
+        }
+        return;
+      }
+
+      const isInsideModalOrPopup =
+        target.closest("#cpe-action-confirm-modal") ||
+        target.closest("#cpr-pitch-modal") ||
+        target.closest("#camp-dialog-modal") ||
+        target.closest("#quick-edit-modal") ||
+        target.closest("#prod-register-modal") ||
+        target.closest("#prod-add-modal") ||
+        target.closest(".camp-modal-backdrop");
+
+      if (!isOpeningProdEdit && !isInsideModalOrPopup && !target.closest("#camp-prod-edit-view")) {
+        setTimeout(() => {
+          if (!isOpeningProdEdit) {
+            hideProdEditView();
+          }
+        }, 0);
+      }
+    }, true);
   }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => {
+      bindPeEvents();
+      hideProdEditView();
+    });
+  } else {
+    bindPeEvents();
+    hideProdEditView();
+  }
+})();
 
 function enhanceProductEditToolbar(camp, prod) {
     const editView = document.getElementById("camp-prod-edit-view");
