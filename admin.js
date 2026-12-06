@@ -2974,23 +2974,37 @@ window.addEventListener('pageshow', restoreAdminTopbar);
 
   function updateDashboardLiveClock() {
     const textNow = formatLiveDateTime(new Date());
-    const liveBadge =
-      document.getElementById("pe-live-clock-badge") ||
-      document.querySelector(".live-pill, .realtime-badge, [class*='live-badge'], [class*='realtime']");
 
-    if (liveBadge) {
-      liveBadge.id = "pe-live-clock-badge";
-      liveBadge.textContent = textNow;
-      return;
+    const heroTop = document.querySelector(".d-hero-top");
+    if (heroTop) {
+      heroTop.style.setProperty("display", "flex", "important");
+      heroTop.style.setProperty("align-items", "center", "important");
+      heroTop.style.setProperty("justify-content", "flex-start", "important");
+      heroTop.style.setProperty("gap", "8px", "important");
     }
 
-    // 대시보드 상단 다크 요약 카드에서 "실시간"이 포함된 배지 요소를 찾아 교체
-    const allEls = document.querySelectorAll("span, div, button, small");
-    for (const el of allEls) {
-      if (el.children.length === 0 && /실시간/.test(el.textContent || "")) {
-        el.id = "pe-live-clock-badge";
-        el.textContent = textNow;
-        return;
+    const heroTitle = document.querySelector(".d-hero-title");
+    if (heroTitle) {
+      heroTitle.textContent = "";
+      heroTitle.style.setProperty("display", "none", "important");
+    }
+
+    const guideBtn = document.getElementById("btnGuide") || document.querySelector(".d-guide-btn");
+    if (guideBtn) {
+      guideBtn.style.setProperty("display", "none", "important");
+    }
+
+    const liveChip =
+      document.getElementById("pe-live-clock-badge") ||
+      document.querySelector(".d-live-chip");
+
+    if (liveChip) {
+      liveChip.id = "pe-live-clock-badge";
+      liveChip.textContent = textNow;
+      liveChip.style.setProperty("display", "inline-flex", "important");
+      liveChip.style.setProperty("align-items", "center", "important");
+      if (heroTop && liveChip.parentElement !== heroTop) {
+        heroTop.prepend(liveChip);
       }
     }
   }
