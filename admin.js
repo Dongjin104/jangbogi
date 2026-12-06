@@ -2898,83 +2898,6 @@ window.addEventListener('pageshow', restoreAdminTopbar);
   function updateDashboardLiveClock() {
     const textNow = formatLiveDateTime(new Date());
 
-    // 카드 안 '장보기좋은날 동천점' 문구 제거 및 '도움말' 버튼 숨김/제거
-    document.querySelectorAll("button").forEach((btn) => {
-      if ((btn.textContent || "").trim() === "도움말" && !btn.closest("#pe-template-studio")) {
-        btn.style.setProperty("display", "none", "important");
-      }
-    });
-
-    document.querySelectorAll("h1, h2, h3, h4, span, div, strong").forEach((el) => {
-      if (el.children.length === 0 && (el.textContent || "").trim() === "장보기좋은날 동천점") {
-        if (!el.closest("header")) {
-          el.textContent = "";
-          el.style.setProperty("display", "none", "important");
-        }
-      }
-    });
-
-    let clockEl = document.getElementById("pe-live-clock-badge");
-    if (!clockEl) {
-      const targetSlot =
-        document.querySelector(".live-pill, .realtime-badge, [class*='live-badge'], [class*='realtime']") ||
-        Array.from(document.querySelectorAll("span, div, button, small")).find(
-          (el) => el.children.length === 0 && /실시간/.test(el.textContent || "")
-        );
-
-      if (targetSlot) {
-        clockEl = targetSlot;
-        clockEl.id = "pe-live-clock-badge";
-        const parentRow = clockEl.parentElement;
-        if (parentRow) {
-          parentRow.style.setProperty("justify-content", "flex-start", "important");
-          parentRow.style.setProperty("gap", "8px", "important");
-          parentRow.prepend(clockEl);
-        }
-      }
-    }
-
-    if (clockEl) {
-      clockEl.textContent = textNow;
-      clockEl.style.setProperty("display", "inline-flex", "important");
-      clockEl.style.setProperty("align-items", "center", "important");
-    }
-  }
-
-  function pinTopbarAndBrand() {
-    const header = document.querySelector("header.admin-topbar") || document.querySelector("header");
-    if (header) {
-      header.style.setProperty("position", "sticky", "important");
-      header.style.setProperty("top", "0px", "important");
-      header.style.setProperty("z-index", "30", "important");
-      header.style.setProperty("display", "flex", "important");
-      header.style.setProperty("visibility", "visible", "important");
-      header.style.setProperty("opacity", "1", "important");
-
-      const titleCandidate = header.querySelector(
-        ".topbar-title, .brand-title, .header-title, h1, h2, a, span, strong"
-      );
-      if (titleCandidate && titleCandidate.textContent.trim() !== HEADER_TITLE) {
-        const hasOnlyTextOrSmallBadge =
-          titleCandidate.children.length === 0 ||
-          titleCandidate.textContent.includes("우리동네") ||
-          titleCandidate.textContent.includes("파트너");
-        if (hasOnlyTextOrSmallBadge) {
-          titleCandidate.textContent = HEADER_TITLE;
-        }
-      }
-    }
-
-    const page = document.getElementById("pe-template-studio");
-    if (page && header) {
-      const h = Math.max(52, Math.round(header.getBoundingClientRect().height || 56));
-      page.style.setProperty("top", `${h}px`, "important");
-    }
-  }
-
-  function updateDashboardLiveClock() {
-    const textNow = formatLiveDateTime(new Date());
-
     const heroTop = document.querySelector(".d-hero-top");
     if (heroTop) {
       heroTop.style.setProperty("display", "flex", "important");
@@ -3006,6 +2929,37 @@ window.addEventListener('pageshow', restoreAdminTopbar);
       if (heroTop && liveChip.parentElement !== heroTop) {
         heroTop.prepend(liveChip);
       }
+    }
+  }
+
+  function pinTopbarAndBrand() {
+    const header = document.querySelector("header.admin-topbar") || document.querySelector("header");
+    if (header) {
+      header.style.setProperty("position", "sticky", "important");
+      header.style.setProperty("top", "0px", "important");
+      header.style.setProperty("z-index", "30", "important");
+      header.style.setProperty("display", "flex", "important");
+      header.style.setProperty("visibility", "visible", "important");
+      header.style.setProperty("opacity", "1", "important");
+
+      const titleCandidate = header.querySelector(
+        ".topbar-title, .brand-title, .header-title, h1, h2, a, span, strong"
+      );
+      if (titleCandidate && titleCandidate.textContent.trim() !== HEADER_TITLE) {
+        const hasOnlyTextOrSmallBadge =
+          titleCandidate.children.length === 0 ||
+          titleCandidate.textContent.includes("우리동네") ||
+          titleCandidate.textContent.includes("파트너");
+        if (hasOnlyTextOrSmallBadge) {
+          titleCandidate.textContent = HEADER_TITLE;
+        }
+      }
+    }
+
+    const page = document.getElementById("pe-template-studio");
+    if (page && header) {
+      const h = Math.max(52, Math.round(header.getBoundingClientRect().height || 56));
+      page.style.setProperty("top", `${h}px`, "important");
     }
   }
 
