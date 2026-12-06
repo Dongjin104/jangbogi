@@ -12,7 +12,6 @@ const AdminLiveOrders = (() => {
     lastOrderIds: new Set(),
     hasInitializedOrderBaseline: false,
     lastUpdatedText: '',
-    lastRenderSignature: '',
     timerId: null,
     refreshing: false,
     initialized: false,
@@ -353,15 +352,7 @@ const AdminLiveOrders = (() => {
     return view;
   }
 
-  function buildRenderSignature(list, unconfirmedCount) {
-    const orderPart = list
-      .map((o) => `${o.orderId || o.id || ''}:${o.status || ''}:${o.totalPrice || o.amount || 0}`)
-      .join('|');
-    const confPart = Array.from(state.confirmedSet).sort().join(',');
-    return `${list.length}#${unconfirmedCount}#${state.soundEnabled ? 1 : 0}#${state.infoOpen ? 1 : 0}#${confPart}#${orderPart}`;
-  }
-
-  function render(force = false) {
+  function render() {
     ensureLiveFonts();
     const view = ensureContainer();
     const list = getRecentOrders();
@@ -388,16 +379,6 @@ const AdminLiveOrders = (() => {
       state.hasInitializedOrderBaseline = true;
     }
 
-    const nextSig = buildRenderSignature(list, unconfirmed.length);
-    if (!force && state.lastRenderSignature === nextSig && view.firstElementChild) {
-      const clockSpan = view.querySelector('[data-live-clock-text]');
-      if (clockSpan && clockSpan.textContent !== state.lastUpdatedText) {
-        clockSpan.textContent = state.lastUpdatedText;
-      }
-      return;
-    }
-    state.lastRenderSignature = nextSig;
-
     const hasUnconf = unconfirmed.length > 0;
 
     view.innerHTML = `
@@ -412,7 +393,7 @@ const AdminLiveOrders = (() => {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
               <span style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:rgba(228,183,117,0.16);color:#e4b775;font-size:11px;font-weight:700;">● 15s</span>
-              <span data-live-clock-text style="font-size:11px;color:#a89b8c;">${state.lastUpdatedText}</span>
+              <span style="font-size:11px;color:#a89b8c;">${state.lastUpdatedText}</span>
             </div>
           </div>
 
@@ -522,13 +503,13 @@ const AdminLiveOrders = (() => {
 
     view.querySelector('#btnLiveInfoToggle')?.addEventListener('click', () => {
       state.infoOpen = !state.infoOpen;
-      render(true);
+      render();
     });
 
     view.querySelector('#liveSoundToggle')?.addEventListener('change', (e) => {
       state.soundEnabled = Boolean(e.target.checked);
       saveSoundPref();
-      render(true);
+      render();
     });
 
     view.querySelector('#btnLiveSoundTest')?.addEventListener('click', () => {
@@ -546,7 +527,7 @@ const AdminLiveOrders = (() => {
       targetIds.forEach((id) => state.confirmedSet.add(id));
       saveConfirmedToLocal();
       state.lastUpdatedText = formatNowTime();
-      render(true);
+      render();
       await persistConfirmedToSheet(targetIds);
       if (typeof UI !== 'undefined' && UI.toast) {
         UI.toast(`${targetIds.length}건의 주문을 확인 처리했습니다.`, 'success');
@@ -559,14 +540,8 @@ const AdminLiveOrders = (() => {
       loadConfirmedFromLocal();
       loadSoundPref();
       startAutoRefresh();
-      state.initialized = true;
-      if (Array.isArray(orders) && orders.length) {
-        state.orders = orders;
-        state.lastUpdatedText = formatNowTime();
-      }
-      render();
       refreshOrdersSilent();
-      return;
+      state.initialized = true;
     }
     if (Array.isArray(orders) && orders.length) {
       state.orders = orders;

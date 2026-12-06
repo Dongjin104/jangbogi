@@ -392,99 +392,34 @@ window.AdminDashboard = (() => {
     return document.body;
   }
 
-  let isDashboardDirtyWhileHidden = false;
-
-  function getActiveViewName() {
-    try {
-      if (typeof currentActiveAdminView !== 'undefined' && currentActiveAdminView) {
-        return String(currentActiveAdminView).replace(/^#/, '').trim();
-      }
-    } catch (e) {}
-
-    try {
-      const hashName = String(location.hash || '').replace(/^#/, '').trim();
-      if (hashName) return hashName;
-    } catch (e) {}
-
-    try {
-      const activeSection = document.querySelector('.admin-view-section.active, [data-view].active');
-      if (activeSection) {
-        const id = String(activeSection.id || '').replace(/^view-/, '').trim();
-        if (id) return id;
-      }
-    } catch (e) {}
-
-    return 'dashboard';
-  }
-
-  function isDashboardViewActive() {
-    const activeView = getActiveViewName();
-    if (activeView && activeView !== 'dashboard') return false;
-
-    const viewDash = document.getElementById('view-dashboard');
-    if (viewDash) {
-      if (viewDash.classList.contains('hidden')) return false;
-      const styleDisp = viewDash.style && viewDash.style.display;
-      if (styleDisp === 'none') return false;
-    }
-    return true;
-  }
-
   function ensureDashboardContainer() {
     let container = document.getElementById('view-dashboard');
     const host = findContentHost();
-    const isActive = isDashboardViewActive();
 
     if (!container) {
-      if (!host) return null;
       container = document.createElement('section');
       container.id = 'view-dashboard';
-      container.className = isActive ? 'admin-view-section dash-active' : 'admin-view-section hidden';
-      if (!isActive) {
-        container.style.setProperty('display', 'none', 'important');
-      }
+      container.className = 'admin-view-section dash-active';
       host.prepend(container);
-      return container;
-    }
-
-    if (!isActive) {
-      if (!container.classList.contains('hidden')) {
-        container.classList.add('hidden');
-      }
-      if (container.classList.contains('dash-active')) {
-        container.classList.remove('dash-active');
-      }
-      if (container.style.getPropertyValue('display') !== 'none') {
-        container.style.setProperty('display', 'none', 'important');
-      }
-      return container;
-    }
-
-    if (host && container.parentElement !== host) {
+    } else if (host && container.parentElement !== host) {
       host.prepend(container);
     }
 
-    if (container.classList.contains('hidden')) {
-      container.classList.remove('hidden');
+    let anc = container.parentElement;
+    while (anc && anc !== document.body && anc !== document.documentElement) {
+      anc.classList.remove('hidden');
+      const st = window.getComputedStyle(anc);
+      if (st.display === 'none') anc.style.setProperty('display', 'block', 'important');
+      anc = anc.parentElement;
     }
-    if (!container.classList.contains('dash-active')) {
-      container.classList.add('dash-active');
-    }
 
-    const desiredStyles = {
-      display: 'block',
-      visibility: 'visible',
-      opacity: '1',
-      width: '100%',
-      'min-height': '600px'
-    };
-
-    Object.entries(desiredStyles).forEach(([prop, val]) => {
-      if (container.style.getPropertyValue(prop) !== val) {
-        container.style.setProperty(prop, val, 'important');
-      }
-    });
-
+    container.classList.remove('hidden');
+    container.classList.add('dash-active');
+    container.style.setProperty('display', 'block', 'important');
+    container.style.setProperty('visibility', 'visible', 'important');
+    container.style.setProperty('opacity', '1', 'important');
+    container.style.setProperty('width', '100%', 'important');
+    container.style.setProperty('min-height', '600px', 'important');
     return container;
   }
 
@@ -3378,17 +3313,13 @@ window.AdminDashboard = (() => {
       });
 
       container.querySelectorAll('[data-dash-nav]').forEach((btn) => {
-  if (btn.hasAttribute('data-d2-tab')) return;
-  if (btn.dataset.dashNavBound === '1') return;
-  btn.dataset.dashNavBound = '1';
-  btn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const target = btn.dataset.dashNav;
-    if (target && typeof switchMenu === 'function') {
-      switchMenu(target);
-    }
-  });
-});
+        if (btn.hasAttribute('data-d2-tab')) return;
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const target = btn.dataset.dashNav;
+          if (target && typeof switchMenu === 'function') switchMenu(target);
+        });
+      });
 
       container.querySelectorAll('[data-copy-url]').forEach((btn) => {
         btn.addEventListener('click', async (e) => {
@@ -3428,10 +3359,6 @@ window.AdminDashboard = (() => {
       (Date.now() - lastTypingAt < 2500)
     );
     if (isTypingInQuickBox) return;
-    if (!isDashboardViewActive() && !lookupState.isOpen) {
-      isDashboardDirtyWhileHidden = true;
-      return;
-    }
     render();
   }
 
