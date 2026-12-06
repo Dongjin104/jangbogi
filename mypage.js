@@ -246,6 +246,47 @@ function buildReceiptKakaoText(order) {
   ].join('\n');
 }
 
+const KAKAO_CUSTOM_TEMPLATE_ID = 139602; // 카카오 개발자 콘솔에서 만든 템플릿 숫자 ID로 교체
+
+function getTodayKeyKst() {
+  const now = new Date();
+  const kst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
+  return kst.toISOString().slice(0, 10);
+}
+
+function isCustomFallbackActiveToday() {
+  try {
+    const savedDate = localStorage.getItem('kakao_custom_fallback_date');
+    return savedDate === getTodayKeyKst();
+  } catch (e) {
+    return false;
+  }
+}
+
+function setCustomFallbackActiveToday() {
+  try {
+    localStorage.setItem('kakao_custom_fallback_date', getTodayKeyKst());
+  } catch (e) {}
+}
+
+function clearCustomFallbackToday() {
+  try {
+    localStorage.removeItem('kakao_custom_fallback_date');
+  } catch (e) {}
+}
+
+function sendReceiptAsTextFallback(shareText, mypageUrl) {
+  Kakao.Share.sendDefault({
+    objectType: 'text',
+    text: shareText,
+    link: {
+      mobileWebUrl: mypageUrl,
+      webUrl: mypageUrl
+    },
+    buttonTitle: '내 주문내역 확인하기'
+  });
+}
+
 async function handleShareReceiptToKakao(orderId) {
   const lockKey = `share:${orderId}`;
   if (mypageFilterState.busyActions.has(lockKey)) return;
@@ -262,42 +303,45 @@ async function handleShareReceiptToKakao(orderId) {
     const thumbUrl = `${window.location.origin}/public/jangbogi-thumb.png`;
     const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
 
-    const itemSummaryLines = (order.items || []).map((item) => {
-      const itemCanceled = item.itemStatus === '취소됨' || order.status === '전체취소';
-      const optText = item.optionName ? ` (${item.optionName})` : '';
-      return `• ${item.productTitle}${optText} ${item.qty}개${itemCanceled ? ' [취소]' : ''}`;
-    });
-
-    const compactDesc = [
-      `${customerName}님 · ${deliveryLabel} · ${order.status || '접수'}`,
-      `수령: ${pickupText}`,
-      ...itemSummaryLines,
-      `합계: ${formatWon(order.totalPrice)}`
-    ].join('\n');
+    const itemSummaryText = (order.items || [])
+      .map((item) => {
+        const itemCanceled = item.itemStatus === '취소됨' || order.status === '전체취소';
+        const optText = item.optionName ? ` (${item.optionName})` : '';
+        return `- ${item.productTitle}${optText}, ${item.qty}개${itemCanceled ? ' (취소됨)' : ''}`;
+      })
+      .join('\n');
 
     if (isMobile && window.Kakao && Kakao.isInitialized() && Kakao.Share) {
+      const useCustom =
+        !isCustomFallbackActiveToday() &&
+        typeof Kakao.Share.sendCustom === 'function' &&
+        Number(KAKAO_CUSTOM_TEMPLATE_ID) > 0;
+
+      if (useCustom) {
+        try {
+          Kakao.Share.sendCustom({
+            templateId: Number(KAKAO_CUSTOM_TEMPLATE_ID),
+            templateArgs: {
+              STORE_NAME: RECEIPT_STORE_INFO.storeName || '장보기좋은날 동천점',
+              CUSTOMER_NAME: customerName,
+              PICKUP_TEXT: pickupText,
+              DELIVERY_LABEL: deliveryLabel,
+              STATUS: order.status || '접수',
+              ITEMS_TEXT: itemSummaryText,
+              TOTAL_PRICE: formatWon(order.totalPrice),
+              FULL_RECEIPT_TEXT: shareText,
+              THUMB_URL: thumbUrl,
+              MYPAGE_URL: mypageUrl
+            }
+          });
+          return;
+        } catch (err) {
+          setCustomFallbackActiveToday();
+        }
+      }
+
       try {
-        Kakao.Share.sendDefault({
-          objectType: 'feed',
-          content: {
-            title: `${RECEIPT_STORE_INFO.storeName} 주문서`,
-            description: compactDesc,
-            imageUrl: thumbUrl,
-            link: {
-              mobileWebUrl: mypageUrl,
-              webUrl: mypageUrl
-            }
-          },
-          buttons: [
-            {
-              title: '주문내역 보기',
-              link: {
-                mobileWebUrl: mypageUrl,
-                webUrl: mypageUrl
-              }
-            }
-          ]
-        });
+        sendReceiptAsTextFallback(shareText, mypageUrl);
         return;
       } catch (err) {}
     }
