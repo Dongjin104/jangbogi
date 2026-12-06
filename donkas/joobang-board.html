@@ -428,6 +428,7 @@
             color: var(--text-main);
             font-size: 14px;
             outline: none;
+            -webkit-text-security: disc;
         }
 
         .admin-key-input:focus {
@@ -493,8 +494,9 @@
             <p id="admin-key-desc" style="font-size: 13px; color: var(--text-sub); margin-top: 8px; line-height: 1.45;">
                 최초 1회 입력하면 이 브라우저에 저장됩니다.
             </p>
-            <input type="password" id="admin-key-input" class="admin-key-input" placeholder="관리자 키 입력"
-                autocomplete="off" onkeydown="if(event.key==='Enter') submitAdminKey()">
+            <input type="text" id="admin-key-input" class="admin-key-input" placeholder="관리자 키 입력" autocomplete="off"
+                autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true"
+                onkeydown="if(event.key==='Enter') submitAdminKey()">
             <div id="admin-key-err" class="admin-key-err"></div>
             <button type="button" class="admin-key-submit" onclick="submitAdminKey()">확인 및 저장</button>
         </div>
