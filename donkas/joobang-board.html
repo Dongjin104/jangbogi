@@ -419,17 +419,17 @@
         }
 
         .admin-key-input {
-            width: 100%;
-            padding: 11px 12px;
-            margin: 14px 0 10px;
-            border-radius: 8px;
-            border: 1px solid var(--border-color);
-            background: var(--surface-sub);
-            color: var(--text-main);
-            font-size: 14px;
-            outline: none;
-            -webkit-text-security: disc;
-        }
+        width: 100%;
+        padding: 11px 12px;
+        margin: 14px 0 10px;
+        border-radius: 8px;
+        border: 1px solid var(--border-color);
+        background: var(--surface-sub);
+        color: var(--text-main);
+        font-size: 14px;
+        outline: none;
+        -webkit-text-security: disc;
+    }
 
         .admin-key-input:focus {
             border-color: var(--accent-gold);
@@ -495,8 +495,8 @@
                 최초 1회 입력하면 이 브라우저에 저장됩니다.
             </p>
             <input type="text" id="admin-key-input" class="admin-key-input" placeholder="관리자 키 입력" autocomplete="off"
-                autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true"
-                onkeydown="if(event.key==='Enter') submitAdminKey()">
+            autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true"
+            data-np-autofill="false" onkeydown="if(event.key==='Enter') submitAdminKey()">
             <div id="admin-key-err" class="admin-key-err"></div>
             <button type="button" class="admin-key-submit" onclick="submitAdminKey()">확인 및 저장</button>
         </div>
@@ -1009,24 +1009,6 @@
                 }
             });
         }
-        (function watchAdminKeyInput() {
-            const input = document.getElementById("admin-key-input");
-            if (!input) return;
-            const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
-            if (!desc || !desc.set) return;
-            Object.defineProperty(input, "value", {
-                configurable: true,
-                get: function () {
-                    return desc.get.call(this);
-                },
-                set: function (val) {
-                    if (this.value && !val) {
-                        console.warn("[ADMIN KEY CLEARED]", new Error().stack);
-                    }
-                    return desc.set.call(this, val);
-                }
-            });
-        })();
 
         if (!getSavedAdminKey()) {
             openAdminKeyModal("최초 1회 관리자 키를 입력하면 저장됩니다.");
