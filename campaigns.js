@@ -3320,6 +3320,7 @@ function enhanceProductEditToolbar(camp, prod) {
 
         const toast = getCpeToast();
         const { camp, prod, campId, prodId } = resolveCurrentCampAndProd();
+        const currentPeName = (document.getElementById("pe-name")?.value || prod?.name || "").trim();
 
         showCpeConfirmModal({
           title: "상품 삭제",
@@ -3328,16 +3329,60 @@ function enhanceProductEditToolbar(camp, prod) {
           confirmBg: "#ff0055",
           confirmColor: "#ffffff",
           onConfirm: async () => {
-            if (camp && Array.isArray(camp.products) && prodId) {
-              camp.products = camp.products.filter(
-                (p) => String(p.id ?? p.productId ?? p.prodId ?? "") !== prodId
-              );
+            const campList =
+              (typeof campaigns !== "undefined" && Array.isArray(campaigns) && campaigns) ||
+              (Array.isArray(window.campaigns) && window.campaigns) ||
+              [];
+
+            campList.forEach((c) => {
+              if (!Array.isArray(c.products)) return;
+              c.products = c.products.filter((p) => {
+                const pid = String(p.id ?? p.productId ?? p.prodId ?? "");
+                const pname = String(p.name || "").trim();
+                if (prodId && pid === prodId) return false;
+                if (!prodId && currentPeName && pname === currentPeName) return false;
+                return true;
+              });
+            });
+
+            if (camp && Array.isArray(camp.products)) {
+              camp.products = camp.products.filter((p) => {
+                const pid = String(p.id ?? p.productId ?? p.prodId ?? "");
+                const pname = String(p.name || "").trim();
+                if (prodId && pid === prodId) return false;
+                if (!prodId && currentPeName && pname === currentPeName) return false;
+                return true;
+              });
             }
-            if (typeof deleteProductFromSheet === "function" && prodId) {
-              await deleteProductFromSheet(campId, prodId);
+
+            if (typeof deleteProductFromSheet === "function" && (prodId || prod?.id)) {
+              await deleteProductFromSheet(campId || prod?.campaignId || "", prodId || String(prod.id));
             }
+
+            // 화면 카드 DOM에서도 확실히 제거
+            const cardContainer = document.getElementById("camp-product-cards");
+            if (cardContainer) {
+              cardContainer.querySelectorAll(".prod-item-card").forEach((card) => {
+                const cid = String(card.getAttribute("data-prod-id") || "");
+                const cname = (card.querySelector(".prod-title-line strong")?.textContent || "").trim();
+                if ((prodId && cid === prodId) || (currentPeName && cname === currentPeName)) {
+                  card.remove();
+                }
+              });
+
+              const leftCards = cardContainer.querySelectorAll(".prod-item-card").length;
+              const countEl = document.getElementById("camp-products-count");
+              if (countEl) {
+                countEl.textContent = `행사상품 ${leftCards}개`;
+              }
+              if (leftCards === 0) {
+                cardContainer.innerHTML = `<div class="subview-card" style="text-align:center;color:#6b7280;margin-top:12px;">등록된 행사상품이 없습니다. 상단 '등록' 또는 '추가' 버튼으로 상품을 넣어주세요.</div>`;
+              }
+            }
+
             refreshProdListAndCards(prodId, { deleted: true });
             toast("상품이 삭제되었습니다.");
+
             const backBtn =
               document.getElementById("btn-prod-edit-back") ||
               document.getElementById("pe-top-back-btn") ||
