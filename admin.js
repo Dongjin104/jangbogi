@@ -1376,60 +1376,16 @@ async function openAdminModule(key, htmlFile, cssFile, jsFile, initFn) {
   });
 
   if (typeof AdminLiveOrders !== 'undefined' && !AdminLiveOrders.__unifiedGuard) {
-      ['init', 'render', 'setOrders'].forEach((method) => {
-        if (typeof AdminLiveOrders[method] === 'function') {
-          const orig = AdminLiveOrders[method].bind(AdminLiveOrders);
-          AdminLiveOrders[method] = function (...args) {
-            return orig(...args);
-          };
-        }
-      });
-      AdminLiveOrders.__unifiedGuard = true;
-    }
-  })();
-
-  (function fixRealtimeBrowserBack() {
-    if (window.__realtimeBackFixed) return;
-    window.__realtimeBackFixed = true;
-
-    function ensureRealtimeHistoryEntry() {
-      const curHash = window.location.hash.replace(/^#/, '');
-      if (curHash !== 'realtime') {
-        const stack = window.__adminNavHistory || ['dashboard'];
-        if (stack[stack.length - 1] !== 'realtime') {
-          stack.push('realtime');
-        }
-        history.pushState({ adminMenu: 'realtime' }, '', '#realtime');
+    ['init', 'render', 'setOrders'].forEach((method) => {
+      if (typeof AdminLiveOrders[method] === 'function') {
+        const orig = AdminLiveOrders[method].bind(AdminLiveOrders);
+        AdminLiveOrders[method] = function (...args) {
+          return orig(...args);
+        };
       }
-      if (typeof currentActiveAdminView !== 'undefined') {
-        currentActiveAdminView = 'realtime';
-      }
-      if (typeof saveActiveAdminView === 'function') {
-        saveActiveAdminView('realtime');
-      }
-    }
-
-    document.addEventListener(
-      'click',
-      (e) => {
-        const trigger = e.target.closest(
-          '[data-menu="realtime"], [data-dash-nav="realtime"], #btn-realtime, #menu-realtime, .nav-realtime'
-        );
-        if (trigger) {
-          setTimeout(() => {
-            ensureRealtimeHistoryEntry();
-            if (typeof applyExclusiveAdminView === 'function') {
-              applyExclusiveAdminView('realtime');
-            }
-          }, 0);
-        }
-      },
-      true
-    );
-  })();
-
-  setTimeout(syncLiveOrdersHistoryIfVisible, 300);
-  setTimeout(syncLiveOrdersHistoryIfVisible, 1000);
+    });
+    AdminLiveOrders.__unifiedGuard = true;
+  }
 })();
 
 (function fixRealtimeBrowserBack() {
@@ -1470,24 +1426,6 @@ async function openAdminModule(key, htmlFile, cssFile, jsFile, initFn) {
     },
     true
   );
-
-  if (typeof AdminLiveOrders !== 'undefined' && !AdminLiveOrders.__historyHooked) {
-    ['init', 'render', 'setOrders'].forEach((fnName) => {
-      if (typeof AdminLiveOrders[fnName] === 'function') {
-        const orig = AdminLiveOrders[fnName].bind(AdminLiveOrders);
-        AdminLiveOrders[fnName] = function (...args) {
-          const result = orig(...args);
-          const realtimeEl = document.getElementById('view-realtime');
-          const isRealtimeVisible = realtimeEl && getComputedStyle(realtimeEl).display !== 'none';
-          if (isRealtimeVisible) {
-            ensureRealtimeHistoryEntry();
-          }
-          return result;
-        };
-      }
-    });
-    AdminLiveOrders.__historyHooked = true;
-  }
 })();
 
 const AdminProducts = (() => {
