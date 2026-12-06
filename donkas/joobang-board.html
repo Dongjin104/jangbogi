@@ -545,11 +545,9 @@
             if (errEl) errEl.textContent = errorText || "";
             if (modal) modal.style.display = "flex";
 
-            if (input && !isAlreadyOpen) {
-                input.value = errorText ? "" : getSavedAdminKey();
+            if (!isAlreadyOpen && input) {
+                input.value = getSavedAdminKey();
                 setTimeout(() => input.focus(), 50);
-            } else if (input && errorText) {
-                input.value = "";
             }
         }
 
@@ -557,7 +555,13 @@
             if (data && typeof data === "object" && data.result === "error") {
                 const msg = String(data.message || "");
                 if (msg.indexOf("인증") !== -1 || msg.toLowerCase().indexOf("auth") !== -1 || msg.toLowerCase().indexOf("key") !== -1) {
+                    const modal = document.getElementById("admin-key-modal");
+                    const isAlreadyOpen = modal && modal.style.display === "flex";
                     setSavedAdminKey("");
+                    if (!isAlreadyOpen) {
+                        const input = document.getElementById("admin-key-input");
+                        if (input) input.value = "";
+                    }
                     openAdminKeyModal("관리자 키가 없거나 일치하지 않습니다. 다시 입력하세요.", msg);
                     return true;
                 }
