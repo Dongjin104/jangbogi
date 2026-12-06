@@ -2926,8 +2926,8 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     }
   }
 
-  function updateDashboardLiveClock() {
-    const textNow = formatLiveDateTime(new Date());
+  function runDashboardMaintenance() {
+    pinTopbarAndBrand();
 
     document.querySelectorAll(".d2-title, .d2-hero-title, .d-hero-title").forEach((el) => {
       el.remove();
@@ -2938,14 +2938,18 @@ window.addEventListener('pageshow', restoreAdminTopbar);
         btn.remove();
       }
     });
+  }
+
+  function updateDashboardLiveClock() {
+    const textNow = formatLiveDateTime(new Date());
 
     const dateChip =
       document.getElementById("pe-live-clock-badge") ||
       document.querySelector(".d2-date-chip, .d2-live-chip, .d-live-chip");
 
     if (dateChip) {
-      dateChip.id = "pe-live-clock-badge";
-      dateChip.textContent = textNow;
+      if (dateChip.id !== "pe-live-clock-badge") dateChip.id = "pe-live-clock-badge";
+      if (dateChip.textContent !== textNow) dateChip.textContent = textNow;
       dateChip.style.setProperty("font-size", "13.5px", "important");
       dateChip.style.setProperty("font-weight", "700", "important");
       dateChip.style.setProperty("line-height", "1.25", "important");
@@ -2986,13 +2990,10 @@ window.addEventListener('pageshow', restoreAdminTopbar);
   }
 
   function startClockLoop() {
-    pinTopbarAndBrand();
+    runDashboardMaintenance();
     updateDashboardLiveClock();
     if (clockTimer) clearInterval(clockTimer);
-    clockTimer = setInterval(() => {
-      pinTopbarAndBrand();
-      updateDashboardLiveClock();
-    }, 1000);
+    clockTimer = setInterval(updateDashboardLiveClock, 1000);
   }
 
   function readCustomPromos() {
