@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>나의 주문내역 - 우리동네 공동구매</title>
   <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <style>
     .page-main {
       padding: 14px 16px 40px;
@@ -319,44 +320,162 @@
       white-space: nowrap;
       flex-shrink: 0;
     }
-    .detail-toggle-wrap {
-      margin-top: 10px;
+
+    /* 영수증 · 카톡보관 · 이미지저장 3버튼 */
+    .receipt-action-bar {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 7px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid #f0e6d2;
     }
-    .detail-toggle-link {
-      padding: 0;
-      border: none;
-      background: transparent;
-      color: var(--text-sub);
-      font-size: 13px;
-      font-weight: 700;
-      text-decoration: underline;
+    .receipt-action-btn {
+      min-height: 40px;
+      padding: 8px 6px;
+      border-radius: 10px;
+      border: 1.5px solid #dfd0b1;
+      background: var(--bg-soft);
+      color: var(--text-main);
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .receipt-action-btn:active {
+      background: #ece1cb;
+    }
+    .receipt-action-btn.is-primary {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+      color: var(--primary-dark);
+    }
+
+    /* 영수증 팝업 모달 (화면 아무 곳이나 터치하면 닫힘) */
+    .receipt-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 95;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      background: rgba(35, 31, 26, 0.62);
       cursor: pointer;
     }
-    .order-detail-panel {
-      margin-top: 12px;
-      padding: 12px 0;
-      border-top: 1px solid #f0e6d2;
-      border-bottom: 1px solid #f0e6d2;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      font-size: 13px;
-    }
-    .order-detail-row {
-      display: flex;
-      gap: 14px;
-      align-items: baseline;
-    }
-    .order-detail-label {
-      min-width: 58px;
-      color: var(--text-muted);
-      font-weight: 700;
-    }
-    .order-detail-val {
+    .receipt-sheet {
+      width: 100%;
+      max-width: 400px;
+      max-height: 88vh;
+      overflow-y: auto;
+      background: #fffdf9;
+      border: 1.5px solid #e2d1b0;
+      border-radius: 22px;
+      box-shadow: 0 18px 42px rgba(24, 18, 13, 0.28);
       color: var(--text-main);
-      font-weight: 700;
-      word-break: break-all;
+      cursor: pointer;
     }
+    .receipt-top-banner {
+      background: linear-gradient(135deg, #2b2218 0%, #754e14 100%);
+      color: #fff8eb;
+      padding: 18px 20px;
+    }
+    .receipt-top-tag {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(255, 248, 235, 0.18);
+      font-size: 11.5px;
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+    .receipt-top-title {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .receipt-content {
+      padding: 18px 20px 20px;
+      font-size: 14.5px;
+      line-height: 1.55;
+    }
+    .receipt-greeting {
+      margin: 0 0 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px dashed #dfd2b6;
+      color: var(--text-main);
+      font-weight: 600;
+    }
+    .receipt-group-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--primary-dark);
+      margin: 12px 0 6px;
+    }
+    .receipt-info-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 7px;
+      font-size: 14px;
+    }
+    .receipt-info-label {
+      color: var(--text-sub);
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .receipt-info-val {
+      color: var(--text-main);
+      font-weight: 800;
+      text-align: right;
+      word-break: break-word;
+    }
+    .receipt-items-box {
+      margin-top: 8px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+    }
+    .receipt-item-line {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 700;
+      padding: 4px 0;
+    }
+    .receipt-item-line.is-canceled {
+      text-decoration: line-through;
+      color: var(--text-muted);
+    }
+    .receipt-total-box {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed #d7c7a6;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--primary-dark);
+    }
+    .receipt-tap-guide {
+      margin-top: 16px;
+      padding-top: 12px;
+      border-top: 1px solid #efe6d5;
+      text-align: center;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
     .order-card-bottom {
       margin-top: 12px;
       display: flex;
@@ -491,7 +610,6 @@
       cursor: pointer;
       white-space: nowrap;
     }
-    /* 커스텀 주문 취소 확인 모달 */
     .cancel-confirm-card {
       align-self: center;
       max-width: 360px;
@@ -614,6 +732,67 @@
     <div id="myOrderList"></div>
     <nav id="orderPagination" class="mypage-pagination" aria-label="주문내역 페이지 이동"></nav>
   </main>
+
+  <!-- 모바일 영수증 모달 (영수증 또는 배경 아무 곳이나 터치하면 닫힘) -->
+  <div id="receiptPopupModal" class="receipt-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="receiptPopupTitle">
+    <div id="receiptCaptureBox" class="receipt-sheet">
+      <div class="receipt-top-banner">
+        <span id="receiptStatusTag" class="receipt-top-tag">주문접수 완료</span>
+        <h2 id="receiptPopupTitle" class="receipt-top-title">공동구매 주문 영수증</h2>
+      </div>
+      <div class="receipt-content">
+        <p id="receiptGreeting" class="receipt-greeting">
+          안녕하세요. 고객님.<br />
+          <strong>우리동네 공동구매</strong> 주문내역입니다.
+        </p>
+
+        <div class="receipt-group-title">※ 주문 및 픽업 안내</div>
+        <div class="receipt-info-line">
+          <span class="receipt-info-label">수령일</span>
+          <span id="rcptPickupDate" class="receipt-info-val">-</span>
+        </div>
+        <div class="receipt-info-line">
+          <span class="receipt-info-label">주문일시</span>
+          <span id="rcptOrderTime" class="receipt-info-val">-</span>
+        </div>
+        <div class="receipt-info-line">
+          <span class="receipt-info-label">주문유형</span>
+          <span id="rcptOrderType" class="receipt-info-val">픽업</span>
+        </div>
+        <div class="receipt-info-line">
+          <span class="receipt-info-label">결제유형</span>
+          <span id="rcptPaymentType" class="receipt-info-val">오프라인 결제</span>
+        </div>
+        <div class="receipt-info-line">
+          <span class="receipt-info-label">픽업장소</span>
+          <span id="rcptStoreAddress" class="receipt-info-val">우리동네 공동구매 매장</span>
+        </div>
+        <div class="receipt-info-line">
+          <span class="receipt-info-label">요청사항</span>
+          <span id="rcptMemo" class="receipt-info-val">-</span>
+        </div>
+
+        <div class="receipt-group-title">※ 주문 상품 내역</div>
+        <div class="receipt-items-box">
+          <div id="rcptItemsList"></div>
+          <div class="receipt-total-box">
+            <span id="rcptTotalQty">총 0개</span>
+            <span id="rcptTotalPrice">0원</span>
+          </div>
+        </div>
+
+        <div class="receipt-group-title">※ 매장 문의</div>
+        <div class="receipt-info-line" style="margin-bottom:0;">
+          <span class="receipt-info-label">문의처</span>
+          <span id="rcptStoreContact" class="receipt-info-val">우리동네 공동구매</span>
+        </div>
+
+        <div id="rcptTapGuide" class="receipt-tap-guide">
+          화면을 아무 곳이나 터치하면 닫힙니다
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- 나의 정보 모달 -->
   <div id="myInfoModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="myInfoModalTitle">

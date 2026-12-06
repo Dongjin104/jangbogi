@@ -2,6 +2,13 @@ const currentUser = Auth.requireLogin();
 const ORDERS_STORAGE_KEY = 'gonggu_orders';
 const MYPAGE_GAS_URL = 'https://script.google.com/macros/s/AKfycby1gbK-xkntABPX__yqfG7NmMC_S3s36MtrTkTCGaNWduZ0L0YL6AnXd-oYopg7lFLlnQ/exec';
 
+// 매장 영수증 표시 정보 (필요시 아래 문구만 수정하세요)
+const RECEIPT_STORE_INFO = {
+  storeName: '우리동네 공동구매',
+  storeAddress: '매장 방문 픽업',
+  storeContact: '우리동네 공동구매'
+};
+
 // 관리자에서 이 상태로 바꾸면 손님이 취소하지 못하도록 잠금
 const LOCKED_STATUSES = ['픽업완료', '전체취소'];
 const ORDERS_PER_PAGE = 5;
@@ -13,8 +20,7 @@ const mypageFilterState = {
   endDate: '',
   currentPage: 1,
   allOrdersCache: [],
-  productImageMap: {},
-  expandedOrders: {}
+  productImageMap: {}
 };
 
 const mypageEls = {
@@ -31,6 +37,21 @@ const mypageEls = {
   statusFilterTabs: document.getElementById('statusFilterTabs'),
   orderList: document.getElementById('myOrderList'),
   orderPagination: document.getElementById('orderPagination'),
+  receiptPopupModal: document.getElementById('receiptPopupModal'),
+  receiptCaptureBox: document.getElementById('receiptCaptureBox'),
+  receiptStatusTag: document.getElementById('receiptStatusTag'),
+  receiptGreeting: document.getElementById('receiptGreeting'),
+  rcptPickupDate: document.getElementById('rcptPickupDate'),
+  rcptOrderTime: document.getElementById('rcptOrderTime'),
+  rcptOrderType: document.getElementById('rcptOrderType'),
+  rcptPaymentType: document.getElementById('rcptPaymentType'),
+  rcptStoreAddress: document.getElementById('rcptStoreAddress'),
+  rcptMemo: document.getElementById('rcptMemo'),
+  rcptItemsList: document.getElementById('rcptItemsList'),
+  rcptTotalQty: document.getElementById('rcptTotalQty'),
+  rcptTotalPrice: document.getElementById('rcptTotalPrice'),
+  rcptStoreContact: document.getElementById('rcptStoreContact'),
+  rcptTapGuide: document.getElementById('rcptTapGuide'),
   myInfoModal: document.getElementById('myInfoModal'),
   btnCloseMyInfoTop: document.getElementById('btnCloseMyInfoTop'),
   btnCloseMyInfoBottom: document.getElementById('btnCloseMyInfoBottom'),
@@ -55,7 +76,7 @@ function formatWon(num) {
 }
 
 function formatOrderDate(isoStr) {
-  if (!isoStr) return '';
+  if (!isoStr) return '-';
   const d = new Date(isoStr);
   if (Number.isNaN(d.getTime())) return isoStr;
   const year = d.getFullYear();
@@ -99,6 +120,151 @@ function getLocalOrders() {
 
 function saveLocalOrders(orders) {
   localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(orders));
+}
+
+function findOrderById(orderId) {
+  return (mypageFilterState.allOrdersCache || []).find((o) => String(o.orderId) === String(orderId));
+}
+
+function getOrderSummaryMetrics(order) {
+  const isCanceled = order.status === '전체취소';
+  const activeQtySum = (order.items || []).reduce((sum, it) => {
+    if (it.itemStatus === '취소됨' || isCanceled) return sum;
+    return sum + Number(it.qty || 0);
+  }, 0);
+  const firstDateId = (order.items || []).find((it) => it.dateId)?.dateId || '';
+  const pickupText = formatPickupDateLabel(firstDateId);
+  const deliveryLabel = order.deliveryType === 'delivery' ? '배송' : '픽업';
+  return { isCanceled, activeQtySum, pickupText, deliveryLabel };
+}
+
+function populateReceiptModal(order) {
+  if (!order) return;
+  const { isCanceled, activeQtySum, pickupText, deliveryLabel } = getOrderSummaryMetrics(order);
+  const customerName = order.customerName || currentUser?.name || '고객';
+
+  if (mypageEls.receiptStatusTag) {
+    mypageEls.receiptStatusTag.textContent = order.status || '주문접수';
+  }
+  if (mypageEls.receiptGreeting) {
+    mypageEls.receiptGreeting.innerHTML = `안녕하세요. <strong>${customerName}</strong>님.<br /><strong>${RECEIPT_STORE_INFO.storeName}</strong> 주문내역입니다.`;
+  }
+  if (mypageEls.rcptPickupDate) mypageEls.rcptPickupDate.textContent = pickupText;
+  if (mypageEls.rcptOrderTime) mypageEls.rcptOrderTime.textContent = formatOrderDate(order.createdAt);
+  if (mypageEls.rcptOrderType) mypageEls.rcptOrderType.textContent = deliveryLabel;
+  if (mypageEls.rcptPaymentType) mypageEls.rcptPaymentType.textContent = order.paymentType || '오프라인 결제';
+  if (mypageEls.rcptStoreAddress) mypageEls.rcptStoreAddress.textContent = RECEIPT_STORE_INFO.storeAddress;
+  if (mypageEls.rcptMemo) mypageEls.rcptMemo.textContent = order.memo || '-';
+  if (mypageEls.rcptStoreContact) mypageEls.rcptStoreContact.textContent = RECEIPT_STORE_INFO.storeContact;
+
+  if (mypageEls.rcptItemsList) {
+    const items = Array.isArray(order.items) ? order.items : [];
+    mypageEls.rcptItemsList.innerHTML = items.map((item) => {
+      const itemCanceled = item.itemStatus === '취소됨' || isCanceled;
+      const itemPrice = Number(item.price || 0) * Number(item.qty || 0);
+      const optionPart = item.optionName ? ` [${item.optionName}]` : '';
+      const statusSuffix = itemCanceled ? ' (취소됨)' : '';
+      return `
+        <div class="receipt-item-line ${itemCanceled ? 'is-canceled' : ''}">
+          <span>${item.productTitle}${optionPart} × ${item.qty}개${statusSuffix}</span>
+          <span>${formatWon(itemPrice)}</span>
+        </div>
+      `;
+    }).join('');
+  }
+
+  if (mypageEls.rcptTotalQty) mypageEls.rcptTotalQty.textContent = `총 ${activeQtySum}개`;
+  if (mypageEls.rcptTotalPrice) mypageEls.rcptTotalPrice.textContent = formatWon(order.totalPrice);
+}
+
+function openReceiptModal(orderId) {
+  const order = findOrderById(orderId);
+  if (!order || !mypageEls.receiptPopupModal) return;
+  populateReceiptModal(order);
+  mypageEls.receiptPopupModal.classList.remove('hidden');
+}
+
+function closeReceiptModal() {
+  mypageEls.receiptPopupModal?.classList.add('hidden');
+}
+
+function buildReceiptShareText(order) {
+  const { activeQtySum, pickupText, deliveryLabel } = getOrderSummaryMetrics(order);
+  const customerName = order.customerName || currentUser?.name || '고객';
+  const lines = (order.items || []).map((item) => {
+    const itemCanceled = item.itemStatus === '취소됨' || order.status === '전체취소';
+    const itemPrice = Number(item.price || 0) * Number(item.qty || 0);
+    const optionPart = item.optionName ? ` [${item.optionName}]` : '';
+    return `- ${item.productTitle}${optionPart} (${item.qty}개, ${formatWon(itemPrice)})${itemCanceled ? ' [취소됨]' : ''}`;
+  });
+
+  return [
+    `[${RECEIPT_STORE_INFO.storeName} 주문 영수증]`,
+    `안녕하세요. ${customerName}님 (${order.status || '주문접수'})`,
+    `• 수령일: ${pickupText}`,
+    `• 주문일시: ${formatOrderDate(order.createdAt)}`,
+    `• 주문/결제: ${deliveryLabel} · ${order.paymentType || '오프라인 결제'}`,
+    `• 픽업장소: ${RECEIPT_STORE_INFO.storeAddress}`,
+    `• 요청사항: ${order.memo || '-'}`,
+    `• 상품내역:\n${lines.join('\n')}`,
+    `• 결제금액: 총 ${activeQtySum}개 · ${formatWon(order.totalPrice)}`,
+    `• 문의처: ${RECEIPT_STORE_INFO.storeContact}`
+  ].join('\n');
+}
+
+async function handleShareReceiptToKakao(orderId) {
+  const order = findOrderById(orderId);
+  if (!order) return;
+  const shareText = buildReceiptShareText(order);
+
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: `${RECEIPT_STORE_INFO.storeName} 주문 영수증`,
+        text: shareText
+      });
+      return;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+  }
+
+  try {
+    await navigator.clipboard.writeText(shareText);
+    UI.toast('주문 영수증이 복사되었습니다. 카톡 내 채팅방에 붙여넣어 보관해 주세요.', 'success', 2800);
+  } catch (e) {
+    UI.toast('공유 기능을 지원하지 않는 환경입니다. [이미지 저장]을 이용해 주세요.', 'error');
+  }
+}
+
+async function handleSaveReceiptImage(orderId) {
+  const order = findOrderById(orderId);
+  if (!order || !mypageEls.receiptCaptureBox || !mypageEls.receiptPopupModal) return;
+
+  populateReceiptModal(order);
+  if (mypageEls.rcptTapGuide) mypageEls.rcptTapGuide.style.visibility = 'hidden';
+  mypageEls.receiptPopupModal.classList.remove('hidden');
+
+  try {
+    if (typeof html2canvas !== 'function') {
+      throw new Error('html2canvas 미로드');
+    }
+    const canvas = await html2canvas(mypageEls.receiptCaptureBox, {
+      scale: 2,
+      backgroundColor: '#fffdf9',
+      useCORS: true
+    });
+    const link = document.createElement('a');
+    link.download = `주문영수증_${order.orderId || getTodayYmd()}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+    UI.toast('영수증 이미지가 저장되었습니다.', 'success');
+  } catch (err) {
+    console.error('영수증 이미지 저장 오류:', err);
+    UI.toast('이미지 저장 중 문제가 발생했습니다.', 'error');
+  } finally {
+    if (mypageEls.rcptTapGuide) mypageEls.rcptTapGuide.style.visibility = 'visible';
+  }
 }
 
 async function loadProductImagesMap() {
@@ -408,23 +574,13 @@ function renderMyOrders(allOrders) {
   }
 
   mypageEls.orderList.innerHTML = pageOrders.map((order) => {
-    const isCanceled = order.status === '전체취소';
+    const { isCanceled, activeQtySum, pickupText, deliveryLabel } = getOrderSummaryMetrics(order);
     const isDone = order.status === '픽업완료';
     const cancelable = canCancelOrder(order);
-    const isExpanded = !!mypageFilterState.expandedOrders[order.orderId];
 
     let badgeClass = 'status-active';
     if (isCanceled) badgeClass = 'status-cancel';
     else if (isDone) badgeClass = 'status-done';
-
-    const firstDateId = (order.items || []).find((it) => it.dateId)?.dateId || '';
-    const pickupText = formatPickupDateLabel(firstDateId);
-    const deliveryLabel = order.deliveryType === 'delivery' ? '배송' : '픽업';
-
-    const activeQtySum = (order.items || []).reduce((sum, it) => {
-      if (it.itemStatus === '취소됨' || isCanceled) return sum;
-      return sum + Number(it.qty || 0);
-    }, 0);
 
     const itemsHtml = (order.items || []).map((item, idx) => {
       const itemCanceled = item.itemStatus === '취소됨' || isCanceled;
@@ -457,29 +613,6 @@ function renderMyOrders(allOrders) {
       `;
     }).join('');
 
-    const detailPanelHtml = isExpanded
-      ? `
-        <div class="order-detail-panel">
-          <div class="order-detail-row">
-            <span class="order-detail-label">주문일시</span>
-            <span class="order-detail-val">${formatOrderDate(order.createdAt)}</span>
-          </div>
-          <div class="order-detail-row">
-            <span class="order-detail-label">주문유형</span>
-            <span class="order-detail-val">${deliveryLabel}</span>
-          </div>
-          <div class="order-detail-row">
-            <span class="order-detail-label">결제유형</span>
-            <span class="order-detail-val">${order.paymentType || '오프라인 결제'}</span>
-          </div>
-          <div class="order-detail-row">
-            <span class="order-detail-label">요청사항</span>
-            <span class="order-detail-val">${order.memo || '-'}</span>
-          </div>
-        </div>
-      `
-      : '';
-
     const fullCancelBtnHtml = cancelable
       ? `<button type="button" class="full-cancel-btn" data-action="cancel-order" data-order-id="${order.orderId}">전체 주문 취소</button>`
       : '';
@@ -487,7 +620,7 @@ function renderMyOrders(allOrders) {
     return `
       <article class="order-card ${isCanceled ? 'is-canceled' : ''}">
         <div class="order-card-top">
-          <strong class="order-store-name">우리동네 공동구매</strong>
+          <strong class="order-store-name">${RECEIPT_STORE_INFO.storeName}</strong>
           <div class="order-top-badges">
             <span class="pickup-chip">${deliveryLabel}</span>
             <span class="status-badge ${badgeClass}">${order.status}</span>
@@ -497,13 +630,17 @@ function renderMyOrders(allOrders) {
 
         <div>${itemsHtml}</div>
 
-        <div class="detail-toggle-wrap">
-          <button type="button" class="detail-toggle-link" data-action="toggle-detail" data-order-id="${order.orderId}">
-            ${isExpanded ? '상세 접기' : '상세 보기'}
+        <div class="receipt-action-bar">
+          <button type="button" class="receipt-action-btn is-primary" data-action="open-receipt" data-order-id="${order.orderId}">
+            영수증 보기
+          </button>
+          <button type="button" class="receipt-action-btn" data-action="share-kakao" data-order-id="${order.orderId}">
+            카톡으로 보관
+          </button>
+          <button type="button" class="receipt-action-btn" data-action="save-receipt-img" data-order-id="${order.orderId}">
+            이미지 저장
           </button>
         </div>
-
-        ${detailPanelHtml}
 
         <div class="order-card-bottom">
           <span class="order-total-label">총 ${activeQtySum}개</span>
@@ -773,6 +910,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   const initialOrders = await loadOrdersFromSheetOrLocal();
   renderMyOrders(initialOrders);
 
+  mypageEls.receiptPopupModal?.addEventListener('click', () => {
+    closeReceiptModal();
+  });
+
   mypageEls.btnOpenMyInfo?.addEventListener('click', () => {
     renderMyInfoModal();
     mypageEls.myInfoModal?.classList.remove('hidden');
@@ -903,9 +1044,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       handlePartialCancel(orderId, itemIndex);
     } else if (action === 'cancel-order') {
       handleFullCancel(orderId);
-    } else if (action === 'toggle-detail') {
-      mypageFilterState.expandedOrders[orderId] = !mypageFilterState.expandedOrders[orderId];
-      renderMyOrders();
+    } else if (action === 'open-receipt') {
+      openReceiptModal(orderId);
+    } else if (action === 'share-kakao') {
+      handleShareReceiptToKakao(orderId);
+    } else if (action === 'save-receipt-img') {
+      handleSaveReceiptImage(orderId);
     }
   });
 });
