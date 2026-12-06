@@ -3533,39 +3533,24 @@ let editingProductContext = { campaignId: null, productId: null };
     if (window.UI?.toast) return window.UI.toast(msg, "success");
   }
 
-  function getItemBlock(cb) {
-    if (!cb) return null;
-    const lbl = cb.closest("label") || cb.parentElement;
-    let block = lbl?.parentElement;
-    if (!block) return null;
-
-    // 부모가 가로 배치(flex/grid)면 블록을 세로 스택으로 강제
-    const cs = window.getComputedStyle(block);
-    if (cs.display === "flex" || cs.display === "inline-flex" || cs.display === "grid") {
-      block.style.setProperty("display", "block", "important");
-    }
-    return block;
+  function getFeatureCard() {
+    return (
+      document.querySelector(".cpe-card.cpe-feature-card") ||
+      document.querySelector(".cpe-feature-card") ||
+      document.getElementById("pe-use-options")?.closest(".cpe-card") ||
+      null
+    );
   }
 
-  function ensureFullWidthPanel(cbId, panelId, html) {
-    const cb = $(cbId);
-    if (!cb) return null;
-    const block = getItemBlock(cb);
-    if (!block) return null;
-
-    let panel = $(panelId);
-    if (!panel) {
-      panel = document.createElement("div");
-      panel.id = panelId;
-      panel.style.cssText =
-        "width:100%;flex-basis:100%;grid-column:1/-1;box-sizing:border-box;" +
-        "margin-top:10px;display:flex;flex-direction:column;gap:10px;";
-      panel.innerHTML = html;
-      block.appendChild(panel);
-    }
-
-    panel.style.setProperty("display", cb.checked ? "flex" : "none", "important");
-    return panel;
+  function findCheckboxByTextOrId(id, textIncludes) {
+    const byId = $(id);
+    if (byId) return byId;
+    const card = getFeatureCard();
+    if (!card) return null;
+    const lbl = [...card.querySelectorAll("label")].find((l) =>
+      (l.textContent || "").includes(textIncludes)
+    );
+    return lbl?.querySelector('input[type="checkbox"]') || null;
   }
 
   function promoRowHtml(val = "") {
@@ -3610,8 +3595,35 @@ let editingProductContext = { campaignId: null, productId: null };
     `;
   }
 
-  function syncRefAll() {
-    ensureFullWidthPanel("pe-use-schedule", "pe-ref-schedule-panel", `
+  function mountPanelAfterCheckbox(cb, panelId, buildHtml) {
+    if (!cb) return null;
+    const anchor = cb.closest("label") || cb.parentElement;
+    if (!anchor || !anchor.parentElement) return null;
+
+    let panel = $(panelId);
+    if (!panel) {
+      panel = document.createElement("div");
+      panel.id = panelId;
+      panel.style.cssText =
+        "width:100%;flex-basis:100%;grid-column:1/-1;box-sizing:border-box;" +
+        "margin:8px 0 12px;display:flex;flex-direction:column;gap:10px;";
+      panel.innerHTML = buildHtml();
+      anchor.insertAdjacentElement("afterend", panel);
+    }
+
+    panel.style.setProperty("display", cb.checked ? "flex" : "none", "important");
+    return panel;
+  }
+
+  function syncRefPanels() {
+    const cbSchedule = findCheckboxByTextOrId("pe-use-schedule", "오픈 시간 예약");
+    const cbPromo = findCheckboxByTextOrId("pe-use-promo", "홍보 문구");
+    const cbDiscount = findCheckboxByTextOrId("pe-use-discount", "수량 할인");
+    const cbOptions = findCheckboxByTextOrId("pe-use-options", "상품 옵션");
+    const cbMaxQty = findCheckboxByTextOrId("pe-use-max-qty", "최대 주문가능");
+    const cbMemo = findCheckboxByTextOrId("pe-use-memo", "상품 메모");
+
+    mountPanelAfterCheckbox(cbSchedule, "pe-ref-schedule-panel", () => `
       <p style="margin:0;font-size:12px;color:#6b7280;">지정한 시각에 자동으로 노출/숨김됩니다. (1회성, 매분 단위)</p>
       <div>
         <label style="display:block;font-size:12px;color:#374151;margin-bottom:4px;">예약 동작</label>
@@ -3627,42 +3639,42 @@ let editingProductContext = { campaignId: null, productId: null };
       <button type="button" id="pe-ref-sched-save" style="width:100%;height:42px;border:none;border-radius:10px;background:#0284c7;color:#fff;font-weight:700;cursor:pointer;">예약</button>
     `);
 
-    const promoP = ensureFullWidthPanel("pe-use-promo", "pe-ref-promo-panel", `
+    const pPromo = mountPanelAfterCheckbox(cbPromo, "pe-ref-promo-panel", () => `
       <div id="pe-ref-promo-items" style="display:flex;flex-direction:column;gap:8px;width:100%;">${promoRowHtml("")}</div>
       <button type="button" id="pe-ref-promo-add" class="btn-outline-blue" style="align-self:flex-start;">+ 추가</button>
     `);
-    if (promoP && !$("pe-ref-promo-items")?.children.length) {
+    if (pPromo && !$("pe-ref-promo-items")?.children.length) {
       $("pe-ref-promo-items").innerHTML = promoRowHtml("");
     }
 
-    const discP = ensureFullWidthPanel("pe-use-discount", "pe-ref-disc-panel", `
+    const pDisc = mountPanelAfterCheckbox(cbDiscount, "pe-ref-disc-panel", () => `
       <div id="pe-ref-disc-items" style="display:flex;flex-direction:column;gap:8px;width:100%;">${discountRowHtml(2, "")}</div>
       <button type="button" id="pe-ref-disc-add" class="btn-outline-blue" style="align-self:flex-start;">+ 추가</button>
     `);
-    if (discP && !$("pe-ref-disc-items")?.children.length) {
+    if (pDisc && !$("pe-ref-disc-items")?.children.length) {
       $("pe-ref-disc-items").innerHTML = discountRowHtml(2, "");
     }
 
-    const optP = ensureFullWidthPanel("pe-use-options", "pe-ref-opt-panel", `
+    const pOpt = mountPanelAfterCheckbox(cbOptions, "pe-ref-opt-panel", () => `
       <div id="pe-ref-opt-items" style="display:flex;flex-direction:column;gap:8px;width:100%;">${optionRowHtml(1)}</div>
       <button type="button" id="pe-ref-opt-plus" style="width:100%;height:42px;border:1px solid #d1d5db;border-radius:10px;background:#fff;color:#111827;font-weight:700;cursor:pointer;">+ 옵션 추가</button>
     `);
-    if (optP && !$("pe-ref-opt-items")?.children.length) {
+    if (pOpt && !$("pe-ref-opt-items")?.children.length) {
       $("pe-ref-opt-items").innerHTML = optionRowHtml(1);
     }
 
-    ensureFullWidthPanel("pe-use-max-qty", "pe-ref-maxqty-panel", `
+    mountPanelAfterCheckbox(cbMaxQty, "pe-ref-maxqty-panel", () => `
       <input type="number" id="pe-ref-maxqty-val" class="camp-input" min="1" placeholder="최대 주문가능 수량 *" style="width:100%;box-sizing:border-box;" />
     `);
 
-    ensureFullWidthPanel("pe-use-memo", "pe-ref-memo-panel", `
+    mountPanelAfterCheckbox(cbMemo, "pe-ref-memo-panel", () => `
       <textarea id="pe-ref-memo-val" class="camp-input" rows="3" placeholder="상품관리를 위한 메모를 입력해주세요. (발주, 단가 등)" style="width:100%;box-sizing:border-box;"></textarea>
     `);
   }
 
   document.addEventListener("change", (e) => {
-    if (e.target?.type === "checkbox" && e.target.id?.startsWith("pe-use-")) {
-      syncRefAll();
+    if (e.target?.type === "checkbox") {
+      syncRefPanels();
     }
   });
 
@@ -3719,5 +3731,5 @@ let editingProductContext = { campaignId: null, productId: null };
     }
   });
 
-  setInterval(syncRefAll, 500);
+  syncRefPanels();
 })();
