@@ -185,13 +185,20 @@ function findOrderById(orderId) {
   return getLocalOrders().find((o) => String(o.orderId) === targetId) || null;
 }
 
+function isCanceledItemStatus(item, order) {
+  if (order && order.status === '전체취소') return true;
+  const st = String((item && item.itemStatus) || '').trim();
+  return st === '취소됨' || st === '취소' || st === '매장취소' || st === '고객취소';
+}
+
 function getOrderSummaryMetrics(order) {
   const isCanceled = order.status === '전체취소';
-  const activeQtySum = (order.items || []).reduce((sum, it) => {
-    if (it.itemStatus === '취소됨' || isCanceled) return sum;
+  const items = Array.isArray(order.items) ? order.items : [];
+  const activeQtySum = items.reduce((sum, it) => {
+    if (isCanceledItemStatus(it, order)) return sum;
     return sum + Number(it.qty || 0);
   }, 0);
-  const firstDateId = (order.items || []).find((it) => it.dateId)?.dateId || '';
+  const firstDateId = items.find((it) => it.dateId)?.dateId || '';
   const pickupText = formatPickupDateLabel(firstDateId);
   const deliveryLabel = order.deliveryType === 'delivery' ? '배송' : '픽업';
   return { isCanceled, activeQtySum, pickupText, deliveryLabel };
@@ -576,46 +583,47 @@ function mergeServerAndLocalOrders(serverOrders, localOrders) {
       }
     }
 
-    const localCanceledMap = new Map();
-    if (Array.isArray(localMatch?.items)) {
-      localMatch.items.forEach((locIt, i) => {
-        if (locIt?.itemStatus === '취소됨') {
-          localCanceledMap.set(`${i}:${locIt.productTitle || ''}:${locIt.optionName || ''}`, true);
-        }
-      });
-    }
-
-    const localFullCanceled = localMatch?.status === '전체취소';
-    const localPartialCanceled = localMatch?.status === '부분취소';
+    const sheetStatus = String(sheetOrder.status || '').trim();
+    const sheetFullCanceled = sheetStatus === '전체취소' || sheetStatus === '취소(매장)' || sheetStatus === '취소(고객)';
+    const localFullCanceled = !sheetFullCanceled && localMatch?.status === '전체취소' && sheetStatus !== '부분취소';
 
     const enrichedItems = parsedItems.map((it, idx) => {
       const localIt = Array.isArray(localMatch?.items) ? localMatch.items[idx] : null;
       const resolvedImg = extractImageUrl(it) || extractImageUrl(localIt) || getOrderItemImageSrc(it);
-      const key = `${idx}:${it.productTitle || ''}:${it.optionName || ''}`;
-      const keepCanceled = localFullCanceled || localIt?.itemStatus === '취소됨' || localCanceledMap.has(key);
+
+      const sheetCanceled = isCanceledItemStatus(it, { status: sheetFullCanceled ? '전체취소' : sheetStatus });
+      const localCanceled = isCanceledItemStatus(localIt, { status: localFullCanceled ? '전체취소' : '' });
+      const keepCanceled = sheetFullCanceled || localFullCanceled || sheetCanceled || localCanceled;
+
+      let resolvedItemStatus = it.itemStatus || localIt?.itemStatus || '';
+      if (keepCanceled && !isCanceledItemStatus({ itemStatus: resolvedItemStatus }, {})) {
+        resolvedItemStatus = '취소됨';
+      }
 
       return {
         ...localIt,
         ...it,
-        itemStatus: keepCanceled ? '취소됨' : it.itemStatus,
+        itemStatus: resolvedItemStatus,
         image: resolvedImg,
         imageUrl: resolvedImg
       };
     });
 
-    let resolvedStatus = sheetOrder.status;
-    let resolvedTotalPrice = Number(sheetOrder.totalPrice || 0);
+    const activeItems = enrichedItems.filter((it) => !isCanceledItemStatus(it, {}));
+    const calcActiveSum = activeItems.reduce(
+      (sum, it) => sum + Number(it.price || 0) * Number(it.qty || 0),
+      0
+    );
 
-    if (localFullCanceled && sheetOrder.status !== '픽업완료') {
+    let resolvedStatus = sheetStatus || localMatch?.status || '접수';
+    let resolvedTotalPrice = Number(sheetOrder.totalPrice ?? calcActiveSum);
+
+    if (sheetFullCanceled || localFullCanceled || (enrichedItems.length > 0 && activeItems.length === 0)) {
       resolvedStatus = '전체취소';
       resolvedTotalPrice = 0;
-    } else if (localPartialCanceled && sheetOrder.status !== '픽업완료' && sheetOrder.status !== '전체취소') {
-      const activeItems = enrichedItems.filter((it) => it.itemStatus !== '취소됨');
-      resolvedTotalPrice = activeItems.reduce(
-        (sum, it) => sum + Number(it.price || 0) * Number(it.qty || 0),
-        0
-      );
-      resolvedStatus = activeItems.length === 0 ? '전체취소' : '부분취소';
+    } else if (sheetStatus === '부분취소' || enrichedItems.some((it) => isCanceledItemStatus(it, {}))) {
+      resolvedStatus = '부분취소';
+      resolvedTotalPrice = calcActiveSum;
     }
 
     const sheetMemo = String(sheetOrder.memo ?? '').trim();
@@ -1193,7 +1201,7 @@ function renderMyOrders(allOrders) {
     else if (isDone) badgeClass = 'status-done';
 
     const itemsHtml = (order.items || []).map((item, idx) => {
-      const itemCanceled = item.itemStatus === '취소됨' || isCanceled;
+      const itemCanceled = isCanceledItemStatus(item, order);
       const itemPrice = Number(item.price || 0) * Number(item.qty || 0);
       const optionPart = formatOptionSuffix(item);
       const imgSrc = getOrderItemImageSrc(item);
