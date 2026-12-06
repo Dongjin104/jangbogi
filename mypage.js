@@ -12,19 +12,15 @@ if (window.Kakao) {
       Kakao.cleanup();
     }
     Kakao.init(resolvedKakaoKey);
-  } catch (e) {
-    console.warn('Kakao SDK 초기화 실패:', e);
-  }
+  } catch (e) {}
 }
 
-// 매장 영수증 표시 정보 (알림톡 양식과 동일하게 구성)
 const RECEIPT_STORE_INFO = {
   storeName: '장보기좋은날 동천점',
   storeAddress: '경기 용인시 수지구 손곡로 95 (동천동) 112호 장보기좋은날',
   storeContact: '장보기좋은날 동천점, 010-4253-5328'
 };
 
-// 관리자에서 이 상태로 바꾸면 손님이 취소하지 못하도록 잠금
 const LOCKED_STATUSES = ['픽업완료', '전체취소'];
 const ORDERS_PER_PAGE = 5;
 
@@ -35,7 +31,10 @@ const mypageFilterState = {
   endDate: '',
   currentPage: 1,
   allOrdersCache: [],
-  productImageMap: {}
+  productImageMap: {},
+  isModalOpen: false,
+  busyOrderKeys: new Set(),
+  busyActions: new Set()
 };
 
 const mypageEls = {
@@ -133,11 +132,16 @@ function getLocalOrders() {
 }
 
 function saveLocalOrders(orders) {
-  localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(orders));
+  try {
+    localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(orders));
+  } catch (e) {}
 }
 
 function findOrderById(orderId) {
-  return (mypageFilterState.allOrdersCache || []).find((o) => String(o.orderId) === String(orderId));
+  const targetId = String(orderId);
+  const fromCache = (mypageFilterState.allOrdersCache || []).find((o) => String(o.orderId) === targetId);
+  if (fromCache) return fromCache;
+  return getLocalOrders().find((o) => String(o.orderId) === targetId) || null;
 }
 
 function getOrderSummaryMetrics(order) {
@@ -243,61 +247,70 @@ function buildReceiptKakaoText(order) {
 }
 
 async function handleShareReceiptToKakao(orderId) {
-  const order = findOrderById(orderId);
-  if (!order) return;
-  const shareText = buildReceiptKakaoText(order);
-  const mypageUrl = `${window.location.origin}/mypage`;
+  const lockKey = `share:${orderId}`;
+  if (mypageFilterState.busyActions.has(lockKey)) return;
+  mypageFilterState.busyActions.add(lockKey);
 
-  // 1순위: 카카오 공유 SDK (나와의 채팅 선택 가능)
-  if (window.Kakao && Kakao.isInitialized() && Kakao.Share) {
-    try {
-      Kakao.Share.sendDefault({
-        objectType: 'text',
-        text: shareText,
-        link: {
-          mobileWebUrl: mypageUrl,
-          webUrl: mypageUrl
-        },
-        buttonTitle: '내 주문내역 확인하기'
-      });
-      return;
-    } catch (err) {
-      console.warn('Kakao.Share 호출 실패, 기본 공유로 전환:', err);
-    }
-  }
-
-  // 2순위: 모바일 기본 공유 시트
-  if (navigator.share) {
-    try {
-      await navigator.share({
-        title: `${RECEIPT_STORE_INFO.storeName} 주문서`,
-        text: shareText
-      });
-      return;
-    } catch (err) {
-      if (err && err.name === 'AbortError') return;
-    }
-  }
-
-  // 3순위: 클립보드 복사 안내
   try {
-    await navigator.clipboard.writeText(shareText);
-    UI.toast('주문서가 복사되었습니다. 카톡 내 채팅방에 붙여넣어 보관해 주세요.', 'success', 2800);
-  } catch (e) {
-    UI.toast('공유 기능을 지원하지 않는 환경입니다. [이미지 저장]을 이용해 주세요.', 'error');
+    const order = findOrderById(orderId);
+    if (!order) return;
+    const shareText = buildReceiptKakaoText(order);
+    const mypageUrl = `${window.location.origin}/mypage`;
+
+    if (window.Kakao && Kakao.isInitialized() && Kakao.Share) {
+      try {
+        Kakao.Share.sendDefault({
+          objectType: 'text',
+          text: shareText,
+          link: {
+            mobileWebUrl: mypageUrl,
+            webUrl: mypageUrl
+          },
+          buttonTitle: '내 주문내역 확인하기'
+        });
+        return;
+      } catch (err) {}
+    }
+
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: `${RECEIPT_STORE_INFO.storeName} 주문서`,
+          text: shareText
+        });
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(shareText);
+      UI.toast('주문서가 복사되었습니다. 카톡 내 채팅방에 붙여넣어 보관해 주세요.', 'success', 2800);
+    } catch (e) {
+      UI.toast('공유 기능을 지원하지 않는 환경입니다. [이미지 저장]을 이용해 주세요.', 'error');
+    }
+  } finally {
+    setTimeout(() => mypageFilterState.busyActions.delete(lockKey), 500);
   }
 }
 
 async function handleSaveReceiptImage(orderId) {
+  const lockKey = `img:${orderId}`;
+  if (mypageFilterState.busyActions.has(lockKey)) return;
+  mypageFilterState.busyActions.add(lockKey);
+
   const order = findOrderById(orderId);
-  if (!order || !mypageEls.receiptCaptureBox || !mypageEls.receiptPopupModal) return;
+  if (!order || !mypageEls.receiptCaptureBox || !mypageEls.receiptPopupModal) {
+    mypageFilterState.busyActions.delete(lockKey);
+    return;
+  }
 
   populateReceiptModal(order);
   if (mypageEls.rcptTapGuide) mypageEls.rcptTapGuide.style.visibility = 'hidden';
   document.body.classList.add('modal-scroll-locked');
   mypageEls.receiptPopupModal.classList.remove('hidden');
 
-  // 메뉴가 많아 스크롤이 생기는 경우에도 전체 영수증이 잘리지 않고 캡처되도록 임시 확장
   const prevMaxHeight = mypageEls.receiptCaptureBox.style.maxHeight;
   const prevOverflow = mypageEls.receiptCaptureBox.style.overflowY;
   mypageEls.receiptCaptureBox.style.maxHeight = 'none';
@@ -318,16 +331,16 @@ async function handleSaveReceiptImage(orderId) {
     link.click();
     UI.toast('영수증 이미지가 저장되었습니다.', 'success');
   } catch (err) {
-    console.error('영수증 이미지 저장 오류:', err);
     UI.toast('이미지 저장 중 문제가 발생했습니다.', 'error');
   } finally {
     mypageEls.receiptCaptureBox.style.maxHeight = prevMaxHeight;
     mypageEls.receiptCaptureBox.style.overflowY = prevOverflow;
     if (mypageEls.rcptTapGuide) mypageEls.rcptTapGuide.style.visibility = 'visible';
+    setTimeout(() => mypageFilterState.busyActions.delete(lockKey), 600);
   }
 }
 
-async function loadProductImagesMap() {
+function loadProductImagesFromLocal() {
   const map = {};
   const registerProd = (p) => {
     if (!p) return;
@@ -352,20 +365,10 @@ async function loadProductImagesMap() {
     });
   } catch (e) {}
 
-  if (MYPAGE_GAS_URL) {
-    try {
-      const res = await fetch(`${MYPAGE_GAS_URL}?action=getCampaigns&_t=${Date.now()}`, { cache: 'no-store' });
-      const data = await res.json();
-      const camps = Array.isArray(data)
-        ? data
-        : (Array.isArray(data?.campaigns) ? data.campaigns : (Array.isArray(data?.data) ? data.data : []));
-      camps.forEach((c) => {
-        (c.products || []).forEach(registerProd);
-      });
-    } catch (e) {}
-  }
-
-  mypageFilterState.productImageMap = map;
+  mypageFilterState.productImageMap = {
+    ...mypageFilterState.productImageMap,
+    ...map
+  };
 }
 
 function getOrderItemImageSrc(item) {
@@ -381,21 +384,43 @@ function getOrderItemImageSrc(item) {
   return '';
 }
 
-async function loadOrdersFromSheetOrLocal() {
-  await loadProductImagesMap();
-  const localOrders = getLocalOrders();
-  if (!MYPAGE_GAS_URL) return localOrders;
+function normalizeOrdersList(orders) {
+  return (orders || []).map((o) => {
+    let parsedItems = Array.isArray(o.items) ? o.items : [];
+    if (parsedItems.length === 0 && o.itemsJson) {
+      try {
+        const j = typeof o.itemsJson === 'string' ? JSON.parse(o.itemsJson) : o.itemsJson;
+        if (Array.isArray(j)) parsedItems = j;
+      } catch (e) {}
+    }
+    const enrichedItems = parsedItems.map((it) => {
+      const resolvedImg = it.imageUrl || it.image || it.thumbUrl || getOrderItemImageSrc(it);
+      return {
+        ...it,
+        image: resolvedImg,
+        imageUrl: resolvedImg
+      };
+    });
+    return {
+      ...o,
+      items: enrichedItems
+    };
+  });
+}
 
+async function syncOrdersFromSheetInBackground() {
+  if (!MYPAGE_GAS_URL) return;
   try {
     const res = await fetch(`${MYPAGE_GAS_URL}?action=getOrders`, { cache: 'no-store' });
+    if (!res.ok) return;
     const data = await res.json();
-    if (!data || !data.ok || !Array.isArray(data.orders)) {
-      return localOrders;
-    }
+    if (!data || !data.ok || !Array.isArray(data.orders)) return;
 
-    const localMap = new Map(localOrders.map((o) => [o.orderId, o]));
+    const localOrders = getLocalOrders();
+    const localMap = new Map(localOrders.map((o) => [String(o.orderId), o]));
+
     const merged = data.orders.map((sheetOrder) => {
-      const localMatch = localMap.get(sheetOrder.orderId);
+      const localMatch = localMap.get(String(sheetOrder.orderId));
       let parsedItems = Array.isArray(sheetOrder.items) ? sheetOrder.items : [];
 
       if (parsedItems.length === 0 && sheetOrder.itemsJson) {
@@ -427,67 +452,154 @@ async function loadOrdersFromSheetOrLocal() {
       };
     });
 
+    if (mypageFilterState.busyOrderKeys.size > 0) return;
+
     saveLocalOrders(merged);
-    return merged;
-  } catch (err) {
-    console.warn('마이페이지 시트 조회 실패, 로컬 데이터 사용:', err);
-    return localOrders;
-  }
+    mypageFilterState.allOrdersCache = merged;
+    if (!mypageFilterState.isModalOpen) {
+      renderMyOrders(merged);
+    }
+  } catch (err) {}
 }
 
 async function pushOrderUpdateToSheet(order) {
   if (!MYPAGE_GAS_URL) return;
-  const res = await fetch(MYPAGE_GAS_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({
-      action: 'updateOrder',
-      orderId: order.orderId,
-      status: order.status,
-      totalPrice: Number(order.totalPrice || 0),
-      memo: order.memo || '',
-      items: Array.isArray(order.items) ? order.items : []
-    })
-  });
-  const data = await res.json();
-  if (!data || !data.ok) {
-    throw new Error(data?.message || '주문 상태 반영 실패');
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 8000) : null;
+
+  try {
+    const res = await fetch(MYPAGE_GAS_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      signal: controller ? controller.signal : undefined,
+      body: JSON.stringify({
+        action: 'updateOrder',
+        orderId: order.orderId,
+        status: order.status,
+        totalPrice: Number(order.totalPrice || 0),
+        memo: order.memo || '',
+        items: Array.isArray(order.items) ? order.items : []
+      })
+    });
+    if (!res.ok) {
+      throw new Error('서버 응답 오류');
+    }
+    const data = await res.json();
+    if (!data || !data.ok) {
+      throw new Error(data?.message || '주문 상태 반영 실패');
+    }
+  } finally {
+    if (timer) clearTimeout(timer);
   }
+}
+
+function ensureFallbackCancelModal() {
+  let el = document.getElementById('autoFallbackCancelModal');
+  if (el) return el;
+
+  el = document.createElement('div');
+  el.id = 'autoFallbackCancelModal';
+  el.style.cssText = [
+    'display:none',
+    'position:fixed',
+    'inset:0',
+    'z-index:999999',
+    'background:rgba(24,21,17,0.58)',
+    'align-items:center',
+    'justify-content:center',
+    'padding:16px'
+  ].join(';');
+
+  el.innerHTML = `
+    <div style="background:#fffdf9;border:1px solid #e5dccb;border-radius:20px;max-width:360px;width:100%;padding:22px 20px;box-shadow:0 20px 44px rgba(0,0,0,0.22);text-align:center;">
+      <div id="autoFallbackCancelTitle" style="font-size:17px;font-weight:800;color:#1f1b16;margin-bottom:8px;">주문 취소</div>
+      <div id="autoFallbackCancelMessage" style="font-size:13.5px;color:#5c5349;line-height:1.55;margin-bottom:18px;white-space:pre-line;">취소 처리하시겠습니까?</div>
+      <div style="display:flex;gap:10px;">
+        <button type="button" id="autoFallbackCancelNo" style="flex:1;height:44px;border-radius:12px;border:1px solid #d6cbb8;background:#f5f1e8;color:#1f1b16;font-size:14px;font-weight:700;cursor:pointer;">아니오</button>
+        <button type="button" id="autoFallbackCancelYes" style="flex:1;height:44px;border-radius:12px;border:none;background:#1f1b16;color:#fff;font-size:14px;font-weight:700;cursor:pointer;">취소하기</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(el);
+  return el;
 }
 
 function openCustomCancelModal({ title, message, confirmLabel }) {
   return new Promise((resolve) => {
+    mypageFilterState.isModalOpen = true;
     const modal = mypageEls.customCancelModal;
-    if (!modal || !mypageEls.btnCancelModalConfirm) {
-      resolve(false);
+    const hasCustomModal = Boolean(modal && mypageEls.btnCancelModalConfirm);
+
+    if (hasCustomModal) {
+      mypageEls.btnCancelModalConfirm.disabled = false;
+      if (mypageEls.cancelModalTitle) mypageEls.cancelModalTitle.textContent = title || '주문 취소';
+      if (mypageEls.cancelModalMessage) mypageEls.cancelModalMessage.textContent = message || '취소 처리하시겠습니까?';
+      mypageEls.btnCancelModalConfirm.textContent = confirmLabel || '취소하기';
+      modal.classList.remove('hidden');
+
+      let settled = false;
+      const cleanup = (result) => {
+        if (settled) return;
+        settled = true;
+        mypageEls.btnCancelModalConfirm.disabled = true;
+        modal.classList.add('hidden');
+        mypageFilterState.isModalOpen = false;
+        mypageEls.btnCancelModalConfirm.removeEventListener('click', onConfirm);
+        mypageEls.btnCancelModalClose?.removeEventListener('click', onClose);
+        mypageEls.btnCancelModalClose?.removeEventListener('click', onClose);
+        modal.removeEventListener('click', onBackdrop);
+        resolve(result);
+      };
+
+      const onConfirm = () => cleanup(true);
+      const onClose = () => cleanup(false);
+      const onBackdrop = (e) => {
+        if (e.target === modal) cleanup(false);
+      };
+
+      mypageEls.btnCancelModalConfirm.addEventListener('click', onConfirm);
+      mypageEls.btnCancelModalClose?.addEventListener('click', onClose);
+      mypageEls.btnCancelModalClose?.addEventListener('click', onClose);
+      modal.addEventListener('click', onBackdrop);
       return;
     }
 
-    if (mypageEls.cancelModalTitle) mypageEls.cancelModalTitle.textContent = title || '주문 취소';
-    if (mypageEls.cancelModalMessage) mypageEls.cancelModalMessage.textContent = message || '취소 처리하시겠습니까?';
-    mypageEls.btnCancelModalConfirm.textContent = confirmLabel || '취소하기';
+    const fallbackModal = ensureFallbackCancelModal();
+    const titleEl = document.getElementById('autoFallbackCancelTitle');
+    const msgEl = document.getElementById('autoFallbackCancelMessage');
+    const noBtn = document.getElementById('autoFallbackCancelNo');
+    const yesBtn = document.getElementById('autoFallbackCancelYes');
 
-    modal.classList.remove('hidden');
+    if (titleEl) titleEl.textContent = title || '주문 취소';
+    if (msgEl) msgEl.textContent = message || '취소 처리하시겠습니까?';
+    if (yesBtn) {
+      yesBtn.textContent = confirmLabel || '취소하기';
+      yesBtn.disabled = false;
+    }
+    fallbackModal.style.display = 'flex';
 
-    const cleanup = (result) => {
-      modal.classList.add('hidden');
-      mypageEls.btnCancelModalConfirm.removeEventListener('click', onConfirm);
-      mypageEls.btnCancelModalClose?.removeEventListener('click', onClose);
-      mypageEls.btnCloseCancelModal?.removeEventListener('click', onClose);
-      modal.removeEventListener('click', onBackdrop);
+    let settled = false;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      if (yesBtn) yesBtn.disabled = true;
+      fallbackModal.style.display = 'none';
+      mypageFilterState.isModalOpen = false;
+      yesBtn?.removeEventListener('click', onYes);
+      noBtn?.removeEventListener('click', onNo);
+      fallbackModal.removeEventListener('click', onBg);
       resolve(result);
     };
 
-    const onConfirm = () => cleanup(true);
-    const onClose = () => cleanup(false);
-    const onBackdrop = (e) => {
-      if (e.target === modal) cleanup(false);
+    const onYes = () => finish(true);
+    const onNo = () => finish(false);
+    const onBg = (e) => {
+      if (e.target === fallbackModal) finish(false);
     };
 
-    mypageEls.btnCancelModalConfirm.addEventListener('click', onConfirm);
-    mypageEls.btnCancelModalClose?.addEventListener('click', onClose);
-    mypageEls.btnCloseCancelModal?.addEventListener('click', onClose);
-    modal.addEventListener('click', onBackdrop);
+    yesBtn?.addEventListener('click', onYes);
+    noBtn?.addEventListener('click', onNo);
+    fallbackModal.addEventListener('click', onBg);
   });
 }
 
@@ -637,6 +749,7 @@ function renderMyOrders(allOrders) {
     const { isCanceled, activeQtySum, pickupText, deliveryLabel } = getOrderSummaryMetrics(order);
     const isDone = order.status === '픽업완료';
     const cancelable = canCancelOrder(order);
+    const isOrderBusy = mypageFilterState.busyOrderKeys.has(String(order.orderId));
 
     let badgeClass = 'status-active';
     if (isCanceled) badgeClass = 'status-cancel';
@@ -650,6 +763,8 @@ function renderMyOrders(allOrders) {
       const thumbHtml = imgSrc
         ? `<img src="${imgSrc}" alt="${item.productTitle}" class="mypage-item-thumb" style="width:56px;height:56px;border-radius:12px;object-fit:cover;flex-shrink:0;" onerror="this.outerHTML='<span class=\\'mypage-item-thumb-placeholder\\'>상품</span>';" />`
         : `<span class="mypage-item-thumb-placeholder">상품</span>`;
+
+      const itemBusy = isOrderBusy || mypageFilterState.busyOrderKeys.has(`${order.orderId}:${idx}`);
 
       return `
         <div class="mypage-item-row">
@@ -666,7 +781,7 @@ function renderMyOrders(allOrders) {
             itemCanceled
               ? `<span class="item-canceled-tag">취소됨</span>`
               : cancelable
-              ? `<button type="button" class="item-cancel-btn" data-action="cancel-item" data-order-id="${order.orderId}" data-item-index="${idx}">취소하기</button>`
+              ? `<button type="button" class="item-cancel-btn" data-action="cancel-item" data-order-id="${order.orderId}" data-item-index="${idx}" ${itemBusy ? 'disabled aria-disabled="true"' : ''}>${itemBusy ? '처리중...' : '취소하기'}</button>`
               : ''
           }
         </div>
@@ -674,7 +789,7 @@ function renderMyOrders(allOrders) {
     }).join('');
 
     const fullCancelBtnHtml = cancelable
-      ? `<button type="button" class="full-cancel-btn" data-action="cancel-order" data-order-id="${order.orderId}">전체 주문 취소</button>`
+      ? `<button type="button" class="full-cancel-btn" data-action="cancel-order" data-order-id="${order.orderId}" ${isOrderBusy ? 'disabled aria-disabled="true"' : ''}>${isOrderBusy ? '취소 처리 중...' : '전체 주문 취소'}</button>`
       : '';
 
     return `
@@ -714,8 +829,16 @@ function renderMyOrders(allOrders) {
 }
 
 async function handlePartialCancel(orderId, itemIndex) {
-  const orders = await loadOrdersFromSheetOrLocal();
-  const order = orders.find((o) => o.orderId === orderId);
+  const orderKey = String(orderId);
+  const itemKey = `${orderKey}:${itemIndex}`;
+  if (mypageFilterState.busyOrderKeys.has(orderKey) || mypageFilterState.busyOrderKeys.has(itemKey)) {
+    return;
+  }
+
+  const orders = normalizeOrdersList(
+    mypageFilterState.allOrdersCache.length > 0 ? mypageFilterState.allOrdersCache : getLocalOrders()
+  );
+  const order = orders.find((o) => String(o.orderId) === orderKey);
   if (!order) return;
 
   if (!canCancelOrder(order)) {
@@ -727,38 +850,55 @@ async function handlePartialCancel(orderId, itemIndex) {
   const targetItem = order.items[itemIndex];
   if (!targetItem || targetItem.itemStatus === '취소됨') return;
 
+  mypageFilterState.busyOrderKeys.add(itemKey);
+  renderMyOrders(orders);
+
+  const itemLabel = `${targetItem.productTitle || '선택 상품'}${targetItem.optionName ? ` [${targetItem.optionName}]` : ''} ${targetItem.qty || 1}개`;
   const ok = await openCustomCancelModal({
-    title: '주문 취소',
-    message: '취소 처리하시겠습니까?',
+    title: '상품 취소 확인',
+    message: `'${itemLabel}'을(를) 취소하시겠습니까?`,
     confirmLabel: '취소하기'
   });
-  if (!ok) return;
+
+  if (!ok) {
+    mypageFilterState.busyOrderKeys.delete(itemKey);
+    renderMyOrders(orders);
+    return;
+  }
+
+  mypageFilterState.busyOrderKeys.delete(itemKey);
+  mypageFilterState.busyOrderKeys.add(orderKey);
 
   targetItem.itemStatus = '취소됨';
-
   const activeItems = order.items.filter((it) => it.itemStatus !== '취소됨');
   order.totalPrice = activeItems.reduce(
     (sum, it) => sum + Number(it.price || 0) * Number(it.qty || 0),
     0
   );
-
   order.status = activeItems.length === 0 ? '전체취소' : '부분취소';
 
   saveLocalOrders(orders);
   renderMyOrders(orders);
+  UI.toast('선택하신 상품이 취소 되었습니다.', 'success');
 
   try {
     await pushOrderUpdateToSheet(order);
-    UI.toast('선택하신 상품이 취소 되었습니다.', 'success');
   } catch (err) {
-    console.error('부분취소 반영 오류:', err);
-    UI.toast('화면에 반영됐지만 저장에 실패했습니다.', 'error');
+    UI.toast('화면에 반영됐지만 서버 저장이 지연되고 있습니다.', 'error');
+  } finally {
+    mypageFilterState.busyOrderKeys.delete(orderKey);
+    renderMyOrders();
   }
 }
 
 async function handleFullCancel(orderId) {
-  const orders = await loadOrdersFromSheetOrLocal();
-  const order = orders.find((o) => o.orderId === orderId);
+  const orderKey = String(orderId);
+  if (mypageFilterState.busyOrderKeys.has(orderKey)) return;
+
+  const orders = normalizeOrdersList(
+    mypageFilterState.allOrdersCache.length > 0 ? mypageFilterState.allOrdersCache : getLocalOrders()
+  );
+  const order = orders.find((o) => String(o.orderId) === orderKey);
   if (!order) return;
 
   if (!canCancelOrder(order)) {
@@ -767,12 +907,20 @@ async function handleFullCancel(orderId) {
     return;
   }
 
+  mypageFilterState.busyOrderKeys.add(orderKey);
+  renderMyOrders(orders);
+
   const ok = await openCustomCancelModal({
-    title: '주문 취소',
-    message: '취소 처리하시겠습니까?',
-    confirmLabel: '취소하기'
+    title: '전체 주문 취소 확인',
+    message: '이 주문의 모든 상품을 전체 취소하시겠습니까?',
+    confirmLabel: '전체 취소하기'
   });
-  if (!ok) return;
+
+  if (!ok) {
+    mypageFilterState.busyOrderKeys.delete(orderKey);
+    renderMyOrders(orders);
+    return;
+  }
 
   order.status = '전체취소';
   order.totalPrice = 0;
@@ -782,13 +930,15 @@ async function handleFullCancel(orderId) {
 
   saveLocalOrders(orders);
   renderMyOrders(orders);
+  UI.toast('주문이 전체 취소 되었습니다.', 'success');
 
   try {
     await pushOrderUpdateToSheet(order);
-    UI.toast('주문이 전체 취소 되었습니다.', 'success');
   } catch (err) {
-    console.error('전체취소 반영 오류:', err);
-    UI.toast('화면에 반영됐지만 저장에 실패했습니다.', 'error');
+    UI.toast('화면에 반영됐지만 서버 저장이 지연되고 있습니다.', 'error');
+  } finally {
+    mypageFilterState.busyOrderKeys.delete(orderKey);
+    renderMyOrders();
   }
 }
 
@@ -964,18 +1114,23 @@ function renderOrderListSkeleton() {
   `;
 }
 
-document.addEventListener('DOMContentLoaded', async () => {
+document.addEventListener('DOMContentLoaded', () => {
   renderMyInfoModal();
-  renderOrderListSkeleton();
-  const initialOrders = await loadOrdersFromSheetOrLocal();
-  renderMyOrders(initialOrders);
+  loadProductImagesFromLocal();
 
-  // 영수증 모달: 화면 아무 곳이나 터치하면 닫힘
+  const localOrders = normalizeOrdersList(getLocalOrders());
+  if (localOrders.length > 0) {
+    renderMyOrders(localOrders);
+  } else {
+    renderOrderListSkeleton();
+  }
+
+  syncOrdersFromSheetInBackground();
+
   mypageEls.receiptPopupModal?.addEventListener('click', () => {
     closeReceiptModal();
   });
 
-  // 뒷배경 터치 드래그 시 스크롤 전파 차단 (영수증 내부만 스크롤 허용)
   mypageEls.receiptPopupModal?.addEventListener('touchmove', (e) => {
     if (!mypageEls.receiptCaptureBox?.contains(e.target)) {
       e.preventDefault();
@@ -1017,35 +1172,51 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   mypageEls.btnSaveCustomerName?.addEventListener('click', () => {
-    const nextName = (mypageEls.inputEditCustomerName?.value || '').trim();
-    if (!nextName) {
-      UI.toast('고객명을 입력해주세요.', 'error');
-      mypageEls.inputEditCustomerName?.focus();
-      return;
-    }
-
-    currentUser.name = nextName;
+    if (mypageFilterState.busyActions.has('save-name')) return;
+    mypageFilterState.busyActions.add('save-name');
     try {
-      const saved = JSON.parse(localStorage.getItem('gonggu_user') || '{}');
-      localStorage.setItem('gonggu_user', JSON.stringify({ ...saved, name: currentUser.name }));
-    } catch (e) {}
+      const nextName = (mypageEls.inputEditCustomerName?.value || '').trim();
+      if (!nextName) {
+        UI.toast('고객명을 입력해주세요.', 'error');
+        mypageEls.inputEditCustomerName?.focus();
+        return;
+      }
 
-    mypageEls.editCustomerNameBox?.classList.add('hidden');
-    renderMyInfoModal();
-    renderMyOrders();
-    UI.toast('고객명이 변경되었습니다.', 'success');
+      currentUser.name = nextName;
+      try {
+        const saved = JSON.parse(localStorage.getItem('gonggu_user') || '{}');
+        localStorage.setItem('gonggu_user', JSON.stringify({ ...saved, name: currentUser.name }));
+      } catch (e) {}
+
+      mypageEls.editCustomerNameBox?.classList.add('hidden');
+      renderMyInfoModal();
+      renderMyOrders();
+      UI.toast('고객명이 변경되었습니다.', 'success');
+    } finally {
+      setTimeout(() => mypageFilterState.busyActions.delete('save-name'), 200);
+    }
   });
 
   mypageEls.btnLogout?.addEventListener('click', async () => {
-    const ok = await UI.confirm({
-      title: '로그아웃',
-      message: '로그아웃 하시겠습니까?',
-      confirmText: '로그아웃',
-      cancelText: '취소',
-      danger: false
-    });
-    if (ok) {
-      Auth.logout();
+    if (mypageFilterState.busyActions.has('logout')) return;
+    mypageFilterState.busyActions.add('logout');
+    if (mypageEls.btnLogout) mypageEls.btnLogout.disabled = true;
+
+    try {
+      const ok = await UI.confirm({
+        title: '로그아웃',
+        message: '로그아웃 하시겠습니까?',
+        confirmText: '로그아웃',
+        cancelText: '취소',
+        danger: false
+      });
+      if (ok) {
+        Auth.logout();
+        return;
+      }
+    } finally {
+      if (mypageEls.btnLogout) mypageEls.btnLogout.disabled = false;
+      mypageFilterState.busyActions.delete('logout');
     }
   });
 
@@ -1102,7 +1273,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   mypageEls.orderList?.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-action]');
-    if (!btn) return;
+    if (!btn || btn.disabled) return;
 
     const action = btn.dataset.action;
     const orderId = btn.dataset.orderId;
@@ -1121,3 +1292,4 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 });
+```[cite: 13]
