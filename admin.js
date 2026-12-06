@@ -33,7 +33,7 @@ function saveActiveAdminView(viewKey) {
     if (viewKey === 'products' && typeof AdminProducts !== 'undefined' && typeof AdminProducts.init === 'function') {
       AdminProducts.init();
     }
-  } catch (e) {}
+  } catch (e) { }
 }
 
 function getSavedActiveAdminView() {
@@ -533,9 +533,9 @@ function renderManageOrders() {
   dom.manageOrderList.innerHTML = filtered.map((order) => {
     const itemsHtml = (order.items && order.items.length > 0)
       ? order.items.map((it) => {
-          const cancelTag = it.itemStatus === '취소됨' ? ' (취소됨)' : '';
-          return `<div style="font-size:12px; color:#334155;">- ${it.productTitle} / ${it.optionName} x ${it.qty}개${cancelTag}</div>`;
-        }).join('')
+        const cancelTag = it.itemStatus === '취소됨' ? ' (취소됨)' : '';
+        return `<div style="font-size:12px; color:#334155;">- ${it.productTitle} / ${it.optionName} x ${it.qty}개${cancelTag}</div>`;
+      }).join('')
       : `<div style="font-size:12px; color:#334155;">${order.itemsSummary || '-'}</div>`;
 
     const opts = ORDER_STATUSES.map((s) => `<option value="${s}" ${order.status === s ? 'selected' : ''}>${s}</option>`).join('');
@@ -818,18 +818,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   dom.drawerBackdrop?.addEventListener('click', closeDrawer);
 
   document.getElementById('adminBrandHomeBtn')?.addEventListener('click', async () => {
-  document.querySelectorAll('.prod-modal-backdrop').forEach((el) => el.remove());
-  document.documentElement.classList.remove('modal-scroll-locked');
-  document.body.classList.remove('modal-scroll-locked');
-  closeDrawer?.();
-  if (typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.init === 'function') {
-    AdminDashboard.init();
-  }
-  await switchMenu('dashboard');
-  if (typeof restoreAdminTopbar === 'function') {
-    restoreAdminTopbar();
-  }
-});
+    document.querySelectorAll('.prod-modal-backdrop').forEach((el) => el.remove());
+    document.documentElement.classList.remove('modal-scroll-locked');
+    document.body.classList.remove('modal-scroll-locked');
+    closeDrawer?.();
+    if (typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.init === 'function') {
+      AdminDashboard.init();
+    }
+    await switchMenu('dashboard');
+    if (typeof restoreAdminTopbar === 'function') {
+      restoreAdminTopbar();
+    }
+  });
 
   dom.navButtons.forEach((btn) => {
     btn.addEventListener('click', () => switchMenu(btn.dataset.menu));
@@ -1523,16 +1523,16 @@ const AdminProducts = (() => {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) return parsed;
       }
-    } catch (e) {}
+    } catch (e) { }
     return [];
   }
 
   function saveStoredProducts() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(products));
-    } catch (e) {}
+    } catch (e) { }
     if (typeof onPersistProducts === 'function') {
-      try { onPersistProducts(products.slice()); } catch (e) {}
+      try { onPersistProducts(products.slice()); } catch (e) { }
     }
   }
 
@@ -1544,7 +1544,7 @@ const AdminProducts = (() => {
       if (Array.isArray(storedCats) && storedCats.length > 0) {
         cats = storedCats.map((c) => (typeof c === 'string' ? c : (c.name || c.title || ''))).filter(Boolean);
       }
-    } catch (e) {}
+    } catch (e) { }
 
     if (els.filterCategory) {
       const cur = els.filterCategory.value || '전체';
@@ -1699,14 +1699,14 @@ const AdminProducts = (() => {
       if (Array.isArray(raw)) {
         return raw.map((x) => (typeof x === 'string' ? x : String(x?.text || ''))).filter(Boolean);
       }
-    } catch (e) {}
+    } catch (e) { }
     return [];
   }
 
   function saveCustomPromoList(list) {
     try {
       localStorage.setItem(CUSTOM_PROMO_KEY, JSON.stringify(list));
-    } catch (e) {}
+    } catch (e) { }
   }
 
   function getAllRecommendPromoList() {
@@ -1968,10 +1968,10 @@ const AdminProducts = (() => {
         : [{ qty: '2', unitPrice: '' }],
       optionItems: Array.isArray(existingProd?.optionItems) && existingProd.optionItems.length > 0
         ? existingProd.optionItems.map((o) => ({
-            name: o?.name ?? '',
-            priceDiff: o?.priceDiff ?? '-',
-            stock: o?.stock ?? ''
-          }))
+          name: o?.name ?? '',
+          priceDiff: o?.priceDiff ?? '-',
+          stock: o?.stock ?? ''
+        }))
         : [{ name: '', priceDiff: '-', stock: '' }],
       maxOrderQty: existingProd?.maxOrderQty ?? '',
       internalMemo: existingProd?.internalMemo ?? '',
@@ -2601,7 +2601,7 @@ const AdminProducts = (() => {
       try {
         boldBtn?.classList.toggle('is-active', document.queryCommandState('bold'));
         listBtn?.classList.toggle('is-active', document.queryCommandState('insertUnorderedList'));
-      } catch (e) {}
+      } catch (e) { }
     };
 
     if (colorMenu) {
@@ -2886,13 +2886,59 @@ window.addEventListener('pageshow', restoreAdminTopbar);
 
   function formatLiveDateTime(d = new Date()) {
     const pad = (n) => String(n).padStart(2, "0");
-    const yy = String(d.getFullYear()).slice(-2);
+    const yyyy = d.getFullYear();
     const mm = pad(d.getMonth() + 1);
     const dd = pad(d.getDate());
     const hh = pad(d.getHours());
     const mi = pad(d.getMinutes());
     const ss = pad(d.getSeconds());
-    return `${yy}/${mm}/${dd} ${hh}:${mi}:${ss}`;
+    return `${yyyy}/${mm}/${dd} ${hh}:${mi}:${ss}`;
+  }
+
+  function updateDashboardLiveClock() {
+    const textNow = formatLiveDateTime(new Date());
+
+    // 카드 안 '장보기좋은날 동천점' 문구 제거 및 '도움말' 버튼 숨김/제거
+    document.querySelectorAll("button").forEach((btn) => {
+      if ((btn.textContent || "").trim() === "도움말" && !btn.closest("#pe-template-studio")) {
+        btn.style.setProperty("display", "none", "important");
+      }
+    });
+
+    document.querySelectorAll("h1, h2, h3, h4, span, div, strong").forEach((el) => {
+      if (el.children.length === 0 && (el.textContent || "").trim() === "장보기좋은날 동천점") {
+        if (!el.closest("header")) {
+          el.textContent = "";
+          el.style.setProperty("display", "none", "important");
+        }
+      }
+    });
+
+    let clockEl = document.getElementById("pe-live-clock-badge");
+    if (!clockEl) {
+      const targetSlot =
+        document.querySelector(".live-pill, .realtime-badge, [class*='live-badge'], [class*='realtime']") ||
+        Array.from(document.querySelectorAll("span, div, button, small")).find(
+          (el) => el.children.length === 0 && /실시간/.test(el.textContent || "")
+        );
+
+      if (targetSlot) {
+        clockEl = targetSlot;
+        clockEl.id = "pe-live-clock-badge";
+        const parentRow = clockEl.parentElement;
+        if (parentRow) {
+          parentRow.style.setProperty("justify-content", "flex-start", "important");
+          parentRow.style.setProperty("gap", "8px", "important");
+          parentRow.prepend(clockEl);
+        }
+      }
+    }
+
+    if (clockEl) {
+      clockEl.textContent = textNow;
+      clockEl.style.setProperty("display", "inline-flex", "important");
+      clockEl.style.setProperty("align-items", "center", "important");
+    }
   }
 
   function pinTopbarAndBrand() {
@@ -2981,7 +3027,7 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     memoryPromos = clean;
     try {
       window.localStorage?.setItem(STORAGE_KEY, JSON.stringify(clean));
-    } catch (_) {}
+    } catch (_) { }
   }
 
   function getCombinedPromos() {
@@ -3040,10 +3086,10 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     });
 
     if (typeof closeDrawer === "function") {
-      try { closeDrawer(); } catch (_) {}
+      try { closeDrawer(); } catch (_) { }
     }
     if (window.AdminDrawer && typeof window.AdminDrawer.close === "function") {
-      try { window.AdminDrawer.close(); } catch (_) {}
+      try { window.AdminDrawer.close(); } catch (_) { }
     }
 
     setTimeout(restoreDrawerStyles, 150);
@@ -3054,7 +3100,7 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     try {
       history.pushState({ peTemplateStudio: true }, "");
       templateHistoryPushed = true;
-    } catch (_) {}
+    } catch (_) { }
   }
 
   function ensureTemplatePage() {
@@ -3343,7 +3389,7 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     if (wasPushed) {
       try {
         history.back();
-      } catch (_) {}
+      } catch (_) { }
     }
   }
 
