@@ -2974,21 +2974,10 @@ window.addEventListener('pageshow', restoreAdminTopbar);
 
   function updateDashboardLiveClock() {
     const textNow = formatLiveDateTime(new Date());
+    const dateChip = document.getElementById("pe-live-clock-badge");
 
-    const dateChip =
-      document.getElementById("pe-live-clock-badge") ||
-      document.querySelector(".d2-date-chip, .d2-live-chip, .d-live-chip");
-
-    if (dateChip) {
-      if (dateChip.id !== "pe-live-clock-badge") {
-        dateChip.id = "pe-live-clock-badge";
-      }
-      if (dateChip.textContent !== textNow) {
-        dateChip.textContent = textNow;
-      }
-      dateChip.style.setProperty("font-size", "13.5px", "important");
-      dateChip.style.setProperty("font-weight", "700", "important");
-      dateChip.style.setProperty("line-height", "1.25", "important");
+    if (dateChip && dateChip.textContent !== textNow) {
+      dateChip.textContent = textNow;
     }
 
     const badgeEl = document.getElementById("pe-net-status-badge");
@@ -3001,21 +2990,21 @@ window.addEventListener('pageshow', restoreAdminTopbar);
       const isSlow = isOnline && conn && (conn.rtt >= 800 || conn.downlink < 0.5);
 
       if (!isOnline) {
-        txtEl.textContent = "연결 끊김";
+        if (txtEl.textContent !== "연결 끊김") txtEl.textContent = "연결 끊김";
         dotEl.style.background = "#f87171";
         dotEl.style.boxShadow = "0 0 6px rgba(248,113,113,0.8)";
         badgeEl.style.background = "rgba(248,113,113,0.16)";
         badgeEl.style.borderColor = "rgba(248,113,113,0.42)";
         badgeEl.style.color = "#fecaca";
       } else if (isSlow) {
-        txtEl.textContent = "불안정";
+        if (txtEl.textContent !== "불안정") txtEl.textContent = "불안정";
         dotEl.style.background = "#fbbf24";
         dotEl.style.boxShadow = "0 0 6px rgba(251,191,36,0.8)";
         badgeEl.style.background = "rgba(251,191,36,0.16)";
         badgeEl.style.borderColor = "rgba(251,191,36,0.42)";
         badgeEl.style.color = "#fde68a";
       } else {
-        txtEl.textContent = "원활";
+        if (txtEl.textContent !== "원활") txtEl.textContent = "원활";
         dotEl.style.background = "#6ee7b7";
         dotEl.style.boxShadow = "0 0 6px rgba(110,231,183,0.75)";
         badgeEl.style.background = "rgba(110,231,183,0.14)";
