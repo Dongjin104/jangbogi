@@ -1806,19 +1806,65 @@ window.AdminDashboard = (() => {
     }, 0);
   }
 
+  function formatOptionSuffix(rawOpt) {
+    const opt = String(rawOpt ?? '').trim();
+    if (!opt) return '';
+    const normalized = opt.replace(/\s+/g, '');
+    if (
+      normalized === '기본구성' ||
+      normalized === '기본옵션' ||
+      normalized === '선택안함' ||
+      normalized === '없음' ||
+      normalized === '단품' ||
+      opt === '-'
+    ) {
+      return '';
+    }
+    return ' [' + opt + ']';
+  }
+
   function getCancelSourceLabel(it, ord) {
+    const oid = String((ord && ord.orderId) || '');
+    const metaMap = typeof readOrderMetaMap === 'function' ? readOrderMetaMap() : {};
+    const meta = (oid && metaMap[oid]) || {};
+    const itemIdx = it && it._itemIdx !== undefined ? String(it._itemIdx) : '';
+
+    const itemCancelByMap =
+      meta && meta.itemCancelBy && typeof meta.itemCancelBy === 'object'
+        ? meta.itemCancelBy
+        : {};
+
     const rawItemStatus = String((it && it.itemStatus) || '').trim();
     const rawItemActor = String(
-      (it && (it.cancelBy || it.cancelledBy || it.canceledBy || it.cancelActor || it.actor)) || ''
+      (itemIdx && itemCancelByMap[itemIdx]) ||
+      (it && (it.cancelBy || it.cancelledBy || it.canceledBy || it.cancelActor || it.actor)) ||
+      ''
     )
       .trim()
       .toUpperCase();
     const rawOrdActor = String(
-      (ord && (ord.cancelBy || ord.cancelledBy || ord.canceledBy || ord.cancelActor || ord.actor)) || ''
+      (ord && (ord.cancelBy || ord.cancelledBy || ord.canceledBy || ord.cancelActor || ord.actor)) ||
+      meta.cancelBy ||
+      ''
     )
       .trim()
       .toUpperCase();
     const rawOrdStatus = String((ord && ord.status) || '').trim();
+
+    const isStore =
+      rawItemStatus === '매장취소' ||
+      rawItemActor === '매장취소' ||
+      rawItemActor === '매장' ||
+      rawItemActor === 'ADMIN' ||
+      rawItemActor === 'STORE' ||
+      rawItemActor === 'MANAGER' ||
+      rawOrdActor === '매장취소' ||
+      rawOrdActor === '매장' ||
+      rawOrdActor === 'ADMIN' ||
+      rawOrdActor === 'STORE' ||
+      rawOrdActor === 'MANAGER';
+
+    if (isStore) return '매장취소';
 
     const isCustomer =
       rawItemStatus === '고객취소' ||
@@ -1836,27 +1882,11 @@ window.AdminDashboard = (() => {
 
     if (isCustomer) return '고객취소';
 
-    const isStore =
-      rawItemStatus === '매장취소' ||
-      rawItemActor === '매장취소' ||
-      rawItemActor === '매장' ||
-      rawItemActor === 'ADMIN' ||
-      rawItemActor === 'STORE' ||
-      rawItemActor === 'MANAGER' ||
-      rawOrdActor === '매장취소' ||
-      rawOrdActor === '매장' ||
-      rawOrdActor === 'ADMIN' ||
-      rawOrdActor === 'STORE' ||
-      rawOrdActor === 'MANAGER';
-
-    if (isStore) return '매장취소';
-
-    // 고객 마이페이지 취소 시 '취소됨' / '취소'로 저장되는 경우 기본 '고객취소'로 표시
     if (rawItemStatus === '취소됨' || rawItemStatus === '취소') {
       return '고객취소';
     }
 
-    return '매장취소';
+    return '고객취소';
   }
 
   function renderCustomerGroupsHtml(orders) {
@@ -1958,10 +1988,13 @@ window.AdminDashboard = (() => {
           const pickedIt = !canceledIt && (isDone || isItemPicked(it));
           const prepaidIt = !canceledIt && isItemPrepaid(ord, meta, itemIdx);
           const title = escapeHtml(it.productTitle || it.name || '상품');
-          const opt = it.optionName ? ` [${escapeHtml(it.optionName)}]` : '';
+          const optPart = formatOptionSuffix(it.optionName);
+          const opt = optPart ? escapeHtml(optPart) : '';
           const qty = Number(it.qty || 1);
           const lineAmt = getItemLineAmount(it);
-          const cancelSourceLabel = canceledIt ? getCancelSourceLabel(it, ord) : '';
+          const cancelSourceLabel = canceledIt
+            ? getCancelSourceLabel({ ...it, _itemIdx: itemIdx }, ord)
+            : '';
           const isCustomerCancelBadge = cancelSourceLabel === '고객취소';
 
           const tags = [];
@@ -2152,8 +2185,8 @@ window.AdminDashboard = (() => {
     if (existing) existing.remove();
 
     const baseTitle = String(it.productTitle || it.name || '상품').trim();
-    const optText = it.optionName ? ` [${String(it.optionName).trim()}]` : '';
-    const itemTitle = escapeHtml(`${baseTitle}${optText}`);
+    const optSuffix = formatOptionSuffix(it.optionName);
+    const itemTitle = escapeHtml(`${baseTitle}${optSuffix}`);
     const popup = document.createElement('div');
     popup.id = 'qlPartialCancelPopup';
     popup.className = 'ql-confirm-backdrop';
@@ -2177,22 +2210,40 @@ window.AdminDashboard = (() => {
     popup.querySelector('#qlPcCancelBtn')?.addEventListener('click', closePop);
     popup.querySelector('#qlPcOkBtn')?.addEventListener('click', async () => {
       closePop();
-      items[itemIdx] = { ...it, itemStatus: '취소됨' };
+      items[itemIdx] = {
+        ...it,
+        itemStatus: '매장취소',
+        cancelBy: '매장'
+      };
+
+      const metaMap = readOrderMetaMap();
+      const prevMeta = metaMap[orderId] || {};
+      const nextItemCancelBy = {
+        ...(prevMeta.itemCancelBy || {}),
+        [String(itemIdx)]: '매장'
+      };
+
       const allCanceled = items.every((x) => isItemCanceled(x));
       const newTotal = calcActiveTotal(items);
       const newSummary = buildSummaryFromItems(items);
-      const nextStatus = allCanceled ? '전체취소' : (isDoneOrder(target) ? '완료' : (isPrepOrder(target) ? '준비' : '부분취소'));
+      const nextStatus = allCanceled
+        ? '전체취소'
+        : (isDoneOrder(target) ? '완료' : (isPrepOrder(target) ? '준비' : '부분취소'));
 
+      const metaPatch = { itemCancelBy: nextItemCancelBy };
       if (allCanceled) {
-        writeOrderMeta(orderId, { canceledAt: formatFullStamp(new Date()) });
+        metaPatch.canceledAt = formatFullStamp(new Date());
+        metaPatch.cancelBy = '매장';
       }
+      writeOrderMeta(orderId, metaPatch);
 
       await persistLookupOrderChange(orderId, {
         items,
         itemsJson: JSON.stringify(items),
         itemsSummary: newSummary,
         totalPrice: newTotal,
-        status: nextStatus
+        status: nextStatus,
+        cancelBy: allCanceled ? '매장' : target.cancelBy
       });
     });
   }
