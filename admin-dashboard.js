@@ -392,77 +392,75 @@ window.AdminDashboard = (() => {
     return document.body;
   }
 
-  function ensureDashboardContainer() {
-  let container = document.getElementById('view-dashboard');
-  const host = typeof findContentHost === 'function' ? findContentHost() : null;
-
-  const activeKey =
-    typeof currentActiveAdminView !== 'undefined' && currentActiveAdminView
-      ? String(currentActiveAdminView)
-      : String(location.hash || '').replace(/^#/, '').trim() || 'dashboard';
-  const isDashboardActive = activeKey === 'dashboard';
-
-  if (!container) {
-    if (!host) return null;
-    container = document.createElement('section');
-    container.id = 'view-dashboard';
-    container.className = isDashboardActive
-      ? 'admin-view-section dash-active'
-      : 'admin-view-section hidden';
-    if (!isDashboardActive) {
-      container.style.setProperty('display', 'none', 'important');
+  function isDashboardViewActive() {
+    try {
+      if (typeof currentActiveAdminView !== 'undefined' && currentActiveAdminView) {
+        return String(currentActiveAdminView) === 'dashboard';
+      }
+      const viewDash = document.getElementById('view-dashboard');
+      if (viewDash && viewDash.classList.contains('active')) return true;
+      const hashName = String(location.hash || '').replace(/^#/, '').trim();
+      if (hashName) return hashName === 'dashboard';
+      return true;
+    } catch (e) {
+      return true;
     }
-    host.prepend(container);
-  } else if (host && container.parentElement !== host) {
-    host.prepend(container);
   }
 
-  if (!isDashboardActive) {
-    if (!container.classList.contains('hidden')) {
-      container.classList.add('hidden');
+  function ensureDashboardContainer() {
+    let container = document.getElementById('view-dashboard');
+    const host = findContentHost();
+    const isActive = isDashboardViewActive();
+
+    if (!container) {
+      if (!host) return null;
+      container = document.createElement('section');
+      container.id = 'view-dashboard';
+      container.className = isActive ? 'admin-view-section dash-active' : 'admin-view-section hidden';
+      if (!isActive) {
+        container.style.setProperty('display', 'none', 'important');
+      }
+      host.prepend(container);
+    } else if (host && container.parentElement !== host) {
+      host.prepend(container);
     }
-    container.classList.remove('dash-active');
-    if (container.style.display !== 'none') {
-      container.style.setProperty('display', 'none', 'important');
+
+    if (!isActive) {
+      if (!container.classList.contains('hidden')) {
+        container.classList.add('hidden');
+      }
+      if (container.classList.contains('dash-active')) {
+        container.classList.remove('dash-active');
+      }
+      if (container.style.getPropertyValue('display') !== 'none') {
+        container.style.setProperty('display', 'none', 'important');
+      }
+      return container;
     }
+
+    if (container.classList.contains('hidden')) {
+      container.classList.remove('hidden');
+    }
+    if (!container.classList.contains('dash-active')) {
+      container.classList.add('dash-active');
+    }
+
+    const desiredStyles = {
+      display: 'block',
+      visibility: 'visible',
+      opacity: '1',
+      width: '100%',
+      'min-height': '600px'
+    };
+
+    Object.entries(desiredStyles).forEach(([prop, val]) => {
+      if (container.style.getPropertyValue(prop) !== val) {
+        container.style.setProperty(prop, val, 'important');
+      }
+    });
+
     return container;
   }
-
-  let anc = container.parentElement;
-  while (anc && anc !== document.body && anc !== document.documentElement) {
-    if (anc.classList.contains('hidden')) {
-      anc.classList.remove('hidden');
-    }
-    const st = window.getComputedStyle(anc);
-    if (st.display === 'none' && anc.style.display !== 'block') {
-      anc.style.setProperty('display', 'block', 'important');
-    }
-    anc = anc.parentElement;
-  }
-
-  if (container.classList.contains('hidden')) {
-    container.classList.remove('hidden');
-  }
-  if (!container.classList.contains('dash-active')) {
-    container.classList.add('dash-active');
-  }
-  if (container.style.display !== 'block') {
-    container.style.setProperty('display', 'block', 'important');
-  }
-  if (container.style.visibility !== 'visible') {
-    container.style.setProperty('visibility', 'visible', 'important');
-  }
-  if (container.style.opacity !== '1') {
-    container.style.setProperty('opacity', '1', 'important');
-  }
-  if (container.style.width !== '100%') {
-    container.style.setProperty('width', '100%', 'important');
-  }
-  if (container.style.minHeight !== '600px') {
-    container.style.setProperty('min-height', '600px', 'important');
-  }
-  return container;
-}
 
   function injectDashboardStyles() {
     const styleId = 'd2-admin-dashboard-styles';
