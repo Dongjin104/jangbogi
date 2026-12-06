@@ -2946,6 +2946,42 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     if (dateChip) {
       dateChip.id = "pe-live-clock-badge";
       dateChip.textContent = textNow;
+      dateChip.style.setProperty("font-size", "13.5px", "important");
+      dateChip.style.setProperty("font-weight", "700", "important");
+      dateChip.style.setProperty("line-height", "1.25", "important");
+    }
+
+    const badgeEl = document.getElementById("pe-net-status-badge");
+    const dotEl = document.getElementById("pe-net-status-dot");
+    const txtEl = document.getElementById("pe-net-status-text");
+
+    if (badgeEl && dotEl && txtEl) {
+      const isOnline = typeof navigator === "undefined" ? true : navigator.onLine !== false;
+      const conn = navigator?.connection || navigator?.mozConnection || navigator?.webkitConnection;
+      const isSlow = isOnline && conn && (conn.rtt >= 800 || conn.downlink < 0.5);
+
+      if (!isOnline) {
+        txtEl.textContent = "연결 끊김";
+        dotEl.style.background = "#f87171";
+        dotEl.style.boxShadow = "0 0 6px rgba(248,113,113,0.8)";
+        badgeEl.style.background = "rgba(248,113,113,0.16)";
+        badgeEl.style.borderColor = "rgba(248,113,113,0.42)";
+        badgeEl.style.color = "#fecaca";
+      } else if (isSlow) {
+        txtEl.textContent = "불안정";
+        dotEl.style.background = "#fbbf24";
+        dotEl.style.boxShadow = "0 0 6px rgba(251,191,36,0.8)";
+        badgeEl.style.background = "rgba(251,191,36,0.16)";
+        badgeEl.style.borderColor = "rgba(251,191,36,0.42)";
+        badgeEl.style.color = "#fde68a";
+      } else {
+        txtEl.textContent = "원활";
+        dotEl.style.background = "#6ee7b7";
+        dotEl.style.boxShadow = "0 0 6px rgba(110,231,183,0.75)";
+        badgeEl.style.background = "rgba(110,231,183,0.14)";
+        badgeEl.style.borderColor = "rgba(110,231,183,0.35)";
+        badgeEl.style.color = "#a7f3d0";
+      }
     }
   }
 
