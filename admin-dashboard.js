@@ -393,35 +393,76 @@ window.AdminDashboard = (() => {
   }
 
   function ensureDashboardContainer() {
-    let container = document.getElementById('view-dashboard');
-    const host = findContentHost();
+  let container = document.getElementById('view-dashboard');
+  const host = typeof findContentHost === 'function' ? findContentHost() : null;
 
-    if (!container) {
-      container = document.createElement('section');
-      container.id = 'view-dashboard';
-      container.className = 'admin-view-section dash-active';
-      host.prepend(container);
-    } else if (host && container.parentElement !== host) {
-      host.prepend(container);
+  const activeKey =
+    typeof currentActiveAdminView !== 'undefined' && currentActiveAdminView
+      ? String(currentActiveAdminView)
+      : String(location.hash || '').replace(/^#/, '').trim() || 'dashboard';
+  const isDashboardActive = activeKey === 'dashboard';
+
+  if (!container) {
+    if (!host) return null;
+    container = document.createElement('section');
+    container.id = 'view-dashboard';
+    container.className = isDashboardActive
+      ? 'admin-view-section dash-active'
+      : 'admin-view-section hidden';
+    if (!isDashboardActive) {
+      container.style.setProperty('display', 'none', 'important');
     }
+    host.prepend(container);
+  } else if (host && container.parentElement !== host) {
+    host.prepend(container);
+  }
 
-    let anc = container.parentElement;
-    while (anc && anc !== document.body && anc !== document.documentElement) {
-      anc.classList.remove('hidden');
-      const st = window.getComputedStyle(anc);
-      if (st.display === 'none') anc.style.setProperty('display', 'block', 'important');
-      anc = anc.parentElement;
+  if (!isDashboardActive) {
+    if (!container.classList.contains('hidden')) {
+      container.classList.add('hidden');
     }
-
-    container.classList.remove('hidden');
-    container.classList.add('dash-active');
-    container.style.setProperty('display', 'block', 'important');
-    container.style.setProperty('visibility', 'visible', 'important');
-    container.style.setProperty('opacity', '1', 'important');
-    container.style.setProperty('width', '100%', 'important');
-    container.style.setProperty('min-height', '600px', 'important');
+    container.classList.remove('dash-active');
+    if (container.style.display !== 'none') {
+      container.style.setProperty('display', 'none', 'important');
+    }
     return container;
   }
+
+  let anc = container.parentElement;
+  while (anc && anc !== document.body && anc !== document.documentElement) {
+    if (anc.classList.contains('hidden')) {
+      anc.classList.remove('hidden');
+    }
+    const st = window.getComputedStyle(anc);
+    if (st.display === 'none' && anc.style.display !== 'block') {
+      anc.style.setProperty('display', 'block', 'important');
+    }
+    anc = anc.parentElement;
+  }
+
+  if (container.classList.contains('hidden')) {
+    container.classList.remove('hidden');
+  }
+  if (!container.classList.contains('dash-active')) {
+    container.classList.add('dash-active');
+  }
+  if (container.style.display !== 'block') {
+    container.style.setProperty('display', 'block', 'important');
+  }
+  if (container.style.visibility !== 'visible') {
+    container.style.setProperty('visibility', 'visible', 'important');
+  }
+  if (container.style.opacity !== '1') {
+    container.style.setProperty('opacity', '1', 'important');
+  }
+  if (container.style.width !== '100%') {
+    container.style.setProperty('width', '100%', 'important');
+  }
+  if (container.style.minHeight !== '600px') {
+    container.style.setProperty('min-height', '600px', 'important');
+  }
+  return container;
+}
 
   function injectDashboardStyles() {
     const styleId = 'd2-admin-dashboard-styles';
