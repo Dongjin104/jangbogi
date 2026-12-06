@@ -4,6 +4,9 @@ const SHEET_NAME_CAMPAIGNS = 'campaigns';
 const SHEET_NAME_CAMPAIGN_PRODUCTS = 'campaign_products';
 const SHEET_NAME_LIVE_CONFIRMED = 'live_confirmed_orders';
 
+const KAKAO_REST_API_KEY = 'efc3848cbf8f3b13459cd0e773107535';
+const KAKAO_CLIENT_SECRET = 'NEoy7XBY6bvOafQSoykUvMPWWqmFbt7Z';
+
 const ORDER_HEADERS = [
   'orderId',
   'createdAt',
@@ -349,9 +352,6 @@ function readAllOrders() {
   return orders.reverse();
 }
 
-// =========================================================================
-// 행사 & 행사상품 저장/조회 + 재고 차감/복구 엔진
-// =========================================================================
 function buildProductObjectFromRow_(row, colMap) {
   const getVal = (key, fallback = '') => {
     const idx = colMap[key];
@@ -741,9 +741,6 @@ function deleteCampaignProducts_(data) {
   }
 }
 
-/**
- * deltaSold > 0 이면 판매수량 증가(재고 차감), deltaSold < 0 이면 판매수량 감소(재고 복구)
- */
 function applyProductSoldDelta_(prodSheet, colMap, lastCol, productId, campaignId, productName, deltaSold) {
   if (!deltaSold) return { matched: false };
   const lastRow = prodSheet.getLastRow();
@@ -803,7 +800,6 @@ function createOrder(data) {
     const fallbackCampaignName = String(data.campaignName || (items[0] && items[0].campaignName) || '').trim();
     const fallbackPickupDate = String(data.pickupDate || (items[0] && items[0].dateId) || '').trim();
 
-    // 1. 재고 차감 검증 및 반영 (취소되지 않은 항목만 차감)
     const prodSheet = getOrCreateSheet_(SHEET_NAME_CAMPAIGN_PRODUCTS, CAMPAIGN_PRODUCT_HEADERS);
     const prodMap = getHeaderMap_(prodSheet, CAMPAIGN_PRODUCT_HEADERS);
     const prodLastCol = Math.max(prodSheet.getLastColumn(), CAMPAIGN_PRODUCT_HEADERS.length);
@@ -818,7 +814,6 @@ function createOrder(data) {
       applyProductSoldDelta_(prodSheet, prodMap, prodLastCol, pid, cid, pname, qty);
     });
 
-    // 2. 주문 행 추가
     const sheet = getOrdersSheet();
     const colMap = getHeaderIndexMap(sheet);
 
@@ -899,7 +894,6 @@ function updateOrder(data) {
         ? String(data.itemsSummary)
         : (Array.isArray(data.items) ? formatSummary(nextItems) : existing.itemsSummary);
 
-      // 기존 유효 수량 vs 변경 후 유효 수량 비교하여 재고 차감/복구 반영
       const wasOrderCanceled = isOrderCanceledStatus_(existing.status);
       const isNowOrderCanceled = isOrderCanceledStatus_(nextStatus);
 
@@ -933,7 +927,7 @@ function updateOrder(data) {
       allKeys.forEach((k) => {
         const prevEntry = prevQtyMap[k] || { productId: '', campaignId: existing.campaignId, productName: '', qty: 0 };
         const nextEntry = nextQtyMap[k] || { productId: '', campaignId: existing.campaignId, productName: '', qty: 0 };
-        const diffSold = nextEntry.qty - prevEntry.qty; // 양수면 재고 추가 차감, 음수면 재고 복구
+        const diffSold = nextEntry.qty - prevEntry.qty;
         if (diffSold !== 0) {
           applyProductSoldDelta_(
             prodSheet,
@@ -1013,6 +1007,62 @@ function handleMarkLiveConfirmed_(orderIds) {
   return { ok: true, confirmedIds: Array.from(existing) };
 }
 
+function exchangeKakaoCode_(data) {
+  const code = String((data && data.code) || '').trim();
+  const redirectUri = String(
+    (data && data.redirectUri) || 'https://jangbogi-vhsk.onrender.com/login'
+  ).trim();
+
+  if (!code) {
+    throw new Error('카카오 인가코드(code)가 없습니다.');
+  }
+
+  const payload = {
+    grant_type: 'authorization_code',
+    client_id: KAKAO_REST_API_KEY,
+    redirect_uri: redirectUri,
+    code: code
+  };
+  if (KAKAO_CLIENT_SECRET) {
+    payload.client_secret = KAKAO_CLIENT_SECRET;
+  }
+
+  const tokenRes = UrlFetchApp.fetch('https://kauth.kakao.com/oauth/token', {
+    method: 'post',
+    payload: payload,
+    muteHttpExceptions: true
+  });
+
+  const tokenJson = JSON.parse(tokenRes.getContentText() || '{}');
+  if (!tokenRes.getResponseCode() || tokenRes.getResponseCode() >= 400 || !tokenJson.access_token) {
+    throw new Error(tokenJson.error_description || tokenJson.error || '카카오 토큰 발급에 실패했습니다.');
+  }
+
+  const userRes = UrlFetchApp.fetch('https://kapi.kakao.com/v2/user/me', {
+    method: 'get',
+    headers: {
+      Authorization: `Bearer ${tokenJson.access_token}`
+    },
+    muteHttpExceptions: true
+  });
+
+  const userJson = JSON.parse(userRes.getContentText() || '{}');
+  if (!userRes.getResponseCode() || userRes.getResponseCode() >= 400 || !userJson.id) {
+    throw new Error('카카오 회원정보 조회에 실패했습니다.');
+  }
+
+  const kakaoAccount = userJson.kakao_account || {};
+  const profile = kakaoAccount.profile || {};
+  const nickname = String(profile.nickname || '카카오회원');
+
+  return {
+    ok: true,
+    id: String(userJson.id),
+    nickname: nickname,
+    name: nickname
+  };
+}
+
 const GET_HANDLERS = {
   getOrders: () => ({ ok: true, orders: readAllOrders() }),
   getLiveConfirmed: () => handleGetLiveConfirmed_(),
@@ -1031,7 +1081,6 @@ function readLoadingTips_() {
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return [];
 
-  // 2행부터 마지막 행까지 A열(title), B열(sub) 읽기 — 중간 빈 행도 안전하게 처리
   const values = sheet.getRange(2, 1, lastRow - 1, 2).getValues();
 
   return values
@@ -1056,7 +1105,8 @@ const POST_HANDLERS = {
       ? rawIds
       : String(rawIds).split(',').map((s) => s.trim()).filter(Boolean);
     return handleMarkLiveConfirmed_(ids);
-  }
+  },
+  exchangeKakaoCode: (data) => exchangeKakaoCode_(data)
 };
 
 function doGet(e) {

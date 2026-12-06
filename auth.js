@@ -115,7 +115,7 @@ const Auth = {
       try {
         const res = await fetch(KAKAO_AUTH_EXCHANGE_URL, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'text/plain' },
           body: JSON.stringify({
             action: 'exchangeKakaoCode',
             code,
@@ -124,12 +124,17 @@ const Auth = {
         });
         if (res.ok) {
           const data = await res.json();
-          if (data && data.ok && (data.id || data.nickname || data.name)) {
+          const authUser = data && data.authUser ? data.authUser : null;
+          const rawId = (authUser && authUser.kakaoId) || (data && data.id) || '';
+          const rawNick = (authUser && authUser.kakaoNickname) || (data && (data.nickname || data.name)) || '';
+          const isOk = Boolean((data && data.ok) || (data && data.result === 'ok'));
+
+          if (isOk && (rawId || rawNick)) {
             this.setUser({
-              id: data.id ? `kakao_${data.id}` : `kakao_${Date.now()}`,
+              id: rawId ? `kakao_${String(rawId).replace(/^kakao_/, '')}` : `kakao_${Date.now()}`,
               provider: 'kakao',
-              name: data.nickname || data.name || '카카오회원',
-              phone: data.phone || ''
+              name: String(rawNick).trim() || '카카오회원',
+              phone: (data && data.phone) || ''
             });
             location.replace(this.getRedirectTarget());
             return true;
