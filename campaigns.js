@@ -3631,3 +3631,127 @@ let editingProductContext = { campaignId: null, productId: null };
 
   setInterval(syncPeBoxes, 400);
 })();
+
+(() => {
+  const $ = (id) => document.getElementById(id);
+
+  function findTargetBox(cb) {
+    if (!cb) return null;
+    if (cb.id === "cpe-memo-enabled" && $("cpe-memo-body")) return $("cpe-memo-body");
+
+    const section = cb.closest(".cpe-check-item, .cpr-check-section, .subview-card, .field-box, div");
+    if (!section) return null;
+
+    const candidates = [...section.querySelectorAll("div")].filter((d) => {
+      if (d === section || d.contains(cb) || cb.contains(d)) return false;
+      const cls = d.className || "";
+      const id = d.id || "";
+      return (
+        id.includes("body") ||
+        id.includes("box") ||
+        id.includes("wrap") ||
+        id.includes("list") ||
+        id.includes("panel") ||
+        cls.includes("body") ||
+        cls.includes("box") ||
+        cls.includes("wrap") ||
+        cls.includes("list") ||
+        cls.includes("panel") ||
+        d.querySelector("input, select, textarea, button")
+      );
+    });
+
+    return candidates[0] || section.nextElementSibling || null;
+  }
+
+  function syncPeUseCheckboxes() {
+    const ids = [
+      "pe-use-schedule",
+      "pe-use-promo",
+      "pe-use-discount",
+      "pe-use-options",
+      "pe-use-max-qty",
+      "pe-use-memo",
+      "cpe-memo-enabled"
+    ];
+
+    ids.forEach((id) => {
+      const cb = $(id);
+      if (!cb) return;
+      const box = findTargetBox(cb);
+      if (box) {
+        box.style.setProperty("display", cb.checked ? "block" : "none", "important");
+      }
+      const section = cb.closest(".cpe-check-item, .cpr-check-section, .subview-card, div");
+      section?.querySelectorAll("button").forEach((btn) => {
+        const txt = (btn.textContent || "").trim();
+        if (txt === "추가" || txt === "+ 추가" || txt.includes("추가")) {
+          btn.style.setProperty("display", cb.checked ? "inline-flex" : "none", "important");
+        }
+      });
+    });
+  }
+
+  function addPeRow(section) {
+    if (!section) return;
+    const list =
+      section.querySelector('[id*="list"], [class*="list"]') ||
+      section.querySelector('[id*="body"], [class*="body"]') ||
+      section;
+
+    const row = document.createElement("div");
+    row.style.cssText =
+      "display:flex;flex-direction:column;gap:8px;margin-top:8px;padding:10px;border:1px solid #e5e7eb;border-radius:10px;background:#fff;";
+
+    const labelText = (section.textContent || "").trim();
+    if (labelText.includes("수량 할인")) {
+      row.innerHTML = `
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <input type="number" class="camp-input" min="2" value="2" placeholder="수량기준 *" />
+          <input type="number" class="camp-input" min="0" placeholder="개당 판매가 *" />
+        </div>
+        <button type="button" data-pe-del style="align-self:flex-end;padding:4px 10px;border:1px solid #fca5a5;background:#fef2f2;color:#dc2626;border-radius:6px;font-size:12px;cursor:pointer;">삭제</button>
+      `;
+    } else if (labelText.includes("상품 옵션")) {
+      row.innerHTML = `
+        <input type="text" class="camp-input" maxlength="15" placeholder="옵션값(15자 이내) *" />
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <input type="text" class="camp-input" value="-" placeholder="가격조정" />
+          <input type="number" class="camp-input" min="0" placeholder="판매재고 *" />
+        </div>
+        <button type="button" data-pe-del style="align-self:flex-end;padding:4px 10px;border:1px solid #fca5a5;background:#fef2f2;color:#dc2626;border-radius:6px;font-size:12px;cursor:pointer;">삭제</button>
+      `;
+    } else {
+      row.innerHTML = `
+        <input type="text" class="camp-input" placeholder="문구 입력" />
+        <button type="button" data-pe-del style="align-self:flex-end;padding:4px 10px;border:1px solid #fca5a5;background:#fef2f2;color:#dc2626;border-radius:6px;font-size:12px;cursor:pointer;">삭제</button>
+      `;
+    }
+
+    row.querySelector("[data-pe-del]")?.addEventListener("click", () => row.remove());
+    list.appendChild(row);
+  }
+
+  document.addEventListener("change", (e) => {
+    const cb = e.target;
+    if (!cb || cb.type !== "checkbox") return;
+    if (cb.id?.startsWith("pe-use-") || cb.id === "cpe-memo-enabled") {
+      syncPeUseCheckboxes();
+    }
+  });
+
+  document.addEventListener("click", (e) => {
+    const btn = e.target?.closest?.("button");
+    if (!btn) return;
+    const txt = (btn.textContent || "").trim();
+    if (txt === "추가" || txt === "+ 추가" || txt === "+ 옵션 추가") {
+      const section = btn.closest(".cpe-check-item, .cpr-check-section, .subview-card, div");
+      if (section && (section.querySelector('input[type="checkbox"][id^="pe-use-"]') || section.id?.includes("pe-"))) {
+        e.preventDefault();
+        addPeRow(section);
+      }
+    }
+  });
+
+  setInterval(syncPeUseCheckboxes, 400);
+})();
