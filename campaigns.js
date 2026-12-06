@@ -3751,6 +3751,7 @@ let editingProductContext = { campaignId: null, productId: null };
     "🛒 같이 담으면 더 좋은 상품이에요"
   ];
 
+  let memoryPromos = null;
   let activeDropdown = null;
   let activeTargetInput = null;
   let returnToEditAfterPromo = false;
@@ -3761,26 +3762,27 @@ let editingProductContext = { campaignId: null, productId: null };
   }
 
   function readCustomPromos() {
+    if (Array.isArray(memoryPromos)) return memoryPromos.slice(0, MAX_CUSTOM);
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = window.localStorage?.getItem(STORAGE_KEY);
       const arr = JSON.parse(raw || "[]");
-      if (!Array.isArray(arr)) return [];
-      return arr
-        .map((v) => String(v || "").trim())
-        .filter(Boolean)
-        .slice(0, MAX_CUSTOM);
+      memoryPromos = Array.isArray(arr)
+        ? arr.map((v) => String(v || "").trim()).filter(Boolean).slice(0, MAX_CUSTOM)
+        : [];
     } catch (_) {
-      return [];
+      memoryPromos = [];
     }
+    return memoryPromos.slice(0, MAX_CUSTOM);
   }
 
   function writeCustomPromos(list) {
+    const clean = (Array.isArray(list) ? list : [])
+      .map((v) => String(v || "").trim())
+      .filter(Boolean)
+      .slice(0, MAX_CUSTOM);
+    memoryPromos = clean;
     try {
-      const clean = (Array.isArray(list) ? list : [])
-        .map((v) => String(v || "").trim())
-        .filter(Boolean)
-        .slice(0, MAX_CUSTOM);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
+      window.localStorage?.setItem(STORAGE_KEY, JSON.stringify(clean));
     } catch (_) {}
   }
 
@@ -3795,14 +3797,6 @@ let editingProductContext = { campaignId: null, productId: null };
     }
   }
 
-  function getHostContainer() {
-    return (
-      document.getElementById("view-campaigns") ||
-      document.querySelector("main") ||
-      document.body
-    );
-  }
-
   function ensureTemplatePage() {
     let page = document.getElementById("pe-template-studio");
     if (page) return page;
@@ -3810,7 +3804,7 @@ let editingProductContext = { campaignId: null, productId: null };
     page = document.createElement("section");
     page.id = "pe-template-studio";
     page.style.cssText =
-      "display:none;position:fixed;inset:0;z-index:99995;overflow-y:auto;" +
+      "display:none;position:fixed;inset:0;z-index:2147483000;overflow-y:auto;" +
       "background:linear-gradient(180deg,#faf7f2 0%,#f3eee6 100%);" +
       "color:#1f1a17;padding:20px 16px 64px;box-sizing:border-box;" +
       "font-family:'Pretendard','Noto Sans KR',sans-serif;";
@@ -3919,21 +3913,16 @@ let editingProductContext = { campaignId: null, productId: null };
       </div>
     `;
 
-    getHostContainer().appendChild(page);
+    document.body.appendChild(page);
 
-    page.querySelector("#pe-ts-close").onclick = () => {
-      closeTemplatePage();
-    };
-
-    page.querySelector("#pe-ts-back-hub").onclick = () => {
-      showTemplateHub();
-    };
+    page.querySelector("#pe-ts-close").onclick = () => closeTemplatePage();
+    page.querySelector("#pe-ts-back-hub").onclick = () => showTemplateHub(returnToEditAfterPromo);
 
     page.querySelectorAll("[data-ts-open]").forEach((btn) => {
       btn.onclick = () => {
         const mode = btn.getAttribute("data-ts-open");
         if (mode === "promo") {
-          showPromoTemplateView();
+          showPromoTemplateView(returnToEditAfterPromo, activeTargetInput);
         } else {
           notify("해당 서식 기능은 추후 순차 반영될 예정입니다.");
         }
@@ -4006,8 +3995,7 @@ let editingProductContext = { campaignId: null, productId: null };
         customWrap.querySelectorAll(".pe-ts-del-item").forEach((delBtn) => {
           delBtn.onclick = () => {
             const idx = Number(delBtn.getAttribute("data-idx"));
-            const next = readCustomPromos().filter((_, i) => i !== idx);
-            writeCustomPromos(next);
+            writeCustomPromos(readCustomPromos().filter((_, i) => i !== idx));
             renderPromoTemplateLists();
             notify("문구가 삭제되었습니다.");
           };
@@ -4050,9 +4038,9 @@ let editingProductContext = { campaignId: null, productId: null };
     const hubView = page.querySelector("#pe-ts-hub-view");
     const promoView = page.querySelector("#pe-ts-promo-view");
     if (heading) heading.textContent = "나의 문구 서식";
-    if (hubView) hubView.style.display = "block";
-    if (promoView) promoView.style.display = "none";
-    page.style.display = "block";
+    if (hubView) hubView.style.setProperty("display", "block", "important");
+    if (promoView) promoView.style.setProperty("display", "none", "important");
+    page.style.setProperty("display", "block", "important");
   }
 
   function showPromoTemplateView(fromEdit = false, targetInput = null) {
@@ -4065,15 +4053,20 @@ let editingProductContext = { campaignId: null, productId: null };
     const hubView = page.querySelector("#pe-ts-hub-view");
     const promoView = page.querySelector("#pe-ts-promo-view");
     if (heading) heading.textContent = "상품 홍보 문구 서식";
-    if (hubView) hubView.style.display = "none";
-    if (promoView) promoView.style.display = "block";
+    if (hubView) hubView.style.setProperty("display", "none", "important");
+    if (promoView) promoView.style.setProperty("display", "block", "important");
     renderPromoTemplateLists();
-    page.style.display = "block";
+    page.style.setProperty("display", "block", "important");
   }
 
   function closeTemplatePage() {
     const page = document.getElementById("pe-template-studio");
-    if (page) page.style.display = "none";
+    if (page) page.style.setProperty("display", "none", "important");
+    if (location.hash === "#templates") {
+      try {
+        history.replaceState(null, "", location.pathname + location.search);
+      } catch (_) {}
+    }
     if (returnToEditAfterPromo && activeTargetInput) {
       activeTargetInput.focus();
     }
@@ -4103,7 +4096,7 @@ let editingProductContext = { campaignId: null, productId: null };
     const menu = document.createElement("div");
     menu._ownerBtn = btn;
     menu.style.cssText =
-      "position:fixed;z-index:99990;min-width:250px;max-width:340px;max-height:290px;" +
+      "position:fixed;z-index:2147483010;min-width:250px;max-width:340px;max-height:290px;" +
       "overflow-y:auto;background:#fffdf9;border:1px solid #dfd4c3;border-radius:14px;" +
       "padding:6px;box-shadow:0 14px 32px rgba(35,27,21,0.18);" +
       "font-family:'Pretendard','Noto Sans KR',sans-serif;";
@@ -4150,6 +4143,15 @@ let editingProductContext = { campaignId: null, productId: null };
     menu.style.top = `${top}px`;
   }
 
+  function syncByHash() {
+    if (location.hash === "#templates") {
+      const page = document.getElementById("pe-template-studio");
+      if (!page || page.style.display === "none") {
+        showTemplateHub(false);
+      }
+    }
+  }
+
   document.addEventListener("click", (e) => {
     const target = e.target;
     if (!target || typeof target.closest !== "function") return;
@@ -4157,7 +4159,6 @@ let editingProductContext = { campaignId: null, productId: null };
     const btn = target.closest("button, a, [role='button']");
     const label = (btn?.textContent || "").trim();
 
-    // 1. 상품 수정 화면의 '추천 문구' 버튼 -> 서식 목록 드롭다운 펼치기
     if (btn && (btn.classList.contains("pe-rec-btn") || label.startsWith("추천 문구"))) {
       e.preventDefault();
       e.stopPropagation();
@@ -4165,16 +4166,13 @@ let editingProductContext = { campaignId: null, productId: null };
       return;
     }
 
-    // 2. 상품 수정 화면의 '문구 관리' 버튼 -> '상품 홍보 문구 서식' 화면으로 바로 이동
     if (btn && (btn.classList.contains("pe-mgr-btn") || label === "문구 관리")) {
       e.preventDefault();
       e.stopPropagation();
-      const inputEl = findRowPromoInput(btn);
-      showPromoTemplateView(true, inputEl);
+      showPromoTemplateView(true, findRowPromoInput(btn));
       return;
     }
 
-    // 3. 관리자 메뉴/사이드바의 '나의 문구 서식' -> 서식 허브 화면 열기
     if (btn && label === "나의 문구 서식" && !btn.closest("#pe-template-studio")) {
       e.preventDefault();
       e.stopPropagation();
@@ -4184,11 +4182,14 @@ let editingProductContext = { campaignId: null, productId: null };
       return;
     }
 
-    // 드롭다운 외부 클릭 시 닫기
     if (activeDropdown && !activeDropdown.contains(target)) {
       closeDropdown();
     }
-  });
+  }, true);
+
+  window.addEventListener("hashchange", syncByHash);
+  setInterval(syncByHash, 300);
+  syncByHash();
 
   window.PePromoTemplates = {
     openHub: showTemplateHub,
