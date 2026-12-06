@@ -299,7 +299,7 @@
     options: [{ label: "", priceAdj: "-", stock: "" }]
   };
 
-  const initRange = getDefaultRange(new Date());
+const initRange = getDefaultRange(new Date());
   let filterState = {
     startDate: initRange.start || null,
     endDate: initRange.end || null,
@@ -2354,24 +2354,24 @@
     });
 
     on("btn-stock-apply", "onclick", async () => {
-      if (!stockEditingId) return;
-      const c = campaigns.find((item) => item.id === stockEditingId);
-      if (c) {
-        for (const p of (c.products || [])) {
-          if (stockDraftMap[p.id] !== undefined) {
-            p.stock = Math.max(0, Number(stockDraftMap[p.id]) || 0);
-            if (!p.unlimitedStock) {
-              p.soldOut = Math.max(0, p.stock - Number(p.sold || 0)) <= 0;
-            }
-            try {
-              await syncProductToSheet(c.id, p);
-            } catch (_) {
-              // 시트 동기화 응답 읽기 오류는 무시하고 화면/로컬 반영 유지
+        if (!stockEditingId) return;
+        const c = campaigns.find((item) => item.id === stockEditingId);
+        if (c) {
+          for (const p of (c.products || [])) {
+            if (stockDraftMap[p.id] !== undefined) {
+              p.stock = Math.max(0, Number(stockDraftMap[p.id]) || 0);
+              if (!p.unlimitedStock) {
+                p.soldOut = Math.max(0, p.stock - Number(p.sold || 0)) <= 0;
+              }
+              try {
+                await syncProductToSheet(c.id, p);
+              } catch (_) {
+                // 시트 동기화 응답 읽기 오류는 무시하고 화면/로컬 반영 유지
+              }
             }
           }
         }
-      }
-      renderCampaignList();
+        renderCampaignList();
       showView("list");
       showToast("재고가 조정되었습니다.");
     });
@@ -2450,119 +2450,119 @@
 
 let editingProductContext = { campaignId: null, productId: null };
 
-function openCampaignProductEdit(campaignId, productId) {
-  const allCampaigns =
-    (typeof campaigns !== "undefined" && Array.isArray(campaigns) && campaigns) ||
-    (Array.isArray(window.campaigns) && window.campaigns) ||
-    [];
+  function openCampaignProductEdit(campaignId, productId) {
+    const allCampaigns =
+      (typeof campaigns !== "undefined" && Array.isArray(campaigns) && campaigns) ||
+      (Array.isArray(window.campaigns) && window.campaigns) ||
+      [];
 
-  const currentEditing =
-    typeof getEditingCampaign === "function" ? getEditingCampaign() : null;
+    const currentEditing =
+      typeof getEditingCampaign === "function" ? getEditingCampaign() : null;
 
-  let camp =
-    (currentEditing && String(currentEditing.id ?? currentEditing.campaignId ?? "") === String(campaignId)
-      ? currentEditing
-      : null) ||
-    allCampaigns.find((c) => String(c.id ?? c.campaignId ?? "") === String(campaignId)) ||
-    currentEditing ||
-    null;
+    let camp =
+      (currentEditing && String(currentEditing.id ?? currentEditing.campaignId ?? "") === String(campaignId)
+        ? currentEditing
+        : null) ||
+      allCampaigns.find((c) => String(c.id ?? c.campaignId ?? "") === String(campaignId)) ||
+      currentEditing ||
+      null;
 
-  const prodList = camp?.products || camp?.items || [];
-  let prod =
-    prodList.find(
-      (p) => String(p.id ?? p.productId ?? p.prodId ?? "") === String(productId)
-    ) || null;
+    const prodList = camp?.products || camp?.items || [];
+    let prod =
+      prodList.find(
+        (p) => String(p.id ?? p.productId ?? p.prodId ?? "") === String(productId)
+      ) || null;
 
-  // 배열이 비어 있거나 스코프가 달라도 화면 카드에서 기본값 추출
-  if (!prod) {
-    const cardEl =
-      document.querySelector(`.prod-item-card[data-prod-id="${CSS.escape(String(productId))}"]`) ||
-      document.querySelector(`[data-open-prod-edit="${CSS.escape(String(productId))}"]`)?.closest(".prod-item-card");
+    // 배열이 비어 있거나 스코프가 달라도 화면 카드에서 기본값 추출
+    if (!prod) {
+      const cardEl =
+        document.querySelector(`.prod-item-card[data-prod-id="${CSS.escape(String(productId))}"]`) ||
+        document.querySelector(`[data-open-prod-edit="${CSS.escape(String(productId))}"]`)?.closest(".prod-item-card");
 
-    if (!cardEl) {
-      console.warn("상품 정보를 찾지 못했습니다:", { campaignId, productId });
-      return;
+      if (!cardEl) {
+        console.warn("상품 정보를 찾지 못했습니다:", { campaignId, productId });
+        return;
+      }
+
+      const nameText = cardEl.querySelector(".prod-title-line strong")?.textContent?.trim() || "";
+      const catText = cardEl.querySelector(".prod-cat-label")?.textContent?.trim() || "오늘공구";
+      const thumbSrc = cardEl.querySelector(".prod-thumb")?.getAttribute("src") || "";
+
+      let priceNum = 0;
+      let stockNum = 0;
+      let isUnlimited = false;
+
+      cardEl.querySelectorAll(".camp-meta-row").forEach((row) => {
+        const key = row.querySelector(".camp-meta-key")?.textContent?.trim() || "";
+        const val = row.querySelector(".camp-meta-val")?.textContent?.trim() || "";
+        if (key === "가격") {
+          priceNum = Number(val.replace(/[^0-9]/g, "")) || 0;
+        } else if (key === "판매재고") {
+          if (val.includes("무제한") || val.includes("제한 없음")) {
+            isUnlimited = true;
+          } else {
+            stockNum = Number(val.replace(/[^0-9]/g, "")) || 0;
+          }
+        }
+      });
+
+      prod = {
+        id: productId,
+        name: nameText,
+        category: catText,
+        image: thumbSrc,
+        price: priceNum,
+        stock: stockNum,
+        unlimitedStock: isUnlimited
+      };
     }
 
-    const nameText = cardEl.querySelector(".prod-title-line strong")?.textContent?.trim() || "";
-    const catText = cardEl.querySelector(".prod-cat-label")?.textContent?.trim() || "오늘공구";
-    const thumbSrc = cardEl.querySelector(".prod-thumb")?.getAttribute("src") || "";
+    editingProductContext = {
+      campaignId: camp?.id ?? camp?.campaignId ?? campaignId,
+      productId: prod.id ?? prod.productId ?? prod.prodId ?? productId
+    };
 
-    let priceNum = 0;
-    let stockNum = 0;
-    let isUnlimited = false;
-
-    cardEl.querySelectorAll(".camp-meta-row").forEach((row) => {
-      const key = row.querySelector(".camp-meta-key")?.textContent?.trim() || "";
-      const val = row.querySelector(".camp-meta-val")?.textContent?.trim() || "";
-      if (key === "가격") {
-        priceNum = Number(val.replace(/[^0-9]/g, "")) || 0;
-      } else if (key === "판매재고") {
-        if (val.includes("무제한") || val.includes("제한 없음")) {
-          isUnlimited = true;
-        } else {
-          stockNum = Number(val.replace(/[^0-9]/g, "")) || 0;
-        }
-      }
+    document.querySelectorAll("#view-campaigns .camp-subview, #campaigns-module .camp-subview").forEach((el) => {
+      el.style.setProperty("display", "none", "important");
     });
 
-    prod = {
-      id: productId,
-      name: nameText,
-      category: catText,
-      image: thumbSrc,
-      price: priceNum,
-      stock: stockNum,
-      unlimitedStock: isUnlimited
+    const editView = document.getElementById("camp-prod-edit-view");
+    if (!editView) return;
+    editView.style.setProperty("display", "flex", "important");
+
+    const setVal = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.value = val ?? "";
     };
+    const setChk = (id, checked) => {
+      const el = document.getElementById(id);
+      if (el) el.checked = Boolean(checked);
+    };
+
+    const imgEl = document.getElementById("pe-image-preview");
+    if (imgEl) imgEl.src = prod.image || (typeof DEFAULT_IMG !== "undefined" ? DEFAULT_IMG : "");
+
+    setVal("pe-category", prod.category || "오늘공구");
+    setVal("pe-name", prod.name || "");
+    setVal("pe-price", Number(prod.price || 0));
+    setChk("pe-unlimited-stock", Boolean(prod.unlimitedStock));
+    setVal("pe-stock", Number(prod.stock || 0));
+    setVal("pe-tax-type", prod.taxType || "TAXABLE");
+
+    setChk("pe-open-schedule", Boolean(prod.openAt));
+    setChk("pe-use-pitch", Boolean(prod.pitch));
+    setChk("pe-use-qty-discount", Array.isArray(prod.quantityDiscounts) && prod.quantityDiscounts.length > 0);
+    setChk("pe-use-options", Array.isArray(prod.optionDetails) && prod.optionDetails.length > 0);
+    setChk("pe-use-max-qty", prod.maxOrderQty != null && prod.maxOrderQty !== "");
+    setChk("pe-use-memo", Boolean(prod.memo));
+
+    const editorEl = document.getElementById("pe-detail-editor");
+    if (editorEl) editorEl.innerHTML = prod.detailHtml || "";
+
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  editingProductContext = {
-    campaignId: camp?.id ?? camp?.campaignId ?? campaignId,
-    productId: prod.id ?? prod.productId ?? prod.prodId ?? productId
-  };
-
-  document.querySelectorAll("#view-campaigns .camp-subview, #campaigns-module .camp-subview").forEach((el) => {
-    el.style.setProperty("display", "none", "important");
-  });
-
-  const editView = document.getElementById("camp-prod-edit-view");
-  if (!editView) return;
-  editView.style.setProperty("display", "flex", "important");
-
-  const setVal = (id, val) => {
-    const el = document.getElementById(id);
-    if (el) el.value = val ?? "";
-  };
-  const setChk = (id, checked) => {
-    const el = document.getElementById(id);
-    if (el) el.checked = Boolean(checked);
-  };
-
-  const imgEl = document.getElementById("pe-image-preview");
-  if (imgEl) imgEl.src = prod.image || (typeof DEFAULT_IMG !== "undefined" ? DEFAULT_IMG : "");
-
-  setVal("pe-category", prod.category || "오늘공구");
-  setVal("pe-name", prod.name || "");
-  setVal("pe-price", Number(prod.price || 0));
-  setChk("pe-unlimited-stock", Boolean(prod.unlimitedStock));
-  setVal("pe-stock", Number(prod.stock || 0));
-  setVal("pe-tax-type", prod.taxType || "TAXABLE");
-
-  setChk("pe-open-schedule", Boolean(prod.openAt));
-  setChk("pe-use-pitch", Boolean(prod.pitch));
-  setChk("pe-use-qty-discount", Array.isArray(prod.quantityDiscounts) && prod.quantityDiscounts.length > 0);
-  setChk("pe-use-options", Array.isArray(prod.optionDetails) && prod.optionDetails.length > 0);
-  setChk("pe-use-max-qty", prod.maxOrderQty != null && prod.maxOrderQty !== "");
-  setChk("pe-use-memo", Boolean(prod.memo));
-
-  const editorEl = document.getElementById("pe-detail-editor");
-  if (editorEl) editorEl.innerHTML = prod.detailHtml || "";
-
-  window.scrollTo({ top: 0, behavior: "smooth" });
-}
-
-function enhanceProductEditToolbar(camp, prod) {
+  function enhanceProductEditToolbar(camp, prod) {
   const editView = document.getElementById("camp-prod-edit-view");
   if (!editView || !prod) return;
 
@@ -2645,7 +2645,7 @@ function enhanceProductEditToolbar(camp, prod) {
             url: shareUrl
           });
           return;
-        } catch (_) { }
+        } catch (_) {}
       }
       copyText(`${prod.name || "행사상품"}\n${shareUrl}`, "상품 공유 정보가 복사되었습니다.");
     };
@@ -3016,7 +3016,7 @@ function enhanceProductEditToolbar(camp, prod) {
       return;
     }
 
-    // 3) 그 외 다른 화면/탭으로 이동할 때는 행사상품 수정 화면이 따라다니지 않게 숨김
+// 3) 그 외 다른 화면/탭으로 이동할 때는 행사상품 수정 화면이 따라다니지 않게 숨김
     if (!isOpeningProdEdit && !target.closest("#camp-prod-edit-view")) {
       setTimeout(() => {
         if (!isOpeningProdEdit) {
