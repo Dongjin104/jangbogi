@@ -1376,23 +1376,57 @@ async function openAdminModule(key, htmlFile, cssFile, jsFile, initFn) {
   });
 
   if (typeof AdminLiveOrders !== 'undefined' && !AdminLiveOrders.__unifiedGuard) {
-    ['init', 'render', 'setOrders'].forEach((method) => {
-      if (typeof AdminLiveOrders[method] === 'function') {
-        const orig = AdminLiveOrders[method].bind(AdminLiveOrders);
-        AdminLiveOrders[method] = function (...args) {
-          const out = orig(...args);
-          const cur = (typeof currentActiveAdminView !== 'undefined' && currentActiveAdminView) || 'dashboard';
-          if (cur !== 'realtime' && cur !== 'live-orders') {
-            applyExclusiveAdminView(cur);
-          } else {
-            syncLiveOrdersHistoryIfVisible();
-          }
-          return out;
-        };
+      ['init', 'render', 'setOrders'].forEach((method) => {
+        if (typeof AdminLiveOrders[method] === 'function') {
+          const orig = AdminLiveOrders[method].bind(AdminLiveOrders);
+          AdminLiveOrders[method] = function (...args) {
+            return orig(...args);
+          };
+        }
+      });
+      AdminLiveOrders.__unifiedGuard = true;
+    }
+  })();
+
+  (function fixRealtimeBrowserBack() {
+    if (window.__realtimeBackFixed) return;
+    window.__realtimeBackFixed = true;
+
+    function ensureRealtimeHistoryEntry() {
+      const curHash = window.location.hash.replace(/^#/, '');
+      if (curHash !== 'realtime') {
+        const stack = window.__adminNavHistory || ['dashboard'];
+        if (stack[stack.length - 1] !== 'realtime') {
+          stack.push('realtime');
+        }
+        history.pushState({ adminMenu: 'realtime' }, '', '#realtime');
       }
-    });
-    AdminLiveOrders.__unifiedGuard = true;
-  }
+      if (typeof currentActiveAdminView !== 'undefined') {
+        currentActiveAdminView = 'realtime';
+      }
+      if (typeof saveActiveAdminView === 'function') {
+        saveActiveAdminView('realtime');
+      }
+    }
+
+    document.addEventListener(
+      'click',
+      (e) => {
+        const trigger = e.target.closest(
+          '[data-menu="realtime"], [data-dash-nav="realtime"], #btn-realtime, #menu-realtime, .nav-realtime'
+        );
+        if (trigger) {
+          setTimeout(() => {
+            ensureRealtimeHistoryEntry();
+            if (typeof applyExclusiveAdminView === 'function') {
+              applyExclusiveAdminView('realtime');
+            }
+          }, 0);
+        }
+      },
+      true
+    );
+  })();
 
   setTimeout(syncLiveOrdersHistoryIfVisible, 300);
   setTimeout(syncLiveOrdersHistoryIfVisible, 1000);
