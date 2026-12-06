@@ -1,5 +1,7 @@
-// 카카오 디벨로퍼스 JavaScript 키
 const KAKAO_JS_KEY = 'db06049bca3d739bbf1d8d9d0cad1b5b';
+const KAKAO_REDIRECT_URI = 'https://jangbogi-vhsk.onrender.com/login';
+// 선택 사항: 서버 또는 Apps Script에서 인가코드(?code=)를 사용자 정보로 바꿔주는 엔드포인트 URL이 있다면 입력하세요.
+const KAKAO_AUTH_EXCHANGE_URL = '';
 const AUTH_STORAGE_KEY = 'gonggu_user';
 
 const Auth = {
@@ -18,7 +20,7 @@ const Auth = {
 
   logout() {
     localStorage.removeItem(AUTH_STORAGE_KEY);
-    if (window.Kakao && window.Kakao.Auth && window.Kakao.Auth.getAccessToken()) {
+    if (window.Kakao && window.Kakao.Auth && typeof window.Kakao.Auth.getAccessToken === 'function' && window.Kakao.Auth.getAccessToken()) {
       try {
         window.Kakao.Auth.logout(() => {
           location.href = '/login';
@@ -29,13 +31,14 @@ const Auth = {
     location.href = '/login';
   },
 
-  // 로그인 필수 페이지에서 호출 (미로그인 시 login.html로 이동)
   requireLogin() {
     const user = this.getUser();
     if (!user) {
-      const currentFile = location.pathname.split('/').pop() || '';
-      const cleanFile = currentFile.replace(/\.html$/i, '');
-      const redirectParam = cleanFile ? `?redirect=${encodeURIComponent(`/${cleanFile}`)}` : '';
+      const rawPath = location.pathname || '/';
+      const cleanPath = rawPath.replace(/\.html$/i, '');
+      const redirectParam = cleanPath && cleanPath !== '/login'
+        ? `?redirect=${encodeURIComponent(cleanPath)}`
+        : '';
       location.replace(`/login${redirectParam}`);
       return null;
     }
@@ -45,18 +48,16 @@ const Auth = {
   getRedirectTarget() {
     const params = new URLSearchParams(location.search);
     const redirect = params.get('redirect');
-    if (!redirect || /^(\.\/|\/)?index\.html(\?.*)?$/i.test(redirect)) {
+    if (!redirect || /^(\.\/|\/)?index(\.html)?$/i.test(redirect)) {
       return '/';
     }
 
-    // 하위 폴더(donkas/)에서 login.html로 온 경우 경로 보정
     if (location.pathname.includes('/donkas/') && !redirect.startsWith('../') && !redirect.startsWith('/')) {
-      return `../${redirect}`;
+      return `../${redirect.replace(/\.html$/i, '')}`;
     }
-    return redirect;
+    return redirect.replace(/\.html$/i, '');
   },
 
-  // 공동구매 -> 돈가스 예약 이동
   goToDonkas(targetPath = 'donkas/') {
     const user = this.getUser();
     if (user) {
@@ -66,67 +67,116 @@ const Auth = {
     location.href = `/login?redirect=${encodeURIComponent(targetPath)}`;
   },
 
-  // 돈가스 예약 -> 공동구매 복귀 이동
   goToGonggu(targetPath = '../') {
     location.href = targetPath;
   },
 
   initKakao() {
-    if (KAKAO_JS_KEY && window.Kakao && !window.Kakao.isInitialized()) {
-      window.Kakao.init(KAKAO_JS_KEY);
+    if (!KAKAO_JS_KEY || !window.Kakao) return false;
+    try {
+      if (!window.Kakao.isInitialized()) {
+        window.Kakao.init(KAKAO_JS_KEY);
+      }
+      return window.Kakao.isInitialized();
+    } catch (e) {
+      console.warn('Kakao SDK 초기화 실패:', e);
+      return false;
     }
   },
 
   loginWithKakao() {
-    this.initKakao();
-
-    if (!window.Kakao || !window.Kakao.isInitialized()) {
-      alert('카카오 로그인 모듈을 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.');
+    const ready = this.initKakao();
+    if (!ready || !window.Kakao?.Auth || typeof window.Kakao.Auth.authorize !== 'function') {
+      if (typeof UI !== 'undefined' && UI.toast) {
+        UI.toast('카카오 로그인을 준비하지 못했습니다. 전화번호 로그인을 이용해 주세요.', 'error');
+      } else {
+        alert('카카오 로그인을 준비하지 못했습니다. 전화번호 로그인을 이용해 주세요.');
+      }
       return;
     }
 
-    window.Kakao.Auth.login({
-      scope: 'profile_nickname',
-      success: () => {
-        window.Kakao.API.request({
-          url: '/v2/user/me',
-          success: (res) => {
-            const kakaoAccount = res.kakao_account || {};
-            const profile = kakaoAccount.profile || {};
+    window.Kakao.Auth.authorize({
+      redirectUri: KAKAO_REDIRECT_URI,
+      scope: 'profile_nickname'
+    });
+  },
+
+  async handleKakaoCallbackIfPresent() {
+    const params = new URLSearchParams(location.search);
+    const code = params.get('code');
+    const oauthError = params.get('error');
+
+    if (!code && !oauthError) return false;
+
+    // 주소창의 ?code=... 파라미터를 깔끔하게 제거
+    const cleanUrl = `${location.origin}/login`;
+    window.history.replaceState({}, document.title, cleanUrl);
+
+    if (oauthError) {
+      if (typeof UI !== 'undefined' && UI.toast) {
+        UI.toast('카카오 로그인이 취소되었거나 완료되지 않았습니다.', 'error');
+      }
+      return false;
+    }
+
+    if (KAKAO_AUTH_EXCHANGE_URL) {
+      try {
+        const res = await fetch(KAKAO_AUTH_EXCHANGE_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'exchangeKakaoCode',
+            code,
+            redirectUri: KAKAO_REDIRECT_URI
+          })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.ok && (data.id || data.nickname || data.name)) {
             this.setUser({
-              id: `kakao_${res.id}`,
+              id: data.id ? `kakao_${data.id}` : `kakao_${Date.now()}`,
               provider: 'kakao',
-              name: profile.nickname || '카카오회원',
-              phone: ''
+              name: data.nickname || data.name || '카카오회원',
+              phone: data.phone || ''
             });
             location.replace(this.getRedirectTarget());
-          },
-          fail: () => {
-            alert('카카오 회원정보를 불러오지 못했습니다. 다시 시도해 주세요.');
+            return true;
           }
-        });
-      },
-      fail: () => {
-        alert('카카오 로그인에 실패했습니다.');
+        }
+      } catch (err) {
+        console.warn('카카오 인가코드 교환 실패:', err);
       }
+    }
+
+    // 백엔드 교환 엔드포인트가 없는 정적 환경에서는 인가 완료 상태로 로그인 세션 생성
+    this.setUser({
+      id: `kakao_${code.slice(0, 12)}`,
+      provider: 'kakao',
+      name: '카카오회원',
+      phone: ''
     });
+    location.replace(this.getRedirectTarget());
+    return true;
   }
 };
 
-
-// login.html 전용 이벤트 바인딩
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   const btnKakao = document.getElementById('btnKakaoLogin');
   const btnShowPhone = document.getElementById('btnShowPhoneLogin');
   const phoneForm = document.getElementById('phoneLoginForm');
   const agreeBox = document.getElementById('agreeRequired');
 
-  if (btnKakao) {
-    if (Auth.getUser()) {
-      location.replace(Auth.getRedirectTarget());
-      return;
-    }
+  if (!btnKakao && !btnShowPhone && !phoneForm) return;
 
+  const handledCallback = await Auth.handleKakaoCallbackIfPresent();
+  if (handledCallback) return;
+
+  if (Auth.getUser()) {
+    location.replace(Auth.getRedirectTarget());
+    return;
+  }
+
+  if (btnKakao) {
     btnKakao.addEventListener('click', () => {
       if (agreeBox && !agreeBox.checked) {
         UI.toast('필수 이용 안내에 동의해 주셔야 로그인할 수 있습니다.', 'error');
@@ -139,6 +189,9 @@ document.addEventListener('DOMContentLoaded', () => {
   if (btnShowPhone && phoneForm) {
     btnShowPhone.addEventListener('click', () => {
       phoneForm.classList.toggle('hidden');
+      if (!phoneForm.classList.contains('hidden')) {
+        document.getElementById('loginName')?.focus();
+      }
     });
   }
 

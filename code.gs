@@ -423,11 +423,16 @@ function readAllCampaignsWithProducts_() {
     campRows.forEach((r) => {
       const cid = String(r[campMap.campaignId] || '').trim();
       if (!cid) return;
+      const rawDate = r[campMap.pickupDate];
+      const formattedDate = (rawDate instanceof Date)
+        ? Utilities.formatDate(rawDate, 'Asia/Seoul', 'yyyy-MM-dd')
+        : String(rawDate || '').slice(0, 10).trim();
+
       campaigns.push({
         id: cid,
         campaignId: cid,
         name: String(r[campMap.name] || '').trim(),
-        pickupDate: String(r[campMap.pickupDate] || '').trim(),
+        pickupDate: formattedDate,
         status: String(r[campMap.status] || 'ACTIVE').trim(),
         exposed: toBool_(r[campMap.exposed], true),
         manualOrder: Number(r[campMap.manualOrder] || 0),
@@ -460,28 +465,37 @@ function saveCampaign_(data) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
+    const src = (data && typeof data.campaign === 'object' && data.campaign !== null)
+      ? { ...data, ...data.campaign }
+      : (data || {});
+
     const sheet = getOrCreateSheet_(SHEET_NAME_CAMPAIGNS, CAMPAIGN_HEADERS);
     const colMap = getHeaderMap_(sheet, CAMPAIGN_HEADERS);
     const lastCol = Math.max(sheet.getLastColumn(), CAMPAIGN_HEADERS.length);
-    const campaignId = String((data && (data.campaignId || data.id)) || `c-${Date.now()}`).trim();
+    const campaignId = String((src.campaignId || src.id) || `c-${Date.now()}`).trim();
     const nowStr = nowKstString_();
+
+    const rawPickup = src.pickupDate || src.dateId || '';
+    const pickupDate = (rawPickup instanceof Date)
+      ? Utilities.formatDate(rawPickup, 'Asia/Seoul', 'yyyy-MM-dd')
+      : String(rawPickup).slice(0, 10).trim();
 
     const record = {
       campaignId,
-      name: String((data && data.name) || '').trim(),
-      pickupDate: String((data && data.pickupDate) || '').trim(),
-      status: String((data && data.status) || 'ACTIVE').trim(),
-      exposed: toBool_(data && data.exposed, true),
-      manualOrder: Number((data && data.manualOrder) || 0),
-      fulfillment: String((data && data.fulfillment) || 'PICKUP').trim(),
-      twoCol: toBool_(data && data.twoCol, false),
-      minOrder: toBool_(data && data.minOrder, false),
-      minOrderAmt: Number((data && data.minOrderAmt) || 0),
-      chatOrder: toBool_(data && data.chatOrder, false),
-      showSheet: toBool_(data && data.showSheet, true),
-      showStock: toBool_(data && data.showStock, true),
-      showSold: toBool_(data && data.showSold, false),
-      notice: String((data && data.notice) || ''),
+      name: String(src.name || src.title || '').trim(),
+      pickupDate,
+      status: String(src.status || 'ACTIVE').trim(),
+      exposed: toBool_(src.exposed, true),
+      manualOrder: Number(src.manualOrder || 0),
+      fulfillment: String(src.fulfillment || 'PICKUP').trim(),
+      twoCol: toBool_(src.twoCol, false),
+      minOrder: toBool_(src.minOrder, false),
+      minOrderAmt: Number(src.minOrderAmt || 0),
+      chatOrder: toBool_(src.chatOrder, false),
+      showSheet: toBool_(src.showSheet, true),
+      showStock: toBool_(src.showStock, true),
+      showSold: toBool_(src.showSold, false),
+      notice: String(src.notice || ''),
       updatedAt: nowStr
     };
 
@@ -512,8 +526,8 @@ function saveCampaign_(data) {
       sheet.appendRow(rowArr);
     }
 
-    if (Array.isArray(data && data.products)) {
-      replaceCampaignProductsInternal_(campaignId, data.products);
+    if (Array.isArray(src.products)) {
+      replaceCampaignProductsInternal_(campaignId, src.products);
     }
 
     return { ...record, id: campaignId };
@@ -586,40 +600,44 @@ function saveCampaignProduct_(data) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    const campaignId = String((data && data.campaignId) || '').trim();
+    const prodSrc = (data && typeof data.product === 'object' && data.product !== null)
+      ? { ...data, ...data.product }
+      : (data || {});
+
+    const campaignId = String((prodSrc.campaignId || (data && data.campaignId)) || '').trim();
     if (!campaignId) throw new Error('campaignId가 필요합니다.');
 
     const prodSheet = getOrCreateSheet_(SHEET_NAME_CAMPAIGN_PRODUCTS, CAMPAIGN_PRODUCT_HEADERS);
     const colMap = getHeaderMap_(prodSheet, CAMPAIGN_PRODUCT_HEADERS);
     const lastCol = Math.max(prodSheet.getLastColumn(), CAMPAIGN_PRODUCT_HEADERS.length);
-    const pid = String((data && (data.productId || data.id)) || `p-${Date.now()}`).trim();
+    const pid = String((prodSrc.productId || prodSrc.id) || `p-${Date.now()}`).trim();
     const nowStr = nowKstString_();
 
     const obj = {
       productId: pid,
       campaignId,
-      name: String((data && data.name) || '').trim(),
-      category: String((data && data.category) || '오늘공구').trim(),
-      price: Number((data && data.price) || 0),
-      stock: Number((data && data.stock) || 0),
-      unlimitedStock: toBool_(data && data.unlimitedStock, false),
-      sold: Number((data && data.sold) || 0),
-      pending: Number((data && data.pending) || 0),
-      hidden: toBool_(data && data.hidden, false),
-      soldOut: toBool_(data && data.soldOut, false),
-      image: String((data && data.image) || ''),
-      optionsJson: JSON.stringify(Array.isArray(data && data.options) ? data.options : []),
-      optionDetailsJson: JSON.stringify(Array.isArray(data && data.optionDetails) ? data.optionDetails : []),
-      quantityDiscountsJson: JSON.stringify(Array.isArray(data && data.quantityDiscounts) ? data.quantityDiscounts : []),
-      promosJson: JSON.stringify(Array.isArray(data && data.promos) ? data.promos : []),
-      maxOrderQty: (data && data.maxOrderQty !== null && data.maxOrderQty !== undefined && data.maxOrderQty !== '')
-        ? Number(data.maxOrderQty)
+      name: String(prodSrc.name || prodSrc.title || '').trim(),
+      category: String(prodSrc.category || '오늘공구').trim(),
+      price: Number(prodSrc.price || 0),
+      stock: Number(prodSrc.stock || 0),
+      unlimitedStock: toBool_(prodSrc.unlimitedStock, false),
+      sold: Number(prodSrc.sold || 0),
+      pending: Number(prodSrc.pending || 0),
+      hidden: toBool_(prodSrc.hidden, false),
+      soldOut: toBool_(prodSrc.soldOut, false),
+      image: String(prodSrc.image || ''),
+      optionsJson: JSON.stringify(Array.isArray(prodSrc.options) ? prodSrc.options : []),
+      optionDetailsJson: JSON.stringify(Array.isArray(prodSrc.optionDetails) ? prodSrc.optionDetails : []),
+      quantityDiscountsJson: JSON.stringify(Array.isArray(prodSrc.quantityDiscounts) ? prodSrc.quantityDiscounts : []),
+      promosJson: JSON.stringify(Array.isArray(prodSrc.promos) ? prodSrc.promos : []),
+      maxOrderQty: (prodSrc.maxOrderQty !== null && prodSrc.maxOrderQty !== undefined && prodSrc.maxOrderQty !== '')
+        ? Number(prodSrc.maxOrderQty)
         : '',
-      taxType: String((data && data.taxType) || 'TAXABLE'),
-      pitch: String((data && data.pitch) || ''),
-      memo: String((data && data.memo) || ''),
-      detailHtml: String((data && data.detailHtml) || ''),
-      sortOrder: Number((data && data.sortOrder) || 0),
+      taxType: String(prodSrc.taxType || 'TAXABLE'),
+      pitch: String(prodSrc.pitch || ''),
+      memo: String(prodSrc.memo || ''),
+      detailHtml: String(prodSrc.detailHtml || ''),
+      sortOrder: Number(prodSrc.sortOrder || 0),
       updatedAt: nowStr
     };
 
@@ -672,7 +690,19 @@ function deleteCampaign_(data) {
       }
     }
 
-    replaceCampaignProductsInternal_(campaignId, []);
+    const prodSheet = getOrCreateSheet_(SHEET_NAME_CAMPAIGN_PRODUCTS, CAMPAIGN_PRODUCT_HEADERS);
+    const prodMap = getHeaderMap_(prodSheet, CAMPAIGN_PRODUCT_HEADERS);
+    const prodLastCol = Math.max(prodSheet.getLastColumn(), CAMPAIGN_PRODUCT_HEADERS.length);
+    const prodLastRow = prodSheet.getLastRow();
+    if (prodLastRow > 1) {
+      const pVals = prodSheet.getRange(2, 1, prodLastRow - 1, prodLastCol).getValues();
+      for (let i = pVals.length - 1; i >= 0; i--) {
+        if (String(pVals[i][prodMap.campaignId] || '').trim() === campaignId) {
+          prodSheet.deleteRow(i + 2);
+        }
+      }
+    }
+
     return { deletedCampaignId: campaignId };
   } finally {
     lock.releaseLock();
@@ -986,8 +1016,31 @@ function handleMarkLiveConfirmed_(orderIds) {
 const GET_HANDLERS = {
   getOrders: () => ({ ok: true, orders: readAllOrders() }),
   getLiveConfirmed: () => handleGetLiveConfirmed_(),
-  getCampaigns: () => ({ ok: true, campaigns: readAllCampaignsWithProducts_() })
+  getCampaigns: () => ({
+    ok: true,
+    campaigns: readAllCampaignsWithProducts_(),
+    tips: readLoadingTips_()
+  })
 };
+
+function readLoadingTips_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName('loading_tips');
+  if (!sheet) return [];
+
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return [];
+
+  // 2행부터 마지막 행까지 A열(title), B열(sub) 읽기 — 중간 빈 행도 안전하게 처리
+  const values = sheet.getRange(2, 1, lastRow - 1, 2).getValues();
+
+  return values
+    .map((row) => ({
+      title: String(row[0] ?? '').trim(),
+      sub: String(row[1] ?? '').trim()
+    }))
+    .filter((tip) => tip.title || tip.sub);
+}
 
 const POST_HANDLERS = {
   adminLogin: (data) => verifyAdminLogin(data),
