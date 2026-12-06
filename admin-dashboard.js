@@ -1836,53 +1836,54 @@ window.AdminDashboard = (() => {
 
     const rawItemStatus = String((it && it.itemStatus) || '').trim();
     const rawItemActor = String(
-      (itemIdx && itemCancelByMap[itemIdx]) ||
       (it && (it.cancelBy || it.cancelledBy || it.canceledBy || it.cancelActor || it.actor)) ||
-      ''
+        (itemIdx && itemCancelByMap[itemIdx]) ||
+        ''
     )
       .trim()
       .toUpperCase();
     const rawOrdActor = String(
       (ord && (ord.cancelBy || ord.cancelledBy || ord.canceledBy || ord.cancelActor || ord.actor)) ||
-      meta.cancelBy ||
-      ''
+        meta.cancelBy ||
+        ''
     )
       .trim()
       .toUpperCase();
     const rawOrdStatus = String((ord && ord.status) || '').trim();
 
-    const isStore =
-      rawItemStatus === '매장취소' ||
-      rawItemActor === '매장취소' ||
-      rawItemActor === '매장' ||
-      rawItemActor === 'ADMIN' ||
-      rawItemActor === 'STORE' ||
-      rawItemActor === 'MANAGER' ||
-      rawOrdActor === '매장취소' ||
-      rawOrdActor === '매장' ||
-      rawOrdActor === 'ADMIN' ||
-      rawOrdActor === 'STORE' ||
-      rawOrdActor === 'MANAGER';
-
-    if (isStore) return '매장취소';
-
-    const isCustomer =
+    if (
       rawItemStatus === '고객취소' ||
       rawItemActor === '고객취소' ||
       rawItemActor === '고객' ||
       rawItemActor === 'CUSTOMER' ||
       rawItemActor === 'USER' ||
       rawItemActor === 'MYPAGE' ||
-      rawOrdStatus === '취소(고객)' ||
-      rawOrdActor === '고객취소' ||
-      rawOrdActor === '고객' ||
-      rawOrdActor === 'CUSTOMER' ||
-      rawOrdActor === 'USER' ||
-      rawOrdActor === 'MYPAGE';
+      rawOrdStatus === '취소(고객)'
+    ) {
+      return '고객취소';
+    }
 
-    if (isCustomer) return '고객취소';
+    if (
+      rawItemStatus === '매장취소' ||
+      rawItemActor === '매장취소' ||
+      rawItemActor === '매장' ||
+      rawItemActor === 'ADMIN' ||
+      rawItemActor === 'STORE' ||
+      rawItemActor === 'MANAGER'
+    ) {
+      return '매장취소';
+    }
 
     if (rawItemStatus === '취소됨' || rawItemStatus === '취소') {
+      if (
+        rawOrdActor === '매장취소' ||
+        rawOrdActor === '매장' ||
+        rawOrdActor === 'ADMIN' ||
+        rawOrdActor === 'STORE' ||
+        rawOrdActor === 'MANAGER'
+      ) {
+        return '매장취소';
+      }
       return '고객취소';
     }
 

@@ -1353,7 +1353,7 @@ async function handlePartialCancel(orderId, itemIndex) {
   }
 
   const targetItem = order.items[itemIndex];
-  if (!targetItem || targetItem.itemStatus === '취소됨') return;
+  if (!targetItem || isCanceledItemStatus(targetItem, order)) return;
 
   mypageFilterState.busyOrderKeys.add(itemKey);
   renderMyOrders(orders);
@@ -1375,12 +1375,17 @@ async function handlePartialCancel(orderId, itemIndex) {
   mypageFilterState.busyOrderKeys.add(orderKey);
 
   targetItem.itemStatus = '취소됨';
-  const activeItems = order.items.filter((it) => it.itemStatus !== '취소됨');
+  targetItem.cancelBy = '고객';
+
+  const activeItems = order.items.filter((it) => !isCanceledItemStatus(it, {}));
   order.totalPrice = activeItems.reduce(
     (sum, it) => sum + Number(it.price || 0) * Number(it.qty || 0),
     0
   );
   order.status = activeItems.length === 0 ? '전체취소' : '부분취소';
+  if (activeItems.length === 0) {
+    order.cancelBy = '고객';
+  }
 
   saveLocalOrders(orders);
   renderMyOrders(orders);
