@@ -3225,3 +3225,47 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     refreshClock: updateDashboardLiveClock
   };
 })();
+
+(() => {
+  const getDesiredViewKey = () => {
+    const hashKey = String(window.location.hash || '').replace(/^#/, '').trim();
+    if (hashKey === 'phrases' || hashKey === 'phrase' || hashKey === 'promo') return 'promo';
+    if (hashKey === 'campaigns' || hashKey === 'live-orders' || hashKey === 'orders' || hashKey === 'products' || hashKey === 'dashboard') {
+      return hashKey;
+    }
+    try {
+      return sessionStorage.getItem('admin_last_active_view_v1') || 'dashboard';
+    } catch (_) {
+      return 'dashboard';
+    }
+  };
+
+  const stabilizeAdminViewsOnce = () => {
+    const activeKey = getDesiredViewKey();
+    const mapIdToKey = (id) => {
+      if (id === 'view-live-orders' || id === 'view-realtime') return 'live-orders';
+      return id.replace(/^view-/, '');
+    };
+
+    document.querySelectorAll('[id^="view-"]').forEach((el) => {
+      const viewKey = mapIdToKey(el.id);
+      const shouldShow = viewKey === activeKey;
+      el.classList.toggle('hidden', !shouldShow);
+      if (shouldShow) {
+        el.classList.remove('hidden');
+        el.style.setProperty('display', 'block', 'important');
+        el.style.setProperty('visibility', 'visible', 'important');
+        el.style.setProperty('opacity', '1', 'important');
+      } else {
+        el.classList.remove('dash-active');
+        el.style.setProperty('display', 'none', 'important');
+      }
+    });
+  };
+
+  // 초기 로드 직후 비동기 작업(Firestore/fetch)이 끝난 뒤 뷰가 엉키는 것만 한 번 정리
+  window.addEventListener('load', () => {
+    setTimeout(stabilizeAdminViewsOnce, 300);
+    setTimeout(stabilizeAdminViewsOnce, 1200);
+  });
+})();
