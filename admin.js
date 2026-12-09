@@ -909,63 +909,42 @@ document.addEventListener('DOMContentLoaded', async () => {
   closeDrawer();
 
   const hashKey = String(location.hash || '').replace(/^#/, '').trim();
-  const initialSavedView =
-    hashKey === 'phrases' || hashKey === 'phrase' || hashKey === 'promo'
-      ? 'promo'
-      : (getSavedActiveAdminView() || 'dashboard');
+    const initialSavedView =
+      hashKey === 'phrases' || hashKey === 'phrase' || hashKey === 'promo'
+        ? 'promo'
+        : (getSavedActiveAdminView() || 'dashboard');
 
-  if (typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.init === 'function') {
-    AdminDashboard.init();
-  }
-
-  await switchMenu(initialSavedView);
-
-  fetchOrdersFromSheet(false)
-    .then(() => {
-      if (currentActiveAdminView === 'dashboard' && typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.setOrders === 'function') {
-        AdminDashboard.setOrders(cachedOrders);
-      } else if (currentActiveAdminView === 'orders' && typeof AdminOrders !== 'undefined' && typeof AdminOrders.setOrders === 'function') {
-        AdminOrders.setOrders(cachedOrders);
-      } else if ((currentActiveAdminView === 'live-orders' || currentActiveAdminView === 'realtime') && typeof AdminLiveOrders !== 'undefined' && typeof AdminLiveOrders.setOrders === 'function') {
-        AdminLiveOrders.setOrders(cachedOrders);
+    if (initialSavedView === 'promo') {
+      await switchMenu('promo');
+    } else if (initialSavedView === 'live-orders') {
+      await switchMenu('live-orders');
+    } else if (initialSavedView === 'orders') {
+      await switchMenu('orders');
+    } else if (initialSavedView === 'products') {
+      if (typeof window.AdminProducts !== 'undefined' && typeof window.AdminProducts.init === 'function') {
+        window.AdminProducts.init();
       }
-    })
-    .catch(() => { });
-});
-
-const hashKey = String(location.hash || '').replace(/^#/, '').trim();
-const initialSavedView =
-  hashKey === 'phrases' || hashKey === 'phrase' || hashKey === 'promo'
-    ? 'promo'
-    : getSavedActiveAdminView();
-
-if (initialSavedView === 'promo') {
-  await switchMenu('promo');
-} else if (initialSavedView === 'live-orders') {
-  openLiveOrdersScreen();
-} else if (initialSavedView === 'orders') {
-  await switchMenu('orders');
-} else if (initialSavedView === 'products') {
-  await switchMenu('products');
-  if (typeof window.AdminProducts !== 'undefined' && typeof window.AdminProducts.init === 'function') { window.AdminProducts.init(); }
-} else if (initialSavedView === 'campaigns') {
-  await switchMenu('campaigns');
-} else {
-  if (typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.init === 'function') {
-    AdminDashboard.init();
-  }
-  await switchMenu('dashboard');
-}
-
-fetchOrdersFromSheet(false)
-  .then(() => {
-    if (typeof AdminOrders !== 'undefined' && typeof AdminOrders.setOrders === 'function') {
-      AdminOrders.setOrders(cachedOrders);
+      await switchMenu('products');
+    } else if (initialSavedView === 'campaigns') {
+      await switchMenu('campaigns');
+    } else {
+      if (typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.init === 'function') {
+        AdminDashboard.init();
+      }
+      await switchMenu('dashboard');
     }
-    if (typeof AdminLiveOrders !== 'undefined' && typeof AdminLiveOrders.setOrders === 'function') {
-      AdminLiveOrders.setOrders(cachedOrders);
-    }
-    renderRealtimeOrders();
+
+    fetchOrdersFromSheet(false)
+      .then(() => {
+        if (currentActiveAdminView === 'dashboard' && typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.setOrders === 'function') {
+          AdminDashboard.setOrders(cachedOrders);
+        } else if (currentActiveAdminView === 'orders' && typeof AdminOrders !== 'undefined' && typeof AdminOrders.setOrders === 'function') {
+          AdminOrders.setOrders(cachedOrders);
+        } else if ((currentActiveAdminView === 'live-orders' || currentActiveAdminView === 'realtime') && typeof AdminLiveOrders !== 'undefined' && typeof AdminLiveOrders.setOrders === 'function') {
+          AdminLiveOrders.setOrders(cachedOrders);
+        }
+      })
+      .catch(() => {});
 
     if (currentActiveAdminView === 'campaigns') {
       const dashEl = document.getElementById('view-dashboard');
