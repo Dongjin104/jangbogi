@@ -943,39 +943,39 @@ document.addEventListener('DOMContentLoaded', async () => {
         } else if ((currentActiveAdminView === 'live-orders' || currentActiveAdminView === 'realtime') && typeof AdminLiveOrders !== 'undefined' && typeof AdminLiveOrders.setOrders === 'function') {
           AdminLiveOrders.setOrders(cachedOrders);
         }
-      })
-      .catch(() => {});
 
-    if (currentActiveAdminView === 'campaigns') {
-      const dashEl = document.getElementById('view-dashboard');
-      const campEl = document.getElementById('view-campaigns');
-      if (dashEl) {
-        dashEl.classList.remove('dash-active');
-        dashEl.classList.add('hidden');
-        dashEl.style.setProperty('display', 'none', 'important');
-      }
-      if (campEl) {
-        campEl.classList.remove('hidden');
-        campEl.style.setProperty('display', 'block', 'important');
-        campEl.style.setProperty('visibility', 'visible', 'important');
-      }
-    } else if (currentActiveAdminView === 'products') {
-      if (typeof window.AdminProducts !== 'undefined' && typeof window.AdminProducts.render === 'function') { window.AdminProducts.render(); }
-    } else if (currentActiveAdminView === 'live-orders') {
-      enforceLiveOrdersView();
-    } else if (currentActiveAdminView === 'orders') {
-      enforceAdminViewVisibility();
-    }
-  })
-  .catch(() => {
-    if (
-      currentActiveAdminView === 'dashboard' &&
-      typeof AdminDashboard !== 'undefined' &&
-      typeof AdminDashboard.render === 'function'
-    ) {
-      AdminDashboard.render();
-    }
-  });
+        if (currentActiveAdminView === 'campaigns') {
+          const dashEl = document.getElementById('view-dashboard');
+          const campEl = document.getElementById('view-campaigns');
+          if (dashEl) {
+            dashEl.classList.remove('dash-active');
+            dashEl.classList.add('hidden');
+            dashEl.style.setProperty('display', 'none', 'important');
+          }
+          if (campEl) {
+            campEl.classList.remove('hidden');
+            campEl.style.setProperty('display', 'block', 'important');
+            campEl.style.setProperty('visibility', 'visible', 'important');
+          }
+        } else if (currentActiveAdminView === 'products') {
+          if (typeof window.AdminProducts !== 'undefined' && typeof window.AdminProducts.render === 'function') {
+            window.AdminProducts.render();
+          }
+        } else if (currentActiveAdminView === 'live-orders') {
+          if (typeof enforceLiveOrdersView === 'function') enforceLiveOrdersView();
+        } else if (currentActiveAdminView === 'orders') {
+          if (typeof enforceAdminViewVisibility === 'function') enforceAdminViewVisibility();
+        }
+      })
+      .catch(() => {
+        if (
+          currentActiveAdminView === 'dashboard' &&
+          typeof AdminDashboard !== 'undefined' &&
+          typeof AdminDashboard.render === 'function'
+        ) {
+          AdminDashboard.render();
+        }
+      });
 
 
 document.addEventListener('click', (e) => {
