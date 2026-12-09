@@ -397,52 +397,49 @@ window.AdminDashboard = (() => {
   if (!container) {
     container = document.createElement('section');
     container.id = 'view-dashboard';
-    container.className = 'admin-view-section';
+    container.className = 'admin-view-section dash-active';
     if (host) host.prepend(container);
   } else if (host && container.parentElement !== host) {
     host.prepend(container);
   }
 
-  let activeView = '';
-  try {
-    if (typeof currentActiveAdminView === 'string' && currentActiveAdminView) {
-      activeView = currentActiveAdminView;
-    } else {
-      const hashKey = String(window.location.hash || '').replace(/^#/, '').trim();
-      if (hashKey === 'phrases' || hashKey === 'phrase' || hashKey === 'promo') {
-        activeView = 'promo';
-      } else if (hashKey) {
-        activeView = hashKey;
-      } else {
-        activeView = sessionStorage.getItem('admin_last_active_view_v1') || 'dashboard';
-      }
+  let anc = container.parentElement;
+  while (anc && anc !== document.body && anc !== document.documentElement) {
+    anc.classList.remove('hidden');
+    const st = window.getComputedStyle(anc);
+    if (st.display === 'none') {
+      anc.style.setProperty('display', 'block', 'important');
     }
-  } catch (_) {
-    activeView = 'dashboard';
+    anc = anc.parentElement;
   }
 
-  const isDashboardActive = activeView === 'dashboard';
+  // 다른 뷰가 열려 있을 때 대시보드가 덮어쓰지 못하도록 현재 활성 뷰를 확인
+  const hashKey = String(window.location.hash || '').replace(/^#/, '').trim();
+  const activeViewKey =
+    (typeof currentActiveAdminView === 'string' && currentActiveAdminView.trim()) ||
+    hashKey ||
+    'dashboard';
+  const shouldKeepDashboardVisible =
+    activeViewKey === 'dashboard' || !document.getElementById(`view-${activeViewKey}`);
 
-  if (isDashboardActive) {
-    let anc = container.parentElement;
-    while (anc && anc !== document.body && anc !== document.documentElement) {
-      anc.classList.remove('hidden');
-      const st = window.getComputedStyle(anc);
-      if (st.display === 'none') anc.style.setProperty('display', 'block', 'important');
-      anc = anc.parentElement;
-    }
-
+  if (shouldKeepDashboardVisible) {
     container.classList.remove('hidden');
     container.classList.add('dash-active');
-    container.style.setProperty('display', 'block', 'important');
-    container.style.setProperty('visibility', 'visible', 'important');
-    container.style.setProperty('opacity', '1', 'important');
-    container.style.setProperty('width', '100%', 'important');
-    container.style.setProperty('min-height', '600px', 'important');
-  } else {
-    container.classList.remove('dash-active');
-    container.classList.add('hidden');
-    container.style.setProperty('display', 'none', 'important');
+    if (container.style.getPropertyValue('display') !== 'block') {
+      container.style.setProperty('display', 'block', 'important');
+    }
+    if (container.style.getPropertyValue('visibility') !== 'visible') {
+      container.style.setProperty('visibility', 'visible', 'important');
+    }
+    if (container.style.getPropertyValue('opacity') !== '1') {
+      container.style.setProperty('opacity', '1', 'important');
+    }
+    if (container.style.getPropertyValue('width') !== '100%') {
+      container.style.setProperty('width', '100%', 'important');
+    }
+    if (container.style.getPropertyValue('min-height') !== '600px') {
+      container.style.setProperty('min-height', '600px', 'important');
+    }
   }
 
   return container;
