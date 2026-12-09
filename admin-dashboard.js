@@ -391,18 +391,39 @@ window.AdminDashboard = (() => {
   }
 
   function ensureDashboardContainer() {
-    let container = document.getElementById('view-dashboard');
-    const host = findContentHost();
+  let container = document.getElementById('view-dashboard');
+  const host = findContentHost();
 
-    if (!container) {
-      container = document.createElement('section');
-      container.id = 'view-dashboard';
-      container.className = 'admin-view-section dash-active';
-      host.prepend(container);
-    } else if (host && container.parentElement !== host) {
-      host.prepend(container);
+  if (!container) {
+    container = document.createElement('section');
+    container.id = 'view-dashboard';
+    container.className = 'admin-view-section';
+    if (host) host.prepend(container);
+  } else if (host && container.parentElement !== host) {
+    host.prepend(container);
+  }
+
+  let activeView = '';
+  try {
+    if (typeof currentActiveAdminView === 'string' && currentActiveAdminView) {
+      activeView = currentActiveAdminView;
+    } else {
+      const hashKey = String(window.location.hash || '').replace(/^#/, '').trim();
+      if (hashKey === 'phrases' || hashKey === 'phrase' || hashKey === 'promo') {
+        activeView = 'promo';
+      } else if (hashKey) {
+        activeView = hashKey;
+      } else {
+        activeView = sessionStorage.getItem('admin_last_active_view_v1') || 'dashboard';
+      }
     }
+  } catch (_) {
+    activeView = 'dashboard';
+  }
 
+  const isDashboardActive = activeView === 'dashboard';
+
+  if (isDashboardActive) {
     let anc = container.parentElement;
     while (anc && anc !== document.body && anc !== document.documentElement) {
       anc.classList.remove('hidden');
@@ -418,8 +439,14 @@ window.AdminDashboard = (() => {
     container.style.setProperty('opacity', '1', 'important');
     container.style.setProperty('width', '100%', 'important');
     container.style.setProperty('min-height', '600px', 'important');
-    return container;
+  } else {
+    container.classList.remove('dash-active');
+    container.classList.add('hidden');
+    container.style.setProperty('display', 'none', 'important');
   }
+
+  return container;
+}
 
   function injectDashboardStyles() {
     const styleId = 'd2-admin-dashboard-styles';
