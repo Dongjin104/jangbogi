@@ -934,7 +934,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       await switchMenu('dashboard');
     }
 
-    fetchOrdersFromSheet(false)
+    Promise.resolve(fetchOrdersFromSheet(false))
       .then(() => {
         if (currentActiveAdminView === 'dashboard' && typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.setOrders === 'function') {
           AdminDashboard.setOrders(cachedOrders);
