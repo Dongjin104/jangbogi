@@ -394,64 +394,68 @@ async function loadCampaignsView() {
   const host = dom.views?.campaigns || document.getElementById('view-campaigns');
   if (!host) return;
 
-  if (!window.__campaignsHtmlLoaded) {
-    const res = await fetch('campaigns.html', { cache: 'no-store' });
-    if (!res.ok) {
-      if (window.UI) UI.toast('행사 화면(campaigns.html)을 불러오지 못했습니다.', 'error');
-      return;
+  try {
+    if (!window.__campaignsHtmlLoaded) {
+      const res = await fetch('campaigns.html', { cache: 'no-store' });
+      if (!res.ok) {
+        if (window.UI) UI.toast('행사 화면(campaigns.html)을 불러오지 못했습니다.', 'error');
+        return;
+      }
+      const htmlText = await res.text();
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(htmlText, 'text/html');
+
+      if (!document.querySelector('link[href="campaigns.css"]')) {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = 'campaigns.css';
+        document.head.appendChild(link);
+      }
+
+      const modEl = doc.getElementById('campaigns-module');
+      host.innerHTML = '';
+      if (modEl) {
+        host.appendChild(document.importNode(modEl, true));
+      } else {
+        host.innerHTML = htmlText;
+      }
+
+      if (!document.querySelector('script[src="campaigns.js"]')) {
+        await new Promise((resolve, reject) => {
+          const sc = document.createElement('script');
+          sc.src = 'campaigns.js';
+          sc.onload = resolve;
+          sc.onerror = reject;
+          document.body.appendChild(sc);
+        });
+      }
+
+      window.__campaignsHtmlLoaded = true;
     }
-    const htmlText = await res.text();
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(htmlText, 'text/html');
 
-    if (!document.querySelector('link[href="campaigns.css"]')) {
-      const link = document.createElement('link');
-      link.rel = 'stylesheet';
-      link.href = 'campaigns.css';
-      document.head.appendChild(link);
+    const realtimeEl = document.getElementById('view-realtime');
+    if (realtimeEl) {
+      realtimeEl.classList.add('hidden');
+      realtimeEl.style.setProperty('display', 'none', 'important');
     }
 
-    const modEl = doc.getElementById('campaigns-module');
-    host.innerHTML = '';
-    if (modEl) {
-      host.appendChild(document.importNode(modEl, true));
-    } else {
-      host.innerHTML = htmlText;
+    const dashEl = document.getElementById('view-dashboard');
+    if (dashEl) {
+      dashEl.classList.remove('dash-active');
+      dashEl.classList.add('hidden');
+      dashEl.style.setProperty('display', 'none', 'important');
     }
 
-    if (!document.querySelector('script[src="campaigns.js"]')) {
-      await new Promise((resolve, reject) => {
-        const sc = document.createElement('script');
-        sc.src = 'campaigns.js';
-        sc.onload = resolve;
-        sc.onerror = reject;
-        document.body.appendChild(sc);
-      });
+    host.classList.remove('hidden');
+    host.style.setProperty('display', 'block', 'important');
+    host.style.setProperty('visibility', 'visible', 'important');
+    host.style.setProperty('opacity', '1', 'important');
+
+    if (window.CampaignsModule && typeof window.CampaignsModule.init === 'function') {
+      window.CampaignsModule.init();
     }
-
-    window.__campaignsHtmlLoaded = true;
-  }
-
-  const realtimeEl = document.getElementById('view-realtime');
-  if (realtimeEl) {
-    realtimeEl.classList.add('hidden');
-    realtimeEl.style.setProperty('display', 'none', 'important');
-  }
-
-  const dashEl = document.getElementById('view-dashboard');
-  if (dashEl) {
-    dashEl.classList.remove('dash-active');
-    dashEl.classList.add('hidden');
-    dashEl.style.setProperty('display', 'none', 'important');
-  }
-
-  host.classList.remove('hidden');
-  host.style.setProperty('display', 'block', 'important');
-  host.style.setProperty('visibility', 'visible', 'important');
-  host.style.setProperty('opacity', '1', 'important');
-
-  if (window.CampaignsModule && typeof window.CampaignsModule.init === 'function') {
-    window.CampaignsModule.init();
+  } catch (err) {
+    console.warn('[loadCampaignsView] 행사 화면 로드 실패:', err);
   }
 }
 
