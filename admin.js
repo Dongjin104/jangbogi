@@ -1209,7 +1209,6 @@ const AdminProducts = (() => {
     listContainer: null,
     paginationBar: null
   };
-  window.AdminProducts = AdminProducts;
 
   function refreshEls() {
     els.btnOpenNew = document.getElementById('btnOpenNewProductModal');
@@ -2541,6 +2540,8 @@ const AdminProducts = (() => {
     render
   };
 })();
+
+window.AdminProducts = AdminProducts;
 
 function restoreAdminTopbar() {
   const topbar = document.querySelector('header.admin-topbar') || document.querySelector('.admin-topbar');
