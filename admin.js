@@ -935,7 +935,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     Promise.resolve(fetchOrdersFromSheet(false))
-      .then(() => {
+      .then(function () {
         if (currentActiveAdminView === 'dashboard' && typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.setOrders === 'function') {
           AdminDashboard.setOrders(cachedOrders);
         } else if (currentActiveAdminView === 'orders' && typeof AdminOrders !== 'undefined' && typeof AdminOrders.setOrders === 'function') {
@@ -967,7 +967,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           if (typeof enforceAdminViewVisibility === 'function') enforceAdminViewVisibility();
         }
       })
-      .catch(() => {
+      .catch(function () {
         if (
           currentActiveAdminView === 'dashboard' &&
           typeof AdminDashboard !== 'undefined' &&
@@ -976,6 +976,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           AdminDashboard.render();
         }
       });
+});
 
 
 document.addEventListener('click', (e) => {
