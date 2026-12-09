@@ -2688,7 +2688,7 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     clockTimer = setInterval(() => {
       pinTopbarAndBrand();
       updateDashboardLiveClock();
-    }, 10000);
+    }, 1000);
   }
 
   function readCustomPromos() {
