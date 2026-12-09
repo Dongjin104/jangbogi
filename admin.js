@@ -199,6 +199,7 @@ function normalizeFirestoreOrder(raw) {
 // Firestore에서 주문 목록 조회 (실패 시 로컬 캐시 폴백)
 async function fetchOrdersFromSheet(showToastOnError = false) {
   const syncDashboard = (orders) => {
+    if (currentActiveAdminView === 'campaigns') return;
     if (typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.setOrders === 'function') {
       AdminDashboard.setOrders(Array.isArray(orders) ? orders : []);
     }
