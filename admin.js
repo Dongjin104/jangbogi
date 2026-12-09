@@ -325,139 +325,122 @@ async function switchMenu(menuKey) {
     }
 
     Object.entries(dom.views || {}).forEach(([key, el]) => {
-      if (!el) return;
-      const normKey = key === 'phrase' || key === 'phrases' ? 'promo' : key;
-      const shouldShow = normKey === targetKey;
-      el.classList.toggle('hidden', !shouldShow);
-      if (shouldShow) {
-        el.classList.remove('hidden');
-        el.style.setProperty('display', 'block', 'important');
-        el.style.setProperty('visibility', 'visible', 'important');
-        el.style.setProperty('opacity', '1', 'important');
-      } else {
-        el.classList.remove('dash-active');
-        el.style.setProperty('display', 'none', 'important');
-      }
-    });
+        if (!el) return;
+        const normKey = key === 'realtime' ? 'live-orders' : key;
+        const shouldShow = normKey === targetKey;
+        el.classList.toggle('hidden', !shouldShow);
+        if (shouldShow) {
+          el.style.setProperty('display', 'block', 'important');
+          el.style.setProperty('visibility', 'visible', 'important');
+          el.style.setProperty('opacity', '1', 'important');
+        } else {
+          el.classList.remove('dash-active');
+          el.style.setProperty('display', 'none', 'important');
+        }
+      });
 
-    closeDrawer();
+      closeDrawer();
 
-    if (targetKey === 'dashboard') {
-      if (typeof AdminDashboard !== 'undefined') {
-        if (typeof AdminDashboard.setOrders === 'function') {
-          AdminDashboard.setOrders(cachedOrders || []);
-        } else if (typeof AdminDashboard.render === 'function') {
-          AdminDashboard.render();
+      if (targetKey === 'dashboard') {
+        if (typeof AdminDashboard !== 'undefined') {
+          if (typeof AdminDashboard.setOrders === 'function') {
+            AdminDashboard.setOrders(cachedOrders || []);
+          } else if (typeof AdminDashboard.render === 'function') {
+            AdminDashboard.render();
+          }
+        }
+      } else if (targetKey === 'campaigns') {
+        await loadCampaignsView();
+      } else if (targetKey === 'realtime' || targetKey === 'live-orders') {
+        await fetchOrdersFromSheet(false);
+        if (typeof AdminLiveOrders !== 'undefined' && typeof AdminLiveOrders.init === 'function') {
+          AdminLiveOrders.init(cachedOrders);
+        } else {
+          renderRealtimeOrders();
+        }
+      } else if (targetKey === 'orders') {
+        await fetchOrdersFromSheet(false);
+        if (typeof AdminOrders !== 'undefined' && typeof AdminOrders.setOrders === 'function') {
+          AdminOrders.setOrders(cachedOrders);
+        } else {
+          renderManageOrders();
+        }
+      } else if (targetKey === 'products') {
+        syncCategorySelects();
+        renderManageProducts();
+      } else if (targetKey === 'category') {
+        renderCategoryList();
+      } else if (targetKey === 'promo') {
+        if (typeof window.renderPromoReservations === 'function') {
+          window.renderPromoReservations();
         }
       }
-    } else if (targetKey === 'campaigns') {
-      await loadCampaignsView();
-    } else if (targetKey === 'realtime' || targetKey === 'live-orders') {
-      await fetchOrdersFromSheet(false);
-      if (typeof AdminLiveOrders !== 'undefined' && typeof AdminLiveOrders.init === 'function') {
-        AdminLiveOrders.init(cachedOrders);
-      } else {
-        renderRealtimeOrders();
-      }
-    } else if (targetKey === 'orders') {
-      await fetchOrdersFromSheet(false);
-      if (typeof AdminOrders !== 'undefined' && typeof AdminOrders.setOrders === 'function') {
-        AdminOrders.setOrders(cachedOrders);
-      } else {
-        renderManageOrders();
-      }
-    } else if (targetKey === 'products') {
-      syncCategorySelects();
-      renderManageProducts();
-    } else if (targetKey === 'category') {
-      renderCategoryList();
-    } else if (targetKey === 'promo') {
-      if (typeof window.renderPromoReservations === 'function') {
-        window.renderPromoReservations();
-      }
+
       if (typeof window.onAdminMenuSwitch === 'function') {
         await window.onAdminMenuSwitch(targetKey);
       }
-    } else if (typeof window.onAdminMenuSwitch === 'function') {
-      await window.onAdminMenuSwitch(targetKey);
-    }
 
-    if (typeof restoreAdminTopbar === 'function') {
-      restoreAdminTopbar();
+      if (typeof restoreAdminTopbar === 'function') {
+        restoreAdminTopbar();
+      }
+    } finally {
+      isSwitchingMenu = false;
     }
-  } finally {
-    isSwitchingMenu = false;
   }
-}
 
-async function loadCampaignsView() {
-  const host = dom.views?.campaigns || document.getElementById('view-campaigns');
-  if (!host) return;
+  async function loadCampaignsView() {
+    const host = dom.views?.campaigns || document.getElementById('view-campaigns');
+    if (!host) return;
 
-  try {
-    if (!window.__campaignsHtmlLoaded) {
-      const res = await fetch('campaigns.html', { cache: 'no-store' });
-      if (!res.ok) {
-        if (window.UI) UI.toast('행사 화면(campaigns.html)을 불러오지 못했습니다.', 'error');
-        return;
+    try {
+      if (!window.__campaignsHtmlLoaded) {
+        const res = await fetch('campaigns.html', { cache: 'no-store' });
+        if (!res.ok) {
+          if (window.UI) UI.toast('행사 화면(campaigns.html)을 불러오지 못했습니다.', 'error');
+          return;
+        }
+        const htmlText = await res.text();
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(htmlText, 'text/html');
+
+        if (!document.querySelector('link[href="campaigns.css"]')) {
+          const link = document.createElement('link');
+          link.rel = 'stylesheet';
+          link.href = 'campaigns.css';
+          document.head.appendChild(link);
+        }
+
+        const modEl = doc.getElementById('campaigns-module');
+        host.innerHTML = '';
+        if (modEl) {
+          host.appendChild(document.importNode(modEl, true));
+        }
+        window.__campaignsHtmlLoaded = true;
       }
-      const htmlText = await res.text();
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(htmlText, 'text/html');
 
-      if (!document.querySelector('link[href="campaigns.css"]')) {
-        const link = document.createElement('link');
-        link.rel = 'stylesheet';
-        link.href = 'campaigns.css';
-        document.head.appendChild(link);
-      }
-
-      const modEl = doc.getElementById('campaigns-module');
-      host.innerHTML = '';
-      if (modEl) {
-        host.appendChild(document.importNode(modEl, true));
-      } else {
-        host.innerHTML = htmlText;
-      }
-
-      if (!document.querySelector('script[src="campaigns.js"]')) {
-        await new Promise((resolve, reject) => {
-          const sc = document.createElement('script');
-          sc.src = 'campaigns.js';
-          sc.onload = resolve;
-          sc.onerror = reject;
-          document.body.appendChild(sc);
+      // 현재 활성 뷰가 'campaigns'일 때만 다른 뷰 숨기고 행사 뷰 표시
+      if (currentActiveAdminView === 'campaigns') {
+        ['view-dashboard', 'view-live-orders', 'view-realtime', 'view-orders', 'view-products', 'view-category', 'view-promo'].forEach((id) => {
+          const otherEl = document.getElementById(id);
+          if (!otherEl || otherEl === host) return;
+          otherEl.classList.remove('dash-active');
+          otherEl.classList.add('hidden');
+          otherEl.style.setProperty('display', 'none', 'important');
         });
+
+        host.classList.remove('hidden');
+        host.style.setProperty('display', 'block', 'important');
+        host.style.setProperty('visibility', 'visible', 'important');
+        host.style.setProperty('opacity', '1', 'important');
       }
 
-      window.__campaignsHtmlLoaded = true;
+      if (window.CampaignsModule && typeof window.CampaignsModule.init === 'function') {
+        window.CampaignsModule.init();
+      }
+    } catch (err) {
+      console.warn('[loadCampaignsView] 행사 화면 로드 실패:', err);
     }
-
-    const realtimeEl = document.getElementById('view-realtime');
-    if (realtimeEl) {
-      realtimeEl.classList.add('hidden');
-      realtimeEl.style.setProperty('display', 'none', 'important');
-    }
-
-    const dashEl = document.getElementById('view-dashboard');
-    if (dashEl) {
-      dashEl.classList.remove('dash-active');
-      dashEl.classList.add('hidden');
-      dashEl.style.setProperty('display', 'none', 'important');
-    }
-
-    host.classList.remove('hidden');
-    host.style.setProperty('display', 'block', 'important');
-    host.style.setProperty('visibility', 'visible', 'important');
-    host.style.setProperty('opacity', '1', 'important');
-
-    if (window.CampaignsModule && typeof window.CampaignsModule.init === 'function') {
-      window.CampaignsModule.init();
-    }
-  } catch (err) {
-    console.warn('[loadCampaignsView] 행사 화면 로드 실패:', err);
   }
-}
 
 function renderRealtimeOrders() {
   if (!dom.realtimeOrderList) return;
