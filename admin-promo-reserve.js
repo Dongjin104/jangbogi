@@ -1,5 +1,16 @@
+import { db } from './firestore-store.js';
+import {
+  collection,
+  doc,
+  getDocs,
+  setDoc,
+  deleteDoc
+} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+
 (function () {
   const STORAGE_KEY = 'gonggu_promo_reservations_v1';
+  const PROMO_RESERVE_COLLECTION = 'promo_reservations';
+  const CAMPAIGNS_COLLECTION = 'campaigns';
 
   const fallbackEvents = [
     { id: 'ev_1', title: '오늘 한정 특가 행사', url: window.location.origin + '/?event=today-special' },
@@ -12,6 +23,9 @@
   let pickerStep = 'start'; // 'start' | 'end'
   let calendarCursor = new Date();
   let eventsBound = false;
+
+  let cachedReservations = [];
+  let cachedEventItems = [];
 
   let modalThumbData = '';
   let modalGalleryList = [];
@@ -498,28 +512,128 @@
     });
   }
 
-  function loadReservations() {
+  function normalizeReservationDoc(docId, raw) {
+    const r = raw || {};
+    const id = String(r.id || docId || '').trim();
+    return {
+      ...r,
+      id,
+      reserveName: String(r.reserveName || ''),
+      eventTitle: String(r.eventTitle || ''),
+      eventLink: String(r.eventLink || ''),
+      sendDate: String(r.sendDate || ''),
+      sendTime: String(r.sendTime || ''),
+      intervalMin: Number(r.intervalMin || 5),
+      repeatCount: Number(r.repeatCount || 1),
+      scheduleSlots: Array.isArray(r.scheduleSlots) ? r.scheduleSlots : [],
+      thumbUrl: String(r.thumbUrl || ''),
+      galleryUrls: Array.isArray(r.galleryUrls) ? r.galleryUrls : [],
+      promoContent: String(r.promoContent || ''),
+      createdAt: String(r.createdAt || '')
+    };
+  }
+
+  function loadLocalReservations() {
     try {
       const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-      return Array.isArray(raw) ? raw : [];
+      return Array.isArray(raw) ? raw.map((x) => normalizeReservationDoc(x.id, x)) : [];
     } catch (e) {
       return [];
     }
   }
 
-  function saveReservations(list) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+  function saveLocalReservations(list) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    } catch (e) {}
   }
 
-  function loadEventsForSelect() {
+  function loadReservations() {
+    if (Array.isArray(cachedReservations) && cachedReservations.length > 0) {
+      return cachedReservations.slice();
+    }
+    const localList = loadLocalReservations();
+    cachedReservations = localList;
+    return localList;
+  }
+
+  async function fetchReservationsFromFirestore() {
+    try {
+      const snap = await getDocs(collection(db, PROMO_RESERVE_COLLECTION));
+      const list = snap.docs.map((d) => normalizeReservationDoc(d.id, d.data()));
+      list.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+      cachedReservations = list;
+      saveLocalReservations(list);
+      return list;
+    } catch (err) {
+      console.warn('[fetchReservationsFromFirestore] 조회 실패, 로컬 캐시 사용:', err);
+      const fallback = loadLocalReservations();
+      cachedReservations = fallback;
+      return fallback;
+    }
+  }
+
+  async function saveReservationToFirestore(item) {
+    const normalized = normalizeReservationDoc(item.id, item);
+    await setDoc(doc(db, PROMO_RESERVE_COLLECTION, normalized.id), normalized, { merge: true });
+    const next = [normalized, ...loadReservations().filter((r) => String(r.id) !== String(normalized.id))];
+    cachedReservations = next;
+    saveLocalReservations(next);
+    return normalized;
+  }
+
+  async function deleteReservationFromFirestore(targetId) {
+    const idStr = String(targetId || '').trim();
+    if (!idStr) return;
+    await deleteDoc(doc(db, PROMO_RESERVE_COLLECTION, idStr));
+    const next = loadReservations().filter((r) => String(r.id) !== idStr);
+    cachedReservations = next;
+    saveLocalReservations(next);
+  }
+
+  function renderEventSelectOptions(items) {
     const selectEl = document.getElementById('resEventSelect');
     if (!selectEl) return;
 
-    let items = [];
+    const list = Array.isArray(items) && items.length > 0 ? items : fallbackEvents;
+    cachedEventItems = list;
+
+    selectEl.innerHTML =
+      `<option value="">행사를 선택하세요</option>` +
+      list
+        .map(
+          (ev, i) =>
+            `<option value="${i}" data-url="${String(ev.url || '').replace(/"/g, '&quot;')}" data-title="${String(ev.title || '').replace(/"/g, '&quot;')}">${ev.title}</option>`
+        )
+        .join('');
+  }
+
+  async function loadEventsForSelect() {
+    const selectEl = document.getElementById('resEventSelect');
+    if (!selectEl) return;
+
+    try {
+      const snap = await getDocs(collection(db, CAMPAIGNS_COLLECTION));
+      if (!snap.empty) {
+        const items = snap.docs.map((d, idx) => {
+          const raw = d.data() || {};
+          const cid = String(raw.campaignId || d.id || `camp_${idx}`).trim();
+          const title = String(raw.title || raw.name || raw.campaignName || `행사 ${idx + 1}`).trim();
+          const url = String(raw.url || raw.shareUrl || `${window.location.origin}/?campaign=${encodeURIComponent(cid)}`).trim();
+          return { id: cid, title, url };
+        });
+        renderEventSelectOptions(items);
+        return;
+      }
+    } catch (err) {
+      console.warn('[loadEventsForSelect] Firestore 행사 조회 실패, 폴백 사용:', err);
+    }
+
+    let localItems = [];
     try {
       const storedCampaigns = JSON.parse(localStorage.getItem('gonggu_campaigns_v1') || 'null');
       if (Array.isArray(storedCampaigns) && storedCampaigns.length > 0) {
-        items = storedCampaigns.map((c, idx) => ({
+        localItems = storedCampaigns.map((c, idx) => ({
           id: c.id || `camp_${idx}`,
           title: c.title || c.name || `행사 ${idx + 1}`,
           url: c.url || `${window.location.origin}/?campaign=${encodeURIComponent(c.id || idx)}`
@@ -527,16 +641,7 @@
       }
     } catch (e) {}
 
-    if (!items.length) items = fallbackEvents;
-
-    selectEl.innerHTML =
-      `<option value="">행사를 선택하세요</option>` +
-      items
-        .map(
-          (ev, i) =>
-            `<option value="${i}" data-url="${String(ev.url).replace(/"/g, '&quot;')}" data-title="${String(ev.title).replace(/"/g, '&quot;')}">${ev.title}</option>`
-        )
-        .join('');
+    renderEventSelectOptions(localItems.length ? localItems : fallbackEvents);
   }
 
   function computeScheduleSlots() {
@@ -613,18 +718,28 @@
       .join('');
 
     container.querySelectorAll('[data-del-id]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const targetId = btn.dataset.delId;
-        const next = loadReservations().filter((r) => String(r.id) !== String(targetId));
-        saveReservations(next);
-        renderReservationList();
+        try {
+          await deleteReservationFromFirestore(targetId);
+          renderReservationList();
+        } catch (err) {
+          console.error('[deleteReservationFromFirestore] 삭제 실패:', err);
+          alert('Firestore에서 삭제하는 중 오류가 발생했습니다.');
+        }
       });
     });
+  }
+
+  async function refreshAndRenderReservations() {
+    await fetchReservationsFromFirestore();
+    renderReservationList();
   }
 
   window.renderPromoReservations = function () {
     renderReservationList();
     schedulePromoStick();
+    refreshAndRenderReservations();
   };
 
   window.onAdminMenuSwitch = async function (menuKey) {
@@ -632,6 +747,7 @@
     if (key === 'promo' || key === 'phrase' || key === 'phrases') {
       renderReservationList();
       schedulePromoStick();
+      await refreshAndRenderReservations();
     } else {
       hidePromoView();
     }
@@ -696,12 +812,13 @@
     computeScheduleSlots();
   }
 
-  function openModal() {
+  async function openModal() {
     ensurePromoMarkup();
-    loadEventsForSelect();
+    renderEventSelectOptions(cachedEventItems.length ? cachedEventItems : fallbackEvents);
     resetModalForm();
     document.getElementById('reserveModalBackdrop')?.classList.add('is-open');
     document.body.classList.add('pr-modal-open');
+    await loadEventsForSelect();
   }
 
   function closeModal() {
@@ -722,16 +839,17 @@
     if (eventsBound) return;
     eventsBound = true;
 
-    window.addEventListener('hashchange', () => {
+    window.addEventListener('hashchange', async () => {
       if (isPromoHash()) {
         renderReservationList();
         schedulePromoStick();
+        await refreshAndRenderReservations();
       } else {
         hidePromoView();
       }
     });
 
-    document.addEventListener('click', (e) => {
+    document.addEventListener('click', async (e) => {
       const popover = document.getElementById('rangeCalendarPopover');
       const trigger = document.getElementById('rangePickerTrigger');
 
@@ -766,7 +884,7 @@
       popover?.classList.remove('is-open');
 
       if (e.target.closest('#btnOpenReserveModal')) {
-        openModal();
+        await openModal();
         return;
       }
       if (e.target.closest('#btnCloseReserveModal') || e.target.closest('#btnCancelReserveModal')) {
@@ -795,7 +913,7 @@
         return;
       }
       if (e.target.closest('#btnSearchFilter')) {
-        renderReservationList();
+        await refreshAndRenderReservations();
         return;
       }
       if (e.target.closest('#btnCopyEventLink')) {
@@ -844,8 +962,7 @@
         }
 
         const slots = computeScheduleSlots();
-        const list = loadReservations();
-        list.unshift({
+        const newItem = {
           id: `res_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           reserveName,
           eventTitle,
@@ -859,12 +976,17 @@
           galleryUrls: modalGalleryList.slice(0, 15),
           promoContent,
           createdAt: new Date().toISOString()
-        });
+        };
 
-        saveReservations(list);
-        renderReservationList();
-        closeModal();
-        alert('판매문구 예약이 등록되었습니다.');
+        try {
+          await saveReservationToFirestore(newItem);
+          renderReservationList();
+          closeModal();
+          alert('판매문구 예약이 Firestore에 등록되었습니다.');
+        } catch (err) {
+          console.error('[saveReservationToFirestore] 저장 실패:', err);
+          alert('Firestore 저장 중 오류가 발생했습니다.');
+        }
         return;
       }
 
@@ -875,6 +997,7 @@
       if (mKey === 'promo' || mKey === 'phrase' || mKey === 'phrases' || text === '판매문구') {
         renderReservationList();
         schedulePromoStick();
+        await refreshAndRenderReservations();
       } else if (menuBtn.matches('[data-menu], [data-view]')) {
         hidePromoView();
       }
@@ -912,7 +1035,7 @@
     });
   }
 
-  function bootPromoModule() {
+  async function bootPromoModule() {
     ensurePromoMarkup();
     initDefaultDates();
     renderCalendarPopover();
@@ -925,6 +1048,12 @@
     } else {
       hidePromoView();
     }
+
+    await Promise.all([
+      fetchReservationsFromFirestore(),
+      loadEventsForSelect()
+    ]);
+    renderReservationList();
   }
 
   if (document.readyState === 'loading') {

@@ -1,3 +1,13 @@
+import {
+  fetchAllOrders,
+  saveLiveConfirmedOrderIds,
+  db
+} from './firestore-store.js';
+import {
+  collection,
+  getDocs
+} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+
 const AdminLiveOrders = (() => {
   const LOCAL_CONFIRMED_KEY = 'admin_live_confirmed_ids_v1';
   const LOCAL_SOUND_KEY = 'admin_live_sound_enabled_v1';
@@ -15,8 +25,17 @@ const AdminLiveOrders = (() => {
     timerId: null,
     refreshing: false,
     initialized: false,
-    audioEl: null
+    audioEl: null,
+    audioCtx: null
   };
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
 
   function ensureLiveFonts() {
     if (document.getElementById('liveOrdersFontLink')) return;
@@ -79,7 +98,13 @@ const AdminLiveOrders = (() => {
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
-      const ctx = new AudioCtx();
+      if (!state.audioCtx || state.audioCtx.state === 'closed') {
+        state.audioCtx = new AudioCtx();
+      }
+      if (state.audioCtx.state === 'suspended') {
+        state.audioCtx.resume().catch(() => {});
+      }
+      const ctx = state.audioCtx;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
@@ -110,39 +135,22 @@ const AdminLiveOrders = (() => {
     }
   }
 
-  function getApiUrlSafe() {
-    if (typeof API_URL !== 'undefined' && API_URL) return API_URL;
-    if (typeof GAS_URL !== 'undefined' && GAS_URL) return GAS_URL;
-    if (typeof SHEET_API_URL !== 'undefined' && SHEET_API_URL) return SHEET_API_URL;
-    return '';
-  }
-
-  async function syncConfirmedFromSheet() {
-    const url = getApiUrlSafe();
-    if (!url) return;
+  async function syncConfirmedFromFirestore() {
     try {
-      const sep = url.includes('?') ? '&' : '?';
-      const res = await fetch(`${url}${sep}action=getLiveConfirmed&_t=${Date.now()}`);
-      const data = await res.json();
-      if (data && Array.isArray(data.confirmedIds)) {
-        data.confirmedIds.forEach((id) => state.confirmedSet.add(String(id)));
-        saveConfirmedToLocal();
-      }
+      const snap = await getDocs(collection(db, 'live_confirmed_orders'));
+      snap.forEach((d) => {
+        const raw = d.data() || {};
+        const id = String(raw.orderId || d.id || '').trim();
+        if (id) state.confirmedSet.add(id);
+      });
+      saveConfirmedToLocal();
     } catch (e) {}
   }
 
-  async function persistConfirmedToSheet(orderIds) {
-    const url = getApiUrlSafe();
-    if (!url || !orderIds.length) return;
+  async function persistConfirmedToFirestore(orderIds) {
+    if (!Array.isArray(orderIds) || !orderIds.length) return;
     try {
-      await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({
-          action: 'markLiveConfirmed',
-          orderIds
-        })
-      });
+      await saveLiveConfirmedOrderIds(orderIds);
     } catch (e) {}
   }
 
@@ -150,32 +158,15 @@ const AdminLiveOrders = (() => {
     if (state.refreshing) return;
     state.refreshing = true;
     try {
-      if (typeof fetchOrdersFromSheet === 'function') {
-        const fetched = await fetchOrdersFromSheet();
-        if (Array.isArray(fetched)) {
-          state.orders = fetched;
-          if (typeof cachedOrders !== 'undefined') {
-            cachedOrders = fetched;
-          }
-        }
-      } else {
-        const url = getApiUrlSafe();
-        if (url) {
-          const sep = url.includes('?') ? '&' : '?';
-          const res = await fetch(`${url}${sep}action=getOrders&_t=${Date.now()}`);
-          const data = await res.json();
-          if (data && Array.isArray(data.orders)) {
-            state.orders = data.orders;
-            if (typeof cachedOrders !== 'undefined') {
-              cachedOrders = data.orders;
-            }
-          }
+      const fetched = await fetchAllOrders();
+      if (Array.isArray(fetched)) {
+        state.orders = fetched;
+        if (typeof cachedOrders !== 'undefined') {
+          cachedOrders = fetched;
         }
       }
 
-      if (typeof syncConfirmedFromSheet === 'function') {
-        await syncConfirmedFromSheet();
-      }
+      await syncConfirmedFromFirestore();
 
       state.lastUpdatedText = formatNowTime();
 
@@ -393,7 +384,7 @@ const AdminLiveOrders = (() => {
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
               <span style="display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:rgba(228,183,117,0.16);color:#e4b775;font-size:11px;font-weight:700;">● 15s</span>
-              <span style="font-size:11px;color:#a89b8c;">${state.lastUpdatedText}</span>
+              <span style="font-size:11px;color:#a89b8c;">${escapeHtml(state.lastUpdatedText)}</span>
             </div>
           </div>
 
@@ -475,21 +466,21 @@ const AdminLiveOrders = (() => {
                         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:7px;border-bottom:1px solid rgba(24,20,18,0.06);">
                           <div style="display:flex;align-items:center;gap:6px;min-width:0;">
                             ${badgeHtml}
-                            <span style="font-size:13.5px;font-weight:800;color:#181412;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${strike}">${buyer}</span>
+                            <span style="font-size:13.5px;font-weight:800;color:#181412;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${strike}">${escapeHtml(buyer)}</span>
                           </div>
-                          <span style="font-size:15.5px;font-weight:900;color:#181412;white-space:nowrap;flex-shrink:0;${strike}">${priceText}</span>
+                          <span style="font-size:15.5px;font-weight:900;color:#181412;white-space:nowrap;flex-shrink:0;${strike}">${escapeHtml(priceText)}</span>
                         </div>
 
                         <!-- 중단: 상품명 + 수량 -->
                         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;">
-                          <div style="font-size:14px;font-weight:700;color:#241c17;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${strike}">${itemInfo.title}</div>
-                          <span style="font-size:11.5px;font-weight:800;color:#575046;background:#f1ece2;padding:2px 7px;border-radius:6px;white-space:nowrap;flex-shrink:0;${strike}">${itemInfo.qtyText}</span>
+                          <div style="font-size:14px;font-weight:700;color:#241c17;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${strike}">${escapeHtml(itemInfo.title)}</div>
+                          <span style="font-size:11.5px;font-weight:800;color:#575046;background:#f1ece2;padding:2px 7px;border-radius:6px;white-space:nowrap;flex-shrink:0;${strike}">${escapeHtml(itemInfo.qtyText)}</span>
                         </div>
 
                         <!-- 하단: 픽업 정보 | 접수 일시 -->
                         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;font-size:11.5px;color:#78716c;">
-                          <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${strike}">${pickupSub}</span>
-                          <span style="white-space:nowrap;flex-shrink:0;${strike}">${dtLabel}</span>
+                          <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${strike}">${escapeHtml(pickupSub)}</span>
+                          <span style="white-space:nowrap;flex-shrink:0;${strike}">${escapeHtml(dtLabel)}</span>
                         </div>
                       </article>
                     `;
@@ -528,7 +519,7 @@ const AdminLiveOrders = (() => {
       saveConfirmedToLocal();
       state.lastUpdatedText = formatNowTime();
       render();
-      await persistConfirmedToSheet(targetIds);
+      await persistConfirmedToFirestore(targetIds);
       if (typeof UI !== 'undefined' && UI.toast) {
         UI.toast(`${targetIds.length}건의 주문을 확인 처리했습니다.`, 'success');
       }

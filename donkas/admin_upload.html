@@ -78,6 +78,7 @@
             border: 1px solid #ddd;
             aspect-ratio: 1;
             background: #eee;
+            cursor: pointer;
         }
 
         .preview-item img {
@@ -169,19 +170,41 @@
             margin-bottom: 20px;
             line-height: 1.5;
         }
+
+        .zoom-modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.85);
+            z-index: 9999;
+            justify-content: center;
+            align-items: center;
+            padding: 16px;
+        }
+
+        .zoom-modal.active {
+            display: flex;
+        }
+
+        .zoom-modal img {
+            max-width: 100%;
+            max-height: 88vh;
+            border-radius: 10px;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+        }
     </style>
 </head>
 
 <body>
     <div class="container">
         <h1>📸 메뉴 사진 일괄 등록기</h1>
-        <div class="subtitle">핸드폰 사진을 선택하면 구글 드라이브에 자동 업로드 및 시트 연동됩니다</div>
+        <div class="subtitle">사진을 선택하면 압축 후 Firestore에 실시간 반영됩니다</div>
 
         <div class="info-note">
             💡 <b>사용 방법:</b><br>
             1. 사진을 연결할 <b>메뉴</b>를 선택하세요.<br>
             2. 사진을 <b>여러 장 한꺼번에</b> 선택하세요. (자동 용량 압축)<br>
-            3. <b>[사진 일괄 업로드]</b> 버튼을 누르면 시트 D열에 자동 입력됩니다!
+            3. <b>[사진 일괄 업로드]</b> 버튼을 누르면 실시간으로 반영됩니다! (미리보기 클릭 시 확대)
         </div>
 
         <div class="form-group">
@@ -197,9 +220,8 @@
             <div id="previewGrid" class="preview-grid"></div>
         </div>
 
-        <button type="button" id="uploadBtn" class="submit-btn" onclick="uploadImages(false)" disabled>🚀 사진 일괄 업로드 및 시트
-            등록</button>
-        <button type="button" id="retryFailedBtn" class="retry-btn" onclick="uploadImages(true)">🔁 실패한 사진만 다시 업로드</button>
+        <button type="button" id="uploadBtn" class="submit-btn" disabled>🚀 사진 일괄 업로드 및 Firestore 등록</button>
+        <button type="button" id="retryFailedBtn" class="retry-btn">🔁 실패한 사진만 다시 업로드</button>
 
         <div id="statusBox" class="status-box">
             <div id="statusText" style="font-weight: bold; color: #e65100;">준비 중...</div>
@@ -209,8 +231,36 @@
         </div>
     </div>
 
-    <script>
-        const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbwepevyIGuVc8gaBeuym7KZCTqk-TCxlnECsHR7UI2k1Y7ptrFlUfJ7iosYNQ-7ZqXD/exec";
+    <div id="zoomModal" class="zoom-modal" onclick="this.classList.remove('active')">
+        <img id="zoomModalImg" src="" alt="확대 이미지">
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import {
+            getFirestore,
+            doc,
+            getDoc,
+            setDoc,
+            onSnapshot
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const FIREBASE_CONFIG = {
+            apiKey: "AIzaSyAwcV9EUgmo-jIgDjxtAFc03qtP3YA-GDM",
+            authDomain: "jangbogi-store.firebaseapp.com",
+            projectId: "jangbogi-store",
+            storageBucket: "jangbogi-store.firebasestorage.app",
+            messagingSenderId: "514243433275",
+            appId: "1:514243433275:web:ce53d20a24331e5c68dd1e",
+            measurementId: "G-DSP4SLHJJV"
+        };
+
+        const SETTINGS_DOC_REF_PATH = ["donkas_settings", "main"];
+
+        const app = initializeApp(FIREBASE_CONFIG);
+        const db = getFirestore(app);
+        const settingsRef = doc(db, SETTINGS_DOC_REF_PATH[0], SETTINGS_DOC_REF_PATH[1]);
+
         let selectedFiles = [];
         let failedFilesList = [];
         let isUploading = false;
@@ -234,61 +284,61 @@
             }
         }
 
-        window.addEventListener('DOMContentLoaded', async function () {
+        function openZoomModal(src) {
+            if (!src) return;
+            const modal = document.getElementById('zoomModal');
+            const img = document.getElementById('zoomModalImg');
+            if (modal && img) {
+                img.src = src;
+                modal.classList.add('active');
+            }
+        }
+
+        function populateMenuSelect(settingsData) {
             const select = document.getElementById('menuSelect');
-            const endpoint = WEB_APP_URL + (WEB_APP_URL.includes('?') ? '&' : '?') + 'action=getSettings&_t=' + Date.now();
+            if (!select) return;
 
-            try {
-                if (!select) {
-                    throw new Error('#menuSelect 요소를 찾지 못했습니다.');
-                }
-                if (typeof WEB_APP_URL !== 'string' || !WEB_APP_URL.trim()) {
-                    throw new Error('WEB_APP_URL이 비어 있습니다.');
-                }
+            const prevValue = select.value;
+            const menuList = Array.isArray(settingsData && settingsData.menuList)
+                ? settingsData.menuList
+                : [];
 
-                const res = await fetch(endpoint, { method: 'GET' });
-                const rawText = await res.text();
+            if (menuList.length === 0) {
+                select.innerHTML = '<option value="">등록된 메뉴가 없습니다</option>';
+                select.disabled = true;
+                checkFormReady();
+                return;
+            }
 
-                if (!res.ok) {
-                    throw new Error('HTTP 상태 오류: ' + res.status + ' / ' + rawText.slice(0, 200));
-                }
+            select.innerHTML = '<option value="" disabled selected>-- 메뉴를 선택하세요 --</option>';
+            menuList.forEach(m => {
+                const name = typeof m === 'string' ? m : (m && m.name ? m.name : '');
+                if (!name) return;
+                const opt = document.createElement('option');
+                opt.value = name;
+                opt.textContent = name;
+                select.appendChild(opt);
+            });
 
-                let data;
-                try {
-                    data = JSON.parse(rawText);
-                } catch (parseErr) {
-                    throw new Error('JSON 파싱 실패: ' + parseErr.message + ' / 응답: ' + rawText.slice(0, 200));
-                }
+            if (prevValue && Array.from(select.options).some(o => o.value === prevValue)) {
+                select.value = prevValue;
+            }
+            select.disabled = false;
+            checkFormReady();
+        }
 
-                if (data && data.result === 'error') {
-                    throw new Error('Apps Script 반환 오류: ' + (data.message || '알 수 없는 오류'));
-                }
-
-                select.innerHTML = '<option value="" disabled selected>-- 메뉴를 선택하세요 --</option>';
-
-                if (data && Array.isArray(data.menuList) && data.menuList.length > 0) {
-                    data.menuList.forEach(m => {
-                        const opt = document.createElement('option');
-                        opt.value = m.name;
-                        opt.textContent = m.name;
-                        select.appendChild(opt);
-                    });
-                    select.disabled = false;
-                } else {
-                    select.innerHTML = '<option value="">등록된 메뉴가 없습니다</option>';
-                    select.disabled = true;
-                }
-            } catch (e) {
-                console.error('[메뉴로드실패]', {
-                    name: e && e.name,
-                    message: e && e.message,
-                    endpoint: endpoint,
-                    stack: e && e.stack
-                });
-                if (select) {
-                    select.innerHTML = '<option value="">오류 발생 - 콘솔 확인</option>';
-                    select.disabled = true;
-                }
+        onSnapshot(settingsRef, (snap) => {
+            if (snap.exists()) {
+                populateMenuSelect(snap.data());
+            } else {
+                populateMenuSelect({ menuList: [] });
+            }
+        }, (err) => {
+            console.error('[메뉴로드실패]', err);
+            const select = document.getElementById('menuSelect');
+            if (select) {
+                select.innerHTML = '<option value="">오류 발생 - 콘솔 확인</option>';
+                select.disabled = true;
             }
         });
 
@@ -318,6 +368,8 @@
                         };
                         reader.readAsDataURL(file);
                     }
+
+                    div.addEventListener('click', () => openZoomModal(img.src));
 
                     const badge = document.createElement('span');
                     badge.className = 'preview-badge';
@@ -425,57 +477,59 @@
             progressFill.style.width = '0%';
 
             const currentFailed = [];
-            let successCount = 0;
+            const compressedImages = [];
 
             try {
                 for (let i = 0; i < targetFiles.length; i++) {
                     const file = targetFiles[i];
-                    const isFirstUpload = (!retryOnly && i === 0);
-
                     statusText.style.color = '#e65100';
-                    statusText.innerHTML = `⏳ [${i + 1} / ${targetFiles.length}] 번째 사진 압축 및 업로드 중...<br><span style="font-size:12px; color:#666;">(${escapeHtml(file.name)})</span>`;
+                    statusText.innerHTML = `⏳ [${i + 1} / ${targetFiles.length}] 번째 사진 압축 중...<br><span style="font-size:12px; color:#666;">(${escapeHtml(file.name)})</span>`;
 
                     try {
                         const base64Data = await compressImage(file);
-
-                        const payload = {
-                            action: 'uploadMenuImage',
-                            menuName: menuName,
-                            imageBase64: base64Data,
-                            fileName: `${menuName}_${Date.now()}_${i + 1}.jpg`,
-                            isFirst: isFirstUpload
-                        };
-
-                        const res = await fetch(WEB_APP_URL, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'text/plain' },
-                            body: JSON.stringify(payload)
-                        });
-
-                        const text = await res.text();
-                        let result = null;
-                        try { result = JSON.parse(text); } catch (e) { }
-
-                        if (!res.ok || !result || result.result !== 'success') {
-                            throw new Error((result && result.message) ? result.message : '서버 응답 오류');
-                        }
-
-                        successCount++;
+                        compressedImages.push(base64Data);
                     } catch (err) {
                         currentFailed.push(file);
                     }
 
-                    const percent = Math.round(((i + 1) / targetFiles.length) * 100);
+                    const percent = Math.round(((i + 1) / targetFiles.length) * 70);
                     progressFill.style.width = percent + '%';
                 }
 
+                let successCount = compressedImages.length;
+
+                if (compressedImages.length > 0) {
+                    statusText.innerHTML = `☁️ Firestore에 ${compressedImages.length}장 저장 중...`;
+                    try {
+                        const snap = await getDoc(settingsRef);
+                        const existingData = snap.exists() ? snap.data() : {};
+                        const existingMap = (existingData && typeof existingData.menuImages === 'object' && existingData.menuImages !== null)
+                            ? existingData.menuImages
+                            : {};
+                        const prevList = Array.isArray(existingMap[menuName]) ? existingMap[menuName] : [];
+
+                        await setDoc(settingsRef, {
+                            menuImages: {
+                                ...existingMap,
+                                [menuName]: [...prevList, ...compressedImages]
+                            },
+                            updatedAt: new Date().toISOString()
+                        }, { merge: true });
+                    } catch (saveErr) {
+                        console.error('[Firestore사진저장실패]', saveErr);
+                        successCount = 0;
+                        currentFailed.push(...targetFiles.filter(f => !currentFailed.includes(f)));
+                    }
+                }
+
+                progressFill.style.width = '100%';
                 failedFilesList = currentFailed;
 
                 if (currentFailed.length === 0) {
                     statusBox.style.background = '#e8f5e9';
                     statusBox.style.borderColor = '#c8e6c9';
                     statusText.style.color = '#2e7d32';
-                    statusText.innerHTML = `🎉 <b>총 ${successCount}장의 사진 등록 완료!</b><br><span style="font-size:13px; color:#444;">구글 드라이브 저장 및 [${escapeHtml(menuName)}] 시트 반영이 모두 끝났습니다.</span>`;
+                    statusText.innerHTML = `🎉 <b>총 ${successCount}장의 사진 등록 완료!</b><br><span style="font-size:13px; color:#444;">[${escapeHtml(menuName)}] Firestore 반영이 끝났습니다.</span>`;
 
                     document.getElementById('fileInput').value = '';
                     document.getElementById('previewGrid').innerHTML = '';
@@ -497,6 +551,9 @@
                 checkFormReady();
             }
         }
+
+        document.getElementById('uploadBtn').addEventListener('click', () => uploadImages(false));
+        document.getElementById('retryFailedBtn').addEventListener('click', () => uploadImages(true));
     </script>
 </body>
 

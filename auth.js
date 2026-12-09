@@ -1,9 +1,21 @@
+import { db } from './firestore-store.js';
+import {
+  doc,
+  getDoc,
+  setDoc,
+  collection,
+  query,
+  where,
+  getDocs
+} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+
 const KAKAO_JS_KEY = 'db06049bca3d739bbf1d8d9d0cad1b5b';
 const KAKAO_REST_API_KEY = 'efc3848cbf8f3b13459cd0e773107535';
 const KAKAO_REDIRECT_URI = 'https://jangbogi-vhsk.onrender.com/login';
 const KAKAO_AUTH_EXCHANGE_URL = 'https://script.google.com/macros/s/AKfycby1gbK-xkntABPX__yqfG7NmMC_S3s36MtrTkTCGaNWduZ0L0YL6AnXd-oYopg7lFLlnQ/exec';
 const AUTH_STORAGE_KEY = 'gonggu_user';
 const PENDING_KAKAO_KEY = 'gonggu_pending_kakao';
+const USERS_COLLECTION = 'users';
 
 const Auth = {
   _kakaoBusy: false,
@@ -20,6 +32,64 @@ const Auth = {
 
   setUser(user) {
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(user));
+  },
+
+  async syncUserToFirestore(user) {
+    if (!user || !user.id) return user;
+    const nowIso = new Date().toISOString();
+    const userId = String(user.id).trim();
+    const userRef = doc(db, USERS_COLLECTION, userId);
+
+    try {
+      const snap = await getDoc(userRef);
+      const existing = snap.exists() ? (snap.data() || {}) : {};
+      const mergedUser = {
+        ...existing,
+        ...user,
+        id: userId,
+        provider: String(user.provider || existing.provider || 'phone'),
+        name: String(user.name || existing.name || '').trim(),
+        phone: String(user.phone || existing.phone || '').trim(),
+        createdAt: existing.createdAt || user.createdAt || nowIso,
+        updatedAt: nowIso,
+        lastLoginAt: nowIso
+      };
+
+      await setDoc(userRef, mergedUser, { merge: true });
+      this.setUser(mergedUser);
+      return mergedUser;
+    } catch (err) {
+      console.warn('[Auth.syncUserToFirestore] Firestore 저장 실패, 로컬 세션 유지:', err);
+      this.setUser(user);
+      return user;
+    }
+  },
+
+  async findExistingUserInFirestore({ id = '', name = '', phone = '' }) {
+    try {
+      if (id) {
+        const snap = await getDoc(doc(db, USERS_COLLECTION, String(id).trim()));
+        if (snap.exists()) {
+          return { id: snap.id, ...(snap.data() || {}) };
+        }
+      }
+
+      if (name && phone) {
+        const q = query(
+          collection(db, USERS_COLLECTION),
+          where('name', '==', String(name).trim()),
+          where('phone', '==', String(phone).trim())
+        );
+        const qSnap = await getDocs(q);
+        if (!qSnap.empty) {
+          const firstDoc = qSnap.docs[0];
+          return { id: firstDoc.id, ...(firstDoc.data() || {}) };
+        }
+      }
+    } catch (err) {
+      console.warn('[Auth.findExistingUserInFirestore] 조회 실패:', err);
+    }
+    return null;
   },
 
   clearPendingKakao() {
@@ -130,7 +200,7 @@ const Auth = {
     }
   },
 
-  completeKakaoPhone4Registration() {
+  async completeKakaoPhone4Registration() {
     const inp = document.getElementById('kakaoPhone4Input');
     const submitBtn = document.getElementById('kakaoPhone4SubmitBtn');
     const phone4 = this.normalizePhone4(inp ? inp.value : '');
@@ -159,12 +229,23 @@ const Auth = {
       ? `kakao_${String(pending.kakaoId).replace(/^kakao_/, '')}`
       : `kakao_${Date.now()}`;
 
-    this.setUser({
+    const existingUser = await this.findExistingUserInFirestore({
       id: cleanId,
-      provider: 'kakao',
       name: combinedName,
       phone: phone4
     });
+
+    const userPayload = {
+      ...(existingUser || {}),
+      id: (existingUser && existingUser.id) || cleanId,
+      provider: 'kakao',
+      kakaoId: String(pending.kakaoId || ''),
+      kakaoNickname: String(pending.kakaoNickname || ''),
+      name: combinedName,
+      phone: phone4
+    };
+
+    await this.syncUserToFirestore(userPayload);
     this.clearPendingKakao();
     location.replace(this.getRedirectTarget());
   },
@@ -320,6 +401,8 @@ const Auth = {
   }
 };
 
+window.Auth = Auth;
+
 document.addEventListener('DOMContentLoaded', async () => {
   const btnKakao = document.getElementById('btnKakaoLogin');
   const btnShowPhone = document.getElementById('btnShowPhoneLogin');
@@ -339,17 +422,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     phone4Input.addEventListener('input', () => {
       Auth.updatePhone4Preview();
     });
-    phone4Input.addEventListener('keydown', (e) => {
+    phone4Input.addEventListener('keydown', async (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        Auth.completeKakaoPhone4Registration();
+        await Auth.completeKakaoPhone4Registration();
       }
     });
   }
 
   if (phone4SubmitBtn) {
-    phone4SubmitBtn.addEventListener('click', () => {
-      Auth.completeKakaoPhone4Registration();
+    phone4SubmitBtn.addEventListener('click', async () => {
+      await Auth.completeKakaoPhone4Registration();
     });
   }
 
@@ -377,7 +460,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   if (phoneForm) {
-    phoneForm.addEventListener('submit', (e) => {
+    phoneForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const nameEl = document.getElementById('loginName');
       const phoneEl = document.getElementById('loginPhone');
@@ -393,12 +476,22 @@ document.addEventListener('DOMContentLoaded', async () => {
         return;
       }
 
-      Auth.setUser({
-        id: `phone_${phone.replace(/[^0-9]/g, '')}`,
+      const digitsOnly = phone.replace(/[^0-9]/g, '');
+      const defaultId = `phone_${digitsOnly}`;
+      const existingUser = await Auth.findExistingUserInFirestore({
+        id: defaultId,
+        name,
+        phone
+      });
+
+      await Auth.syncUserToFirestore({
+        ...(existingUser || {}),
+        id: (existingUser && existingUser.id) || defaultId,
         provider: 'phone',
         name,
         phone
       });
+
       location.replace(Auth.getRedirectTarget());
     });
   }

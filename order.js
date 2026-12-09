@@ -1,3 +1,5 @@
+import { createOrderTransaction } from './firestore-store.js';
+
 const currentUser = Auth.requireLogin();
 
 const CART_STORAGE_KEY = 'gonggu_cart';
@@ -190,16 +192,15 @@ async function handleSubmitOrder() {
   }
 
   try {
-    if (typeof submitOrderToSheet === 'function') {
-      await submitOrderToSheet(newOrder);
-    }
-    saveOrderRecord(newOrder);
+    const savedOrder = await createOrderTransaction(newOrder);
+    const finalOrder = savedOrder || newOrder;
+    saveOrderRecord(finalOrder);
     localStorage.removeItem(CART_STORAGE_KEY);
-    renderReceipt(newOrder);
+    renderReceipt(finalOrder);
     UI.toast('주문이 정상 접수되었습니다.', 'success');
   } catch (err) {
-    console.error('시트 주문 저장 오류:', err);
-    UI.toast(`시트 저장에 실패했습니다: ${err.message || err}`, 'error');
+    console.error('Firestore 주문 저장 오류:', err);
+    UI.toast(`주문 저장에 실패했습니다: ${err.message || err}`, 'error');
   } finally {
     if (orderEls.btnSubmitOrder) {
       orderEls.btnSubmitOrder.disabled = false;
@@ -212,7 +213,6 @@ function handleSaveToKakao() {
   if (!orderState.lastOrder) return;
   const text = buildOrderSummaryText(orderState.lastOrder);
 
-  // 카카오 SDK에서 나에게 보내기(talk_message)가 활성화된 환경이면 시도
   if (typeof KAKAO_JS_KEY !== 'undefined' && KAKAO_JS_KEY && window.Kakao && window.Kakao.isInitialized() && window.Kakao.Auth.getAccessToken()) {
     window.Kakao.API.request({
       url: '/v2/api/talk/memo/default/send',
@@ -251,11 +251,17 @@ function copyOrderTextFallback(text) {
   }
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+function initOrderPage() {
   orderState.items = loadCartItems();
   fillInitialUserInfo();
   renderOrderItems();
 
   orderEls.btnSubmitOrder?.addEventListener('click', handleSubmitOrder);
   orderEls.btnSaveToKakao?.addEventListener('click', handleSaveToKakao);
-});
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initOrderPage);
+} else {
+  initOrderPage();
+}

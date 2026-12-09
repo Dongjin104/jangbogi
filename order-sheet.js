@@ -1,6 +1,6 @@
-const ORDER_GAS_URL = 'https://script.google.com/macros/s/AKfycby1gbK-xkntABPX__yqfG7NmMC_S3s36MtrTkTCGaNWduZ0L0YL6AnXd-oYopg7lFLlnQ/exec';
+import { createOrderTransaction } from './firestore-store.js';
 
-async function submitOrderToSheet(orderPayload) {
+export async function submitOrderToSheet(orderPayload = {}) {
   const items = Array.isArray(orderPayload.items) ? orderPayload.items : [];
   const normalizedOrder = {
     orderId: orderPayload.orderId || `ORD-${Date.now()}`,
@@ -20,27 +20,10 @@ async function submitOrderToSheet(orderPayload) {
     items
   };
 
-  if (!ORDER_GAS_URL) return normalizedOrder;
+  const savedOrder = await createOrderTransaction(normalizedOrder);
+  return savedOrder || normalizedOrder;
+}
 
-  const res = await fetch(ORDER_GAS_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({
-      action: 'createOrder',
-      ...normalizedOrder
-    })
-  });
-
-  const rawText = await res.text();
-  let data = null;
-  try {
-    data = JSON.parse(rawText);
-  } catch (e) {
-    throw new Error('응답 형식이 올바르지 않습니다.');
-  }
-
-  if (!data || !data.ok) {
-    throw new Error(data?.message || '주문 저장 실패');
-  }
-  return data.order || normalizedOrder;
+if (typeof window !== 'undefined') {
+  window.submitOrderToSheet = submitOrderToSheet;
 }

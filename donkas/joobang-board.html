@@ -63,25 +63,10 @@
         .status-badge {
             background: var(--surface-sub);
             border: 1px solid var(--border-color);
-            padding: 3px 7px;
+            padding: 3px 8px;
             border-radius: 5px;
-            font-size: 0.7rem;
+            font-size: 0.72rem;
             color: var(--text-sub);
-        }
-
-        .key-reset-btn {
-            background: var(--surface-sub);
-            border: 1px solid var(--border-color);
-            color: var(--text-sub);
-            padding: 3px 7px;
-            border-radius: 5px;
-            font-size: 0.68rem;
-            cursor: pointer;
-        }
-
-        .key-reset-btn:hover {
-            color: var(--text-main);
-            border-color: #555;
         }
 
         .online-status-container {
@@ -394,65 +379,6 @@
         .btn-done:active {
             background: #1d4ed8;
         }
-
-        #admin-key-modal {
-            display: none;
-            position: fixed;
-            inset: 0;
-            background: rgba(0, 0, 0, 0.85);
-            backdrop-filter: blur(6px);
-            z-index: 10000;
-            justify-content: center;
-            align-items: center;
-            padding: 16px;
-        }
-
-        .admin-key-card {
-            background: var(--surface-color);
-            border: 1px solid rgba(197, 160, 89, 0.45);
-            border-radius: 14px;
-            padding: 24px;
-            width: 100%;
-            max-width: 340px;
-            text-align: center;
-            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.7);
-        }
-
-        .admin-key-input {
-            width: 100%;
-            padding: 11px 12px;
-            margin: 14px 0 10px;
-            border-radius: 8px;
-            border: 1px solid var(--border-color);
-            background: var(--surface-sub);
-            color: var(--text-main);
-            font-size: 14px;
-            outline: none;
-            -webkit-text-security: disc;
-        }
-
-        .admin-key-input:focus {
-            border-color: var(--accent-gold);
-        }
-
-        .admin-key-err {
-            min-height: 18px;
-            font-size: 12px;
-            color: #f87171;
-            margin-bottom: 10px;
-        }
-
-        .admin-key-submit {
-            width: 100%;
-            padding: 11px;
-            border: none;
-            border-radius: 8px;
-            background: var(--accent-gold);
-            color: #121212;
-            font-weight: 800;
-            font-size: 14px;
-            cursor: pointer;
-        }
     </style>
 </head>
 
@@ -474,7 +400,7 @@
                     <span id="dropdownSubCount">총 0명</span>
                 </div>
                 <ul id="onlineUserList" class="online-user-list">
-                    <li style="color: #888; justify-content: center;">목록 로딩중...</li>
+                    <li style="color: #888; justify-content: center;">접속 중인 고객이 없습니다.</li>
                 </ul>
             </div>
         </div>
@@ -484,22 +410,8 @@
                 / 총
                 <span id="totalCount">0</span>
             </div>
-            <button type="button" class="key-reset-btn" onclick="openAdminKeyModal('저장된 관리자 키를 변경합니다.')">키 변경</button>
         </div>
     </header>
-
-    <div id="admin-key-modal">
-        <div class="admin-key-card">
-            <div style="font-size: 17px; font-weight: 800; color: var(--accent-gold);">🔐 관리자 키 입력</div>
-            <p id="admin-key-desc" style="font-size: 13px; color: var(--text-sub); margin-top: 8px; line-height: 1.45;">
-                최초 1회 입력하면 이 브라우저에 저장됩니다.
-            </p>
-            <input type="text" id="admin-key-input" class="admin-key-input" placeholder="관리자 키 입력" autocomplete="off"
-                autocorrect="off" autocapitalize="off" spellcheck="false" onkeydown="if(event.key==='Enter') submitAdminKey()">
-            <div id="admin-key-err" class="admin-key-err"></div>
-            <button type="button" class="admin-key-submit" onclick="submitAdminKey()">확인 및 저장</button>
-        </div>
-    </div>
 
     <div id="custom-modal"
         style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); backdrop-filter: blur(6px); z-index: 9999; justify-content: center; align-items: center;">
@@ -519,158 +431,37 @@
     </div>
 
     <div id="orderContainer" class="order-list">
-        <div style="text-align:center; padding: 25px; color:var(--text-sub);">주문 목록을 불러오는 중...</div>
+        <div style="text-align:center; padding: 25px; color:var(--text-sub);">실시간 주문 목록을 불러오는 중...</div>
     </div>
 
-    <script>
-        const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbyKvuhElltd2F0V2SdH615cQr5Ax5qA0Dt5ShOpcjNstoCzfQydnUGrqZ9gX1DmlPRoNw/exec";
-        const ADMIN_STORAGE_KEY = "jnal_joobang_admin_key";
-        let previousTotalCount = 0;
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+        import {
+            getFirestore,
+            collection,
+            doc,
+            updateDoc,
+            onSnapshot
+        } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+        // TODO: donkas-firestore.js와 동일한 Firebase 설정값을 넣어주세요.
+        const FIREBASE_CONFIG = {
+            apiKey: "AIzaSyAwcV9EUgmo-jIgDjxtAFc03qtP3YA-GDM",
+            authDomain: "jangbogi-store.firebaseapp.com",
+            projectId: "jangbogi-store",
+            storageBucket: "jangbogi-store.firebasestorage.app",
+            messagingSenderId: "514243433275",
+            appId: "1:514243433275:web:ce53d20a24331e5c68dd1e",
+            measurementId: "G-DSP4SLHJJV"
+        };
+
+        const RESERVATIONS_COLLECTION = "donkas_reservations";
+
+        let db = null;
+        let previousActiveCount = 0;
         let isInitialLoad = true;
         let lastOrderSignature = "";
-        let lastActiveUsersSignature = "";
-        let isFetchingOrders = false;
-        let isFetchingActiveUsers = false;
-
-        function getSavedAdminKey() {
-            try {
-                return (localStorage.getItem(ADMIN_STORAGE_KEY) || "").trim();
-            } catch (e) {
-                return "";
-            }
-        }
-
-        function setSavedAdminKey(key) {
-            try {
-                if (key) {
-                    localStorage.setItem(ADMIN_STORAGE_KEY, key);
-                } else {
-                    localStorage.removeItem(ADMIN_STORAGE_KEY);
-                }
-            } catch (e) { }
-        }
-
-        function openAdminKeyModal(message, errorText = "") {
-            const modal = document.getElementById("admin-key-modal");
-            const desc = document.getElementById("admin-key-desc");
-            const input = document.getElementById("admin-key-input");
-            const errEl = document.getElementById("admin-key-err");
-            const isAlreadyOpen = modal && modal.style.display === "flex";
-
-            if (desc && message) desc.textContent = message;
-            if (errEl && errorText) errEl.textContent = errorText;
-
-            if (isAlreadyOpen) {
-                return;
-            }
-
-            if (errEl && !errorText) errEl.textContent = "";
-            if (input) {
-                input.value = getSavedAdminKey() || "";
-            }
-            if (modal) modal.style.display = "flex";
-            if (input) {
-                setTimeout(() => input.focus(), 50);
-            }
-        }
-
-        function handleAuthErrorIfNeeded(data) {
-            if (!data || typeof data !== "object") return false;
-            const msg = String(data.message || data.error || "");
-            const isAuthErr =
-                data.authError === true ||
-                data.unauthorized === true ||
-                /인증|권한|unauthorized|forbidden|invalid.*key|admin.*key/i.test(msg);
-
-            if (!isAuthErr) return false;
-
-            setSavedAdminKey("");
-            openAdminKeyModal(
-                "관리자 키가 없거나 일치하지 않습니다. 다시 입력하세요.",
-                msg || "관리자 인증이 필요합니다."
-            );
-            return true;
-        }
-
-        function closeAdminKeyModal() {
-            const modal = document.getElementById("admin-key-modal");
-            if (modal) modal.style.display = "none";
-        }
-
-        function submitAdminKey() {
-        const input = document.getElementById("admin-key-input");
-        const errEl = document.getElementById("admin-key-err");
-        const val = (input ? input.value : "").trim();
-        if (!val) {
-            if (errEl) errEl.textContent = "관리자 키를 입력하세요.";
-            return;
-        }
-        setSavedAdminKey(val);
-        if (errEl) errEl.textContent = "";
-        closeAdminKeyModal();
-        lastOrderSignature = "";
-        isInitialLoad = true;
-        fetchOrders();
-    }
-
-        function escapeHtml(str) {
-            return String(str === null || str === undefined ? '' : str)
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#39;');
-        }
-
-        function escapeJsSingleQuote(str) {
-            return String(str === null || str === undefined ? '' : str)
-                .replace(/\\/g, '\\\\')
-                .replace(/'/g, "\\'");
-        }
-
-        function normalizeKakaoId(raw) {
-            if (raw === null || raw === undefined) return "";
-            let s = String(raw).trim();
-            if (!s) return "";
-            if (s.toLowerCase().startsWith("kakao_")) s = s.slice(6).trim();
-            if (/^\d+\.0$/.test(s)) s = s.replace(/\.0$/, "");
-            return s;
-        }
-
-        function formatKakaoId(raw) {
-            const norm = normalizeKakaoId(raw);
-            if (!norm) return "";
-            return /^\d+$/.test(norm) ? ("kakao_" + norm) : norm;
-        }
-
-        function getKakaoId() {
-            const params = new URLSearchParams(window.location.search);
-            const fromUrl = (params.get("kakaoId") || params.get("kakao_id") || params.get("clientId") || "").trim();
-            if (fromUrl) {
-                const normUrl = normalizeKakaoId(fromUrl);
-                if (normUrl) {
-                    try {
-                        localStorage.setItem("jnal_kakao_id", normUrl);
-                        sessionStorage.setItem("jnal_kakao_id", normUrl);
-                        localStorage.setItem("donkatsu_kakao_id", normUrl);
-                    } catch (e) { }
-                    return normUrl;
-                }
-            }
-            try {
-                const rawStored = (
-                    sessionStorage.getItem("jnal_kakao_id") ||
-                    localStorage.getItem("jnal_kakao_id") ||
-                    localStorage.getItem("donkatsu_kakao_id") ||
-                    localStorage.getItem("donkatsu_client_id") ||
-                    localStorage.getItem("kakaoId") ||
-                    ""
-                ).trim();
-                return normalizeKakaoId(rawStored);
-            } catch (e) {
-                return "";
-            }
-        }
+        let latestOrdersCache = [];
 
         let audioCtx = null;
         function getAudioContext() {
@@ -714,93 +505,111 @@
             } catch (e) { }
         }
 
-        function callGasAPI(action, params = {}, callback) {
-            const callbackName = 'jsonp_cb_' + Math.random().toString(36).substring(2, 9);
-            let timedOut = false;
-            const script = document.createElement('script');
-
-            const removeScriptTag = () => {
-                if (script.parentNode) {
-                    try { script.parentNode.removeChild(script); } catch (e) { }
-                }
-            };
-
-            const timer = setTimeout(() => {
-                timedOut = true;
-                removeScriptTag();
-                if (callback) callback(null);
-            }, 25000);
-
-            window[callbackName] = function (data) {
-                clearTimeout(timer);
-                removeScriptTag();
-                try { delete window[callbackName]; } catch (e) { window[callbackName] = undefined; }
-                if (!timedOut && callback) {
-                    callback(data);
-                }
-            };
-
-            const kakaoId = getKakaoId();
-            const savedKey = getSavedAdminKey();
-            const mergedParams = Object.assign({}, params);
-            if (savedKey && !mergedParams.adminKey) {
-                mergedParams.adminKey = savedKey;
-            }
-            if (kakaoId && !mergedParams.kakaoId) {
-                mergedParams.kakaoId = kakaoId;
-            }
-            if (kakaoId && !mergedParams.clientId) {
-                mergedParams.clientId = formatKakaoId(kakaoId);
-            }
-            mergedParams._ts = Date.now();
-
-            let url = GAS_WEBAPP_URL + '?action=' + encodeURIComponent(action) + '&callback=' + encodeURIComponent(callbackName);
-            for (let key in mergedParams) {
-                if (mergedParams[key] !== undefined && mergedParams[key] !== null) {
-                    url += '&' + key + '=' + encodeURIComponent(mergedParams[key]);
-                }
-            }
-
-            script.src = url;
-            script.onerror = function () {
-                clearTimeout(timer);
-                removeScriptTag();
-                try { delete window[callbackName]; } catch (e) { window[callbackName] = undefined; }
-                if (!timedOut && callback) {
-                    callback(null);
-                }
-            };
-            document.body.appendChild(script);
+        function escapeHtml(str) {
+            return String(str === null || str === undefined ? '' : str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
         }
 
-        function fetchOrders() {
-            if (!getSavedAdminKey()) {
-                openAdminKeyModal("최초 1회 관리자 키를 입력하면 저장됩니다.");
-                return;
+        function escapeJsSingleQuote(str) {
+            return String(str === null || str === undefined ? '' : str)
+                .replace(/\\/g, '\\\\')
+                .replace(/'/g, "\\'");
+        }
+
+        // 픽업 시간 문자열을 분 단위(0~1439)로 변환해 빠른 순서 정렬에 사용
+        function parsePickupMinutes(timeStr) {
+            const raw = String(timeStr || '').trim();
+            if (!raw) return Number.MAX_SAFE_INTEGER;
+
+            let period = null;
+            if (raw.includes('오전') || /\bAM\b/i.test(raw)) period = 'AM';
+            if (raw.includes('오후') || /\bPM\b/i.test(raw)) period = 'PM';
+
+            const match = raw.match(/(\d{1,2})\s*:\s*(\d{1,2})/);
+            if (!match) {
+                const hourOnly = raw.match(/(\d{1,2})\s*시/);
+                if (!hourOnly) return Number.MAX_SAFE_INTEGER;
+                let h = Number(hourOnly[1]);
+                if (period === 'PM' && h < 12) h += 12;
+                if (period === 'AM' && h === 12) h = 0;
+                return h * 60;
             }
-            if (isFetchingOrders) return;
-            isFetchingOrders = true;
-            callGasAPI('getAdminOrderList', {}, function (data) {
-                isFetchingOrders = false;
-                if (data === null || data === undefined) return;
-                if (handleAuthErrorIfNeeded(data)) return;
-                const ordersList = Array.isArray(data)
-                    ? data
-                    : (data && Array.isArray(data.orders) ? data.orders : null);
-                if (!ordersList) return;
-                renderOrders(ordersList);
+
+            let hours = Number(match[1]);
+            const minutes = Number(match[2]);
+            if (isNaN(hours) || isNaN(minutes)) return Number.MAX_SAFE_INTEGER;
+
+            if (period === 'PM' && hours < 12) {
+                hours += 12;
+            } else if (period === 'AM' && hours === 12) {
+                hours = 0;
+            } else if (!period && hours >= 1 && hours <= 8) {
+                // 장사 시간대(오후 1시~8시 등) 표기 생략 대비
+                hours += 12;
+            }
+
+            return hours * 60 + minutes;
+        }
+
+        function parseCreatedAtTimestamp(order) {
+            const c = order.createdAt || order.updatedAt || '';
+            if (!c) return Number.MAX_SAFE_INTEGER;
+            if (typeof c === 'number') return c;
+            if (typeof c.toMillis === 'function') return c.toMillis();
+            if (c.seconds) return Number(c.seconds) * 1000;
+            const parsed = Date.parse(String(c));
+            return isNaN(parsed) ? Number.MAX_SAFE_INTEGER : parsed;
+        }
+
+        function sortOrdersByPickupTime(orders) {
+            return orders.slice().sort((a, b) => {
+                const minA = parsePickupMinutes(a.pickupTime);
+                const minB = parsePickupMinutes(b.pickupTime);
+                if (minA !== minB) return minA - minB;
+
+                const timeA = parseCreatedAtTimestamp(a);
+                const timeB = parseCreatedAtTimestamp(b);
+                if (timeA !== timeB) return timeA - timeB;
+
+                return String(a.id || '').localeCompare(String(b.id || ''));
             });
         }
 
-        function renderOrders(orders) {
+        function normalizeFirestoreOrder(docId, data) {
+            const d = data || {};
+            return {
+                id: docId,
+                docId: docId,
+                status: String(d.status || '미확인').trim(),
+                pickupTime: String(d.pickupTime || '').trim(),
+                cooking: String(d.cookType || d.cooking || '튀김').trim(),
+                menu: String(d.menu || '').trim(),
+                extraSauce: String(d.sauce || d.extraSauce || '없음').trim(),
+                nickname: String(d.nickname || d.identifier || '').trim(),
+                totalPrice: d.totalPrice !== undefined ? d.totalPrice : '',
+                eventPrize: String(d.eventPrize || d.eventWinner || d.event || '').trim(),
+                createdAt: d.createdAt || '',
+                updatedAt: d.updatedAt || ''
+            };
+        }
+
+        function renderOrders(rawOrders) {
             const container = document.getElementById('orderContainer');
+            const activeOrders = sortOrdersByPickupTime(
+                (Array.isArray(rawOrders) ? rawOrders : []).filter((o) => {
+                    const st = String(o.status || '미확인').trim();
+                    return st !== '완료' && st !== '취소';
+                })
+            );
 
-            if (!Array.isArray(orders)) {
-                orders = [];
-            }
+            latestOrdersCache = activeOrders;
 
-            const sig = JSON.stringify(orders.map(o => ({
-                r: o.rowIndex,
+            const sig = JSON.stringify(activeOrders.map((o) => ({
+                id: o.id,
                 s: o.status,
                 t: o.pickupTime,
                 c: o.cooking,
@@ -808,8 +617,7 @@
                 es: o.extraSauce,
                 n: o.nickname,
                 p: o.totalPrice,
-                ep: o.eventPrize || o.eventWinner || '',
-                k: normalizeKakaoId(o.kakaoId)
+                ep: o.eventPrize
             })));
 
             if (!isInitialLoad && sig === lastOrderSignature) {
@@ -817,57 +625,47 @@
             }
             lastOrderSignature = sig;
 
-            if (!orders || orders.length === 0) {
+            if (activeOrders.length === 0) {
                 container.innerHTML = '<div style="text-align:center; padding: 25px; color:var(--text-sub);">접수된 대기 예약이 없습니다.</div>';
                 document.getElementById('unconfirmedCount').innerText = 0;
                 document.getElementById('totalCount').innerText = 0;
-                previousTotalCount = 0;
+                previousActiveCount = 0;
                 isInitialLoad = false;
                 return;
             }
 
-            if (!isInitialLoad && orders.length > previousTotalCount) {
+            if (!isInitialLoad && activeOrders.length > previousActiveCount) {
                 playNewOrderSound();
             }
 
-            previousTotalCount = orders.length;
+            previousActiveCount = activeOrders.length;
             isInitialLoad = false;
 
             let unconfirmedCnt = 0;
             let html = '';
 
-            orders.forEach(item => {
+            activeOrders.forEach((item) => {
                 const statusVal = String(item.status || '미확인').trim();
                 const isUnconfirmed = (statusVal === '미확인');
                 if (isUnconfirmed) unconfirmedCnt++;
 
-                const cookingVal = String(item.cooking || '').trim();
-                const isSpecialCooking = cookingVal.includes('비튀김') || cookingVal.includes('생고기') || cookingVal.includes('안튀김');
+                const cookingVal = String(item.cooking || '튀김').trim();
+                const isSpecialCooking =
+                    cookingVal.includes('비튀김') ||
+                    cookingVal.includes('생고기') ||
+                    cookingVal.includes('안튀김');
 
                 let priceDisplay = '';
                 if (item.totalPrice !== undefined && item.totalPrice !== '') {
-                    let num = Number(String(item.totalPrice).replace(/[^0-9]/g, ''));
+                    const num = Number(String(item.totalPrice).replace(/[^0-9]/g, ''));
                     priceDisplay = !isNaN(num) && num > 0 ? num.toLocaleString() + '원' : String(item.totalPrice);
                 }
 
-                let eventText = item.eventWinner || item.eventPrize || item.event || '';
-                if (!eventText) {
-                    for (let key in item) {
-                        if (key === 'kakaoId' || key === 'rowIndex' || key === 'totalPrice') continue;
-                        let val = String(item[key] || '');
-                        if (val.includes('당첨') || val.includes('서비스')) {
-                            eventText = val;
-                            break;
-                        }
-                    }
-                }
+                const eventDetailHtml = item.eventPrize
+                    ? `<span class="winner-badge">🎁 ${escapeHtml(item.eventPrize)}</span>`
+                    : '';
 
-                let eventDetailHtml = '';
-                if (eventText) {
-                    eventDetailHtml = `<span class="winner-badge">🎁 ${escapeHtml(eventText)}</span>`;
-                }
-
-                const safeRowIndex = Number(item.rowIndex) || 0;
+                const safeDocIdJs = escapeJsSingleQuote(item.id);
                 const safeStatusJs = escapeJsSingleQuote(statusVal);
 
                 html += `
@@ -891,10 +689,10 @@
                         </div>
                         <div class="btn-group">
                             <button class="btn-status ${isUnconfirmed ? 'unconfirmed' : 'confirmed'}" 
-                                    onclick="toggleStatus(${safeRowIndex}, '${safeStatusJs}')">
+                                    onclick="toggleStatus('${safeDocIdJs}', '${safeStatusJs}')">
                                 ${isUnconfirmed ? '미확인🔴' : '확인완료🟢'}
                             </button>
-                            <button class="btn-done" onclick="completeOrder(${safeRowIndex})">
+                            <button class="btn-done" onclick="completeOrder('${safeDocIdJs}')">
                                 수령완료🏁
                             </button>
                         </div>
@@ -904,21 +702,26 @@
 
             container.innerHTML = html;
             document.getElementById('unconfirmedCount').innerText = unconfirmedCnt;
-            document.getElementById('totalCount').innerText = orders.length;
+            document.getElementById('totalCount').innerText = activeOrders.length;
         }
 
-        function toggleStatus(rowIndex, currentStatus) {
+        window.toggleStatus = async function (docId, currentStatus) {
             getAudioContext();
-            const nextStatus = (currentStatus === '미확인') ? '확인' : '미확인';
-            callGasAPI('updateOrderStatus', { rowIndex: String(rowIndex), status: nextStatus }, function (res) {
-                if (handleAuthErrorIfNeeded(res)) return;
-                lastOrderSignature = "";
-                fetchOrders();
-            });
-        }
+            if (!db || !docId) return;
+            const nextStatus = currentStatus === '미확인' ? '확인' : '미확인';
+            try {
+                await updateDoc(doc(db, RESERVATIONS_COLLECTION, docId), {
+                    status: nextStatus,
+                    updatedAt: new Date().toISOString()
+                });
+            } catch (e) {
+                console.error("상태 변경 실패:", e);
+            }
+        };
 
-        function completeOrder(rowIndex) {
+        window.completeOrder = function (docId) {
             getAudioContext();
+            if (!db || !docId) return;
             const modal = document.getElementById('custom-modal');
             const confirmBtn = document.getElementById('modal-confirm-btn');
             const cancelBtn = document.getElementById('modal-cancel-btn');
@@ -930,21 +733,25 @@
             confirmBtn.parentNode.replaceChild(newConfirmBtn, confirmBtn);
             cancelBtn.parentNode.replaceChild(newCancelBtn, cancelBtn);
 
-            newConfirmBtn.addEventListener('click', function () {
+            newConfirmBtn.addEventListener('click', async function () {
                 modal.style.display = 'none';
-                callGasAPI('updateOrderStatus', { rowIndex: String(rowIndex), status: '완료' }, function (res) {
-                    if (handleAuthErrorIfNeeded(res)) return;
-                    lastOrderSignature = "";
-                    fetchOrders();
-                });
+                try {
+                    await updateDoc(doc(db, RESERVATIONS_COLLECTION, docId), {
+                        status: '완료',
+                        completedAt: new Date().toISOString(),
+                        updatedAt: new Date().toISOString()
+                    });
+                } catch (e) {
+                    console.error("수령 완료 처리 실패:", e);
+                }
             });
 
             newCancelBtn.addEventListener('click', function () {
                 modal.style.display = 'none';
             });
-        }
+        };
 
-        function toggleOnlineDropdown() {
+        window.toggleOnlineDropdown = function () {
             const panel = document.getElementById('onlineDropdownPanel');
             const badge = document.getElementById('onlineBadgeBtn');
 
@@ -955,7 +762,7 @@
                 panel.style.display = 'none';
                 badge.classList.remove('active');
             }
-        }
+        };
 
         window.addEventListener('click', function (e) {
             const container = document.querySelector('.online-status-container');
@@ -967,57 +774,30 @@
             }
         });
 
-        function fetchActiveUsers() {
-            if (isFetchingActiveUsers) return;
-            isFetchingActiveUsers = true;
-            callGasAPI('getActiveUsers', {}, function (data) {
-                isFetchingActiveUsers = false;
-                if (!data || typeof data !== 'object') return;
-                const badge = document.getElementById('activeVisitorsBadge');
-                const subCount = document.getElementById('dropdownSubCount');
-                const listEl = document.getElementById('onlineUserList');
+        function startFirestoreKitchenListener() {
+            if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.projectId) {
+                document.getElementById('orderContainer').innerHTML =
+                    '<div style="text-align:center; padding: 25px; color:#f87171;">FIREBASE_CONFIG 설정이 비어 있습니다. 설정값을 먼저 입력해 주세요.</div>';
+                return;
+            }
 
-                const usersArr = Array.isArray(data.users) ? data.users : [];
-                const count = (typeof data.count === 'number') ? data.count : usersArr.length;
-                const sig = count + '|' + JSON.stringify(usersArr);
-                if (sig === lastActiveUsersSignature) return;
-                lastActiveUsersSignature = sig;
+            const app = initializeApp(FIREBASE_CONFIG);
+            db = getFirestore(app);
 
-                if (badge) badge.innerText = `접속 중: ${count}명`;
-                if (subCount) subCount.innerText = `총 ${count}명`;
-
-                if (listEl) {
-                    listEl.innerHTML = '';
-                    if (usersArr.length === 0) {
-                        listEl.innerHTML = '<li style="color: #888; justify-content: center;">접속 중인 고객이 없습니다.</li>';
-                    } else {
-                        usersArr.forEach((userEntry) => {
-                            const li = document.createElement('li');
-                            if (typeof userEntry === 'object' && userEntry !== null) {
-                                const name = userEntry.nickname || userEntry.name || userEntry.identifier || '회원';
-                                li.textContent = `${name}`;
-                            } else {
-                                li.textContent = String(userEntry);
-                            }
-                            listEl.appendChild(li);
-                        });
-                    }
-                }
+            onSnapshot(collection(db, RESERVATIONS_COLLECTION), (snapshot) => {
+                const list = [];
+                snapshot.forEach((docSnap) => {
+                    list.push(normalizeFirestoreOrder(docSnap.id, docSnap.data()));
+                });
+                renderOrders(list);
+            }, (err) => {
+                console.error("주방뷰 Firestore 실시간 구독 오류:", err);
+                document.getElementById('orderContainer').innerHTML =
+                    '<div style="text-align:center; padding: 25px; color:#f87171;">실시간 주문 연결 중 오류가 발생했습니다.</div>';
             });
         }
 
-
-
-        if (!getSavedAdminKey()) {
-            openAdminKeyModal("최초 1회 관리자 키를 입력하면 저장됩니다.");
-        } else {
-            fetchOrders();
-        }
-
-        setInterval(fetchActiveUsers, 5000);
-        setTimeout(fetchActiveUsers, 1000);
-
-        setInterval(fetchOrders, 4000);
+        startFirestoreKitchenListener();
     </script>
 </body>
 

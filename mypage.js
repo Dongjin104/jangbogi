@@ -1,6 +1,11 @@
+import {
+  fetchAllOrders,
+  fetchCampaignsWithProducts,
+  updateOrderTransaction
+} from './firestore-store.js';
+
 const currentUser = Auth.requireLogin();
 const ORDERS_STORAGE_KEY = 'gonggu_orders';
-const MYPAGE_GAS_URL = 'https://script.google.com/macros/s/AKfycby1gbK-xkntABPX__yqfG7NmMC_S3s36MtrTkTCGaNWduZ0L0YL6AnXd-oYopg7lFLlnQ/exec';
 const resolvedKakaoKey =
   (typeof KAKAO_JS_KEY === 'string' && KAKAO_JS_KEY.trim())
     ? KAKAO_JS_KEY.trim()
@@ -297,33 +302,6 @@ function buildReceiptKakaoText(order) {
 
 const KAKAO_CUSTOM_TEMPLATE_ID = 139602;
 
-function getTodayKeyKst() {
-  const now = new Date();
-  const kst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
-  return kst.toISOString().slice(0, 10);
-}
-
-function isCustomFallbackActiveToday() {
-  try {
-    const savedDate = localStorage.getItem('kakao_custom_fallback_date');
-    return savedDate === getTodayKeyKst();
-  } catch (e) {
-    return false;
-  }
-}
-
-function setCustomFallbackActiveToday() {
-  try {
-    localStorage.setItem('kakao_custom_fallback_date', getTodayKeyKst());
-  } catch (e) {}
-}
-
-function clearCustomFallbackToday() {
-  try {
-    localStorage.removeItem('kakao_custom_fallback_date');
-  } catch (e) {}
-}
-
 function sendReceiptAsTextFallback(shareText, mypageUrl) {
   Kakao.Share.sendDefault({
     objectType: 'text',
@@ -361,31 +339,6 @@ async function handleShareReceiptToKakao(orderId) {
       .join('\n');
 
     if (isMobile && window.Kakao && Kakao.isInitialized() && Kakao.Share) {
-      const useCustom = false;
-
-      if (useCustom) {
-        try {
-          Kakao.Share.sendCustom({
-            templateId: Number(KAKAO_CUSTOM_TEMPLATE_ID),
-            templateArgs: {
-              STORE_NAME: RECEIPT_STORE_INFO.storeName || '장보기좋은날 동천점',
-              CUSTOMER_NAME: customerName,
-              PICKUP_TEXT: pickupText,
-              DELIVERY_LABEL: deliveryLabel,
-              STATUS: order.status || '접수',
-              ITEMS_TEXT: itemSummaryText,
-              TOTAL_PRICE: formatWon(order.totalPrice),
-              FULL_RECEIPT_TEXT: shareText,
-              THUMB_URL: thumbUrl,
-              MYPAGE_URL: mypageUrl
-            }
-          });
-          return;
-        } catch (err) {
-          setCustomFallbackActiveToday();
-        }
-      }
-
       try {
         sendReceiptAsTextFallback(shareText, mypageUrl);
         return;
@@ -705,13 +658,12 @@ function mergeServerAndLocalOrders(serverOrders, localOrders) {
   });
 }
 
-async function syncOrdersFromSheetInBackground() {
-  if (!MYPAGE_GAS_URL) return;
+async function syncOrdersFromFirestoreInBackground() {
   try {
-    const actions = ['getOrders', 'getProducts', 'getCampaignProducts', 'getDeals', 'getMenu'];
-    const responses = await Promise.allSettled(
-      actions.map((act) => fetch(`${MYPAGE_GAS_URL}?action=${encodeURIComponent(act)}`, { cache: 'no-store' }))
-    );
+    const [campaignsData, remoteOrders] = await Promise.all([
+      fetchCampaignsWithProducts().catch(() => ({ campaigns: [] })),
+      fetchAllOrders().catch(() => null)
+    ]);
 
     const nextMap = { ...(mypageFilterState.productImageMap || {}) };
     const collectedProducts = [];
@@ -734,29 +686,19 @@ async function syncOrdersFromSheetInBackground() {
       collectedProducts.push(p);
     };
 
-    for (let i = 1; i < responses.length; i++) {
-      const res = responses[i];
-      if (res.status !== 'fulfilled' || !res.value || !res.value.ok) continue;
-      try {
-        const data = await res.value.json();
-        collectProductsFromAny(data, registerProd);
-      } catch (e) {}
-    }
-
+    collectProductsFromAny(campaignsData?.campaigns || [], registerProd);
     mypageFilterState.productImageMap = nextMap;
+
     if (collectedProducts.length > 0) {
       try {
         localStorage.setItem('gonggu_products', JSON.stringify(collectedProducts));
       } catch (e) {}
     }
 
-    const ordersRes = responses[0];
-    if (ordersRes.status !== 'fulfilled' || !ordersRes.value || !ordersRes.value.ok) return;
-    const data = await ordersRes.value.json();
-    if (!data || !data.ok || !Array.isArray(data.orders)) return;
+    if (!Array.isArray(remoteOrders)) return;
 
     const localOrders = getLocalOrders();
-    const merged = mergeServerAndLocalOrders(data.orders, localOrders).map((ord) => ({
+    const merged = mergeServerAndLocalOrders(remoteOrders, localOrders).map((ord) => ({
       ...ord,
       items: (ord.items || []).map((it) => {
         const resolvedImg = getOrderItemImageSrc(it);
@@ -769,36 +711,20 @@ async function syncOrdersFromSheetInBackground() {
     saveLocalOrders(merged);
     mypageFilterState.allOrdersCache = merged;
     renderMyOrders(merged);
-  } catch (err) {}
+  } catch (err) {
+    console.warn('Firestore 주문 동기화 실패:', err);
+  }
 }
 
-async function pushOrderUpdateToSheet(order) {
-  if (!MYPAGE_GAS_URL || !order) return;
-  const payload = JSON.stringify({
-    action: 'updateOrder',
+async function pushOrderUpdateToFirestore(order) {
+  if (!order || !order.orderId) return;
+  await updateOrderTransaction({
     orderId: order.orderId,
     status: order.status,
     totalPrice: Number(order.totalPrice || 0),
     memo: order.memo || '',
     items: Array.isArray(order.items) ? order.items : []
   });
-
-  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = controller ? setTimeout(() => controller.abort(), 3500) : null;
-
-  try {
-    await fetch(MYPAGE_GAS_URL, {
-      method: 'POST',
-      mode: 'no-cors',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      signal: controller ? controller.signal : undefined,
-      body: payload
-    });
-  } catch (err) {
-    // 백그라운드 동기화 지연/타임아웃은 화면 표시를 방해하지 않도록 조용히 처리
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
 }
 
 function ensureMemoEditModal() {
@@ -1028,12 +954,14 @@ function openMemoEditModal(orderId) {
 
     closeModal();
     renderMyOrders(orders);
-    UI.toast(nextMemo ? '요청사항이 저장되었습니다.' : '요청사항이 비워졌습니다.', 'success');
 
     try {
       if (targetOrder) {
-        await pushOrderUpdateToSheet(targetOrder);
+        await pushOrderUpdateToFirestore(targetOrder);
       }
+      UI.toast(nextMemo ? '요청사항이 저장되었습니다.' : '요청사항이 비워졌습니다.', 'success');
+    } catch (err) {
+      UI.toast(`요청사항 저장 중 문제가 발생했습니다: ${err.message || err}`, 'error');
     } finally {
       mypageFilterState.busyOrderKeys.delete(orderKey);
       if (saveBtn) saveBtn.disabled = false;
@@ -1485,6 +1413,12 @@ async function handlePartialCancel(orderId, itemIndex) {
 
   mypageFilterState.busyOrderKeys.delete(itemKey);
   mypageFilterState.busyOrderKeys.add(orderKey);
+  renderMyOrders(orders);
+
+  const prevItemStatus = targetItem.itemStatus;
+  const prevCancelBy = targetItem.cancelBy;
+  const prevStatus = order.status;
+  const prevTotal = order.totalPrice;
 
   targetItem.itemStatus = '취소됨';
   targetItem.cancelBy = '고객';
@@ -1499,12 +1433,16 @@ async function handlePartialCancel(orderId, itemIndex) {
     order.cancelBy = '고객';
   }
 
-  saveLocalOrders(orders);
-  renderMyOrders(orders);
-  UI.toast('선택하신 상품이 취소 되었습니다.', 'success');
-
   try {
-    await pushOrderUpdateToSheet(order);
+    await pushOrderUpdateToFirestore(order);
+    saveLocalOrders(orders);
+    UI.toast('선택하신 상품이 취소 되었습니다.', 'success');
+  } catch (err) {
+    targetItem.itemStatus = prevItemStatus;
+    targetItem.cancelBy = prevCancelBy;
+    order.status = prevStatus;
+    order.totalPrice = prevTotal;
+    UI.toast(`취소 처리 중 문제가 발생했습니다: ${err.message || err}`, 'error');
   } finally {
     mypageFilterState.busyOrderKeys.delete(orderKey);
     renderMyOrders(orders);
@@ -1542,18 +1480,27 @@ async function handleFullCancel(orderId) {
     return;
   }
 
+  const prevStatus = order.status;
+  const prevTotal = order.totalPrice;
+  const prevItemStatuses = order.items.map((it) => it.itemStatus);
+
   order.status = '전체취소';
   order.totalPrice = 0;
   order.items.forEach((it) => {
     it.itemStatus = '취소됨';
   });
 
-  saveLocalOrders(orders);
-  renderMyOrders(orders);
-  UI.toast('주문이 전체 취소 되었습니다.', 'success');
-
   try {
-    await pushOrderUpdateToSheet(order);
+    await pushOrderUpdateToFirestore(order);
+    saveLocalOrders(orders);
+    UI.toast('주문이 전체 취소 되었습니다.', 'success');
+  } catch (err) {
+    order.status = prevStatus;
+    order.totalPrice = prevTotal;
+    order.items.forEach((it, i) => {
+      it.itemStatus = prevItemStatuses[i];
+    });
+    UI.toast(`전체 취소 처리 중 문제가 발생했습니다: ${err.message || err}`, 'error');
   } finally {
     mypageFilterState.busyOrderKeys.delete(orderKey);
     renderMyOrders(orders);
@@ -1732,7 +1679,7 @@ function renderOrderListSkeleton() {
   `;
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+function initMypage() {
   renderMyInfoModal();
   loadProductImagesFromLocal();
 
@@ -1743,7 +1690,7 @@ document.addEventListener('DOMContentLoaded', () => {
     renderOrderListSkeleton();
   }
 
-  syncOrdersFromSheetInBackground();
+  syncOrdersFromFirestoreInBackground();
 
   mypageEls.receiptPopupModal?.addEventListener('click', () => {
     closeReceiptModal();
@@ -1911,4 +1858,10 @@ document.addEventListener('DOMContentLoaded', () => {
       handleSaveReceiptImage(orderId);
     }
   });
-});
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initMypage);
+} else {
+  initMypage();
+}

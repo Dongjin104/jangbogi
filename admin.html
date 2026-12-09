@@ -436,8 +436,7 @@
     <header class="admin-topbar">
       <div class="admin-topbar-left">
         <button type="button" id="btnOpenDrawer" class="hamburger-btn" aria-label="메뉴 열기">☰</button>
-        <h1 id="adminBrandHomeBtn" class="admin-brand-title" title="대시보드로 이동" style="cursor:pointer;">(파트너) 우리동네 공동구매
-        </h1>
+        <h1 id="adminBrandHomeBtn" class="admin-brand-title" title="대시보드로 이동" style="cursor:pointer;">(파트너) 우리동네 공동구매</h1>
       </div>
       <a href="/" class="openroom-pill">오픈특방</a>
     </header>
@@ -500,7 +499,7 @@
         <div id="realtimeOrderList"></div>
       </section>
 
-      <!-- 2. 주문 관리 (외주 기능 동일 + 고급 UI) -->
+      <!-- 2. 주문 관리 -->
       <section id="view-orders" class="hidden">
         <div class="orders-hero-head">
           <div>
@@ -518,18 +517,15 @@
           <div class="filter-field-block">
             <span class="filter-caption">수령일</span>
             <div class="inline-control-row">
-              <div id="orderDateRangeTrigger" class="date-range-box" role="button" tabindex="0" aria-label="수령일 기간 선택"
-                style="cursor:pointer;">
-                <span id="orderDateRangeText" class="clean-date-input"
-                  style="display:flex;align-items:center;">11/30/2026 - 12/12/2026</span>
+              <div id="orderDateRangeTrigger" class="date-range-box" role="button" tabindex="0" aria-label="수령일 기간 선택" style="cursor:pointer;">
+                <span id="orderDateRangeText" class="clean-date-input" style="display:flex;align-items:center;">11/30/2026 - 12/12/2026</span>
                 <span aria-hidden="true">📅</span>
               </div>
               <input type="hidden" id="orderDateFrom" />
               <input type="hidden" id="orderDateTo" />
               <button type="button" id="btnOrderDateToday" class="btn-soft-navy">오늘</button>
             </div>
-            <div id="orderDateCalendarPopover" class="camp-calendar-popover"
-              style="display:none;top:76px;left:16px;z-index:80;"></div>
+            <div id="orderDateCalendarPopover" class="camp-calendar-popover" style="display:none;top:76px;left:16px;z-index:80;"></div>
           </div>
 
           <div class="filter-field-block">
@@ -602,7 +598,7 @@
         <div id="manageOrderList" class="order-cards-stack"></div>
       </section>
 
-      <!-- 3. 상품 관리 (행사 추가용 프리셋 카탈로그 + 고급 UI) -->
+      <!-- 3. 상품 관리 -->
       <section id="view-products" class="hidden">
         <div class="products-hero-head">
           <div>
@@ -698,14 +694,10 @@
                   <span data-ed-align-icon="1" style="font-size:14px;line-height:1;">≣</span>
                 </button>
                 <div class="prod-ed-align-menu" data-ed-align-menu="1">
-                  <button type="button" class="prod-ed-align-option" data-ed-align="justifyLeft"
-                    title="왼쪽 정렬">≣</button>
-                  <button type="button" class="prod-ed-align-option" data-ed-align="justifyCenter"
-                    title="가운데 정렬">≡</button>
-                  <button type="button" class="prod-ed-align-option" data-ed-align="justifyRight"
-                    title="오른쪽 정렬">≣</button>
-                  <button type="button" class="prod-ed-align-option" data-ed-align="justifyFull"
-                    title="양쪽 정렬">☰</button>
+                  <button type="button" class="prod-ed-align-option" data-ed-align="justifyLeft" title="왼쪽 정렬">≣</button>
+                  <button type="button" class="prod-ed-align-option" data-ed-align="justifyCenter" title="가운데 정렬">≡</button>
+                  <button type="button" class="prod-ed-align-option" data-ed-align="justifyRight" title="오른쪽 정렬">≣</button>
+                  <button type="button" class="prod-ed-align-option" data-ed-align="justifyFull" title="양쪽 정렬">☰</button>
                 </div>
               </div>
 
@@ -732,111 +724,112 @@
         </div>
       </section>
 
-      <!-- 5~9. 추후 확장 메뉴 틀 -->
+      <!-- 5. 행사 -->
       <section id="view-campaigns" class="hidden">
         <div class="page-heading-row">
           <h2 class="page-main-title">행사</h2>
         </div>
         <div class="box-card" style="color:#64748b; font-size:14px;">
-          행사 기간·수령일별 기획전 관리 메뉴입니다. 기본 주문/상품/카테고리 세팅 후 이어서 구성합니다.
+          행사 기간·수령일별 기획전 관리 메뉴입니다.
         </div>
       </section>
 
+      <!-- 행사상품 수정 -->
       <section id="camp-prod-edit-view" class="camp-subview cpe-studio" style="display: none;">
-  <div class="cpe-topbar">
-    <div class="cpe-title-group">
-      <span class="cpe-eyebrow">CAMPAIGN PRODUCT STUDIO</span>
-      <h2 class="cpe-title">행사상품 수정</h2>
-    </div>
-    <button type="button" id="btn-prod-edit-back" class="cpe-back-btn">목록으로</button>
-  </div>
+        <div class="cpe-topbar">
+          <div class="cpe-title-group">
+            <span class="cpe-eyebrow">CAMPAIGN PRODUCT STUDIO</span>
+            <h2 class="cpe-title">행사상품 수정</h2>
+          </div>
+          <button type="button" id="btn-prod-edit-back" class="cpe-back-btn">목록으로</button>
+        </div>
 
-  <div class="cpe-action-row">
-    <button type="button" id="btn-prod-share" class="cpe-pill-btn">공유</button>
-    <button type="button" id="btn-prod-copy-link" class="cpe-pill-btn">링크 복사</button>
-    <button type="button" id="btn-prod-change-camp" class="cpe-pill-btn">행사 변경</button>
-  </div>
+        <div class="cpe-action-row">
+          <button type="button" id="btn-prod-share" class="cpe-pill-btn">공유</button>
+          <button type="button" id="btn-prod-copy-link" class="cpe-pill-btn">링크 복사</button>
+          <button type="button" id="btn-prod-change-camp" class="cpe-pill-btn">행사 변경</button>
+        </div>
 
-  <div class="cpe-status-row">
-    <button type="button" id="btn-prod-delete" class="cpe-status-btn is-danger">삭제</button>
-    <button type="button" id="btn-prod-soldout" class="cpe-status-btn">품절</button>
-    <button type="button" id="btn-prod-toggle-hide" class="cpe-status-btn is-accent">숨김/노출</button>
-  </div>
+        <div class="cpe-status-row">
+          <button type="button" id="btn-prod-delete" class="cpe-status-btn is-danger">삭제</button>
+          <button type="button" id="btn-prod-soldout" class="cpe-status-btn">품절</button>
+          <button type="button" id="btn-prod-toggle-hide" class="cpe-status-btn is-accent">숨김/노출</button>
+        </div>
 
-  <div class="cpe-card">
-    <div class="cpe-media-row">
-      <div class="cpe-thumb-wrap">
-        <img id="pe-image-preview" class="cpe-thumb-img" src="" alt="상품 이미지" />
-        <span class="cpe-thumb-placeholder">이미지 없음</span>
-      </div>
-      <div class="cpe-media-actions">
-        <button type="button" id="btn-pe-change-img" class="cpe-media-btn is-primary">이미지 변경</button>
-        <button type="button" id="btn-pe-copy-pitch" class="cpe-media-btn">판매문구</button>
-        <button type="button" id="btn-pe-download-img" class="cpe-media-btn">이미지 다운로드</button>
-      </div>
-    </div>
+        <div class="cpe-card">
+          <div class="cpe-media-row">
+            <div class="cpe-thumb-wrap">
+              <img id="pe-image-preview" class="cpe-thumb-img" src="" alt="상품 이미지" />
+              <span class="cpe-thumb-placeholder">이미지 없음</span>
+            </div>
+            <div class="cpe-media-actions">
+              <button type="button" id="btn-pe-change-img" class="cpe-media-btn is-primary">이미지 변경</button>
+              <button type="button" id="btn-pe-copy-pitch" class="cpe-media-btn">판매문구</button>
+              <button type="button" id="btn-pe-download-img" class="cpe-media-btn">이미지 다운로드</button>
+            </div>
+          </div>
 
-    <div class="cpe-field">
-      <label class="cpe-label" for="pe-category">카테고리 선택</label>
-      <select id="pe-category" class="cpe-control">
-        <option value="오늘공구">오늘공구</option>
-        <option value="정육/반찬">정육/반찬</option>
-        <option value="과일/수산">과일/수산</option>
-      </select>
-    </div>
+          <div class="cpe-field">
+            <label class="cpe-label" for="pe-category">카테고리 선택</label>
+            <select id="pe-category" class="cpe-control">
+              <option value="오늘공구">오늘공구</option>
+              <option value="정육/반찬">정육/반찬</option>
+              <option value="과일/수산">과일/수산</option>
+            </select>
+          </div>
 
-    <div class="cpe-field">
-      <label class="cpe-label" for="pe-name">상품명 <span class="cpe-req">*</span></label>
-      <input id="pe-name" type="text" class="cpe-control" placeholder="상품명을 입력해 주세요" />
-    </div>
+          <div class="cpe-field">
+            <label class="cpe-label" for="pe-name">상품명 <span class="cpe-req">*</span></label>
+            <input id="pe-name" type="text" class="cpe-control" placeholder="상품명을 입력해 주세요" />
+          </div>
 
-    <div class="cpe-field">
-      <label class="cpe-label" for="pe-price">가격 <span class="cpe-req">*</span></label>
-      <input id="pe-price" type="number" class="cpe-control" placeholder="0" min="0" />
-    </div>
+          <div class="cpe-field">
+            <label class="cpe-label" for="pe-price">가격 <span class="cpe-req">*</span></label>
+            <input id="pe-price" type="number" class="cpe-control" placeholder="0" min="0" />
+          </div>
 
-    <label class="cpe-check-item">
-      <input id="pe-unlimited-stock" type="checkbox" />
-      <span>재고 제한 없이 주문받기</span>
-    </label>
+          <label class="cpe-check-item">
+            <input id="pe-unlimited-stock" type="checkbox" />
+            <span>재고 제한 없이 주문받기</span>
+          </label>
 
-    <div id="pe-stock-box" class="cpe-field">
-      <label class="cpe-label" for="pe-stock">판매재고 <span class="cpe-req">*</span></label>
-      <input id="pe-stock" type="number" class="cpe-control" placeholder="0" min="0" />
-      <p class="cpe-help">입력한 판매 가능 수량 내에서 주문을 받습니다.</p>
-    </div>
+          <div id="pe-stock-box" class="cpe-field">
+            <label class="cpe-label" for="pe-stock">판매재고 <span class="cpe-req">*</span></label>
+            <input id="pe-stock" type="number" class="cpe-control" placeholder="0" min="0" />
+            <p class="cpe-help">입력한 판매 가능 수량 내에서 주문을 받습니다.</p>
+          </div>
 
-    <div class="cpe-field">
-      <label class="cpe-label" for="pe-tax-type">면세여부 (온라인 결제 시)</label>
-      <select id="pe-tax-type" class="cpe-control">
-        <option value="TAXABLE">과세상품</option>
-        <option value="TAX_FREE">면세상품</option>
-      </select>
-    </div>
-  </div>
+          <div class="cpe-field">
+            <label class="cpe-label" for="pe-tax-type">면세여부 (온라인 결제 시)</label>
+            <select id="pe-tax-type" class="cpe-control">
+              <option value="TAXABLE">과세상품</option>
+              <option value="TAX_FREE">면세상품</option>
+            </select>
+          </div>
+        </div>
 
-  <div class="cpe-card cpe-feature-card">
-    <label class="cpe-check-item"><input id="pe-open-schedule" type="checkbox" /><span>행사상품 오픈 시간 예약</span></label>
-    <label class="cpe-check-item"><input id="pe-use-pitch" type="checkbox" /><span>상품 홍보 문구 노출</span></label>
-    <label class="cpe-check-item"><input id="pe-use-qty-discount" type="checkbox" /><span>수량 할인 적용</span></label>
-    <label class="cpe-check-item"><input id="pe-use-options" type="checkbox" /><span>상품 옵션 사용</span></label>
-    <label class="cpe-check-item"><input id="pe-use-max-qty" type="checkbox" /><span>최대 주문가능 수량 적용</span></label>
-    <label class="cpe-check-item"><input id="pe-use-memo" type="checkbox" /><span>상품 메모(내부용)</span></label>
-  </div>
+        <div class="cpe-card cpe-feature-card">
+          <label class="cpe-check-item"><input id="pe-open-schedule" type="checkbox" /><span>행사상품 오픈 시간 예약</span></label>
+          <label class="cpe-check-item"><input id="pe-use-pitch" type="checkbox" /><span>상품 홍보 문구 노출</span></label>
+          <label class="cpe-check-item"><input id="pe-use-qty-discount" type="checkbox" /><span>수량 할인 적용</span></label>
+          <label class="cpe-check-item"><input id="pe-use-options" type="checkbox" /><span>상품 옵션 사용</span></label>
+          <label class="cpe-check-item"><input id="pe-use-max-qty" type="checkbox" /><span>최대 주문가능 수량 적용</span></label>
+          <label class="cpe-check-item"><input id="pe-use-memo" type="checkbox" /><span>상품 메모(내부용)</span></label>
+        </div>
 
-  <button type="button" id="btn-pe-save" class="cpe-save-btn">저장</button>
+        <button type="button" id="btn-pe-save" class="cpe-save-btn">저장</button>
 
-  <div class="cpe-card cpe-editor-card">
-    <div class="cpe-editor-toolbar">
-      <span class="cpe-editor-badge">12px</span>
-      <button type="button" class="cpe-tool-btn" data-cmd="underline"><u>A</u></button>
-      <button type="button" class="cpe-tool-btn" data-cmd="bold"><b>B</b></button>
-      <button type="button" class="cpe-tool-btn" data-cmd="insertUnorderedList">•≡</button>
-      <button type="button" id="btn-pe-add-detail-img" class="cpe-tool-img-btn">이미지 추가</button>
-    </div>
-    <div id="pe-detail-editor" class="cpe-editor-body" contenteditable="true" data-placeholder="상세 설명을 입력해 주세요."></div>
-  </div>
-</section>
+        <div class="cpe-card cpe-editor-card">
+          <div class="cpe-editor-toolbar">
+            <span class="cpe-editor-badge">12px</span>
+            <button type="button" class="cpe-tool-btn" data-cmd="underline"><u>A</u></button>
+            <button type="button" class="cpe-tool-btn" data-cmd="bold"><b>B</b></button>
+            <button type="button" class="cpe-tool-btn" data-cmd="insertUnorderedList">•≡</button>
+            <button type="button" id="btn-pe-add-detail-img" class="cpe-tool-img-btn">이미지 추가</button>
+          </div>
+          <div id="pe-detail-editor" class="cpe-editor-body" contenteditable="true" data-placeholder="상세 설명을 입력해 주세요."></div>
+        </div>
+      </section>
 
       <!-- 판매문구 화면 -->
       <section id="view-promo" class="admin-view hidden">
@@ -1022,180 +1015,179 @@
   </div>
 
   <!-- 판매문구 팝업 -->
-<div id="cpr-pitch-modal" class="camp-modal-backdrop" style="display:none;">
-  <div class="cpr-pitch-sheet" role="dialog" aria-modal="true" aria-labelledby="cpr-pitch-modal-title">
-    <div class="cpr-pitch-top">
-      <span id="cpr-pitch-modal-title" class="cpr-pitch-top-title">판매문구</span>
-      <button type="button" id="btn-cpr-pitch-close" class="cpr-pitch-close" aria-label="닫기">✕</button>
-    </div>
-
-    <div class="cpr-pitch-sec">
-      <div class="cpr-pitch-sec-head">
-        <strong>등록된 판매문구</strong>
-        <button type="button" id="btn-cpr-pitch-copy" class="cpr-pitch-copy-btn">복사</button>
+  <div id="cpr-pitch-modal" class="camp-modal-backdrop" style="display:none;">
+    <div class="cpr-pitch-sheet" role="dialog" aria-modal="true" aria-labelledby="cpr-pitch-modal-title">
+      <div class="cpr-pitch-top">
+        <span id="cpr-pitch-modal-title" class="cpr-pitch-top-title">판매문구</span>
+        <button type="button" id="btn-cpr-pitch-close" class="cpr-pitch-close" aria-label="닫기">✕</button>
       </div>
-      <textarea id="cpr-pitch-text" class="cpr-pitch-textarea" placeholder="상품의 판매문구를 입력해주세요."></textarea>
-    </div>
 
-    <div class="cpr-pitch-tpl-card">
-      <div class="cpr-pitch-sec-head">
-        <strong>판매문구 생성 서식</strong>
-        <button type="button" id="btn-cpr-new-template" class="cpr-pitch-new-tpl">+ 새 서식 만들기</button>
+      <div class="cpr-pitch-sec">
+        <div class="cpr-pitch-sec-head">
+          <strong>등록된 판매문구</strong>
+          <button type="button" id="btn-cpr-pitch-copy" class="cpr-pitch-copy-btn">복사</button>
+        </div>
+        <textarea id="cpr-pitch-text" class="cpr-pitch-textarea" placeholder="상품의 판매문구를 입력해주세요."></textarea>
       </div>
-      <select id="cpr-pitch-select" class="cpr-pitch-select">
-        <option value="">판매문구 생성을 위한 서식을 선택해주세요.</option>
-        <option value="BASIC">오늘공구 기본 서식</option>
-        <option value="PICKUP">픽업 한정수량 서식</option>
-      </select>
-      <p class="cpr-pitch-hint">💡 서식을 선택해야 판매문구 생성이 가능해요.</p>
-      <button type="button" id="btn-cpr-pitch-generate" class="cpr-pitch-gen-btn" disabled>판매문구 생성하기</button>
-    </div>
 
-    <div class="cpr-pitch-actions">
-      <button type="button" id="btn-cpr-pitch-cancel" class="cpr-pitch-cancel-btn">닫기</button>
-      <button type="button" id="btn-cpr-pitch-save" class="cpr-pitch-save-btn">저장</button>
+      <div class="cpr-pitch-tpl-card">
+        <div class="cpr-pitch-sec-head">
+          <strong>판매문구 생성 서식</strong>
+          <button type="button" id="btn-cpr-new-template" class="cpr-pitch-new-tpl">+ 새 서식 만들기</button>
+        </div>
+        <select id="cpr-pitch-select" class="cpr-pitch-select">
+          <option value="">판매문구 생성을 위한 서식을 선택해주세요.</option>
+          <option value="BASIC">오늘공구 기본 서식</option>
+          <option value="PICKUP">픽업 한정수량 서식</option>
+        </select>
+        <p class="cpr-pitch-hint">💡 서식을 선택해야 판매문구 생성이 가능해요.</p>
+        <button type="button" id="btn-cpr-pitch-generate" class="cpr-pitch-gen-btn" disabled>판매문구 생성하기</button>
+      </div>
+
+      <div class="cpr-pitch-actions">
+        <button type="button" id="btn-cpr-pitch-cancel" class="cpr-pitch-cancel-btn">닫기</button>
+        <button type="button" id="btn-cpr-pitch-save" class="cpr-pitch-save-btn">저장</button>
+      </div>
     </div>
   </div>
-</div>
 
-  <script src="ui.js"></script>
-  <script src="admin-login.js"></script>
-  <script src="admin-orders.js"></script>
-  <script src="admin-dashboard.js"></script>
-  <script src="admin-live-orders.js"></script>
-  <script src="admin.js"></script>
-  <script src="admin-promo-reserve.js"></script>
+  <script type="module" src="ui.js"></script>
+  <script type="module" src="admin-login.js"></script>
+  <script type="module" src="admin-orders.js"></script>
+  <script type="module" src="admin-dashboard.js"></script>
+  <script type="module" src="admin-live-orders.js"></script>
+  <script type="module" src="admin.js"></script>
+  <script type="module" src="admin-promo-reserve.js"></script>
   <script>
-  (() => {
-    const pitchTemplates = {
-      BASIC: ({ campaignName, productName, priceText }) =>
-        `🔥 [${campaignName}] ${productName}\n가격: ${priceText}\n예약 수량 마감 전에 꼭 확인해 주세요!`,
-      PICKUP: ({ campaignName, productName, priceText }) =>
-        `📦 [${campaignName}] ${productName}\n특가: ${priceText}\n픽업 당일 수령 가능 수량으로 준비했어요!`
-    };
+    (() => {
+      const pitchTemplates = {
+        BASIC: ({ campaignName, productName, priceText }) =>
+          `🔥 [${campaignName}] ${productName}\n가격: ${priceText}\n예약 수량 마감 전에 꼭 확인해 주세요!`,
+        PICKUP: ({ campaignName, productName, priceText }) =>
+          `📦 [${campaignName}] ${productName}\n특가: ${priceText}\n픽업 당일 수령 가능 수량으로 준비했어요!`
+      };
 
-    let savedPitch = "";
+      let savedPitch = "";
 
-    function openPitchModal() {
-      const modal = document.getElementById("cpr-pitch-modal");
-      if (!modal) {
-        alert("cpr-pitch-modal을 못 찾았습니다. HTML에 팝업 div가 있는지 확인해 주세요.");
-        return;
-      }
-      const ta = document.getElementById("cpr-pitch-text");
-      const sel = document.getElementById("cpr-pitch-select");
-      const gen = document.getElementById("btn-cpr-pitch-generate");
-      if (ta) ta.value = savedPitch;
-      if (sel) sel.value = "";
-      if (gen) gen.disabled = true;
-
-      modal.style.setProperty("display", "flex", "important");
-      modal.style.setProperty("position", "fixed", "important");
-      modal.style.setProperty("inset", "0", "important");
-      modal.style.setProperty("z-index", "999999", "important");
-      modal.style.setProperty("background", "rgba(15, 23, 42, 0.45)", "important");
-      modal.style.setProperty("align-items", "flex-end", "important");
-      modal.style.setProperty("justify-content", "center", "important");
-    }
-
-    function closePitchModal() {
-      const modal = document.getElementById("cpr-pitch-modal");
-      if (modal) modal.style.setProperty("display", "none", "important");
-    }
-
-    document.addEventListener("change", (e) => {
-      if (e.target && e.target.id === "cpr-pitch-select") {
+      function openPitchModal() {
+        const modal = document.getElementById("cpr-pitch-modal");
+        if (!modal) {
+          alert("cpr-pitch-modal을 못 찾았습니다. HTML에 팝업 div가 있는지 확인해 주세요.");
+          return;
+        }
+        const ta = document.getElementById("cpr-pitch-text");
+        const sel = document.getElementById("cpr-pitch-select");
         const gen = document.getElementById("btn-cpr-pitch-generate");
-        if (gen) gen.disabled = !e.target.value;
+        if (ta) ta.value = savedPitch;
+        if (sel) sel.value = "";
+        if (gen) gen.disabled = true;
+
+        modal.style.setProperty("display", "flex", "important");
+        modal.style.setProperty("position", "fixed", "important");
+        modal.style.setProperty("inset", "0", "important");
+        modal.style.setProperty("z-index", "999999", "important");
+        modal.style.setProperty("background", "rgba(15, 23, 42, 0.45)", "important");
+        modal.style.setProperty("align-items", "flex-end", "important");
+        modal.style.setProperty("justify-content", "center", "important");
       }
-    });
 
-    document.addEventListener("click", (e) => {
-    const t = e.target;
-    if (!t) return;
+      function closePitchModal() {
+        const modal = document.getElementById("cpr-pitch-modal");
+        if (modal) modal.style.setProperty("display", "none", "important");
+      }
 
-    const btn = t.closest("button, [role='button'], a");
-    const isProductPitchBtn =
-      btn &&
-      (btn.textContent || "").trim() === "판매문구" &&
-      Boolean(
-        btn.closest("#view-products, #product-modal, #productRegisterModal, .product-form, .prod-form, [data-view='products']") ||
-        Array.from(document.querySelectorAll("h1, h2, h3, h4, .modal-title, .page-title")).some(
-          (el) => (el.textContent || "").includes("상품 등록") && el.offsetParent !== null
-        )
-      );
+      document.addEventListener("change", (e) => {
+        if (e.target && e.target.id === "cpr-pitch-select") {
+          const gen = document.getElementById("btn-cpr-pitch-generate");
+          if (gen) gen.disabled = !e.target.value;
+        }
+      });
 
-    if (t.closest("#btn-cpr-open-pitch-modal") || isProductPitchBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      e.stopImmediatePropagation();
-      openPitchModal();
-      return;
-    }
+      document.addEventListener("click", (e) => {
+        const t = e.target;
+        if (!t) return;
 
-    if (
-      t.closest("#btn-cpr-pitch-close") ||
-      t.closest("#btn-cpr-pitch-cancel") ||
-      t.id === "cpr-pitch-modal"
-    ) {
-      closePitchModal();
-      return;
-    }
+        const btn = t.closest("button, [role='button'], a");
+        const isProductPitchBtn =
+          btn &&
+          (btn.textContent || "").trim() === "판매문구" &&
+          Boolean(
+            btn.closest("#view-products, #product-modal, #productRegisterModal, .product-form, .prod-form, [data-view='products']") ||
+            Array.from(document.querySelectorAll("h1, h2, h3, h4, .modal-title, .page-title")).some(
+              (el) => (el.textContent || "").includes("상품 등록") && el.offsetParent !== null
+            )
+          );
 
-    if (t.closest("#btn-cpr-pitch-copy")) {
-      const text = document.getElementById("cpr-pitch-text")?.value || "";
-      if (!text) return;
-      navigator.clipboard?.writeText(text).catch(() => {});
-      return;
-    }
+        if (t.closest("#btn-cpr-open-pitch-modal") || isProductPitchBtn) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          openPitchModal();
+          return;
+        }
 
-    if (t.closest("#btn-cpr-new-template")) {
-      const sel = document.getElementById("cpr-pitch-select");
-      const gen = document.getElementById("btn-cpr-pitch-generate");
-      if (!sel) return;
-      const idx = Object.keys(pitchTemplates).length + 1;
-      const key = "CUSTOM_" + idx;
-      const label = "내 서식 " + idx;
-      pitchTemplates[key] = ({ campaignName, productName, priceText }) =>
-        `✨ [${campaignName}] ${productName} (${priceText})\n주문서에서 수량 확인 후 예약해 주세요!`;
-      const opt = document.createElement("option");
-      opt.value = key;
-      opt.textContent = label;
-      sel.appendChild(opt);
-      sel.value = key;
-      if (gen) gen.disabled = false;
-      return;
-    }
+        if (
+          t.closest("#btn-cpr-pitch-close") ||
+          t.closest("#btn-cpr-pitch-cancel") ||
+          t.id === "cpr-pitch-modal"
+        ) {
+          closePitchModal();
+          return;
+        }
 
-    if (t.closest("#btn-cpr-pitch-generate")) {
-      const sel = document.getElementById("cpr-pitch-select");
-      const ta = document.getElementById("cpr-pitch-text");
-      const key = sel?.value;
-      if (!key || !pitchTemplates[key] || !ta) return;
-      const productName =
-        (document.getElementById("cpr-name")?.value ||
-          document.querySelector("input[placeholder*='상품명']")?.value ||
-          "").trim() || "오늘의 행사상품";
-      const rawPrice = Number(
-        document.getElementById("cpr-price")?.value ||
-          document.querySelector("input[placeholder*='가격']")?.value ||
-          0
-      );
-      const priceText = rawPrice > 0 ? `${rawPrice.toLocaleString()}원` : "행사특가";
-      const campaignName = (document.getElementById("cpr-campaign-sub")?.textContent || "").trim() || "행사공구";
-      ta.value = pitchTemplates[key]({ campaignName, productName, priceText });
-      return;
-    }
+        if (t.closest("#btn-cpr-pitch-copy")) {
+          const text = document.getElementById("cpr-pitch-text")?.value || "";
+          if (!text) return;
+          navigator.clipboard?.writeText(text).catch(() => {});
+          return;
+        }
 
-    if (t.closest("#btn-cpr-pitch-save")) {
-      const ta = document.getElementById("cpr-pitch-text");
-      savedPitch = (ta?.value || "").trim();
-      closePitchModal();
-    }
-  }, true);
-})();
+        if (t.closest("#btn-cpr-new-template")) {
+          const sel = document.getElementById("cpr-pitch-select");
+          const gen = document.getElementById("btn-cpr-pitch-generate");
+          if (!sel) return;
+          const idx = Object.keys(pitchTemplates).length + 1;
+          const key = "CUSTOM_" + idx;
+          const label = "내 서식 " + idx;
+          pitchTemplates[key] = ({ campaignName, productName, priceText }) =>
+            `✨ [${campaignName}] ${productName} (${priceText})\n주문서에서 수량 확인 후 예약해 주세요!`;
+          const opt = document.createElement("option");
+          opt.value = key;
+          opt.textContent = label;
+          sel.appendChild(opt);
+          sel.value = key;
+          if (gen) gen.disabled = false;
+          return;
+        }
+
+        if (t.closest("#btn-cpr-pitch-generate")) {
+          const sel = document.getElementById("cpr-pitch-select");
+          const ta = document.getElementById("cpr-pitch-text");
+          const key = sel?.value;
+          if (!key || !pitchTemplates[key] || !ta) return;
+          const productName =
+            (document.getElementById("cpr-name")?.value ||
+              document.querySelector("input[placeholder*='상품명']")?.value ||
+              "").trim() || "오늘의 행사상품";
+          const rawPrice = Number(
+            document.getElementById("cpr-price")?.value ||
+              document.querySelector("input[placeholder*='가격']")?.value ||
+              0
+          );
+          const priceText = rawPrice > 0 ? `${rawPrice.toLocaleString()}원` : "행사특가";
+          const campaignName = (document.getElementById("cpr-campaign-sub")?.textContent || "").trim() || "행사공구";
+          ta.value = pitchTemplates[key]({ campaignName, productName, priceText });
+          return;
+        }
+
+        if (t.closest("#btn-cpr-pitch-save")) {
+          const ta = document.getElementById("cpr-pitch-text");
+          savedPitch = (ta?.value || "").trim();
+          closePitchModal();
+        }
+      }, true);
+    })();
   </script>
-  
 </body>
 
 </html>

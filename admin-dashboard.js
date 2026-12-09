@@ -1,3 +1,8 @@
+import {
+  fetchAllOrders,
+  updateOrderTransaction
+} from './firestore-store.js';
+
 window.AdminDashboard = (() => {
   const STORE_TITLE = '장보기좋은날 동천점';
   const ORDER_META_KEY = 'gonggu_order_admin_meta';
@@ -84,7 +89,7 @@ window.AdminDashboard = (() => {
     all[orderId] = { ...(all[orderId] || {}), ...patch };
     try {
       localStorage.setItem(ORDER_META_KEY, JSON.stringify(all));
-    } catch (e) { }
+    } catch (e) {}
   }
 
   function parseOrderItems(ord) {
@@ -97,7 +102,7 @@ window.AdminDashboard = (() => {
         if (Array.isArray(parsed) && parsed.length > 0) {
           return parsed.map((it) => ({ ...it }));
         }
-      } catch (e) { }
+      } catch (e) {}
     }
     return [{
       productId: '',
@@ -118,7 +123,7 @@ window.AdminDashboard = (() => {
 
   function isItemCanceled(it) {
     const s = String((it && it.itemStatus) || '').trim();
-    return s === '취소됨' || s === '취소' || s === '매장취소';
+    return s === '취소됨' || s === '취소' || s === '매장취소' || s === '고객취소';
   }
 
   function isItemPicked(it) {
@@ -153,7 +158,7 @@ window.AdminDashboard = (() => {
 
   function isCanceledOrder(ord) {
     const st = String((ord && ord.status) || '').trim();
-    return st === '전체취소' || st === '취소' || st === '취소됨' || st === '매장취소';
+    return st === '전체취소' || st === '취소' || st === '취소됨' || st === '매장취소' || st === '취소(고객)';
   }
 
   function isDoneOrder(ord) {
@@ -169,13 +174,6 @@ window.AdminDashboard = (() => {
   function isPendingOrder(ord) {
     const st = String((ord && ord.status) || '').trim();
     return st === '주문접수' || st === '주문대기' || st === '대기' || st === '미확인' || st === '부분취소';
-  }
-
-  function getNormalizedStatusLabel(ord) {
-    if (isCanceledOrder(ord)) return '취소';
-    if (isDoneOrder(ord)) return '완료';
-    if (isPrepOrder(ord)) return '준비';
-    return '대기';
   }
 
   function getOrderItemsText(ord) {
@@ -198,7 +196,7 @@ window.AdminDashboard = (() => {
         if (!raw) continue;
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      } catch (e) { }
+      } catch (e) {}
     }
     return [];
   }
@@ -326,12 +324,12 @@ window.AdminDashboard = (() => {
     return `
       <svg viewBox="0 0 ${w} ${h}" style="width:100%; height:auto; display:block; overflow:visible;">
         ${gridYs.map((gy, idx) => {
-      const tickAmt = Math.round((maxVal * (1 - idx * 0.5)) / 10000);
-      return `
+          const tickAmt = Math.round((maxVal * (1 - idx * 0.5)) / 10000);
+          return `
             <line x1="${padL}" y1="${gy.toFixed(1)}" x2="${w - padR}" y2="${gy.toFixed(1)}" stroke="#e2e8f0" stroke-dasharray="3 3" />
             <text x="${padL - 6}" y="${(gy + 3).toFixed(1)}" text-anchor="end" font-size="9" fill="#64748b">${tickAmt}만</text>
           `;
-    }).join('')}
+        }).join('')}
         <polyline fill="none" stroke="#0f766e" stroke-width="2.4" points="${polylinePts}" />
         ${coords.map((c) => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3.3" fill="#0f766e" />`).join('')}
         ${coords.filter((_, i) => i % Math.max(1, Math.floor(coords.length / 6)) === 0 || i === coords.length - 1).map((c) => `
@@ -357,16 +355,16 @@ window.AdminDashboard = (() => {
         <text x="${padL - 6}" y="${padT + plotH / 2 + 3}" text-anchor="end" font-size="9" fill="#64748b">${Math.round(maxCount / 2)}</text>
         <text x="${padL - 6}" y="${padT + plotH + 3}" text-anchor="end" font-size="9" fill="#64748b">0</text>
         ${points.map((p, idx) => {
-      const bh = (Number(p.count || 0) / maxCount) * plotH;
-      const x = padL + idx * slotW + (slotW - barW) / 2;
-      const y = padT + plotH - bh;
-      return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, bh).toFixed(1)}" rx="3" fill="#0f172a" />`;
-    }).join('')}
+          const bh = (Number(p.count || 0) / maxCount) * plotH;
+          const x = padL + idx * slotW + (slotW - barW) / 2;
+          const y = padT + plotH - bh;
+          return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, bh).toFixed(1)}" rx="3" fill="#0f172a" />`;
+        }).join('')}
         ${points.filter((_, i) => i % Math.max(1, Math.floor(points.length / 6)) === 0 || i === points.length - 1).map((p) => {
-      const origIdx = points.indexOf(p);
-      const cx = padL + origIdx * slotW + slotW / 2;
-      return `<text x="${cx.toFixed(1)}" y="${h - 5}" text-anchor="middle" font-size="9" fill="#64748b">${p.label}</text>`;
-    }).join('')}
+          const origIdx = points.indexOf(p);
+          const cx = padL + origIdx * slotW + slotW / 2;
+          return `<text x="${cx.toFixed(1)}" y="${h - 5}" text-anchor="middle" font-size="9" fill="#64748b">${p.label}</text>`;
+        }).join('')}
       </svg>
     `;
   }
@@ -766,7 +764,6 @@ window.AdminDashboard = (() => {
       width: 100%;
       height: 44px;
       border-radius: 13px;
-      border: none;
       background: linear-gradient(135deg, #181412 0%, #2c241f 100%);
       color: #fbf8f3;
       border: 1px solid rgba(228, 183, 117, 0.25);
@@ -1204,12 +1201,10 @@ window.AdminDashboard = (() => {
     .ql-prepay-btn {
       height: 26px;
       padding: 0 10px;
-      border-radius: 999px;
       border: 1px solid rgba(184, 131, 58, 0.35);
       background: rgba(184, 131, 58, 0.12);
       color: #8c5d1f;
       font-size: 11px;
-      font-weight: 700;
       cursor: pointer;
     }
     .ql-prepay-btn.is-paid {
@@ -1217,85 +1212,72 @@ window.AdminDashboard = (() => {
       background: rgba(59, 110, 76, 0.14);
       color: #3b6e4c;
     }
-    /* 공통 버튼 감각 */
-.ql-main-btn,
-.ql-item-cancel-btn,
-.ql-prepay-btn {
-  border-radius: 9px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.08s ease;
-}
-
-.ql-main-btn:active,
-.ql-item-cancel-btn:active,
-.ql-prepay-btn:active {
-  transform: scale(0.98);
-}
-
-/* 1. 진행 / 확정 / 완료 (차분한 그린) */
-#dashQuickLookupModal .ql-main-btn[data-ql-act="confirmOrder"],
-#dashQuickLookupModal .ql-main-btn[data-ql-act="pickupOrder"],
-#dashQuickLookupModal .ql-main-btn[data-ql-act="completePickup"],
-#dashQuickLookupModal .ql-item-btns button[data-ql-act="pickItem"] {
-  background: #e8f5ee !important;
-  border: 1px solid #2e7d5b !important;
-  color: #1b5e40 !important;
-  font-weight: 700 !important;
-  border-radius: 9px !important;
-}
-
-#dashQuickLookupModal .ql-main-btn[data-ql-act="confirmOrder"]:hover,
-#dashQuickLookupModal .ql-main-btn[data-ql-act="pickupOrder"]:hover,
-#dashQuickLookupModal .ql-main-btn[data-ql-act="completePickup"]:hover,
-#dashQuickLookupModal .ql-item-btns button[data-ql-act="pickItem"]:hover {
-  background: #d7ede1 !important;
-}
-
-/* 2. 취소 / 복구 / 해제 (차분한 로즈-레드) */
-#dashQuickLookupModal .ql-main-btn[data-ql-act="cancelOrder"],
-#dashQuickLookupModal .ql-main-btn[data-ql-act="revertPickup"],
-#dashQuickLookupModal .ql-main-btn[data-ql-act="restoreOrder"],
-#dashQuickLookupModal .ql-item-cancel-btn,
-#dashQuickLookupModal .ql-item-restore-btn,
-#dashQuickLookupModal .ql-item-btns button[data-ql-act="askCancelItem"],
-#dashQuickLookupModal .ql-item-btns button[data-ql-act="unpickItem"] {
-  background: #fdf0ef !important;
-  border: 1px solid #c94a4a !important;
-  color: #9e2a2b !important;
-  font-weight: 700 !important;
-  border-radius: 9px !important;
-}
-
-#dashQuickLookupModal .ql-main-btn[data-ql-act="cancelOrder"]:hover,
-#dashQuickLookupModal .ql-main-btn[data-ql-act="revertPickup"]:hover,
-#dashQuickLookupModal .ql-main-btn[data-ql-act="restoreOrder"]:hover,
-#dashQuickLookupModal .ql-item-cancel-btn:hover,
-#dashQuickLookupModal .ql-item-restore-btn:hover,
-#dashQuickLookupModal .ql-item-btns button[data-ql-act="askCancelItem"]:hover,
-#dashQuickLookupModal .ql-item-btns button[data-ql-act="unpickItem"]:hover {
-  background: #fae0de !important;
-}
-
-/* 3. 보조 / 선입금 설정 (차분한 슬레이트 그레이) */
-#dashQuickLookupModal .ql-prepay-btn,
-#dashQuickLookupModal .ql-item-btns button[data-ql-act="toggleItemPrepay"] {
-  background: #f4f5f7 !important;
-  border: 1px solid #b8c2cc !important;
-  color: #334e68 !important;
-  font-weight: 600 !important;
-  border-radius: 9px !important;
-}
-
-#dashQuickLookupModal .ql-prepay-btn:hover,
-#dashQuickLookupModal .ql-item-btns button[data-ql-act="toggleItemPrepay"]:hover {
-  background: #e6ebf0 !important;
-}
-
-/* 누를 때 살짝 눌리는 감각 */
-#dashQuickLookupModal button:active {
-  transform: scale(0.98);
-}
+    .ql-main-btn,
+    .ql-item-cancel-btn,
+    .ql-prepay-btn {
+      border-radius: 9px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.08s ease;
+    }
+    .ql-main-btn:active,
+    .ql-item-cancel-btn:active,
+    .ql-prepay-btn:active {
+      transform: scale(0.98);
+    }
+    #dashQuickLookupModal .ql-main-btn[data-ql-act="confirmOrder"],
+    #dashQuickLookupModal .ql-main-btn[data-ql-act="pickupOrder"],
+    #dashQuickLookupModal .ql-main-btn[data-ql-act="completePickup"],
+    #dashQuickLookupModal .ql-item-btns button[data-ql-act="pickItem"] {
+      background: #e8f5ee !important;
+      border: 1px solid #2e7d5b !important;
+      color: #1b5e40 !important;
+      font-weight: 700 !important;
+      border-radius: 9px !important;
+    }
+    #dashQuickLookupModal .ql-main-btn[data-ql-act="confirmOrder"]:hover,
+    #dashQuickLookupModal .ql-main-btn[data-ql-act="pickupOrder"]:hover,
+    #dashQuickLookupModal .ql-main-btn[data-ql-act="completePickup"]:hover,
+    #dashQuickLookupModal .ql-item-btns button[data-ql-act="pickItem"]:hover {
+      background: #d7ede1 !important;
+    }
+    #dashQuickLookupModal .ql-main-btn[data-ql-act="cancelOrder"],
+    #dashQuickLookupModal .ql-main-btn[data-ql-act="revertPickup"],
+    #dashQuickLookupModal .ql-main-btn[data-ql-act="restoreOrder"],
+    #dashQuickLookupModal .ql-item-cancel-btn,
+    #dashQuickLookupModal .ql-item-restore-btn,
+    #dashQuickLookupModal .ql-item-btns button[data-ql-act="askCancelItem"],
+    #dashQuickLookupModal .ql-item-btns button[data-ql-act="unpickItem"] {
+      background: #fdf0ef !important;
+      border: 1px solid #c94a4a !important;
+      color: #9e2a2b !important;
+      font-weight: 700 !important;
+      border-radius: 9px !important;
+    }
+    #dashQuickLookupModal .ql-main-btn[data-ql-act="cancelOrder"]:hover,
+    #dashQuickLookupModal .ql-main-btn[data-ql-act="revertPickup"]:hover,
+    #dashQuickLookupModal .ql-main-btn[data-ql-act="restoreOrder"]:hover,
+    #dashQuickLookupModal .ql-item-cancel-btn:hover,
+    #dashQuickLookupModal .ql-item-restore-btn:hover,
+    #dashQuickLookupModal .ql-item-btns button[data-ql-act="askCancelItem"]:hover,
+    #dashQuickLookupModal .ql-item-btns button[data-ql-act="unpickItem"]:hover {
+      background: #fae0de !important;
+    }
+    #dashQuickLookupModal .ql-prepay-btn,
+    #dashQuickLookupModal .ql-item-btns button[data-ql-act="toggleItemPrepay"] {
+      background: #f4f5f7 !important;
+      border: 1px solid #b8c2cc !important;
+      color: #334e68 !important;
+      font-weight: 600 !important;
+      border-radius: 9px !important;
+    }
+    #dashQuickLookupModal .ql-prepay-btn:hover,
+    #dashQuickLookupModal .ql-item-btns button[data-ql-act="toggleItemPrepay"]:hover {
+      background: #e6ebf0 !important;
+    }
+    #dashQuickLookupModal button:active {
+      transform: scale(0.98);
+    }
     .ql-item-pick-btn {
       height: 26px;
       padding: 0 10px;
@@ -1564,7 +1546,7 @@ window.AdminDashboard = (() => {
     }
     .ql-dep-save:hover {
       filter: brightness(1.05);
-    }    
+    }
   `;
   }
 
@@ -1642,66 +1624,6 @@ window.AdminDashboard = (() => {
     return String((ord && ord.customerName) || '').trim();
   }
 
-  function getItemPrepayMap(meta) {
-    return (meta && meta.prepaidItems && typeof meta.prepaidItems === 'object')
-      ? meta.prepaidItems
-      : {};
-  }
-
-  function isItemPrepaid(ord, meta, itemIdx) {
-    const map = getItemPrepayMap(meta);
-    if (Object.prototype.hasOwnProperty.call(map, String(itemIdx))) {
-      return Boolean(map[String(itemIdx)]);
-    }
-    return Boolean(ord && (ord.prepaid || ord.isPaid));
-  }
-
-  function calcOrderPrepaidAmount(ord, items, meta) {
-    if (!ord || isCanceledOrder(ord)) return 0;
-    const map = getItemPrepayMap(meta);
-    return items.reduce((sum, it, idx) => {
-      if (isItemCanceled(it)) return sum;
-      const paid = Object.prototype.hasOwnProperty.call(map, String(idx))
-        ? Boolean(map[String(idx)])
-        : false;
-      return sum + (paid ? getItemLineAmount(it) : 0);
-    }, 0);
-  }
-
-  function getOrderDepositorName(ord, meta) {
-    if (meta && meta.depositorName) return String(meta.depositorName).trim();
-    const rawMemo = String((ord && (ord.memo || ord.customerMemo || ord.requestNote)) || '');
-    const m = rawMemo.match(/입금자[:\s]*([가-힣a-zA-Z0-9_ -]{1,20})/);
-    if (m && m[1]) return m[1].trim();
-    return String((ord && ord.customerName) || '').trim();
-  }
-
-  function getItemPrepayMap(meta) {
-    return (meta && meta.prepaidItems && typeof meta.prepaidItems === 'object')
-      ? meta.prepaidItems
-      : {};
-  }
-
-  function isItemPrepaid(ord, meta, itemIdx) {
-    const map = getItemPrepayMap(meta);
-    if (Object.prototype.hasOwnProperty.call(map, String(itemIdx))) {
-      return Boolean(map[String(itemIdx)]);
-    }
-    return Boolean(ord && (ord.prepaid || ord.isPaid));
-  }
-
-  function calcOrderPrepaidAmount(ord, items, meta) {
-    if (!ord || isCanceledOrder(ord)) return 0;
-    const map = getItemPrepayMap(meta);
-    return items.reduce((sum, it, idx) => {
-      if (isItemCanceled(it)) return sum;
-      const paid = Object.prototype.hasOwnProperty.call(map, String(idx))
-        ? Boolean(map[String(idx)])
-        : false;
-      return sum + (paid ? getItemLineAmount(it) : 0);
-    }, 0);
-  }
-
   function getOrderEventName(ord) {
     if (!ord || typeof ord !== 'object') return '';
     return String(
@@ -1724,50 +1646,7 @@ window.AdminDashboard = (() => {
       ''
     ).trim();
 
-    const ymd = rawDate ? toYmd(rawDate) || rawDate : getOrderDateYmd(ord);
-    const parts = String(ymd || '').split('-');
-    if (parts.length !== 3) return rawDate;
-
-    const y = parts[0];
-    const m = parts[1].padStart(2, '0');
-    const d = parts[2].padStart(2, '0');
-    const dowList = ['일', '월', '화', '수', '목', '금', '토'];
-    const dt = new Date(`${y}-${m}-${d}T00:00:00`);
-    const dow = !Number.isNaN(dt.getTime()) ? ` (${dowList[dt.getDay()]})` : '';
-    return `${y}년 ${m}월 ${d}일${dow}`;
-  }
-
-  function getOrderDepositorName(ord, meta) {
-    if (meta && meta.depositorName) return String(meta.depositorName).trim();
-    const rawMemo = String((ord && (ord.memo || ord.customerMemo || ord.requestNote)) || '');
-    const m = rawMemo.match(/입금자[:\s]*([가-힣a-zA-Z0-9_ -]{1,20})/);
-    if (m && m[1]) return m[1].trim();
-    return String((ord && ord.customerName) || '').trim();
-  }
-
-  function getOrderEventName(ord) {
-    if (!ord || typeof ord !== 'object') return '';
-    return String(
-      ord.eventName ||
-      ord.eventTitle ||
-      ord.promoName ||
-      ord.promoTitle ||
-      ord.campaignName ||
-      ''
-    ).trim();
-  }
-
-  function getOrderEventDateLabel(ord) {
-    if (!ord || typeof ord !== 'object') return '';
-    const rawDate = String(
-      ord.eventDate ||
-      ord.pickupDate ||
-      ord.pickupYmd ||
-      ord.eventYmd ||
-      ''
-    ).trim();
-
-    const ymd = rawDate ? (typeof toYmd === 'function' ? (toYmd(rawDate) || rawDate) : rawDate) : getOrderDateYmd(ord);
+    const ymd = rawDate ? (toYmd(rawDate) || rawDate) : getOrderDateYmd(ord);
     const parts = String(ymd || '').split('-');
     if (parts.length !== 3) return rawDate;
 
@@ -1825,7 +1704,7 @@ window.AdminDashboard = (() => {
 
   function getCancelSourceLabel(it, ord) {
     const oid = String((ord && ord.orderId) || '');
-    const metaMap = typeof readOrderMetaMap === 'function' ? readOrderMetaMap() : {};
+    const metaMap = readOrderMetaMap();
     const meta = (oid && metaMap[oid]) || {};
     const itemIdx = it && it._itemIdx !== undefined ? String(it._itemIdx) : '';
 
@@ -1837,15 +1716,15 @@ window.AdminDashboard = (() => {
     const rawItemStatus = String((it && it.itemStatus) || '').trim();
     const rawItemActor = String(
       (it && (it.cancelBy || it.cancelledBy || it.canceledBy || it.cancelActor || it.actor)) ||
-        (itemIdx && itemCancelByMap[itemIdx]) ||
-        ''
+      (itemIdx && itemCancelByMap[itemIdx]) ||
+      ''
     )
       .trim()
       .toUpperCase();
     const rawOrdActor = String(
       (ord && (ord.cancelBy || ord.cancelledBy || ord.canceledBy || ord.cancelActor || ord.actor)) ||
-        meta.cancelBy ||
-        ''
+      meta.cancelBy ||
+      ''
     )
       .trim()
       .toUpperCase();
@@ -2273,7 +2152,7 @@ window.AdminDashboard = (() => {
       } else {
         localStorage.setItem('gonggu_orders', JSON.stringify(latestOrders));
       }
-    } catch (e) { }
+    } catch (e) {}
 
     if (typeof AdminOrders !== 'undefined' && typeof AdminOrders.setOrders === 'function') {
       AdminOrders.setOrders(latestOrders);
@@ -2282,21 +2161,20 @@ window.AdminDashboard = (() => {
     render();
     refreshLookupModalList();
 
-    if (typeof updateOrderInSheet === 'function') {
-      try {
-        await Promise.resolve(
-          updateOrderInSheet({
-            orderId: target.orderId,
-            status: target.status,
-            totalPrice: target.totalPrice,
-            items: target.items || parseOrderItems(target),
-            itemsSummary: target.itemsSummary,
-            itemsJson: target.itemsJson
-          })
-        );
-      } catch (err) {
-        console.warn('[시트 반영 안내]', err);
+    try {
+      const updated = await updateOrderTransaction({
+        orderId: target.orderId,
+        status: target.status,
+        totalPrice: target.totalPrice,
+        memo: target.memo,
+        items: target.items || parseOrderItems(target),
+        itemsSummary: target.itemsSummary
+      });
+      if (updated && typeof updated === 'object') {
+        Object.assign(target, updated);
       }
+    } catch (err) {
+      console.warn('[Firestore 주문 반영 안내]', err);
     }
   }
 
@@ -2308,45 +2186,16 @@ window.AdminDashboard = (() => {
 
     if (forceSync) {
       try {
-        if (typeof fetchOrdersFromSheet === 'function') {
-          const fetched = await fetchOrdersFromSheet();
-          if (Array.isArray(fetched)) {
-            if (typeof latestOrders !== 'undefined') {
-              latestOrders = fetched;
-            }
-            if (typeof cachedOrders !== 'undefined') {
-              cachedOrders = fetched;
-            }
+        const fetched = await fetchAllOrders();
+        if (Array.isArray(fetched)) {
+          latestOrders = fetched;
+          if (typeof cachedOrders !== 'undefined') {
+            cachedOrders = fetched;
           }
-        } else {
-          const apiUrl =
-            (typeof getApiUrlSafe === 'function' && getApiUrlSafe()) ||
-            (typeof ORDER_GAS_URL !== 'undefined' && ORDER_GAS_URL) ||
-            (typeof WEB_APP_URL !== 'undefined' && WEB_APP_URL) ||
-            '';
-          if (apiUrl) {
-            const sep = apiUrl.includes('?') ? '&' : '?';
-            const res = await fetch(`${apiUrl}${sep}action=getOrders&_t=${Date.now()}`);
-            const data = await res.json();
-            const ordersList = Array.isArray(data)
-              ? data
-              : (data && Array.isArray(data.orders) ? data.orders : null);
-            if (ordersList) {
-              if (typeof latestOrders !== 'undefined') {
-                latestOrders = ordersList;
-              }
-              if (typeof cachedOrders !== 'undefined') {
-                cachedOrders = ordersList;
-              }
-            }
-          }
-        }
-        if (typeof syncConfirmedFromSheet === 'function') {
-          await syncConfirmedFromSheet();
         }
       } catch (err) {
         if (!silent) {
-          console.error('[refreshLookupModalList] 시트 새로고침 오류:', err);
+          console.error('[refreshLookupModalList] Firestore 새로고침 오류:', err);
         }
       }
     }
@@ -2876,7 +2725,7 @@ window.AdminDashboard = (() => {
           try {
             await navigator.clipboard.writeText(msg);
             if (window.UI && typeof UI.toast === 'function') UI.toast('픽업요청톡 문구를 복사했습니다.', 'success');
-          } catch (err) { }
+          } catch (err) {}
         } else if (act === 'askCancelItem') {
           const idx = Number(btn.dataset.idx);
           if (Number.isNaN(idx) || !items[idx]) return;
@@ -3188,8 +3037,8 @@ window.AdminDashboard = (() => {
             <button type="button" class="d2-link-btn" data-dash-nav="orders">주문 관리 →</button>
           </div>
           ${recentOrders.length === 0
-          ? `<div class="d2-row-sub" style="text-align:center; padding:12px 0;">최근 주문 내역이 없습니다.</div>`
-          : recentOrders.map((o) => `
+            ? `<div class="d2-row-sub" style="text-align:center; padding:12px 0;">최근 주문 내역이 없습니다.</div>`
+            : recentOrders.map((o) => `
               <div class="d2-row-item" data-open-customer-modal="${escapeHtml((o && (o.customerPhone || o.customerName)) || '')}">
                 <div class="d2-row-main">
                   <div class="d2-row-title-line"><span class="d2-row-title">${escapeHtml((o && o.customerName) || '고객')}</span></div>
@@ -3270,7 +3119,7 @@ window.AdminDashboard = (() => {
         if (prevSelStart !== null && prevSelEnd !== null) {
           try {
             qlInput.setSelectionRange(prevSelStart, prevSelEnd);
-          } catch (selErr) { }
+          } catch (selErr) {}
         }
       }
 
@@ -3328,7 +3177,7 @@ window.AdminDashboard = (() => {
           try {
             await navigator.clipboard.writeText(url);
             if (window.UI && typeof UI.toast === 'function') UI.toast('행사 링크를 복사했습니다.', 'success');
-          } catch (err) { }
+          } catch (err) {}
         });
       });
 

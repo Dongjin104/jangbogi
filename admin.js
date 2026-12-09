@@ -1,3 +1,9 @@
+import {
+  fetchAllOrders,
+  updateOrderTransaction,
+  formatOrderSummary
+} from './firestore-store.js';
+
 AdminAuth.requireAdmin();
 
 const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycby1gbK-xkntABPX__yqfG7NmMC_S3s36MtrTkTCGaNWduZ0L0YL6AnXd-oYopg7lFLlnQ/exec';
@@ -174,6 +180,25 @@ function saveConfirmedSet(setObj) {
   writeJson(ADMIN_CONFIRMED_KEY, Array.from(setObj));
 }
 
+function normalizeFirestoreOrder(raw) {
+  const o = raw || {};
+  const orderId = String(o.orderId || o.id || '').trim();
+  const items = Array.isArray(o.items) ? o.items : [];
+  return {
+    ...o,
+    orderId,
+    createdAt: o.createdAt || '',
+    customerName: o.customerName || '',
+    customerPhone: o.customerPhone || '',
+    status: o.status || '주문접수',
+    totalPrice: Number(o.totalPrice || 0),
+    memo: o.memo || '',
+    items,
+    itemsSummary: o.itemsSummary || formatOrderSummary(items)
+  };
+}
+
+// Firestore에서 주문 목록 조회 (실패 시 로컬 캐시 폴백)
 async function fetchOrdersFromSheet(showToastOnError = false) {
   const syncDashboard = (orders) => {
     if (typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.setOrders === 'function') {
@@ -181,87 +206,65 @@ async function fetchOrdersFromSheet(showToastOnError = false) {
     }
   };
 
-  if (!GAS_WEB_APP_URL) {
-    cachedOrders = getLocalOrders();
-    syncDashboard(cachedOrders);
-    return cachedOrders;
-  }
-
   try {
-    const res = await fetch(`${GAS_WEB_APP_URL}?action=getOrders`, { cache: 'no-store' });
-    const data = await res.json();
-    if (!data || !data.ok || !Array.isArray(data.orders)) {
-      throw new Error(data?.message || '주문 조회 실패');
-    }
-    cachedOrders = data.orders;
+    const rawOrders = await fetchAllOrders();
+    const list = (Array.isArray(rawOrders) ? rawOrders : []).map(normalizeFirestoreOrder);
+    cachedOrders = list;
     saveLocalOrders(cachedOrders);
     syncDashboard(cachedOrders);
     return cachedOrders;
   } catch (err) {
-    cachedOrders = getLocalOrders();
+    console.warn('[fetchOrdersFromSheet] Firestore 조회 실패, 로컬 캐시 사용:', err);
+    cachedOrders = getLocalOrders().map(normalizeFirestoreOrder);
     syncDashboard(cachedOrders);
     if (showToastOnError && window.UI) {
-      UI.toast('시트 조회에 실패해 로컬 주문을 표시합니다.', 'error');
+      UI.toast('Firestore 주문 조회에 실패해 로컬 주문을 표시합니다.', 'error');
     }
     return cachedOrders;
   }
 }
 
+// Firestore 트랜잭션으로 주문 상태/금액/품목 및 재고 반영
 async function updateOrderInSheet(payload) {
-  if (!GAS_WEB_APP_URL) return true;
+  const p = payload || {};
+  const orderId = String(p.orderId || '').trim();
+  if (!orderId) {
+    throw new Error('orderId가 필요합니다.');
+  }
 
-  const bodyStr = JSON.stringify({
-    action: 'updateOrder',
-    ...(payload || {})
+  const txPayload = {
+    orderId,
+    ...(p.status !== undefined ? { status: p.status } : {}),
+    ...(p.totalPrice !== undefined ? { totalPrice: Number(p.totalPrice || 0) } : {}),
+    ...(p.memo !== undefined ? { memo: p.memo } : {}),
+    ...(Array.isArray(p.items) ? { items: p.items, itemsSummary: formatOrderSummary(p.items) } : {})
+  };
+
+  const updated = await updateOrderTransaction(txPayload);
+  const merged = normalizeFirestoreOrder({
+    ...(cachedOrders.find((o) => o.orderId === orderId) || {}),
+    ...updated,
+    orderId
   });
 
-  try {
-    const res = await fetch(GAS_WEB_APP_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: bodyStr
-    });
+  cachedOrders = cachedOrders.map((o) => (o.orderId === orderId ? merged : o));
+  saveLocalOrders(cachedOrders);
 
-    if (!res || res.type === 'opaque') {
-      return true;
-    }
-
-    const rawText = await res.text();
-    if (!rawText) return true;
-
-    try {
-      const data = JSON.parse(rawText);
-      if (data && data.ok === false) {
-        console.warn('[updateOrderInSheet] 응답 경고:', data.message || '시트 상태 업데이트 실패');
-      }
-    } catch (parseErr) {
-      // 응답 본문이 JSON이 아니어도 요청 자체는 전송됨
-    }
-    return true;
-  } catch (err) {
-    // CORS 등으로 브라우저가 fetch 응답을 막는 경우 no-cors로 한 번 더 발송
-    try {
-      await fetch(GAS_WEB_APP_URL, {
-        method: 'POST',
-        mode: 'no-cors',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: bodyStr
-      });
-    } catch (fallbackErr) {
-      console.warn('[updateOrderInSheet] 재전송 중 경고:', fallbackErr);
-    }
-    return true;
+  if (typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.setOrders === 'function') {
+    AdminDashboard.setOrders(cachedOrders);
   }
+
+  return merged;
 }
 
 function openDrawer() {
-  dom.drawerPanel.classList.add('open');
-  dom.drawerBackdrop.classList.add('open');
+  dom.drawerPanel?.classList.add('open');
+  dom.drawerBackdrop?.classList.add('open');
 }
 
 function closeDrawer() {
-  dom.drawerPanel.classList.remove('open');
-  dom.drawerBackdrop.classList.remove('open');
+  dom.drawerPanel?.classList.remove('open');
+  dom.drawerBackdrop?.classList.remove('open');
 }
 
 function hideAllStandardViews() {
@@ -277,110 +280,117 @@ function hideAllStandardViews() {
   });
 }
 
+let isSwitchingMenu = false;
+
 async function switchMenu(menuKey) {
-  const rawKey = menuKey || 'dashboard';
-  const targetKey = rawKey === 'phrase' || rawKey === 'phrases' ? 'promo' : rawKey;
-  saveActiveAdminView(targetKey);
+  if (isSwitchingMenu) return;
+  isSwitchingMenu = true;
 
-  if (location.hash !== `#${targetKey}`) {
-    try {
-      history.replaceState(null, '', `#${targetKey}`);
-    } catch (e) {
-      location.hash = `#${targetKey}`;
+  try {
+    const rawKey = menuKey || 'dashboard';
+    const targetKey = rawKey === 'phrase' || rawKey === 'phrases' ? 'promo' : rawKey;
+
+    saveActiveAdminView(targetKey);
+
+    if (location.hash !== `#${targetKey}`) {
+      try {
+        history.replaceState({ adminMenu: targetKey }, '', `#${targetKey}`);
+      } catch (e) { }
     }
-  }
 
-  if (dom.views) {
-    dom.views.dashboard = document.getElementById('view-dashboard') || dom.views.dashboard;
-    dom.views.promo = document.getElementById('view-promo') || dom.views.promo;
-  }
-
-  dom.navButtons.forEach((btn) => {
-    const rawBtn = btn.dataset.menu || '';
-    const btnKey = rawBtn === 'phrase' || rawBtn === 'phrases' ? 'promo' : rawBtn;
-    btn.classList.toggle('active', btnKey === targetKey);
-  });
-
-  const liveView = document.getElementById('view-live-orders');
-  if (liveView && targetKey !== 'live-orders') {
-    liveView.classList.add('hidden');
-    liveView.style.setProperty('display', 'none', 'important');
-  }
-
-  const realtimeSection = document.getElementById('view-realtime');
-  if (realtimeSection) {
-    const showRealtime = targetKey === 'realtime';
-    realtimeSection.classList.toggle('hidden', !showRealtime);
-    realtimeSection.style.setProperty('display', showRealtime ? 'block' : 'none', 'important');
-  }
-
-  const promoSection = document.getElementById('view-promo');
-  if (promoSection) {
-    const showPromo = targetKey === 'promo';
-    promoSection.classList.toggle('hidden', !showPromo);
-    promoSection.style.setProperty('display', showPromo ? 'block' : 'none', 'important');
-    promoSection.style.setProperty('visibility', showPromo ? 'visible' : 'hidden', 'important');
-  }
-
-  Object.entries(dom.views || {}).forEach(([key, el]) => {
-    if (!el) return;
-    const normKey = key === 'phrase' || key === 'phrases' ? 'promo' : key;
-    const shouldShow = normKey === targetKey;
-    el.classList.toggle('hidden', !shouldShow);
-    if (shouldShow) {
-      el.classList.remove('hidden');
-      el.style.setProperty('display', 'block', 'important');
-      el.style.setProperty('visibility', 'visible', 'important');
-    } else {
-      el.classList.remove('dash-active');
-      el.style.setProperty('display', 'none', 'important');
+    if (dom.views) {
+      dom.views.dashboard = document.getElementById('view-dashboard') || dom.views.dashboard;
+      dom.views.promo = document.getElementById('view-promo') || dom.views.promo;
     }
-  });
 
-  closeDrawer();
+    dom.navButtons.forEach((btn) => {
+      const rawBtn = btn.dataset.menu || '';
+      const btnKey = rawBtn === 'phrase' || rawBtn === 'phrases' ? 'promo' : rawBtn;
+      btn.classList.toggle('active', btnKey === targetKey);
+    });
 
-  if (targetKey === 'dashboard') {
-    if (typeof AdminDashboard !== 'undefined') {
-      if (typeof AdminDashboard.setOrders === 'function') {
-        AdminDashboard.setOrders(cachedOrders || []);
-      } else if (typeof AdminDashboard.render === 'function') {
-        AdminDashboard.render();
+    const showLive = targetKey === 'live-orders' || targetKey === 'realtime';
+    ['view-live-orders', 'view-realtime'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.toggle('hidden', !showLive);
+      el.style.setProperty('display', showLive ? 'block' : 'none', 'important');
+      el.style.setProperty('visibility', showLive ? 'visible' : 'hidden', 'important');
+    });
+
+    const promoSection = document.getElementById('view-promo');
+    if (promoSection) {
+      const showPromo = targetKey === 'promo';
+      promoSection.classList.toggle('hidden', !showPromo);
+      promoSection.style.setProperty('display', showPromo ? 'block' : 'none', 'important');
+      promoSection.style.setProperty('visibility', showPromo ? 'visible' : 'hidden', 'important');
+    }
+
+    Object.entries(dom.views || {}).forEach(([key, el]) => {
+      if (!el) return;
+      const normKey = key === 'phrase' || key === 'phrases' ? 'promo' : key;
+      const shouldShow = normKey === targetKey;
+      el.classList.toggle('hidden', !shouldShow);
+      if (shouldShow) {
+        el.classList.remove('hidden');
+        el.style.setProperty('display', 'block', 'important');
+        el.style.setProperty('visibility', 'visible', 'important');
+        el.style.setProperty('opacity', '1', 'important');
+      } else {
+        el.classList.remove('dash-active');
+        el.style.setProperty('display', 'none', 'important');
       }
-    }
-  } else if (targetKey === 'campaigns') {
-    await loadCampaignsView();
-  } else if (targetKey === 'realtime') {
-    await fetchOrdersFromSheet(false);
-    renderRealtimeOrders();
-  } else if (targetKey === 'orders') {
-    await fetchOrdersFromSheet(false);
-    if (typeof AdminOrders !== 'undefined' && typeof AdminOrders.setOrders === 'function') {
-      AdminOrders.setOrders(cachedOrders);
-    } else {
-      renderManageOrders();
-    }
-  } else if (targetKey === 'products') {
-    syncCategorySelects();
-    renderManageProducts();
-  } else if (targetKey === 'category') {
-    renderCategoryList();
-  } else if (targetKey === 'promo') {
-    if (typeof window.renderPromoReservations === 'function') {
-      window.renderPromoReservations();
-    }
-    if (typeof window.onAdminMenuSwitch === 'function') {
+    });
+
+    closeDrawer();
+
+    if (targetKey === 'dashboard') {
+      if (typeof AdminDashboard !== 'undefined') {
+        if (typeof AdminDashboard.setOrders === 'function') {
+          AdminDashboard.setOrders(cachedOrders || []);
+        } else if (typeof AdminDashboard.render === 'function') {
+          AdminDashboard.render();
+        }
+      }
+    } else if (targetKey === 'campaigns') {
+      await loadCampaignsView();
+    } else if (targetKey === 'realtime' || targetKey === 'live-orders') {
+      await fetchOrdersFromSheet(false);
+      if (typeof AdminLiveOrders !== 'undefined' && typeof AdminLiveOrders.init === 'function') {
+        AdminLiveOrders.init(cachedOrders);
+      } else {
+        renderRealtimeOrders();
+      }
+    } else if (targetKey === 'orders') {
+      await fetchOrdersFromSheet(false);
+      if (typeof AdminOrders !== 'undefined' && typeof AdminOrders.setOrders === 'function') {
+        AdminOrders.setOrders(cachedOrders);
+      } else {
+        renderManageOrders();
+      }
+    } else if (targetKey === 'products') {
+      syncCategorySelects();
+      renderManageProducts();
+    } else if (targetKey === 'category') {
+      renderCategoryList();
+    } else if (targetKey === 'promo') {
+      if (typeof window.renderPromoReservations === 'function') {
+        window.renderPromoReservations();
+      }
+      if (typeof window.onAdminMenuSwitch === 'function') {
+        await window.onAdminMenuSwitch(targetKey);
+      }
+    } else if (typeof window.onAdminMenuSwitch === 'function') {
       await window.onAdminMenuSwitch(targetKey);
     }
-  } else if (typeof window.onAdminMenuSwitch === 'function') {
-    await window.onAdminMenuSwitch(targetKey);
-  }
 
-  if (typeof restoreAdminTopbar === 'function') {
-    restoreAdminTopbar();
+    if (typeof restoreAdminTopbar === 'function') {
+      restoreAdminTopbar();
+    }
+  } finally {
+    isSwitchingMenu = false;
   }
 }
-
-let campaignsHtmlLoaded = false;
 
 async function loadCampaignsView() {
   const host = dom.views?.campaigns || document.getElementById('view-campaigns');
@@ -484,7 +494,7 @@ function renderRealtimeOrders() {
           <span style="color:#0f172a;">${won(order.totalPrice)}</span>
         </div>
         <div style="font-size:11px; color:#64748b; margin-top:4px;">
-          픽업 · ${firstItem.dateId || ''}
+          픽업 · ${firstItem.dateId || order.pickupDate || ''}
         </div>
       </div>
     `;
@@ -534,7 +544,7 @@ function renderManageOrders() {
     const itemsHtml = (order.items && order.items.length > 0)
       ? order.items.map((it) => {
         const cancelTag = it.itemStatus === '취소됨' ? ' (취소됨)' : '';
-        return `<div style="font-size:12px; color:#334155;">- ${it.productTitle} / ${it.optionName} x ${it.qty}개${cancelTag}</div>`;
+        return `<div style="font-size:12px; color:#334155;">- ${it.productTitle || it.name || '상품'} / ${it.optionName || '기본'} x ${it.qty}개${cancelTag}</div>`;
       }).join('')
       : `<div style="font-size:12px; color:#334155;">${order.itemsSummary || '-'}</div>`;
 
@@ -620,125 +630,31 @@ function renderCategoryList() {
   `).join('');
 }
 
-function enforceAdminViewVisibility() {
-  const dashView = document.getElementById('view-dashboard');
-  const ordersView = document.getElementById('view-orders');
-
-  if (currentActiveAdminView === 'orders') {
-    if (dashView) {
-      dashView.classList.remove('dash-active');
-      dashView.classList.add('hidden');
-      dashView.style.setProperty('display', 'none', 'important');
-    }
-    if (ordersView) {
-      ordersView.classList.remove('hidden');
-      ordersView.style.setProperty('display', 'block', 'important');
-      ordersView.style.setProperty('visibility', 'visible', 'important');
-      ordersView.style.setProperty('opacity', '1', 'important');
-    }
-  } else if (currentActiveAdminView === 'dashboard') {
-    if (ordersView) {
-      ordersView.classList.add('hidden');
-      ordersView.style.setProperty('display', 'none', 'important');
-    }
-    if (dashView) {
-      dashView.classList.remove('hidden');
-      dashView.style.setProperty('display', 'block', 'important');
-    }
-  }
-}
-
-function enforceLiveOrdersView() {
-  const liveView = document.getElementById('view-live-orders');
-  const dashView = document.getElementById('view-dashboard');
-  const ordersView = document.getElementById('view-orders');
-
-  if (currentActiveAdminView === 'live-orders') {
-    [dashView, ordersView].forEach((el) => {
-      if (el) {
-        el.classList.remove('dash-active');
-        el.classList.add('hidden');
-        el.style.setProperty('display', 'none', 'important');
-      }
-    });
-    if (liveView) {
-      liveView.classList.remove('hidden');
-      liveView.style.setProperty('display', 'block', 'important');
-      liveView.style.setProperty('visibility', 'visible', 'important');
-      liveView.style.setProperty('opacity', '1', 'important');
-    }
-  } else if (liveView) {
-    liveView.classList.add('hidden');
-    liveView.style.setProperty('display', 'none', 'important');
-  }
-}
-
-(function patchViewsForLiveOrders() {
-  if (typeof AdminDashboard !== 'undefined' && !AdminDashboard._livePatchDone) {
-    ['render', 'setOrders', 'init'].forEach((fn) => {
-      if (typeof AdminDashboard[fn] === 'function') {
-        const orig = AdminDashboard[fn].bind(AdminDashboard);
-        AdminDashboard[fn] = function (...args) {
-          if (currentActiveAdminView === 'live-orders' && fn === 'init') {
-            return;
-          }
-          const r = orig(...args);
-          if (currentActiveAdminView === 'live-orders') {
-            enforceLiveOrdersView();
-          } else if (currentActiveAdminView === 'orders') {
-            enforceAdminViewVisibility();
-          }
-          return r;
-        };
-      }
-    });
-    AdminDashboard._livePatchDone = true;
-  }
-
-  if (typeof AdminOrders !== 'undefined' && !AdminOrders._livePatchDone) {
-    ['render', 'setOrders'].forEach((fn) => {
-      if (typeof AdminOrders[fn] === 'function') {
-        const orig = AdminOrders[fn].bind(AdminOrders);
-        AdminOrders[fn] = function (...args) {
-          const r = orig(...args);
-          if (currentActiveAdminView === 'live-orders') enforceLiveOrdersView();
-          return r;
-        };
-      }
-    });
-    AdminOrders._livePatchDone = true;
-  }
-})();
-
 function renderOrdersIntoView() {
   if (typeof AdminOrders === 'undefined') return;
 
   if (typeof AdminOrders.init === 'function' && !AdminOrders._initialized) {
     AdminOrders.init({
       onPersist: async (updatedOrder) => {
-        if (Array.isArray(cachedOrders)) {
-          cachedOrders = cachedOrders.map((o) =>
-            o.orderId === updatedOrder.orderId ? updatedOrder : o
-          );
-        }
-        if (typeof saveLocalOrders === 'function' && Array.isArray(cachedOrders)) {
-          saveLocalOrders(cachedOrders);
-        }
-        if (typeof updateOrderInSheet === 'function') {
-          try {
-            await updateOrderInSheet({
-              orderId: updatedOrder.orderId,
-              status: updatedOrder.status,
-              totalPrice: updatedOrder.totalPrice,
-              items: updatedOrder.items
-            });
-            if (typeof UI !== 'undefined' && UI.toast) {
-              UI.toast('시트에 반영되었습니다.', 'success');
-            }
-          } catch (err) {
-            if (typeof UI !== 'undefined' && UI.toast) {
-              UI.toast('화면에 반영됐지만 시트 저장에 실패했습니다.', 'error');
-            }
+        try {
+          const saved = await updateOrderInSheet({
+            orderId: updatedOrder.orderId,
+            status: updatedOrder.status,
+            totalPrice: updatedOrder.totalPrice,
+            memo: updatedOrder.memo,
+            items: updatedOrder.items
+          });
+          if (typeof AdminOrders.setOrders === 'function') {
+            AdminOrders.setOrders(cachedOrders);
+          }
+          if (typeof UI !== 'undefined' && UI.toast) {
+            UI.toast('Firestore에 반영되었습니다.', 'success');
+          }
+          return saved;
+        } catch (err) {
+          console.error('[AdminOrders.onPersist] Firestore 저장 실패:', err);
+          if (typeof UI !== 'undefined' && UI.toast) {
+            UI.toast(err?.message || 'Firestore 저장에 실패했습니다.', 'error');
           }
         }
       }
@@ -807,7 +723,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   dom.navButtons = Array.from(document.querySelectorAll('#drawerPanel .drawer-nav-btn[data-menu]'));
 
-  // 숨김 없이 모든 관리자 메뉴를 처음부터 노출
   document.querySelectorAll('#drawerPanel .drawer-nav-btn[data-menu]').forEach((btn) => {
     btn.classList.remove('hidden');
     btn.style.removeProperty('display');
@@ -888,6 +803,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     const target = orders.find((o) => o.orderId === sel.dataset.orderId);
     if (!target) return;
 
+    const prevStatus = target.status;
+    const prevTotal = Number(target.totalPrice || 0);
+    const prevItems = Array.isArray(target.items) ? target.items.map((it) => ({ ...it })) : [];
+
     const nextStatus = sel.value;
     const nextItems = Array.isArray(target.items) ? target.items.map((it) => ({ ...it })) : [];
     let nextTotal = Number(target.totalPrice || 0);
@@ -897,13 +816,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       nextItems.forEach((it) => { it.itemStatus = '취소됨'; });
     }
 
-    target.status = nextStatus;
-    target.totalPrice = nextTotal;
-    target.items = nextItems;
-    cachedOrders = orders;
-    saveLocalOrders(orders);
-    renderManageOrders();
-
     try {
       await updateOrderInSheet({
         orderId: target.orderId,
@@ -911,27 +823,35 @@ document.addEventListener('DOMContentLoaded', async () => {
         totalPrice: nextTotal,
         items: nextItems
       });
-      UI.toast(`시트 상태가 '${nextStatus}'(으)로 저장되었습니다.`, 'success');
+      renderManageOrders();
+      UI.toast(`Firestore 상태가 '${nextStatus}'(으)로 저장되었습니다.`, 'success');
     } catch (err) {
-      UI.toast('화면에 반영됐지만 시트 저장에 실패했습니다.', 'error');
+      target.status = prevStatus;
+      target.totalPrice = prevTotal;
+      target.items = prevItems;
+      sel.value = prevStatus;
+      renderManageOrders();
+      UI.toast(err?.message || 'Firestore 저장에 실패했습니다.', 'error');
     }
   });
 
   if (typeof AdminOrders !== 'undefined' && typeof AdminOrders.init === 'function') {
     AdminOrders.init({
       onPersist: async (updatedOrder) => {
-        cachedOrders = cachedOrders.map((o) => (o.orderId === updatedOrder.orderId ? updatedOrder : o));
-        saveLocalOrders(cachedOrders);
         try {
           await updateOrderInSheet({
             orderId: updatedOrder.orderId,
             status: updatedOrder.status,
             totalPrice: updatedOrder.totalPrice,
+            memo: updatedOrder.memo,
             items: updatedOrder.items
           });
-          UI.toast('시트에 반영되었습니다.', 'success');
+          if (typeof AdminOrders.setOrders === 'function') {
+            AdminOrders.setOrders(cachedOrders);
+          }
+          UI.toast('Firestore에 반영되었습니다.', 'success');
         } catch (err) {
-          UI.toast('화면에 반영됐지만 시트 저장에 실패했습니다.', 'error');
+          UI.toast(err?.message || 'Firestore 저장에 실패했습니다.', 'error');
         }
       }
     });
@@ -996,69 +916,96 @@ document.addEventListener('DOMContentLoaded', async () => {
   const initialSavedView =
     hashKey === 'phrases' || hashKey === 'phrase' || hashKey === 'promo'
       ? 'promo'
-      : getSavedActiveAdminView();
+      : (getSavedActiveAdminView() || 'dashboard');
 
-  if (initialSavedView === 'promo') {
-    await switchMenu('promo');
-  } else if (initialSavedView === 'live-orders') {
-    openLiveOrdersScreen();
-  } else if (initialSavedView === 'orders') {
-    await switchMenu('orders');
-  } else if (initialSavedView === 'products') {
-    await switchMenu('products');
-    if (typeof AdminProducts !== 'undefined' && typeof AdminProducts.init === 'function') {
-      AdminProducts.init();
-    }
-  } else {
-    if (typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.init === 'function') {
-      AdminDashboard.init();
-    }
-    await switchMenu('dashboard');
+  if (typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.init === 'function') {
+    AdminDashboard.init();
   }
+
+  await switchMenu(initialSavedView);
 
   fetchOrdersFromSheet(false)
     .then(() => {
-      if (typeof AdminOrders !== 'undefined' && typeof AdminOrders.setOrders === 'function') {
+      if (currentActiveAdminView === 'dashboard' && typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.setOrders === 'function') {
+        AdminDashboard.setOrders(cachedOrders);
+      } else if (currentActiveAdminView === 'orders' && typeof AdminOrders !== 'undefined' && typeof AdminOrders.setOrders === 'function') {
         AdminOrders.setOrders(cachedOrders);
-      }
-      if (typeof AdminLiveOrders !== 'undefined' && typeof AdminLiveOrders.setOrders === 'function') {
+      } else if ((currentActiveAdminView === 'live-orders' || currentActiveAdminView === 'realtime') && typeof AdminLiveOrders !== 'undefined' && typeof AdminLiveOrders.setOrders === 'function') {
         AdminLiveOrders.setOrders(cachedOrders);
       }
-      renderRealtimeOrders();
-
-      if (currentActiveAdminView === 'campaigns') {
-        const dashEl = document.getElementById('view-dashboard');
-        const campEl = document.getElementById('view-campaigns');
-        if (dashEl) {
-          dashEl.classList.remove('dash-active');
-          dashEl.classList.add('hidden');
-          dashEl.style.setProperty('display', 'none', 'important');
-        }
-        if (campEl) {
-          campEl.classList.remove('hidden');
-          campEl.style.setProperty('display', 'block', 'important');
-          campEl.style.setProperty('visibility', 'visible', 'important');
-        }
-      } else if (currentActiveAdminView === 'products') {
-        if (typeof AdminProducts !== 'undefined' && typeof AdminProducts.render === 'function') {
-          AdminProducts.render();
-        }
-      } else if (currentActiveAdminView === 'live-orders') {
-        enforceLiveOrdersView();
-      } else if (currentActiveAdminView === 'orders') {
-        enforceAdminViewVisibility();
-      }
     })
-    .catch(() => {
-      if (
-        currentActiveAdminView === 'dashboard' &&
-        typeof AdminDashboard !== 'undefined' &&
-        typeof AdminDashboard.render === 'function'
-      ) {
-        AdminDashboard.render();
-      }
-    });
+    .catch(() => { });
 });
+
+const hashKey = String(location.hash || '').replace(/^#/, '').trim();
+const initialSavedView =
+  hashKey === 'phrases' || hashKey === 'phrase' || hashKey === 'promo'
+    ? 'promo'
+    : getSavedActiveAdminView();
+
+if (initialSavedView === 'promo') {
+  await switchMenu('promo');
+} else if (initialSavedView === 'live-orders') {
+  openLiveOrdersScreen();
+} else if (initialSavedView === 'orders') {
+  await switchMenu('orders');
+} else if (initialSavedView === 'products') {
+  await switchMenu('products');
+  if (typeof AdminProducts !== 'undefined' && typeof AdminProducts.init === 'function') {
+    AdminProducts.init();
+  }
+} else if (initialSavedView === 'campaigns') {
+  await switchMenu('campaigns');
+} else {
+  if (typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.init === 'function') {
+    AdminDashboard.init();
+  }
+  await switchMenu('dashboard');
+}
+
+fetchOrdersFromSheet(false)
+  .then(() => {
+    if (typeof AdminOrders !== 'undefined' && typeof AdminOrders.setOrders === 'function') {
+      AdminOrders.setOrders(cachedOrders);
+    }
+    if (typeof AdminLiveOrders !== 'undefined' && typeof AdminLiveOrders.setOrders === 'function') {
+      AdminLiveOrders.setOrders(cachedOrders);
+    }
+    renderRealtimeOrders();
+
+    if (currentActiveAdminView === 'campaigns') {
+      const dashEl = document.getElementById('view-dashboard');
+      const campEl = document.getElementById('view-campaigns');
+      if (dashEl) {
+        dashEl.classList.remove('dash-active');
+        dashEl.classList.add('hidden');
+        dashEl.style.setProperty('display', 'none', 'important');
+      }
+      if (campEl) {
+        campEl.classList.remove('hidden');
+        campEl.style.setProperty('display', 'block', 'important');
+        campEl.style.setProperty('visibility', 'visible', 'important');
+      }
+    } else if (currentActiveAdminView === 'products') {
+      if (typeof AdminProducts !== 'undefined' && typeof AdminProducts.render === 'function') {
+        AdminProducts.render();
+      }
+    } else if (currentActiveAdminView === 'live-orders') {
+      enforceLiveOrdersView();
+    } else if (currentActiveAdminView === 'orders') {
+      enforceAdminViewVisibility();
+    }
+  })
+  .catch(() => {
+    if (
+      currentActiveAdminView === 'dashboard' &&
+      typeof AdminDashboard !== 'undefined' &&
+      typeof AdminDashboard.render === 'function'
+    ) {
+      AdminDashboard.render();
+    }
+  });
+
 
 document.addEventListener('click', (e) => {
   const target = e.target instanceof Element ? e.target : e.target?.parentElement;
@@ -1143,48 +1090,6 @@ function enforceCampaignsExclusiveView() {
     campView.style.setProperty('opacity', '1', 'important');
   }
 }
-
-(function guardCampaignsViewFromLiveOrders() {
-  if (typeof AdminLiveOrders !== 'undefined' && !AdminLiveOrders._campGuardDone) {
-    ['init', 'render', 'setOrders'].forEach((fn) => {
-      if (typeof AdminLiveOrders[fn] === 'function') {
-        const orig = AdminLiveOrders[fn].bind(AdminLiveOrders);
-        AdminLiveOrders[fn] = function (...args) {
-          const res = orig(...args);
-          enforceCampaignsExclusiveView();
-          return res;
-        };
-      }
-    });
-    AdminLiveOrders._campGuardDone = true;
-  }
-
-  document.addEventListener('click', () => {
-    if (currentActiveAdminView === 'campaigns') {
-      setTimeout(enforceCampaignsExclusiveView, 0);
-      setTimeout(enforceCampaignsExclusiveView, 120);
-    }
-  });
-
-  const observer = new MutationObserver(() => {
-    if (currentActiveAdminView === 'campaigns') {
-      const realtimeView = document.getElementById('view-realtime');
-      if (realtimeView && getComputedStyle(realtimeView).display !== 'none') {
-        realtimeView.classList.add('hidden');
-        realtimeView.style.setProperty('display', 'none', 'important');
-      }
-    }
-  });
-
-  if (document.body) {
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['style', 'class']
-    });
-  }
-})();
 
 window.AdminPages = window.AdminPages || {};
 window.__adminNavHistory = window.__adminNavHistory || ['dashboard'];
@@ -1290,171 +1195,6 @@ async function openAdminModule(key, htmlFile, cssFile, jsFile, initFn) {
     window.AdminPages[key].mount();
   }
 }
-
-(function installUnifiedAdminNavigation() {
-  if (window.__unifiedAdminNavInstalled) return;
-  window.__unifiedAdminNavInstalled = true;
-
-  if (!history.state || !history.state.adminMenu) {
-    history.replaceState({ adminMenu: 'dashboard', step: 1 }, '', '#dashboard');
-  }
-
-  function syncLiveOrdersHistoryIfVisible() {
-    const liveEl = getRealtimeContainer();
-    if (!liveEl) return;
-    const rect = liveEl.getBoundingClientRect();
-    const isVisible =
-      getComputedStyle(liveEl).display !== 'none' &&
-      !liveEl.classList.contains('hidden') &&
-      rect.height > 0;
-    if (isVisible && (!history.state || history.state.adminMenu !== 'live-orders')) {
-      history.pushState({ adminMenu: 'live-orders', step: history.length + 1 }, '', '#live-orders');
-      if (typeof currentActiveAdminView !== 'undefined') {
-        currentActiveAdminView = 'live-orders';
-      }
-      if (typeof saveActiveAdminView === 'function') {
-        saveActiveAdminView('live-orders');
-      }
-    }
-  }
-
-  if (typeof switchMenu === 'function') {
-    const prevSwitchMenu = switchMenu;
-    switchMenu = async function unifiedSwitchMenu(menuKey, opts = {}) {
-      const target = menuKey || 'dashboard';
-      if (!opts.fromPopstate) {
-        pushAdminMenuState(target);
-      }
-      await prevSwitchMenu(target);
-      applyExclusiveAdminView(target);
-
-      if (target === 'campaigns' && window.CampaignsModule && typeof window.CampaignsModule.init === 'function') {
-        window.CampaignsModule.init();
-      }
-      if ((target === 'realtime' || target === 'live-orders') && typeof renderRealtimeOrders === 'function') {
-        renderRealtimeOrders();
-      }
-      syncLiveOrdersHistoryIfVisible();
-    };
-    window.switchMenu = switchMenu;
-  }
-
-  document.addEventListener(
-    'click',
-    (e) => {
-      const btn = e.target.closest('button, a, [role="button"]');
-      if (!btn) return;
-      if (btn.closest('[data-d2-tab], .d2-tab-bar')) return;
-
-      const label = (btn.innerText || '').trim();
-      const dataMenu = btn.getAttribute('data-menu') || btn.getAttribute('data-dash-nav');
-
-      if (dataMenu === 'live-orders' || dataMenu === 'realtime' || label.includes('실시간')) {
-        setTimeout(() => {
-          applyExclusiveAdminView('live-orders');
-          syncLiveOrdersHistoryIfVisible();
-        }, 50);
-      } else if (dataMenu === 'campaigns') {
-        setTimeout(() => {
-          pushAdminMenuState('campaigns');
-          applyExclusiveAdminView('campaigns');
-        }, 50);
-      }
-    },
-    true
-  );
-
-  window.addEventListener('popstate', (e) => {
-    const target =
-      (e.state && e.state.adminMenu) ||
-      (location.hash ? location.hash.replace(/^#/, '') : 'dashboard');
-    if (typeof switchMenu === 'function') {
-      switchMenu(target || 'dashboard', { fromPopstate: true });
-    } else {
-      applyExclusiveAdminView(target || 'dashboard');
-    }
-  });
-
-  if (typeof AdminLiveOrders !== 'undefined' && !AdminLiveOrders.__unifiedGuard) {
-    ['init', 'render', 'setOrders'].forEach((method) => {
-      if (typeof AdminLiveOrders[method] === 'function') {
-        const orig = AdminLiveOrders[method].bind(AdminLiveOrders);
-        AdminLiveOrders[method] = function (...args) {
-          const out = orig(...args);
-          const cur = (typeof currentActiveAdminView !== 'undefined' && currentActiveAdminView) || 'dashboard';
-          if (cur !== 'realtime' && cur !== 'live-orders') {
-            applyExclusiveAdminView(cur);
-          } else {
-            syncLiveOrdersHistoryIfVisible();
-          }
-          return out;
-        };
-      }
-    });
-    AdminLiveOrders.__unifiedGuard = true;
-  }
-
-  setTimeout(syncLiveOrdersHistoryIfVisible, 300);
-  setTimeout(syncLiveOrdersHistoryIfVisible, 1000);
-})();
-
-(function fixRealtimeBrowserBack() {
-  if (window.__realtimeBackFixed) return;
-  window.__realtimeBackFixed = true;
-
-  function ensureRealtimeHistoryEntry() {
-    const curHash = window.location.hash.replace(/^#/, '');
-    if (curHash !== 'realtime') {
-      const stack = window.__adminNavHistory || ['dashboard'];
-      if (stack[stack.length - 1] !== 'realtime') {
-        stack.push('realtime');
-      }
-      history.pushState({ adminMenu: 'realtime' }, '', '#realtime');
-    }
-    if (typeof currentActiveAdminView !== 'undefined') {
-      currentActiveAdminView = 'realtime';
-    }
-    if (typeof saveActiveAdminView === 'function') {
-      saveActiveAdminView('realtime');
-    }
-  }
-
-  document.addEventListener(
-    'click',
-    (e) => {
-      const trigger = e.target.closest(
-        '[data-menu="realtime"], [data-dash-nav="realtime"], #btn-realtime, #menu-realtime, .nav-realtime'
-      );
-      if (trigger) {
-        setTimeout(() => {
-          ensureRealtimeHistoryEntry();
-          if (typeof applyExclusiveAdminView === 'function') {
-            applyExclusiveAdminView('realtime');
-          }
-        }, 0);
-      }
-    },
-    true
-  );
-
-  if (typeof AdminLiveOrders !== 'undefined' && !AdminLiveOrders.__historyHooked) {
-    ['init', 'render', 'setOrders'].forEach((fnName) => {
-      if (typeof AdminLiveOrders[fnName] === 'function') {
-        const orig = AdminLiveOrders[fnName].bind(AdminLiveOrders);
-        AdminLiveOrders[fnName] = function (...args) {
-          const result = orig(...args);
-          const realtimeEl = document.getElementById('view-realtime');
-          const isRealtimeVisible = realtimeEl && getComputedStyle(realtimeEl).display !== 'none';
-          if (isRealtimeVisible) {
-            ensureRealtimeHistoryEntry();
-          }
-          return result;
-        };
-      }
-    });
-    AdminLiveOrders.__historyHooked = true;
-  }
-})();
 
 const AdminProducts = (() => {
   const STORAGE_KEY = 'gonggu_preset_products_v1';
@@ -2043,7 +1783,6 @@ const AdminProducts = (() => {
           </div>
 
           <div style="display:flex;flex-direction:column;gap:10px;margin-top:2px;">
-            <!-- 1. 상품 홍보 문구 노출 -->
             <div>
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
                 <label class="checkbox-row" style="margin:0;">
@@ -2055,7 +1794,6 @@ const AdminProducts = (() => {
               <div id="pmBoxPromo" class="prod-extra-box ${existingProd?.chkPromo ? '' : 'hidden'}" style="margin-top:8px;"></div>
             </div>
 
-            <!-- 2. 수량 할인 적용 -->
             <div>
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
                 <label class="checkbox-row" style="margin:0;flex-wrap:wrap;gap:4px;">
@@ -2068,7 +1806,6 @@ const AdminProducts = (() => {
               <div id="pmBoxDiscount" class="prod-extra-box ${existingProd?.chkDiscount ? '' : 'hidden'}" style="margin-top:8px;"></div>
             </div>
 
-            <!-- 3. 상품 옵션 사용 -->
             <div>
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
                 <label class="checkbox-row" style="margin:0;">
@@ -2080,7 +1817,6 @@ const AdminProducts = (() => {
               <div id="pmBoxOption" class="prod-extra-box ${existingProd?.chkOption ? '' : 'hidden'}" style="margin-top:8px;"></div>
             </div>
 
-            <!-- 4. 최대 주문가능 수량 적용 -->
             <div>
               <label class="checkbox-row" style="margin:0;">
                 <input type="checkbox" id="pmChkMaxQty" ${existingProd?.chkMaxQty ? 'checked' : ''} />
@@ -2101,7 +1837,6 @@ const AdminProducts = (() => {
               </div>
             ` : ''}
 
-            <!-- 5. 상품 메모(내부용) -->
             <div>
               <label class="checkbox-row" style="margin:0;">
                 <input type="checkbox" id="pmChkMemo" ${existingProd?.chkMemo ? 'checked' : ''} />
@@ -3017,7 +2752,7 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     memoryPromos = clean;
     try {
       window.localStorage?.setItem(STORAGE_KEY, JSON.stringify(clean));
-    } catch (_) {}
+    } catch (_) { }
   }
 
   function getCombinedPromos() {
@@ -3076,10 +2811,10 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     });
 
     if (typeof closeDrawer === "function") {
-      try { closeDrawer(); } catch (_) {}
+      try { closeDrawer(); } catch (_) { }
     }
     if (window.AdminDrawer && typeof window.AdminDrawer.close === "function") {
-      try { window.AdminDrawer.close(); } catch (_) {}
+      try { window.AdminDrawer.close(); } catch (_) { }
     }
 
     setTimeout(restoreDrawerStyles, 150);
@@ -3090,7 +2825,7 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     try {
       history.pushState({ peTemplateStudio: true }, "");
       templateHistoryPushed = true;
-    } catch (_) {}
+    } catch (_) { }
   }
 
   function ensureTemplatePage() {
@@ -3379,7 +3114,7 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     if (wasPushed) {
       try {
         history.back();
-      } catch (_) {}
+      } catch (_) { }
     }
   }
 

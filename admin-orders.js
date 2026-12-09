@@ -1,3 +1,5 @@
+import { updateOrderTransaction } from './firestore-store.js';
+
 const AdminOrders = (() => {
   const META_STORAGE_KEY = 'gonggu_order_admin_meta';
   const CUSTOMER_MEMO_KEY = 'gonggu_customer_memos';
@@ -1655,7 +1657,6 @@ const AdminOrders = (() => {
 
     return `
       <article class="ao-card ${toneClass}" data-order-id="${ord.orderId || ''}">
-        <!-- 1단: 상태·고객명 | 금액·접수일시 -->
         <div class="ao-card-top">
           <div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -1672,7 +1673,6 @@ const AdminOrders = (() => {
           </div>
         </div>
 
-        <!-- 2단: 픽업/행사 바 + 결제/도구 스트립 -->
         <div class="ao-campaign-bar">
           <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
             <strong>${formatDotShortDate(ord.pickupYmd)}</strong> · ${ord.campaignName}
@@ -1699,7 +1699,6 @@ const AdminOrders = (() => {
 
         ${ord.memo ? `<div style="font-size:12px;color:#44403c;background:#f3ede2;padding:6px 9px;border-radius:8px;margin-bottom:8px;">요청사항: ${ord.memo}</div>` : ''}
 
-        <!-- 3단: 품목 피킹 리스트 + 하단 처리 버튼 -->
         <div class="ao-items-box">
           <div class="ao-items-summary">
             <span>주문상품</span>
@@ -1745,6 +1744,13 @@ const AdminOrders = (() => {
     const idx = sourceOrders.findIndex((o) => String(o.orderId) === String(orderId));
     if (idx === -1) return;
 
+    const prevOrderSnapshot = {
+      ...sourceOrders[idx],
+      items: Array.isArray(sourceOrders[idx].items)
+        ? sourceOrders[idx].items.map((it) => ({ ...it }))
+        : []
+    };
+
     const current = enrichOrder(sourceOrders[idx]);
     const nextItems = current.items.map((it) => ({ ...it }));
     const draft = {
@@ -1760,17 +1766,33 @@ const AdminOrders = (() => {
       ? 0
       : active.reduce((s, it) => s + Number(it.price || 0) * Number(it.qty || 0), 0);
 
-    sourceOrders[idx] = {
+    const updatedOrder = {
       ...sourceOrders[idx],
       status: draft.status,
       totalPrice: calcTotal,
       items: draft.items
     };
 
+    sourceOrders[idx] = updatedOrder;
     render();
 
-    if (typeof onPersistOrder === 'function') {
-      await onPersistOrder(sourceOrders[idx]);
+    try {
+      if (typeof onPersistOrder === 'function') {
+        await onPersistOrder(updatedOrder);
+      } else {
+        await updateOrderTransaction(updatedOrder);
+      }
+    } catch (err) {
+      sourceOrders[idx] = prevOrderSnapshot;
+      render();
+      await openActionModal({
+        title: '저장 오류',
+        message: err?.message || 'Firestore 주문 업데이트 중 오류가 발생했습니다.',
+        confirmText: '확인',
+        showCancel: false,
+        tone: 'amber'
+      });
+      throw err;
     }
   }
 
@@ -2205,3 +2227,7 @@ const AdminOrders = (() => {
     render
   };
 })();
+
+if (typeof window !== 'undefined') {
+  window.AdminOrders = AdminOrders;
+}

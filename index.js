@@ -1,8 +1,13 @@
+import {
+  fetchCampaignsWithProducts,
+  createOrderTransaction
+} from './firestore-store.js';
+
 const currentUser = Auth.requireLogin();
 
-const CAMPAIGN_API_URL = 'https://script.google.com/macros/s/AKfycby1gbK-xkntABPX__yqfG7NmMC_S3s36MtrTkTCGaNWduZ0L0YL6AnXd-oYopg7lFLlnQ/exec';
 const CART_STORAGE_KEY = 'gonggu_cart';
 const ORDERS_STORAGE_KEY = 'gonggu_orders';
+const CAMPAIGN_CACHE_KEY = 'gonggu_campaigns_cache_v1';
 
 const state = {
   dates: [],
@@ -244,13 +249,10 @@ function normalizeCampaignsData(rawCampaigns) {
     });
   });
 
-  // 날짜 오름차순 정렬: 오래된 날짜가 왼쪽, 최신 날짜가 오른쪽으로 배치
   dates.sort((a, b) => String(a.id || '').localeCompare(String(b.id || '')));
 
   return { dates, products };
 }
-
-const CAMPAIGN_CACHE_KEY = 'gonggu_campaigns_cache_v1';
 
 function readCachedCampaigns() {
   try {
@@ -282,31 +284,12 @@ async function fetchCampaignsAndProducts(options = {}) {
     state.isLoadingCampaigns = true;
   }
 
-  if (!CAMPAIGN_API_URL) {
-    state.dates = [];
-    state.products = [];
-    state.loadingTips = [];
-    state.isLoadingCampaigns = false;
-    return;
-  }
-
-  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = controller ? setTimeout(() => controller.abort(), 6000) : null;
-
   try {
-    const res = await fetch(`${CAMPAIGN_API_URL}?action=getCampaigns&_t=${Date.now()}`, {
-      cache: 'no-store',
-      signal: controller ? controller.signal : undefined
-    });
-    const data = await res.json();
-    const rawList = Array.isArray(data)
-      ? data
-      : (Array.isArray(data?.campaigns) ? data.campaigns : (Array.isArray(data?.data) ? data.data : []));
-
+    const { campaigns: rawList, tips } = await fetchCampaignsWithProducts();
     const normalized = normalizeCampaignsData(rawList);
     state.dates = normalized.dates;
     state.products = normalized.products;
-    state.loadingTips = Array.isArray(data?.tips) ? data.tips : [];
+    state.loadingTips = Array.isArray(tips) ? tips : [];
     writeCachedCampaigns(state.dates, state.products, state.loadingTips);
 
     if (!state.dates.length && state.isLoadingCampaigns) {
@@ -318,7 +301,7 @@ async function fetchCampaignsAndProducts(options = {}) {
       state.selectedDateId = '';
     }
   } catch (err) {
-    console.warn('행사/상품 시트 조회 실패:', err);
+    console.warn('Firestore 행사/상품 조회 실패:', err);
     if (!hasCached) {
       state.dates = [];
       state.products = [];
@@ -326,7 +309,6 @@ async function fetchCampaignsAndProducts(options = {}) {
       state.selectedDateId = '';
     }
   } finally {
-    if (timer) clearTimeout(timer);
     state.isLoadingCampaigns = false;
   }
 }
@@ -433,27 +415,6 @@ function renderDateTabs() {
     if (els.pickupSub) els.pickupSub.textContent = current ? current.subText : '';
   }
 }
-
-  els.dateTabs.innerHTML = state.dates.map((d) => {
-    const count = getDateProducts(d.id).length;
-    const active = d.id === state.selectedDateId && !state.searchQuery.trim() ? 'active' : '';
-    return `
-      <button type="button" class="date-tab ${active}" data-date-id="${d.id}">
-        <span class="d-label">${d.label}</span>
-        <span class="d-count">${count}개 상품</span>
-      </button>
-    `;
-  }).join('');
-
-  const current = state.dates.find((d) => d.id === state.selectedDateId);
-  if (state.searchQuery.trim()) {
-    els.selectedDateTitle.textContent = `"${state.searchQuery.trim()}" 검색 결과`;
-    if (els.pickupSub) els.pickupSub.textContent = '';
-  } else {
-    els.selectedDateTitle.textContent = current ? current.fullText : '';
-    if (els.pickupSub) els.pickupSub.textContent = current ? current.subText : '';
-  }
-
 
 function renderCategoryTabs() {
   const dateItems = getDateProducts(state.selectedDateId);
@@ -1203,14 +1164,14 @@ async function handleGoOrder() {
       }))
     };
 
-    if (typeof submitOrderToSheet === 'function') {
-      await submitOrderToSheet(newOrder);
-    }
-    saveCompletedOrderLocal(newOrder);
+    const savedOrder = await createOrderTransaction(newOrder);
+    saveCompletedOrderLocal(savedOrder || newOrder);
+
     state.cart = {};
     localStorage.removeItem(CART_STORAGE_KEY);
     els.cartModal?.classList.add('hidden');
     els.optionModal?.classList.add('hidden');
+
     fetchCampaignsAndProducts({ silent: true }).then(() => {
       loadCartState();
       renderDateTabs();
@@ -1228,7 +1189,7 @@ async function handleGoOrder() {
     }
     els.orderCompleteModal?.classList.remove('hidden');
   } catch (err) {
-    console.error('바로 주문 접수 오류:', err);
+    console.error('Firestore 주문 접수 오류:', err);
     await fetchCampaignsAndProducts({ silent: true });
     loadCartState();
     renderDateTabs();
