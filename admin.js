@@ -390,37 +390,10 @@ async function switchMenu(menuKey) {
 }
 
 async function loadCampaignsView() {
-  const host = dom.views?.campaigns || document.getElementById('view-campaigns');
-  if (!host) return;
+    const host = dom.views?.campaigns || document.getElementById('view-campaigns');
+    if (!host) return;
 
-  try {
-    if (!window.__campaignsHtmlLoaded) {
-      const res = await fetch('campaigns.html', { cache: 'no-store' });
-      if (!res.ok) {
-        if (window.UI) UI.toast('행사 화면(campaigns.html)을 불러오지 못했습니다.', 'error');
-        return;
-      }
-      const htmlText = await res.text();
-      const parser = new DOMParser();
-      const doc = parser.parseFromString(htmlText, 'text/html');
-
-      if (!document.querySelector('link[href="campaigns.css"]')) {
-        const link = document.createElement('link');
-        link.rel = 'stylesheet';
-        link.href = 'campaigns.css';
-        document.head.appendChild(link);
-      }
-
-      const modEl = doc.getElementById('campaigns-module');
-      host.innerHTML = '';
-      if (modEl) {
-        host.appendChild(document.importNode(modEl, true));
-      }
-      window.__campaignsHtmlLoaded = true;
-    }
-
-    // 현재 활성 뷰가 'campaigns'일 때만 다른 뷰 숨기고 행사 뷰 표시
-    if (currentActiveAdminView === 'campaigns') {
+    const hideNonCampaignViews = () => {
       ['view-dashboard', 'view-live-orders', 'view-realtime', 'view-orders', 'view-products', 'view-category', 'view-promo'].forEach((id) => {
         const otherEl = document.getElementById(id);
         if (!otherEl || otherEl === host) return;
@@ -428,20 +401,51 @@ async function loadCampaignsView() {
         otherEl.classList.add('hidden');
         otherEl.style.setProperty('display', 'none', 'important');
       });
-
       host.classList.remove('hidden');
       host.style.setProperty('display', 'block', 'important');
       host.style.setProperty('visibility', 'visible', 'important');
       host.style.setProperty('opacity', '1', 'important');
-    }
+    };
 
-    if (window.CampaignsModule && typeof window.CampaignsModule.init === 'function') {
-      window.CampaignsModule.init();
+    try {
+      if (!window.__campaignsHtmlLoaded) {
+        const res = await fetch('campaigns.html', { cache: 'no-store' });
+        if (!res.ok) {
+          hideNonCampaignViews();
+          return;
+        }
+        const htmlText = await res.text();
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(htmlText, 'text/html');
+
+        if (!document.querySelector('link[href="campaigns.css"]')) {
+          const link = document.createElement('link');
+          link.rel = 'stylesheet';
+          link.href = 'campaigns.css';
+          document.head.appendChild(link);
+        }
+
+        const modEl = doc.getElementById('campaigns-module');
+        host.innerHTML = '';
+        if (modEl) {
+          host.appendChild(document.importNode(modEl, true));
+        }
+        window.__campaignsHtmlLoaded = true;
+      }
+
+      if (currentActiveAdminView === 'campaigns') {
+        hideNonCampaignViews();
+      }
+
+      if (window.CampaignsModule && typeof window.CampaignsModule.init === 'function') {
+        window.CampaignsModule.init();
+      }
+    } catch (_) {
+      if (currentActiveAdminView === 'campaigns') {
+        hideNonCampaignViews();
+      }
     }
-  } catch (err) {
-    console.warn('[loadCampaignsView] 행사 화면 로드 실패:', err);
   }
-}
 
 function renderRealtimeOrders() {
   if (!dom.realtimeOrderList) return;
