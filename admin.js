@@ -36,9 +36,7 @@ function saveActiveAdminView(viewKey) {
     if (viewKey !== 'live-orders' && preStyle) {
       preStyle.remove();
     }
-    if (viewKey === 'products' && typeof AdminProducts !== 'undefined' && typeof AdminProducts.init === 'function') {
-      AdminProducts.init();
-    }
+    if (viewKey === 'products' && typeof window.AdminProducts !== 'undefined' && typeof window.AdminProducts.init === 'function') { window.AdminProducts.init(); }
   } catch (e) { }
 }
 
@@ -857,9 +855,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  if (typeof AdminProducts !== 'undefined' && typeof AdminProducts.init === 'function') {
-    AdminProducts.init();
-  }
+  if (typeof window.AdminProducts !== 'undefined' && typeof window.AdminProducts.init === 'function') { window.AdminProducts.init(); }
 
   dom.btnAddCategory?.addEventListener('click', () => {
     const cats = getCategories();
@@ -951,9 +947,7 @@ if (initialSavedView === 'promo') {
   await switchMenu('orders');
 } else if (initialSavedView === 'products') {
   await switchMenu('products');
-  if (typeof AdminProducts !== 'undefined' && typeof AdminProducts.init === 'function') {
-    AdminProducts.init();
-  }
+  if (typeof window.AdminProducts !== 'undefined' && typeof window.AdminProducts.init === 'function') { window.AdminProducts.init(); }
 } else if (initialSavedView === 'campaigns') {
   await switchMenu('campaigns');
 } else {
@@ -987,9 +981,7 @@ fetchOrdersFromSheet(false)
         campEl.style.setProperty('visibility', 'visible', 'important');
       }
     } else if (currentActiveAdminView === 'products') {
-      if (typeof AdminProducts !== 'undefined' && typeof AdminProducts.render === 'function') {
-        AdminProducts.render();
-      }
+      if (typeof window.AdminProducts !== 'undefined' && typeof window.AdminProducts.render === 'function') { window.AdminProducts.render(); }
     } else if (currentActiveAdminView === 'live-orders') {
       enforceLiveOrdersView();
     } else if (currentActiveAdminView === 'orders') {
@@ -1217,6 +1209,7 @@ const AdminProducts = (() => {
     listContainer: null,
     paginationBar: null
   };
+  window.AdminProducts = AdminProducts;
 
   function refreshEls() {
     els.btnOpenNew = document.getElementById('btnOpenNewProductModal');
