@@ -1,15 +1,3 @@
-import { db } from "./firestore-store.js";
-import {
-  collection,
-  doc,
-  getDocs,
-  setDoc,
-  deleteDoc,
-  writeBatch,
-  query,
-  where
-} from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
 (() => {
   const PAGE_SIZE = 10;
   const DEFAULT_IMG = "https://placehold.co/160x160/f3f4f6/9ca3af?text=ITEM";
@@ -27,6 +15,21 @@ import {
 
   const CAMPAIGNS_COLLECTION = "campaigns";
   const CAMPAIGN_PRODUCTS_COLLECTION = "campaign_products";
+
+  let _fsSdkCache = null;
+  async function getFirestoreSdk() {
+    if (_fsSdkCache) return _fsSdkCache;
+    const mod = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+    _fsSdkCache = mod;
+    return mod;
+  }
+
+  function getDbInstance() {
+    if (window.db) return window.db;
+    if (window.FirestoreStore && window.FirestoreStore.db) return window.FirestoreStore.db;
+    if (window.CampaignsStore && window.CampaignsStore.db) return window.CampaignsStore.db;
+    return null;
+  }
 
   function getStore() {
     return window.CampaignsStore || window.FirestoreStore || null;
@@ -178,6 +181,9 @@ import {
       return await store.deleteCampaign(cid);
     }
 
+    const db = getDbInstance();
+    if (!db) return null;
+    const { collection, doc, getDocs, writeBatch, query, where } = await getFirestoreSdk();
     const prodSnap = await getDocs(query(collection(db, CAMPAIGN_PRODUCTS_COLLECTION), where("campaignId", "==", cid)));
     const batch = writeBatch(db);
     prodSnap.forEach((d) => batch.delete(d.ref));
@@ -197,6 +203,9 @@ import {
       return await store.saveCampaign(payloadCamp);
     }
 
+    const db = getDbInstance();
+    if (!db) return payloadCamp;
+    const { doc, setDoc } = await getFirestoreSdk();
     await setDoc(doc(db, CAMPAIGNS_COLLECTION, payloadCamp.campaignId), payloadCamp, { merge: true });
     return payloadCamp;
   }
@@ -212,6 +221,9 @@ import {
       return await store.saveCampaignProduct(cid, payloadProd);
     }
 
+    const db = getDbInstance();
+    if (!db) return payloadProd;
+    const { doc, setDoc } = await getFirestoreSdk();
     await setDoc(
       doc(db, CAMPAIGN_PRODUCTS_COLLECTION, payloadProd.productId),
       payloadProd,
@@ -230,6 +242,9 @@ import {
       return await store.deleteCampaignProduct(cid, pid);
     }
 
+    const db = getDbInstance();
+    if (!db) return null;
+    const { doc, deleteDoc } = await getFirestoreSdk();
     await deleteDoc(doc(db, CAMPAIGN_PRODUCTS_COLLECTION, pid));
     return { ok: true };
   }
@@ -251,6 +266,9 @@ import {
     }
 
     try {
+      const db = getDbInstance();
+      if (!db) return;
+      const { collection, getDocs } = await getFirestoreSdk();
       const [campSnap, prodSnap] = await Promise.all([
         getDocs(collection(db, CAMPAIGNS_COLLECTION)),
         getDocs(collection(db, CAMPAIGN_PRODUCTS_COLLECTION))
