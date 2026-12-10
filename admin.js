@@ -664,20 +664,44 @@ function renderOrdersIntoView() {
   }
 }
 
-function enforceAdminViewVisibility(viewName = 'orders') {
-  const page = document.getElementById('pe-template-studio');
-  if (page) {
-    page.style.display = 'none';
+function enforceAdminViewVisibility(targetView = 'orders') {
+  const studioPage = document.getElementById('pe-template-studio');
+  if (studioPage) {
+    studioPage.style.display = 'none';
   }
 
-  document.querySelectorAll('[data-admin-view], .admin-view, .view-section').forEach((el) => {
-    const target = el.getAttribute('data-admin-view') || el.dataset?.view || '';
-    if (!target) return;
-    const isMatch = target === viewName;
-    el.style.display = isMatch ? '' : 'none';
-    el.classList.toggle('active', isMatch);
-    el.classList.toggle('hidden', !isMatch);
+  const candidateSelectors = [
+    '#ordersView',
+    '#orders-view',
+    '#pe-orders-view',
+    '[data-view="orders"]',
+    '[data-admin-view="orders"]',
+    '.orders-view',
+    '.admin-orders-view'
+  ];
+
+  let matchedAny = false;
+  candidateSelectors.forEach((selector) => {
+    document.querySelectorAll(selector).forEach((el) => {
+      matchedAny = true;
+      el.style.display = '';
+      el.hidden = false;
+      el.classList.remove('hidden', 'd-none', 'is-hidden');
+      el.classList.add('active');
+    });
   });
+
+  if (!matchedAny) {
+    document.querySelectorAll('[data-view], [data-admin-view]').forEach((el) => {
+      const v = el.dataset.view || el.getAttribute('data-admin-view') || '';
+      if (v === targetView) {
+        el.style.display = '';
+        el.hidden = false;
+        el.classList.remove('hidden', 'd-none', 'is-hidden');
+        el.classList.add('active');
+      }
+    });
+  }
 
   const header = document.querySelector('header.admin-topbar') || document.querySelector('header');
   if (header) {
