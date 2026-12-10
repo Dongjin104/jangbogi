@@ -466,29 +466,12 @@
   }
 
   function showView(viewKey) {
-  const views = [
-    ["list", "camp-list-view"],
-    ["reorder", "camp-reorder-view"],
-    ["form", "camp-form-view"],
-    ["stock", "camp-stock-view"],
-    ["prodRegister", "camp-prod-register-view"]
-  ];
-
-  const host = document.getElementById("view-campaigns");
-  if (host) {
-    host.classList.remove("hidden");
-    host.style.setProperty("display", "block", "important");
-    host.style.setProperty("visibility", "visible", "important");
+    if ($("camp-list-view")) $("camp-list-view").style.display = viewKey === "list" ? "" : "none";
+    if ($("camp-reorder-view")) $("camp-reorder-view").style.display = viewKey === "reorder" ? "" : "none";
+    if ($("camp-form-view")) $("camp-form-view").style.display = viewKey === "form" ? "" : "none";
+    if ($("camp-stock-view")) $("camp-stock-view").style.display = viewKey === "stock" ? "" : "none";
+    if ($("camp-prod-register-view")) $("camp-prod-register-view").style.display = viewKey === "prodRegister" ? "" : "none";
   }
-
-  views.forEach(([key, id]) => {
-    const el = $(id) || document.getElementById(id);
-    if (!el) return;
-    const isMatch = viewKey === key;
-    el.classList.toggle("hidden", !isMatch);
-    el.style.setProperty("display", isMatch ? "block" : "none", "important");
-  });
-}
 
   let isHandlingPopState = false;
   let campViewHistoryDepth = 0;
