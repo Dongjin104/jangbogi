@@ -844,14 +844,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     UI.toast('모든 주문을 확인 처리했습니다.', 'success');
   });
 
-  dom.btnRefreshOrdersView?.addEventListener('click', async () => {
+dom.btnRefreshOrdersView?.addEventListener('click', async () => {
     await fetchOrdersFromSheet(true);
     if (typeof AdminOrders !== 'undefined' && typeof AdminOrders.setOrders === 'function') {
       AdminOrders.setOrders(cachedOrders);
-    } else {
+    } else if (typeof renderManageOrders === 'function') {
       renderManageOrders();
     }
-    UI.toast('주문 목록을 갱신했습니다.', 'success');
+    if (typeof window.UI !== 'undefined' && typeof window.UI.toast === 'function') {
+      window.UI.toast('주문 목록을 갱신했습니다.', 'success');
+    }
   });
 
   dom.btnApplyOrderFilter?.addEventListener('click', renderManageOrders);
