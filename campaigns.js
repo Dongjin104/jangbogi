@@ -2449,6 +2449,10 @@
   async function init() {
   if (!$("campaigns-module")) return;
 
+  if (typeof openCreateForm === "function") {
+    window.openCreateForm = openCreateForm;
+  }
+
   if (!window.__campDelegationBound) {
     window.__campDelegationBound = true;
     document.addEventListener("click", (e) => {
@@ -2459,8 +2463,32 @@
       if (createBtn && createBtn.closest("#campaigns-module")) {
         e.preventDefault();
         e.stopPropagation();
+
         if (typeof openCreateForm === "function") {
           openCreateForm();
+        } else if (window.CampaignsModule && typeof window.CampaignsModule.openCreateForm === "function") {
+          window.CampaignsModule.openCreateForm();
+        }
+
+        const host = document.getElementById("view-campaigns");
+        if (host) {
+          host.classList.remove("hidden");
+          host.style.setProperty("display", "block", "important");
+          host.style.setProperty("visibility", "visible", "important");
+          host.style.setProperty("opacity", "1", "important");
+        }
+
+        ["camp-list-view", "camp-reorder-view", "camp-stock-view", "camp-prod-register-view"].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) el.style.setProperty("display", "none", "important");
+        });
+
+        const formView = document.getElementById("camp-form-view");
+        if (formView) {
+          formView.classList.remove("hidden");
+          formView.style.setProperty("display", "block", "important");
+          formView.style.setProperty("visibility", "visible", "important");
+          formView.style.setProperty("opacity", "1", "important");
         }
       }
     }, true);
