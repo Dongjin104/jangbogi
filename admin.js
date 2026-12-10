@@ -198,10 +198,15 @@ function normalizeFirestoreOrder(raw) {
 
 // Firestore에서 주문 목록 조회 (실패 시 로컬 캐시 폴백)
 async function fetchOrdersFromSheet(showToastOnError = false) {
-  const syncDashboard = (orders) => {
-    if (currentActiveAdminView === 'campaigns') return;
-    if (typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.setOrders === 'function') {
-      AdminDashboard.setOrders(Array.isArray(orders) ? orders : []);
+  const syncViews = (orders) => {
+    const safeOrders = Array.isArray(orders) ? orders : [];
+    if (currentActiveAdminView !== 'campaigns') {
+      if (typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.setOrders === 'function') {
+        AdminDashboard.setOrders(safeOrders);
+      }
+    }
+    if (typeof AdminOrders !== 'undefined' && typeof AdminOrders.setOrders === 'function') {
+      AdminOrders.setOrders(safeOrders);
     }
   };
 
@@ -210,12 +215,12 @@ async function fetchOrdersFromSheet(showToastOnError = false) {
     const list = (Array.isArray(rawOrders) ? rawOrders : []).map(normalizeFirestoreOrder);
     cachedOrders = list;
     saveLocalOrders(cachedOrders);
-    syncDashboard(cachedOrders);
+    syncViews(cachedOrders);
     return cachedOrders;
   } catch (err) {
     console.warn('[fetchOrdersFromSheet] Firestore 조회 실패, 로컬 캐시 사용:', err);
     cachedOrders = getLocalOrders().map(normalizeFirestoreOrder);
-    syncDashboard(cachedOrders);
+    syncViews(cachedOrders);
     if (showToastOnError && window.UI) {
       UI.toast('Firestore 주문 조회에 실패해 로컬 주문을 표시합니다.', 'error');
     }
