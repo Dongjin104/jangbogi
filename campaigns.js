@@ -2447,20 +2447,38 @@
   }
 
   async function init() {
-    if (!$("campaigns-module")) return;
-    if (!isInitialized) {
-      bindEvents();
-      isInitialized = true;
-    }
-    currentPage = 1;
-    showView("list");
-    isLoadingCampaigns = true;
-    renderCampaignList();
-    await fetchCampaignsFromFirestore();
-    window.campaigns = campaigns;
-    isLoadingCampaigns = false;
-    renderCampaignList();
+  if (!$("campaigns-module")) return;
+
+  if (!window.__campDelegationBound) {
+    window.__campDelegationBound = true;
+    document.addEventListener("click", (e) => {
+      const target = e.target instanceof Element ? e.target : e.target?.parentElement;
+      if (!target) return;
+
+      const createBtn = target.closest("#btn-open-create");
+      if (createBtn && createBtn.closest("#campaigns-module")) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof openCreateForm === "function") {
+          openCreateForm();
+        }
+      }
+    }, true);
   }
+
+  if (!isInitialized) {
+    bindEvents();
+    isInitialized = true;
+  }
+  currentPage = 1;
+  showView("list");
+  isLoadingCampaigns = true;
+  renderCampaignList();
+  await fetchCampaignsFromFirestore();
+  window.campaigns = campaigns;
+  isLoadingCampaigns = false;
+  renderCampaignList();
+}
 
   window.CampaignsModule = {
     init,
