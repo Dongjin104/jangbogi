@@ -185,15 +185,15 @@ const AdminLiveOrders = (() => {
     }
   }
 
-  // function startAutoRefresh() {
-  //   if (state.timerId) return;
-  //   state.timerId = setInterval(() => {
-  //     const view = document.getElementById('view-live-orders');
-  //     if (view && window.getComputedStyle(view).display !== 'none') {
-  //       refreshOrdersSilent();
-  //     }
-  //   }, AUTO_REFRESH_MS);
-  // }
+  function startAutoRefresh() {
+    if (state.timerId) return;
+    state.timerId = setInterval(() => {
+      const view = document.getElementById('view-live-orders');
+      if (view && window.getComputedStyle(view).display !== 'none') {
+        refreshOrdersSilent();
+      }
+    }, AUTO_REFRESH_MS);
+  }
 
   function parseOrderDate(raw) {
     if (!raw) return null;
