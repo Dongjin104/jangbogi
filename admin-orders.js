@@ -1266,18 +1266,16 @@ const AdminOrders = (() => {
     const statusQ = els.statusSelect?.value || '전체';
     const onlyMemo = Boolean(els.onlyMemoCheckbox?.checked);
 
-    let baseList = Array.isArray(sourceOrders) && sourceOrders.length > 0 ? sourceOrders : [];
-    if (baseList.length === 0) {
+    if (!Array.isArray(sourceOrders) || sourceOrders.length === 0) {
       try {
         const localRaw = JSON.parse(localStorage.getItem('gonggu_orders') || '[]');
         if (Array.isArray(localRaw) && localRaw.length > 0) {
-          baseList = localRaw;
           sourceOrders = localRaw.slice();
         }
       } catch (e) {}
     }
 
-    return baseList.map((raw) => {
+    return sourceOrders.map((raw) => {
       const ord = enrichOrder(raw);
       const ymd =
         toYmd(raw?.pickupDate) ||
