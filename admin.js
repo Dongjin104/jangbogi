@@ -664,20 +664,22 @@ function renderOrdersIntoView() {
   }
 }
 
-function enforceAdminViewVisibility(targetView = 'orders') {
+function enforceLiveOrdersView(targetView = 'live-orders') {
   const studioPage = document.getElementById('pe-template-studio');
   if (studioPage) {
     studioPage.style.display = 'none';
   }
 
   const candidateSelectors = [
-    '#ordersView',
-    '#orders-view',
-    '#pe-orders-view',
-    '[data-view="orders"]',
-    '[data-admin-view="orders"]',
-    '.orders-view',
-    '.admin-orders-view'
+    '#liveOrdersView',
+    '#live-orders-view',
+    '#liveOrdersScreen',
+    '[data-view="live-orders"]',
+    '[data-view="liveOrders"]',
+    '[data-admin-view="live-orders"]',
+    '[data-admin-view="liveOrders"]',
+    '.live-orders-view',
+    '.admin-live-orders-view'
   ];
 
   let matchedAny = false;
@@ -694,7 +696,7 @@ function enforceAdminViewVisibility(targetView = 'orders') {
   if (!matchedAny) {
     document.querySelectorAll('[data-view], [data-admin-view]').forEach((el) => {
       const v = el.dataset.view || el.getAttribute('data-admin-view') || '';
-      if (v === targetView) {
+      if (v === targetView || v === 'liveOrders' || v === 'live-orders') {
         el.style.display = '';
         el.hidden = false;
         el.classList.remove('hidden', 'd-none', 'is-hidden');
@@ -709,7 +711,7 @@ function enforceAdminViewVisibility(targetView = 'orders') {
   }
 }
 
-window.enforceAdminViewVisibility = enforceAdminViewVisibility;
+window.enforceLiveOrdersView = enforceLiveOrdersView;
 
 function openOrdersScreen() {
   saveActiveAdminView('orders');
