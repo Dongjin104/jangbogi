@@ -2060,8 +2060,28 @@ const AdminOrders = (() => {
       render();
     });
 
-    els.btnSearch?.addEventListener('click', () => {
+    els.btnSearch?.addEventListener('click', async () => {
       if (els.dateCalendarPopover) els.dateCalendarPopover.style.display = 'none';
+      if (sourceOrders.length === 0) {
+        if (Array.isArray(window.cachedOrders) && window.cachedOrders.length > 0) {
+          sourceOrders = window.cachedOrders;
+        } else if (typeof window.fetchOrdersFromSheet === 'function') {
+          try {
+            const fetched = await window.fetchOrdersFromSheet(false);
+            if (Array.isArray(fetched) && fetched.length > 0) {
+              sourceOrders = fetched;
+            }
+          } catch (e) {}
+        }
+        if (sourceOrders.length === 0) {
+          try {
+            const localRaw = JSON.parse(localStorage.getItem('gonggu_orders') || '[]');
+            if (Array.isArray(localRaw) && localRaw.length > 0) {
+              sourceOrders = localRaw;
+            }
+          } catch (e) {}
+        }
+      }
       render();
     });
     els.groupByCustomer?.addEventListener('change', render);

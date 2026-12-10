@@ -869,11 +869,31 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
 dom.btnRefreshOrdersView?.addEventListener('click', async () => {
+    const enforceOrdersOnly = () => {
+      document.querySelectorAll('main.admin-body > section[id^="view-"], [id^="view-"]').forEach((sec) => {
+        const isOrders = sec.id === 'view-orders';
+        sec.classList.toggle('hidden', !isOrders);
+        if (isOrders) {
+          sec.style.setProperty('display', 'block', 'important');
+          sec.style.setProperty('visibility', 'visible', 'important');
+          sec.style.setProperty('opacity', '1', 'important');
+        } else {
+          sec.classList.remove('dash-active');
+          sec.style.setProperty('display', 'none', 'important');
+          sec.style.setProperty('visibility', 'hidden', 'important');
+        }
+      });
+    };
+
     await fetchOrdersFromSheet(true);
     if (typeof AdminOrders !== 'undefined' && typeof AdminOrders.setOrders === 'function') {
       AdminOrders.setOrders(cachedOrders);
     } else if (typeof renderManageOrders === 'function') {
       renderManageOrders();
+    }
+    enforceOrdersOnly();
+    if (typeof restoreAdminTopbar === 'function') {
+      restoreAdminTopbar();
     }
     if (typeof window.UI !== 'undefined' && typeof window.UI.toast === 'function') {
       window.UI.toast('주문 목록을 갱신했습니다.', 'success');
