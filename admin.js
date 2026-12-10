@@ -664,46 +664,18 @@ function renderOrdersIntoView() {
   }
 }
 
-function enforceAdminViewVisibility(targetView = 'orders') {
+function showAdminSection(sectionId) {
   const studioPage = document.getElementById('pe-template-studio');
   if (studioPage) {
-    studioPage.style.display = 'none';
+    studioPage.style.setProperty('display', 'none', 'important');
   }
 
-  const candidateSelectors = [
-    '#ordersView',
-    '#orders-view',
-    '#ordersScreen',
-    '#orders-screen',
-    '#pe-orders-view',
-    '[data-view="orders"]',
-    '[data-admin-view="orders"]',
-    '.orders-view',
-    '.admin-orders-view'
-  ];
-
-  let matchedAny = false;
-  candidateSelectors.forEach((selector) => {
-    document.querySelectorAll(selector).forEach((el) => {
-      matchedAny = true;
-      el.style.display = '';
-      el.hidden = false;
-      el.classList.remove('hidden', 'd-none', 'is-hidden');
-      el.classList.add('active');
-    });
+  document.querySelectorAll('main.admin-body > section[id^="view-"]').forEach((sec) => {
+    const isTarget = sec.id === sectionId;
+    sec.classList.toggle('hidden', !isTarget);
+    sec.style.setProperty('display', isTarget ? 'block' : 'none', 'important');
+    sec.style.setProperty('visibility', isTarget ? 'visible' : 'hidden', 'important');
   });
-
-  if (!matchedAny) {
-    document.querySelectorAll('[data-view], [data-admin-view]').forEach((el) => {
-      const v = el.dataset.view || el.getAttribute('data-admin-view') || '';
-      if (v === targetView) {
-        el.style.display = '';
-        el.hidden = false;
-        el.classList.remove('hidden', 'd-none', 'is-hidden');
-        el.classList.add('active');
-      }
-    });
-  }
 
   const header = document.querySelector('header.admin-topbar') || document.querySelector('header');
   if (header) {
@@ -711,55 +683,14 @@ function enforceAdminViewVisibility(targetView = 'orders') {
   }
 }
 
+function enforceAdminViewVisibility() {
+  showAdminSection('view-orders');
+}
+
 window.enforceAdminViewVisibility = enforceAdminViewVisibility;
 
 function enforceLiveOrdersView() {
-  const studioPage = document.getElementById('pe-template-studio');
-  if (studioPage) {
-    studioPage.style.display = 'none';
-  }
-
-  const candidateSelectors = [
-    '#liveOrdersView',
-    '#live-orders-view',
-    '#liveOrdersScreen',
-    '#live-orders-screen',
-    '#pe-live-orders-view',
-    '[data-view="live-orders"]',
-    '[data-view="liveOrders"]',
-    '[data-admin-view="live-orders"]',
-    '[data-admin-view="liveOrders"]',
-    '.live-orders-view',
-    '.admin-live-orders-view'
-  ];
-
-  let matchedAny = false;
-  candidateSelectors.forEach((selector) => {
-    document.querySelectorAll(selector).forEach((el) => {
-      matchedAny = true;
-      el.style.display = '';
-      el.hidden = false;
-      el.classList.remove('hidden', 'd-none', 'is-hidden');
-      el.classList.add('active');
-    });
-  });
-
-  if (!matchedAny) {
-    document.querySelectorAll('[data-view], [data-admin-view]').forEach((el) => {
-      const v = el.dataset.view || el.getAttribute('data-admin-view') || '';
-      if (v === 'live-orders' || v === 'liveOrders') {
-        el.style.display = '';
-        el.hidden = false;
-        el.classList.remove('hidden', 'd-none', 'is-hidden');
-        el.classList.add('active');
-      }
-    });
-  }
-
-  const header = document.querySelector('header.admin-topbar') || document.querySelector('header');
-  if (header) {
-    header.style.display = '';
-  }
+  showAdminSection('view-realtime');
 }
 
 window.enforceLiveOrdersView = enforceLiveOrdersView;
@@ -774,6 +705,7 @@ function openOrdersScreen() {
   });
 
   renderOrdersIntoView();
+  renderManageOrders();
   enforceAdminViewVisibility();
 
   if (typeof closeDrawer === 'function') {
@@ -790,16 +722,15 @@ function openLiveOrdersScreen() {
     btn.classList.toggle('active', btn.dataset.menu === 'live-orders');
   });
 
-  if (typeof AdminLiveOrders !== 'undefined') {
-    const baseOrders =
-      Array.isArray(cachedOrders) && cachedOrders.length
-        ? cachedOrders
-        : (typeof getLocalOrders === 'function' ? getLocalOrders() : []);
-    if (typeof AdminLiveOrders.init === 'function') {
-      AdminLiveOrders.init(baseOrders);
-    }
-  }
+  const baseOrders =
+    Array.isArray(cachedOrders) && cachedOrders.length
+      ? cachedOrders
+      : (typeof getLocalOrders === 'function' ? getLocalOrders() : []);
 
+  if (typeof AdminLiveOrders !== 'undefined' && typeof AdminLiveOrders.init === 'function') {
+    AdminLiveOrders.init(baseOrders);
+  }
+  renderRealtimeOrders();
   enforceLiveOrdersView();
 
   if (typeof closeDrawer === 'function') {
