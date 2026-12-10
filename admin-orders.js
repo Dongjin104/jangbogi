@@ -1266,29 +1266,30 @@ const AdminOrders = (() => {
     const statusQ = els.statusSelect?.value || '전체';
     const onlyMemo = Boolean(els.onlyMemoCheckbox?.checked);
 
-    const baseList = Array.isArray(sourceOrders) && sourceOrders.length > 0
-      ? sourceOrders
-      : (Array.isArray(window.cachedOrders) && window.cachedOrders.length > 0
-          ? window.cachedOrders
-          : (() => {
-              try {
-                const raw = JSON.parse(localStorage.getItem('gonggu_orders') || '[]');
-                return Array.isArray(raw) ? raw : [];
-              } catch (e) {
-                return [];
-              }
-            })());
+    let baseList = Array.isArray(sourceOrders) && sourceOrders.length > 0 ? sourceOrders : [];
+    if (baseList.length === 0 && Array.isArray(window.cachedOrders) && window.cachedOrders.length > 0) {
+      baseList = window.cachedOrders;
+    }
+    if (baseList.length === 0) {
+      try {
+        const localRaw = JSON.parse(localStorage.getItem('gonggu_orders') || '[]');
+        if (Array.isArray(localRaw) && localRaw.length > 0) {
+          baseList = localRaw;
+          sourceOrders = localRaw.slice();
+        }
+      } catch (e) {}
+    }
 
     return baseList.map((raw) => {
       const ord = enrichOrder(raw);
-      const fallbackYmd =
-        ord.pickupYmd ||
+      const ymd =
         toYmd(raw?.pickupDate) ||
         toYmd(raw?.dateId) ||
         toYmd(raw?.items?.[0]?.dateId) ||
+        ord.pickupYmd ||
         toYmd(raw?.createdAt) ||
         '';
-      return { ...ord, pickupYmd: fallbackYmd };
+      return { ...ord, pickupYmd: ymd };
     }).filter((ord) => {
       if (fromVal && ord.pickupYmd && ord.pickupYmd < fromVal) return false;
       if (toVal && ord.pickupYmd && ord.pickupYmd > toVal) return false;
