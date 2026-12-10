@@ -1266,7 +1266,30 @@ const AdminOrders = (() => {
     const statusQ = els.statusSelect?.value || '전체';
     const onlyMemo = Boolean(els.onlyMemoCheckbox?.checked);
 
-    return sourceOrders.map(enrichOrder).filter((ord) => {
+    const baseList = Array.isArray(sourceOrders) && sourceOrders.length > 0
+      ? sourceOrders
+      : (Array.isArray(window.cachedOrders) && window.cachedOrders.length > 0
+          ? window.cachedOrders
+          : (() => {
+              try {
+                const raw = JSON.parse(localStorage.getItem('gonggu_orders') || '[]');
+                return Array.isArray(raw) ? raw : [];
+              } catch (e) {
+                return [];
+              }
+            })());
+
+    return baseList.map((raw) => {
+      const ord = enrichOrder(raw);
+      const fallbackYmd =
+        ord.pickupYmd ||
+        toYmd(raw?.pickupDate) ||
+        toYmd(raw?.dateId) ||
+        toYmd(raw?.items?.[0]?.dateId) ||
+        toYmd(raw?.createdAt) ||
+        '';
+      return { ...ord, pickupYmd: fallbackYmd };
+    }).filter((ord) => {
       if (fromVal && ord.pickupYmd && ord.pickupYmd < fromVal) return false;
       if (toVal && ord.pickupYmd && ord.pickupYmd > toVal) return false;
 
@@ -2064,28 +2087,27 @@ const AdminOrders = (() => {
       refreshEls();
       if (els.dateCalendarPopover) els.dateCalendarPopover.style.display = 'none';
 
-      let nextOrders = Array.isArray(sourceOrders) ? sourceOrders.slice() : [];
-      if (nextOrders.length === 0 && Array.isArray(window.cachedOrders) && window.cachedOrders.length > 0) {
-        nextOrders = window.cachedOrders.slice();
-      }
-      if (nextOrders.length === 0 && typeof window.fetchOrdersFromSheet === 'function') {
-        try {
-          const fetched = await window.fetchOrdersFromSheet(false);
-          if (Array.isArray(fetched) && fetched.length > 0) {
-            nextOrders = fetched.slice();
-          }
-        } catch (e) {}
-      }
-      if (nextOrders.length === 0) {
-        try {
-          const localRaw = JSON.parse(localStorage.getItem('gonggu_orders') || '[]');
-          if (Array.isArray(localRaw) && localRaw.length > 0) {
-            nextOrders = localRaw.slice();
-          }
-        } catch (e) {}
+      if (!Array.isArray(sourceOrders) || sourceOrders.length === 0) {
+        if (Array.isArray(window.cachedOrders) && window.cachedOrders.length > 0) {
+          sourceOrders = window.cachedOrders.slice();
+        } else if (typeof window.fetchOrdersFromSheet === 'function') {
+          try {
+            const fetched = await window.fetchOrdersFromSheet(false);
+            if (Array.isArray(fetched) && fetched.length > 0) {
+              sourceOrders = fetched.slice();
+            }
+          } catch (e) {}
+        }
+        if (!Array.isArray(sourceOrders) || sourceOrders.length === 0) {
+          try {
+            const localRaw = JSON.parse(localStorage.getItem('gonggu_orders') || '[]');
+            if (Array.isArray(localRaw) && localRaw.length > 0) {
+              sourceOrders = localRaw.slice();
+            }
+          } catch (e) {}
+        }
       }
 
-      sourceOrders = nextOrders;
       render();
     });
     els.groupByCustomer?.addEventListener('change', render);
