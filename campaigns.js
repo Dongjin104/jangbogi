@@ -2482,13 +2482,18 @@
 
   window.CampaignsModule = {
     init,
+    openCreateForm,
     openCampaignById: (campId) => {
       if (!campId) return false;
       const found = campaigns.find((item) => String(item.id) === String(campId));
       if (!found) return false;
       openEditForm(found.id);
       return true;
-    }
+    },
+    openEditForm: typeof openEditForm === "function" ? openEditForm : undefined,
+    openReorderView: typeof openReorderView === "function" ? openReorderView : undefined,
+    showView: typeof showView === "function" ? showView : undefined,
+    renderCampaignList: typeof renderCampaignList === "function" ? renderCampaignList : undefined
   };
 
   init();
