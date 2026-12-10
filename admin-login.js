@@ -6,7 +6,6 @@ import {
 } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
 const ADMIN_SESSION_KEY = 'gonggu_admin_session_v1';
-const ADMIN_SAVED_CRED_KEY = 'gonggu_admin_saved_cred_v1';
 const ADMINS_COLLECTION = 'admins';
 
 async function sha256Hex(text) {
@@ -62,43 +61,6 @@ const AdminAuth = (() => {
     return cleanSess;
   }
 
-  function saveVerifiedCredential(adminObj) {
-    if (!adminObj || !adminObj.adminId || !adminObj.passwordHash || adminObj.status !== '승인') {
-      return;
-    }
-    try {
-      localStorage.setItem(
-        ADMIN_SAVED_CRED_KEY,
-        JSON.stringify({
-          adminId: String(adminObj.adminId || '').trim(),
-          passwordHash: String(adminObj.passwordHash || '').trim().toLowerCase(),
-          savedAt: new Date().toISOString()
-        })
-      );
-    } catch (e) {}
-  }
-
-  function getSavedCredential() {
-    try {
-      const raw = localStorage.getItem(ADMIN_SAVED_CRED_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      if (!parsed || !parsed.adminId || !parsed.passwordHash) return null;
-      return {
-        adminId: String(parsed.adminId).trim(),
-        passwordHash: String(parsed.passwordHash).trim().toLowerCase()
-      };
-    } catch (e) {
-      return null;
-    }
-  }
-
-  function clearSavedCredential() {
-    try {
-      localStorage.removeItem(ADMIN_SAVED_CRED_KEY);
-    } catch (e) {}
-  }
-
   function clearSession() {
     try {
       sessionStorage.removeItem(ADMIN_SESSION_KEY);
@@ -107,7 +69,6 @@ const AdminAuth = (() => {
 
   function logout() {
     clearSession();
-    clearSavedCredential();
   }
 
   function requireAdmin() {
@@ -158,14 +119,18 @@ const AdminAuth = (() => {
       throw new Error('아이디 또는 비밀번호를 확인해 주세요.');
     }
 
-    if (String(adminDoc.status || '').trim() !== '승인') {
-      throw new Error('승인된 관리자 계정만 로그인할 수 있습니다.');
-    }
-
     const pwHash = await sha256Hex(rawPw);
     const isValid = verifyPasswordMatch(adminDoc, rawPw, pwHash);
     if (!isValid) {
       throw new Error('아이디 또는 비밀번호를 확인해 주세요.');
+    }
+
+    const status = String(adminDoc.status || '').trim();
+    if (status === '거절') {
+      throw new Error('로그인 승인이 거절된 관리자 계정입니다.');
+    }
+    if (status !== '승인') {
+      throw new Error('승인된 관리자 계정만 로그인할 수 있습니다.');
     }
 
     const nowIso = new Date().toISOString();
@@ -179,65 +144,12 @@ const AdminAuth = (() => {
       adminId: adminDoc.adminId,
       name: adminDoc.name || adminDoc.adminId,
       phone: adminDoc.phone || '',
-      status: adminDoc.status,
+      status,
       lastLoginAt: nowIso,
-      passwordHash: String(adminDoc.passwordHash || pwHash).trim().toLowerCase(),
       token: createSessionToken(adminDoc.adminId)
     };
 
-    saveVerifiedCredential(normalizedAdmin);
     return setSession(normalizedAdmin);
-  }
-
-  let isAutoLoggingIn = false;
-  let autoLoginCompleted = false;
-
-  async function autoLoginFromSaved() {
-    if (isAutoLoggingIn || autoLoginCompleted) return null;
-
-    const saved = getSavedCredential();
-    if (!saved) return null;
-
-    isAutoLoggingIn = true;
-    try {
-      const adminDoc = await fetchAdminDoc(saved.adminId);
-      if (!adminDoc || String(adminDoc.status || '').trim() !== '승인') {
-        return null;
-      }
-
-      const storedHash = String(adminDoc.passwordHash || '').trim().toLowerCase();
-      const storedPlainHash = adminDoc.password ? await sha256Hex(adminDoc.password) : '';
-      const expectedHash = storedHash || storedPlainHash;
-
-      if (!expectedHash || expectedHash !== saved.passwordHash) {
-        return null;
-      }
-
-      const nowIso = new Date().toISOString();
-      try {
-        await updateDoc(doc(db, ADMINS_COLLECTION, saved.adminId), {
-          lastLoginAt: nowIso
-        });
-      } catch (e) {}
-
-      const normalizedAdmin = {
-        adminId: adminDoc.adminId,
-        name: adminDoc.name || adminDoc.adminId,
-        phone: adminDoc.phone || '',
-        status: adminDoc.status,
-        lastLoginAt: nowIso,
-        passwordHash: saved.passwordHash,
-        token: createSessionToken(adminDoc.adminId)
-      };
-
-      autoLoginCompleted = true;
-      saveVerifiedCredential(normalizedAdmin);
-      return setSession(normalizedAdmin);
-    } catch (err) {
-      return null;
-    } finally {
-      isAutoLoggingIn = false;
-    }
   }
 
   return {
@@ -246,8 +158,7 @@ const AdminAuth = (() => {
     clearSession,
     logout,
     requireAdmin,
-    loginWithCredentials,
-    autoLoginFromSaved
+    loginWithCredentials
   };
 })();
 
@@ -300,7 +211,7 @@ function hideLoginFeedback() {
   }
 }
 
-document.addEventListener('DOMContentLoaded', async () => {
+document.addEventListener('DOMContentLoaded', () => {
   const form = document.getElementById('adminLoginForm');
   const idInput = document.getElementById('adminEmail');
   const passwordInput = document.getElementById('adminPassword');
@@ -309,24 +220,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (idInput) {
     idInput.placeholder = '관리자 아이디';
     idInput.type = 'text';
-  }
-
-  // 저장된 값으로 자동 로그인 시도 (Firestore admins 문서의 비밀번호 해시 및 '승인' 상태 대조)
-  try {
-    if (submitBtn) submitBtn.disabled = true;
-    showLoginFeedback('저장된 관리자 정보를 확인하는 중입니다...', 'success');
-
-    const autoSess = await AdminAuth.autoLoginFromSaved();
-    if (autoSess) {
-      showLoginFeedback('승인된 관리자 계정으로 자동 입장합니다.', 'success');
-      location.replace('admin.html');
-      return;
-    }
-    hideLoginFeedback();
-  } catch (e) {
-    hideLoginFeedback();
-  } finally {
-    if (submitBtn) submitBtn.disabled = false;
   }
 
   form?.addEventListener('submit', async (e) => {

@@ -2591,105 +2591,102 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     return `${yyyy}/${mm}/${dd} ${hh}:${mi}:${ss}`;
   }
 
-  function pinTopbarAndBrand() {
-    const header = document.querySelector("header.admin-topbar") || document.querySelector("header");
-    if (header) {
-      header.style.setProperty("position", "sticky", "important");
-      header.style.setProperty("top", "0px", "important");
-      header.style.setProperty("z-index", "30", "important");
-      header.style.setProperty("display", "flex", "important");
-      header.style.setProperty("visibility", "visible", "important");
-      header.style.setProperty("opacity", "1", "important");
+  function cleanupStaticDashboardChrome() {
+  document.querySelectorAll('.d2-title, .d2-hero-title, .d-hero-title').forEach((el) => {
+    el.remove();
+  });
 
-      const titleCandidate = header.querySelector(
-        ".topbar-title, .brand-title, .header-title, h1, h2, a, span, strong"
-      );
-      if (titleCandidate && titleCandidate.textContent.trim() !== HEADER_TITLE) {
-        const hasOnlyTextOrSmallBadge =
-          titleCandidate.children.length === 0 ||
-          titleCandidate.textContent.includes("우리동네") ||
-          titleCandidate.textContent.includes("파트너");
-        if (hasOnlyTextOrSmallBadge) {
-          titleCandidate.textContent = HEADER_TITLE;
-        }
-      }
+  document.querySelectorAll('button').forEach((btn) => {
+    if ((btn.textContent || '').trim() === '도움말' && !btn.closest('#pe-template-studio')) {
+      btn.remove();
     }
+  });
+}
 
-    const page = document.getElementById("pe-template-studio");
-    if (page && header) {
-      const h = Math.max(52, Math.round(header.getBoundingClientRect().height || 56));
-      page.style.setProperty("top", `${h}px`, "important");
+function pinTopbarAndBrand() {
+  const header = document.querySelector('header.admin-topbar') || document.querySelector('header');
+  if (!header) return;
+
+  const titleCandidate = header.querySelector(
+    '.topbar-title, .brand-title, .header-title, h1, h2, a, span, strong'
+  );
+  if (titleCandidate && titleCandidate.textContent.trim() !== HEADER_TITLE) {
+    const hasOnlyTextOrSmallBadge =
+      titleCandidate.children.length === 0 ||
+      titleCandidate.textContent.includes('우리동네') ||
+      titleCandidate.textContent.includes('파트너');
+    if (hasOnlyTextOrSmallBadge && titleCandidate.textContent !== HEADER_TITLE) {
+      titleCandidate.textContent = HEADER_TITLE;
     }
   }
 
-  function updateDashboardLiveClock() {
-    const textNow = formatLiveDateTime(new Date());
+  const page = document.getElementById('pe-template-studio');
+  if (page) {
+    const h = Math.max(52, Math.round(header.getBoundingClientRect().height || 56));
+    const nextTop = `${h}px`;
+    if (page.style.top !== nextTop) {
+      page.style.top = nextTop;
+    }
+  }
+}
 
-    document.querySelectorAll(".d2-title, .d2-hero-title, .d-hero-title").forEach((el) => {
-      el.remove();
-    });
+function updateDashboardLiveClock() {
+  const textNow = formatLiveDateTime(new Date());
 
-    document.querySelectorAll("button").forEach((btn) => {
-      if ((btn.textContent || "").trim() === "도움말" && !btn.closest("#pe-template-studio")) {
-        btn.remove();
-      }
-    });
+  const dateChip =
+    document.getElementById('pe-live-clock-badge') ||
+    document.querySelector('.d2-date-chip, .d2-live-chip, .d-live-chip');
 
-    const dateChip =
-      document.getElementById("pe-live-clock-badge") ||
-      document.querySelector(".d2-date-chip, .d2-live-chip, .d-live-chip");
-
-    if (dateChip) {
-      dateChip.id = "pe-live-clock-badge";
+  if (dateChip) {
+    if (!dateChip.id) dateChip.id = 'pe-live-clock-badge';
+    if (dateChip.textContent !== textNow) {
       dateChip.textContent = textNow;
-      dateChip.style.setProperty("font-size", "13.5px", "important");
-      dateChip.style.setProperty("font-weight", "700", "important");
-      dateChip.style.setProperty("line-height", "1.25", "important");
-    }
-
-    const badgeEl = document.getElementById("pe-net-status-badge");
-    const dotEl = document.getElementById("pe-net-status-dot");
-    const txtEl = document.getElementById("pe-net-status-text");
-
-    if (badgeEl && dotEl && txtEl) {
-      const isOnline = typeof navigator === "undefined" ? true : navigator.onLine !== false;
-      const conn = navigator?.connection || navigator?.mozConnection || navigator?.webkitConnection;
-      const isSlow = isOnline && conn && (conn.rtt >= 800 || conn.downlink < 0.5);
-
-      if (!isOnline) {
-        txtEl.textContent = "연결 끊김";
-        dotEl.style.background = "#f87171";
-        dotEl.style.boxShadow = "0 0 6px rgba(248,113,113,0.8)";
-        badgeEl.style.background = "rgba(248,113,113,0.16)";
-        badgeEl.style.borderColor = "rgba(248,113,113,0.42)";
-        badgeEl.style.color = "#fecaca";
-      } else if (isSlow) {
-        txtEl.textContent = "불안정";
-        dotEl.style.background = "#fbbf24";
-        dotEl.style.boxShadow = "0 0 6px rgba(251,191,36,0.8)";
-        badgeEl.style.background = "rgba(251,191,36,0.16)";
-        badgeEl.style.borderColor = "rgba(251,191,36,0.42)";
-        badgeEl.style.color = "#fde68a";
-      } else {
-        txtEl.textContent = "원활";
-        dotEl.style.background = "#6ee7b7";
-        dotEl.style.boxShadow = "0 0 6px rgba(110,231,183,0.75)";
-        badgeEl.style.background = "rgba(110,231,183,0.14)";
-        badgeEl.style.borderColor = "rgba(110,231,183,0.35)";
-        badgeEl.style.color = "#a7f3d0";
-      }
     }
   }
 
-  function startClockLoop() {
-    pinTopbarAndBrand();
+  const badgeEl = document.getElementById('pe-net-status-badge');
+  const dotEl = document.getElementById('pe-net-status-dot');
+  const txtEl = document.getElementById('pe-net-status-text');
+
+  if (badgeEl && dotEl && txtEl) {
+    const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+    const conn = navigator?.connection || navigator?.mozConnection || navigator?.webkitConnection;
+    const isSlow = isOnline && conn && (conn.rtt >= 800 || conn.downlink < 0.5);
+
+    if (!isOnline) {
+      if (txtEl.textContent !== '연결 끊김') txtEl.textContent = '연결 끊김';
+      dotEl.style.background = '#f87171';
+      dotEl.style.boxShadow = '0 0 6px rgba(248,113,113,0.8)';
+      badgeEl.style.background = 'rgba(248,113,113,0.16)';
+      badgeEl.style.borderColor = 'rgba(248,113,113,0.42)';
+      badgeEl.style.color = '#fecaca';
+    } else if (isSlow) {
+      if (txtEl.textContent !== '불안정') txtEl.textContent = '불안정';
+      dotEl.style.background = '#fbbf24';
+      dotEl.style.boxShadow = '0 0 6px rgba(251,191,36,0.8)';
+      badgeEl.style.background = 'rgba(251,191,36,0.16)';
+      badgeEl.style.borderColor = 'rgba(251,191,36,0.42)';
+      badgeEl.style.color = '#fde68a';
+    } else {
+      if (txtEl.textContent !== '원활') txtEl.textContent = '원활';
+      dotEl.style.background = '#6ee7b7';
+      dotEl.style.boxShadow = '0 0 6px rgba(110,231,183,0.75)';
+      badgeEl.style.background = 'rgba(110,231,183,0.14)';
+      badgeEl.style.borderColor = 'rgba(110,231,183,0.35)';
+      badgeEl.style.color = '#a7f3d0';
+    }
+  }
+}
+
+function startClockLoop() {
+  cleanupStaticDashboardChrome();
+  pinTopbarAndBrand();
+  updateDashboardLiveClock();
+  if (clockTimer) clearInterval(clockTimer);
+  clockTimer = setInterval(() => {
     updateDashboardLiveClock();
-    if (clockTimer) clearInterval(clockTimer);
-    clockTimer = setInterval(() => {
-      pinTopbarAndBrand();
-      updateDashboardLiveClock();
-    }, 1000);
-  }
+  }, 1000);
+}
 
   function readCustomPromos() {
     if (Array.isArray(memoryPromos)) return memoryPromos.slice(0, MAX_CUSTOM);
