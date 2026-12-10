@@ -182,9 +182,12 @@ function normalizeFirestoreOrder(raw) {
   const o = raw || {};
   const orderId = String(o.orderId || o.id || '').trim();
   const items = Array.isArray(o.items) ? o.items : [];
+  const firstItem = items[0] || {};
+  const pickupDate = o.pickupDate || o.dateId || firstItem.dateId || '';
   return {
     ...o,
     orderId,
+    pickupDate,
     createdAt: o.createdAt || '',
     customerName: o.customerName || '',
     customerPhone: o.customerPhone || '',
@@ -192,15 +195,22 @@ function normalizeFirestoreOrder(raw) {
     totalPrice: Number(o.totalPrice || 0),
     memo: o.memo || '',
     items,
-    itemsSummary: o.itemsSummary || formatOrderSummary(items)
+    itemsSummary: o.itemsSummary || (typeof formatOrderSummary === 'function' ? formatOrderSummary(items) : '')
   };
 }
 
 // Firestore에서 주문 목록 조회 (실패 시 로컬 캐시 폴백)
+// Firestore에서 주문 목록 조회 (실패 또는 빈 결과 시 로컬 캐시 폴백)
 async function fetchOrdersFromSheet(showToastOnError = false) {
+  const localFallback = () => {
+    const rawLocal = typeof getLocalOrders === 'function' ? getLocalOrders() : [];
+    return (Array.isArray(rawLocal) ? rawLocal : []).map(normalizeFirestoreOrder);
+  };
+
   const syncViews = (orders) => {
     const safeOrders = Array.isArray(orders) ? orders : [];
-    if (currentActiveAdminView !== 'campaigns') {
+    window.cachedOrders = safeOrders;
+    if (typeof currentActiveAdminView === 'undefined' || currentActiveAdminView !== 'campaigns') {
       if (typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.setOrders === 'function') {
         AdminDashboard.setOrders(safeOrders);
       }
@@ -211,18 +221,26 @@ async function fetchOrdersFromSheet(showToastOnError = false) {
   };
 
   try {
-    const rawOrders = await fetchAllOrders();
-    const list = (Array.isArray(rawOrders) ? rawOrders : []).map(normalizeFirestoreOrder);
+    const rawOrders = typeof fetchAllOrders === 'function' ? await fetchAllOrders() : [];
+    let list = (Array.isArray(rawOrders) ? rawOrders : []).map(normalizeFirestoreOrder);
+    if (list.length === 0) {
+      const localList = localFallback();
+      if (localList.length > 0) {
+        list = localList;
+      }
+    }
     cachedOrders = list;
-    saveLocalOrders(cachedOrders);
+    if (list.length > 0 && typeof saveLocalOrders === 'function') {
+      saveLocalOrders(cachedOrders);
+    }
     syncViews(cachedOrders);
     return cachedOrders;
   } catch (err) {
     console.warn('[fetchOrdersFromSheet] Firestore 조회 실패, 로컬 캐시 사용:', err);
-    cachedOrders = getLocalOrders().map(normalizeFirestoreOrder);
+    cachedOrders = localFallback();
     syncViews(cachedOrders);
-    if (showToastOnError && window.UI) {
-      UI.toast('Firestore 주문 조회에 실패해 로컬 주문을 표시합니다.', 'error');
+    if (showToastOnError && typeof window.UI !== 'undefined' && typeof window.UI.toast === 'function') {
+      window.UI.toast('Firestore 주문 조회에 실패해 로컬 주문을 표시합니다.', 'error');
     }
     return cachedOrders;
   }
@@ -683,14 +701,14 @@ function renderOrdersIntoView() {
           if (typeof AdminOrders.setOrders === 'function') {
             AdminOrders.setOrders(cachedOrders);
           }
-          if (typeof UI !== 'undefined' && UI.toast) {
-            UI.toast('Firestore에 반영되었습니다.', 'success');
+          if (typeof window.UI !== 'undefined' && typeof window.UI.toast === 'function') {
+            window.UI.toast('Firestore에 반영되었습니다.', 'success');
           }
           return saved;
         } catch (err) {
           console.error('[AdminOrders.onPersist] Firestore 저장 실패:', err);
-          if (typeof UI !== 'undefined' && UI.toast) {
-            UI.toast(err?.message || 'Firestore 저장에 실패했습니다.', 'error');
+          if (typeof window.UI !== 'undefined' && typeof window.UI.toast === 'function') {
+            window.UI.toast(err?.message || 'Firestore 저장에 실패했습니다.', 'error');
           }
         }
       }
@@ -698,10 +716,16 @@ function renderOrdersIntoView() {
     AdminOrders._initialized = true;
   }
 
+  const localOrders = typeof getLocalOrders === 'function' ? getLocalOrders().map(normalizeFirestoreOrder) : [];
   const baseOrders =
     Array.isArray(cachedOrders) && cachedOrders.length > 0
       ? cachedOrders
-      : (typeof getLocalOrders === 'function' ? getLocalOrders() : []);
+      : localOrders;
+
+  if (baseOrders.length > 0) {
+    cachedOrders = baseOrders;
+    window.cachedOrders = baseOrders;
+  }
 
   if (typeof AdminOrders.setOrders === 'function') {
     AdminOrders.setOrders(baseOrders);
