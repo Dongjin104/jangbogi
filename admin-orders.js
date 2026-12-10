@@ -1267,9 +1267,6 @@ const AdminOrders = (() => {
     const onlyMemo = Boolean(els.onlyMemoCheckbox?.checked);
 
     let baseList = Array.isArray(sourceOrders) && sourceOrders.length > 0 ? sourceOrders : [];
-    if (baseList.length === 0 && Array.isArray(window.cachedOrders) && window.cachedOrders.length > 0) {
-      baseList = window.cachedOrders;
-    }
     if (baseList.length === 0) {
       try {
         const localRaw = JSON.parse(localStorage.getItem('gonggu_orders') || '[]');
@@ -2084,31 +2081,17 @@ const AdminOrders = (() => {
       render();
     });
 
-    els.btnSearch?.addEventListener('click', async () => {
+    els.btnSearch?.addEventListener('click', () => {
       refreshEls();
       if (els.dateCalendarPopover) els.dateCalendarPopover.style.display = 'none';
-
       if (!Array.isArray(sourceOrders) || sourceOrders.length === 0) {
-        if (Array.isArray(window.cachedOrders) && window.cachedOrders.length > 0) {
-          sourceOrders = window.cachedOrders.slice();
-        } else if (typeof window.fetchOrdersFromSheet === 'function') {
-          try {
-            const fetched = await window.fetchOrdersFromSheet(false);
-            if (Array.isArray(fetched) && fetched.length > 0) {
-              sourceOrders = fetched.slice();
-            }
-          } catch (e) {}
-        }
-        if (!Array.isArray(sourceOrders) || sourceOrders.length === 0) {
-          try {
-            const localRaw = JSON.parse(localStorage.getItem('gonggu_orders') || '[]');
-            if (Array.isArray(localRaw) && localRaw.length > 0) {
-              sourceOrders = localRaw.slice();
-            }
-          } catch (e) {}
-        }
+        try {
+          const localRaw = JSON.parse(localStorage.getItem('gonggu_orders') || '[]');
+          if (Array.isArray(localRaw) && localRaw.length > 0) {
+            sourceOrders = localRaw.slice();
+          }
+        } catch (e) {}
       }
-
       render();
     });
     els.groupByCustomer?.addEventListener('change', render);
