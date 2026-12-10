@@ -325,6 +325,45 @@ async function switchMenu(menuKey) {
       promoSection.style.setProperty('visibility', showPromo ? 'visible' : 'hidden', 'important');
     }
 
+    const campSection = document.getElementById('view-campaigns');
+    const campModule = document.getElementById('campaigns-module');
+    const campSubViews = [
+      'camp-list-view',
+      'camp-reorder-view',
+      'camp-form-view',
+      'camp-stock-view',
+      'camp-prod-register-view'
+    ];
+    if (targetKey !== 'campaigns') {
+      if (campSection) {
+        campSection.classList.remove('dash-active');
+        campSection.classList.add('hidden');
+        campSection.style.setProperty('display', 'none', 'important');
+      }
+      if (campModule) {
+        campModule.style.setProperty('display', 'none', 'important');
+      }
+      campSubViews.forEach((id) => {
+        const subEl = document.getElementById(id);
+        if (subEl) {
+          subEl.classList.add('hidden');
+          subEl.style.setProperty('display', 'none', 'important');
+        }
+      });
+    } else {
+      if (campSection) {
+        campSection.classList.remove('hidden');
+        campSection.style.setProperty('display', 'block', 'important');
+        campSection.style.setProperty('visibility', 'visible', 'important');
+        campSection.style.setProperty('opacity', '1', 'important');
+      }
+      if (campModule) {
+        campModule.style.setProperty('display', 'block', 'important');
+        campModule.style.setProperty('visibility', 'visible', 'important');
+        campModule.style.setProperty('opacity', '1', 'important');
+      }
+    }
+
     Object.entries(dom.views || {}).forEach(([key, el]) => {
       if (!el) return;
       const normKey = key === 'realtime' ? 'live-orders' : key;
