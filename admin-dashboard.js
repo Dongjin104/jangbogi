@@ -3190,7 +3190,10 @@ window.AdminDashboard = (() => {
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
           const target = btn.dataset.dashNav;
-          if (target && typeof switchMenu === 'function') switchMenu(target);
+          const navFn = typeof window.switchMenu === 'function'
+            ? window.switchMenu
+            : (typeof switchMenu === 'function' ? switchMenu : null);
+          if (target && navFn) navFn(target);
         });
       });
 

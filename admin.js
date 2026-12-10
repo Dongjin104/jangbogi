@@ -389,6 +389,8 @@ async function switchMenu(menuKey) {
   }
 }
 
+window.switchMenu = switchMenu;
+
 async function loadCampaignsView() {
   const host = dom.views?.campaigns || document.getElementById('view-campaigns');
   if (!host) return;
