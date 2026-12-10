@@ -2064,28 +2064,28 @@ const AdminOrders = (() => {
       refreshEls();
       if (els.dateCalendarPopover) els.dateCalendarPopover.style.display = 'none';
 
-      if (!Array.isArray(sourceOrders) || sourceOrders.length === 0) {
-        if (Array.isArray(window.cachedOrders) && window.cachedOrders.length > 0) {
-          sourceOrders = window.cachedOrders.slice();
-        } else if (typeof window.fetchOrdersFromSheet === 'function') {
-          try {
-            const fetched = await window.fetchOrdersFromSheet(false);
-            if (Array.isArray(fetched) && fetched.length > 0) {
-              sourceOrders = fetched.slice();
-            }
-          } catch (e) {}
-        }
-
-        if (!Array.isArray(sourceOrders) || sourceOrders.length === 0) {
-          try {
-            const localRaw = JSON.parse(localStorage.getItem('gonggu_orders') || '[]');
-            if (Array.isArray(localRaw) && localRaw.length > 0) {
-              sourceOrders = localRaw.slice();
-            }
-          } catch (e) {}
-        }
+      let nextOrders = Array.isArray(sourceOrders) ? sourceOrders.slice() : [];
+      if (nextOrders.length === 0 && Array.isArray(window.cachedOrders) && window.cachedOrders.length > 0) {
+        nextOrders = window.cachedOrders.slice();
+      }
+      if (nextOrders.length === 0 && typeof window.fetchOrdersFromSheet === 'function') {
+        try {
+          const fetched = await window.fetchOrdersFromSheet(false);
+          if (Array.isArray(fetched) && fetched.length > 0) {
+            nextOrders = fetched.slice();
+          }
+        } catch (e) {}
+      }
+      if (nextOrders.length === 0) {
+        try {
+          const localRaw = JSON.parse(localStorage.getItem('gonggu_orders') || '[]');
+          if (Array.isArray(localRaw) && localRaw.length > 0) {
+            nextOrders = localRaw.slice();
+          }
+        } catch (e) {}
       }
 
+      sourceOrders = nextOrders;
       render();
     });
     els.groupByCustomer?.addEventListener('change', render);
@@ -2243,8 +2243,8 @@ const AdminOrders = (() => {
   function setOrders(orders) {
     const nextList = Array.isArray(orders) ? orders : [];
     if (nextList.length > 0) {
-      sourceOrders = nextList;
-    } else if (!Array.isArray(sourceOrders) || sourceOrders.length === 0) {
+      sourceOrders = nextList.slice();
+    } else {
       try {
         const localRaw = JSON.parse(localStorage.getItem('gonggu_orders') || '[]');
         sourceOrders = Array.isArray(localRaw) ? localRaw : [];
