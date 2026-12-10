@@ -664,6 +664,55 @@ function renderOrdersIntoView() {
   }
 }
 
+function enforceAdminViewVisibility(targetView = 'orders') {
+  const studioPage = document.getElementById('pe-template-studio');
+  if (studioPage) {
+    studioPage.style.display = 'none';
+  }
+
+  const candidateSelectors = [
+    '#ordersView',
+    '#orders-view',
+    '#ordersScreen',
+    '#orders-screen',
+    '#pe-orders-view',
+    '[data-view="orders"]',
+    '[data-admin-view="orders"]',
+    '.orders-view',
+    '.admin-orders-view'
+  ];
+
+  let matchedAny = false;
+  candidateSelectors.forEach((selector) => {
+    document.querySelectorAll(selector).forEach((el) => {
+      matchedAny = true;
+      el.style.display = '';
+      el.hidden = false;
+      el.classList.remove('hidden', 'd-none', 'is-hidden');
+      el.classList.add('active');
+    });
+  });
+
+  if (!matchedAny) {
+    document.querySelectorAll('[data-view], [data-admin-view]').forEach((el) => {
+      const v = el.dataset.view || el.getAttribute('data-admin-view') || '';
+      if (v === targetView) {
+        el.style.display = '';
+        el.hidden = false;
+        el.classList.remove('hidden', 'd-none', 'is-hidden');
+        el.classList.add('active');
+      }
+    });
+  }
+
+  const header = document.querySelector('header.admin-topbar') || document.querySelector('header');
+  if (header) {
+    header.style.display = '';
+  }
+}
+
+window.enforceAdminViewVisibility = enforceAdminViewVisibility;
+
 function enforceLiveOrdersView() {
   const studioPage = document.getElementById('pe-template-studio');
   if (studioPage) {
