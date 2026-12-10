@@ -435,15 +435,15 @@ async function loadCampaignsView() {
       window.__campaignsHtmlLoaded = true;
     }
 
-    if (currentActiveAdminView === 'campaigns') {
+    if (typeof currentActiveAdminView === 'undefined' || currentActiveAdminView === 'campaigns') {
       hideNonCampaignViews();
     }
 
     if (window.CampaignsModule && typeof window.CampaignsModule.init === 'function') {
-      window.CampaignsModule.init();
+      await window.CampaignsModule.init();
     }
   } catch (_) {
-    if (currentActiveAdminView === 'campaigns') {
+    if (typeof currentActiveAdminView === 'undefined' || currentActiveAdminView === 'campaigns') {
       hideNonCampaignViews();
     }
   }
