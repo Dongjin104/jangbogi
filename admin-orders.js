@@ -2264,10 +2264,9 @@ const AdminOrders = (() => {
   }
 
   function setOrders(orders) {
-    const nextList = Array.isArray(orders) ? orders : [];
-    if (nextList.length > 0) {
-      sourceOrders = nextList.slice();
-    } else {
+    if (Array.isArray(orders) && orders.length > 0) {
+      sourceOrders = orders.slice();
+    } else if (!Array.isArray(sourceOrders) || sourceOrders.length === 0) {
       try {
         const localRaw = JSON.parse(localStorage.getItem('gonggu_orders') || '[]');
         sourceOrders = Array.isArray(localRaw) ? localRaw : [];
