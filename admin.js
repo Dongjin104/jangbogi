@@ -664,7 +664,7 @@ function renderOrdersIntoView() {
   }
 }
 
-function enforceLiveOrdersView(targetView = 'live-orders') {
+function enforceLiveOrdersView() {
   const studioPage = document.getElementById('pe-template-studio');
   if (studioPage) {
     studioPage.style.display = 'none';
@@ -674,6 +674,8 @@ function enforceLiveOrdersView(targetView = 'live-orders') {
     '#liveOrdersView',
     '#live-orders-view',
     '#liveOrdersScreen',
+    '#live-orders-screen',
+    '#pe-live-orders-view',
     '[data-view="live-orders"]',
     '[data-view="liveOrders"]',
     '[data-admin-view="live-orders"]',
@@ -696,7 +698,7 @@ function enforceLiveOrdersView(targetView = 'live-orders') {
   if (!matchedAny) {
     document.querySelectorAll('[data-view], [data-admin-view]').forEach((el) => {
       const v = el.dataset.view || el.getAttribute('data-admin-view') || '';
-      if (v === targetView || v === 'liveOrders' || v === 'live-orders') {
+      if (v === 'live-orders' || v === 'liveOrders') {
         el.style.display = '';
         el.hidden = false;
         el.classList.remove('hidden', 'd-none', 'is-hidden');
