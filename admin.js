@@ -390,62 +390,62 @@ async function switchMenu(menuKey) {
 }
 
 async function loadCampaignsView() {
-    const host = dom.views?.campaigns || document.getElementById('view-campaigns');
-    if (!host) return;
+  const host = dom.views?.campaigns || document.getElementById('view-campaigns');
+  if (!host) return;
 
-    const hideNonCampaignViews = () => {
-      ['view-dashboard', 'view-live-orders', 'view-realtime', 'view-orders', 'view-products', 'view-category', 'view-promo'].forEach((id) => {
-        const otherEl = document.getElementById(id);
-        if (!otherEl || otherEl === host) return;
-        otherEl.classList.remove('dash-active');
-        otherEl.classList.add('hidden');
-        otherEl.style.setProperty('display', 'none', 'important');
-      });
-      host.classList.remove('hidden');
-      host.style.setProperty('display', 'block', 'important');
-      host.style.setProperty('visibility', 'visible', 'important');
-      host.style.setProperty('opacity', '1', 'important');
-    };
+  const hideNonCampaignViews = () => {
+    ['view-dashboard', 'view-live-orders', 'view-realtime', 'view-orders', 'view-products', 'view-category', 'view-promo'].forEach((id) => {
+      const otherEl = document.getElementById(id);
+      if (!otherEl || otherEl === host) return;
+      otherEl.classList.remove('dash-active');
+      otherEl.classList.add('hidden');
+      otherEl.style.setProperty('display', 'none', 'important');
+    });
+    host.classList.remove('hidden');
+    host.style.setProperty('display', 'block', 'important');
+    host.style.setProperty('visibility', 'visible', 'important');
+    host.style.setProperty('opacity', '1', 'important');
+  };
 
-    try {
-      if (!window.__campaignsHtmlLoaded) {
-        const res = await fetch('campaigns.html', { cache: 'no-store' });
-        if (!res.ok) {
-          hideNonCampaignViews();
-          return;
-        }
-        const htmlText = await res.text();
-        const parser = new DOMParser();
-        const doc = parser.parseFromString(htmlText, 'text/html');
-
-        if (!document.querySelector('link[href="campaigns.css"]')) {
-          const link = document.createElement('link');
-          link.rel = 'stylesheet';
-          link.href = 'campaigns.css';
-          document.head.appendChild(link);
-        }
-
-        const modEl = doc.getElementById('campaigns-module');
-        host.innerHTML = '';
-        if (modEl) {
-          host.appendChild(document.importNode(modEl, true));
-        }
-        window.__campaignsHtmlLoaded = true;
-      }
-
-      if (currentActiveAdminView === 'campaigns') {
+  try {
+    if (!window.__campaignsHtmlLoaded) {
+      const res = await fetch('campaigns.html', { cache: 'no-store' });
+      if (!res.ok) {
         hideNonCampaignViews();
+        return;
+      }
+      const htmlText = await res.text();
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(htmlText, 'text/html');
+
+      if (!document.querySelector('link[href="campaigns.css"]')) {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = 'campaigns.css';
+        document.head.appendChild(link);
       }
 
-      if (window.CampaignsModule && typeof window.CampaignsModule.init === 'function') {
-        window.CampaignsModule.init();
+      const modEl = doc.getElementById('campaigns-module');
+      host.innerHTML = '';
+      if (modEl) {
+        host.appendChild(document.importNode(modEl, true));
       }
-    } catch (_) {
-      if (currentActiveAdminView === 'campaigns') {
-        hideNonCampaignViews();
-      }
+      window.__campaignsHtmlLoaded = true;
+    }
+
+    if (currentActiveAdminView === 'campaigns') {
+      hideNonCampaignViews();
+    }
+
+    if (window.CampaignsModule && typeof window.CampaignsModule.init === 'function') {
+      window.CampaignsModule.init();
+    }
+  } catch (_) {
+    if (currentActiveAdminView === 'campaigns') {
+      hideNonCampaignViews();
     }
   }
+}
 
 function renderRealtimeOrders() {
   if (!dom.realtimeOrderList) return;
@@ -663,6 +663,29 @@ function renderOrdersIntoView() {
     AdminOrders.render();
   }
 }
+
+function enforceAdminViewVisibility(viewName = 'orders') {
+  const page = document.getElementById('pe-template-studio');
+  if (page) {
+    page.style.display = 'none';
+  }
+
+  document.querySelectorAll('[data-admin-view], .admin-view, .view-section').forEach((el) => {
+    const target = el.getAttribute('data-admin-view') || el.dataset?.view || '';
+    if (!target) return;
+    const isMatch = target === viewName;
+    el.style.display = isMatch ? '' : 'none';
+    el.classList.toggle('active', isMatch);
+    el.classList.toggle('hidden', !isMatch);
+  });
+
+  const header = document.querySelector('header.admin-topbar') || document.querySelector('header');
+  if (header) {
+    header.style.display = '';
+  }
+}
+
+window.enforceAdminViewVisibility = enforceAdminViewVisibility;
 
 function openOrdersScreen() {
   saveActiveAdminView('orders');
@@ -2592,101 +2615,101 @@ window.addEventListener('pageshow', restoreAdminTopbar);
   }
 
   function cleanupStaticDashboardChrome() {
-  document.querySelectorAll('.d2-title, .d2-hero-title, .d-hero-title').forEach((el) => {
-    el.remove();
-  });
+    document.querySelectorAll('.d2-title, .d2-hero-title, .d-hero-title').forEach((el) => {
+      el.remove();
+    });
 
-  document.querySelectorAll('button').forEach((btn) => {
-    if ((btn.textContent || '').trim() === '도움말' && !btn.closest('#pe-template-studio')) {
-      btn.remove();
+    document.querySelectorAll('button').forEach((btn) => {
+      if ((btn.textContent || '').trim() === '도움말' && !btn.closest('#pe-template-studio')) {
+        btn.remove();
+      }
+    });
+  }
+
+  function pinTopbarAndBrand() {
+    const header = document.querySelector('header.admin-topbar') || document.querySelector('header');
+    if (!header) return;
+
+    const titleCandidate = header.querySelector(
+      '.topbar-title, .brand-title, .header-title, h1, h2, a, span, strong'
+    );
+    if (titleCandidate && titleCandidate.textContent.trim() !== HEADER_TITLE) {
+      const hasOnlyTextOrSmallBadge =
+        titleCandidate.children.length === 0 ||
+        titleCandidate.textContent.includes('우리동네') ||
+        titleCandidate.textContent.includes('파트너');
+      if (hasOnlyTextOrSmallBadge && titleCandidate.textContent !== HEADER_TITLE) {
+        titleCandidate.textContent = HEADER_TITLE;
+      }
     }
-  });
-}
 
-function pinTopbarAndBrand() {
-  const header = document.querySelector('header.admin-topbar') || document.querySelector('header');
-  if (!header) return;
-
-  const titleCandidate = header.querySelector(
-    '.topbar-title, .brand-title, .header-title, h1, h2, a, span, strong'
-  );
-  if (titleCandidate && titleCandidate.textContent.trim() !== HEADER_TITLE) {
-    const hasOnlyTextOrSmallBadge =
-      titleCandidate.children.length === 0 ||
-      titleCandidate.textContent.includes('우리동네') ||
-      titleCandidate.textContent.includes('파트너');
-    if (hasOnlyTextOrSmallBadge && titleCandidate.textContent !== HEADER_TITLE) {
-      titleCandidate.textContent = HEADER_TITLE;
+    const page = document.getElementById('pe-template-studio');
+    if (page) {
+      const h = Math.max(52, Math.round(header.getBoundingClientRect().height || 56));
+      const nextTop = `${h}px`;
+      if (page.style.top !== nextTop) {
+        page.style.top = nextTop;
+      }
     }
   }
 
-  const page = document.getElementById('pe-template-studio');
-  if (page) {
-    const h = Math.max(52, Math.round(header.getBoundingClientRect().height || 56));
-    const nextTop = `${h}px`;
-    if (page.style.top !== nextTop) {
-      page.style.top = nextTop;
+  function updateDashboardLiveClock() {
+    const textNow = formatLiveDateTime(new Date());
+
+    const dateChip =
+      document.getElementById('pe-live-clock-badge') ||
+      document.querySelector('.d2-date-chip, .d2-live-chip, .d-live-chip');
+
+    if (dateChip) {
+      if (!dateChip.id) dateChip.id = 'pe-live-clock-badge';
+      if (dateChip.textContent !== textNow) {
+        dateChip.textContent = textNow;
+      }
+    }
+
+    const badgeEl = document.getElementById('pe-net-status-badge');
+    const dotEl = document.getElementById('pe-net-status-dot');
+    const txtEl = document.getElementById('pe-net-status-text');
+
+    if (badgeEl && dotEl && txtEl) {
+      const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+      const conn = navigator?.connection || navigator?.mozConnection || navigator?.webkitConnection;
+      const isSlow = isOnline && conn && (conn.rtt >= 800 || conn.downlink < 0.5);
+
+      if (!isOnline) {
+        if (txtEl.textContent !== '연결 끊김') txtEl.textContent = '연결 끊김';
+        dotEl.style.background = '#f87171';
+        dotEl.style.boxShadow = '0 0 6px rgba(248,113,113,0.8)';
+        badgeEl.style.background = 'rgba(248,113,113,0.16)';
+        badgeEl.style.borderColor = 'rgba(248,113,113,0.42)';
+        badgeEl.style.color = '#fecaca';
+      } else if (isSlow) {
+        if (txtEl.textContent !== '불안정') txtEl.textContent = '불안정';
+        dotEl.style.background = '#fbbf24';
+        dotEl.style.boxShadow = '0 0 6px rgba(251,191,36,0.8)';
+        badgeEl.style.background = 'rgba(251,191,36,0.16)';
+        badgeEl.style.borderColor = 'rgba(251,191,36,0.42)';
+        badgeEl.style.color = '#fde68a';
+      } else {
+        if (txtEl.textContent !== '원활') txtEl.textContent = '원활';
+        dotEl.style.background = '#6ee7b7';
+        dotEl.style.boxShadow = '0 0 6px rgba(110,231,183,0.75)';
+        badgeEl.style.background = 'rgba(110,231,183,0.14)';
+        badgeEl.style.borderColor = 'rgba(110,231,183,0.35)';
+        badgeEl.style.color = '#a7f3d0';
+      }
     }
   }
-}
 
-function updateDashboardLiveClock() {
-  const textNow = formatLiveDateTime(new Date());
-
-  const dateChip =
-    document.getElementById('pe-live-clock-badge') ||
-    document.querySelector('.d2-date-chip, .d2-live-chip, .d-live-chip');
-
-  if (dateChip) {
-    if (!dateChip.id) dateChip.id = 'pe-live-clock-badge';
-    if (dateChip.textContent !== textNow) {
-      dateChip.textContent = textNow;
-    }
-  }
-
-  const badgeEl = document.getElementById('pe-net-status-badge');
-  const dotEl = document.getElementById('pe-net-status-dot');
-  const txtEl = document.getElementById('pe-net-status-text');
-
-  if (badgeEl && dotEl && txtEl) {
-    const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
-    const conn = navigator?.connection || navigator?.mozConnection || navigator?.webkitConnection;
-    const isSlow = isOnline && conn && (conn.rtt >= 800 || conn.downlink < 0.5);
-
-    if (!isOnline) {
-      if (txtEl.textContent !== '연결 끊김') txtEl.textContent = '연결 끊김';
-      dotEl.style.background = '#f87171';
-      dotEl.style.boxShadow = '0 0 6px rgba(248,113,113,0.8)';
-      badgeEl.style.background = 'rgba(248,113,113,0.16)';
-      badgeEl.style.borderColor = 'rgba(248,113,113,0.42)';
-      badgeEl.style.color = '#fecaca';
-    } else if (isSlow) {
-      if (txtEl.textContent !== '불안정') txtEl.textContent = '불안정';
-      dotEl.style.background = '#fbbf24';
-      dotEl.style.boxShadow = '0 0 6px rgba(251,191,36,0.8)';
-      badgeEl.style.background = 'rgba(251,191,36,0.16)';
-      badgeEl.style.borderColor = 'rgba(251,191,36,0.42)';
-      badgeEl.style.color = '#fde68a';
-    } else {
-      if (txtEl.textContent !== '원활') txtEl.textContent = '원활';
-      dotEl.style.background = '#6ee7b7';
-      dotEl.style.boxShadow = '0 0 6px rgba(110,231,183,0.75)';
-      badgeEl.style.background = 'rgba(110,231,183,0.14)';
-      badgeEl.style.borderColor = 'rgba(110,231,183,0.35)';
-      badgeEl.style.color = '#a7f3d0';
-    }
-  }
-}
-
-function startClockLoop() {
-  cleanupStaticDashboardChrome();
-  pinTopbarAndBrand();
-  updateDashboardLiveClock();
-  if (clockTimer) clearInterval(clockTimer);
-  clockTimer = setInterval(() => {
+  function startClockLoop() {
+    cleanupStaticDashboardChrome();
+    pinTopbarAndBrand();
     updateDashboardLiveClock();
-  }, 1000);
-}
+    if (clockTimer) clearInterval(clockTimer);
+    clockTimer = setInterval(() => {
+      updateDashboardLiveClock();
+    }, 1000);
+  }
 
   function readCustomPromos() {
     if (Array.isArray(memoryPromos)) return memoryPromos.slice(0, MAX_CUSTOM);
