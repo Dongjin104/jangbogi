@@ -2511,9 +2511,15 @@ function applySettingsObject(s) {
     try { return sessionStorage.getItem("isAdminTestMode") === "true"; } catch (e) { return false; }
   })();
 
-  if (s.isBlocked && !isAdminTest && typeof enforceBlockedOverlay === "function") {
-    enforceBlockedOverlay(s.blockMessage || "현재 매장 사정으로 잠시 예약 점검 중입니다.");
+  if (s.isBlocked && !isAdminTest) {
+    if (typeof enforceBlockedOverlay === "function") {
+      enforceBlockedOverlay(s.blockMessage || "");
+    }
     return;
+  }
+
+  if (typeof clearBlockedOverlay === "function") {
+    clearBlockedOverlay();
   }
 
   if (document.getElementById("orderForm")?.style.display === "block" && !isOrderFormEditingActive()) {
