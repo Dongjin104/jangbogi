@@ -1380,6 +1380,7 @@
           shortName: shortName || name,
           price,
           image,
+          isSoldOut: soldOut,
           soldOut,
           isHot: hot,
           hot
@@ -1400,14 +1401,15 @@
         nextSauces.push({
           ...(sauceEditorList[i] || {}),
           name,
-          price: Math.max(0, Number(sPriceEl?.value || 0))
+          shortName: (sauceEditorList[i] && sauceEditorList[i].shortName) || name,
+          price: Math.max(0, Number(sPriceEl?.value || 0)),
+          isSoldOut: Boolean(sauceEditorList[i]?.isSoldOut)
         });
       }
 
       menuEditorList = nextMenus;
       sauceEditorList = nextSauces;
     }
-
     function bindMenuTabEvents() {
       $("addMenuRowBtn")?.addEventListener("click", () => {
         collectMenuAndSauceFromInputs();
@@ -1529,15 +1531,205 @@
       });
     }
 
+    const INITIAL_SEED_DATA = {
+      members: [
+        {
+          docId: "kakao_5198717427",
+          nickname: "동지니5333",
+          kakaoId: "kakao_5198717427",
+          kakaoNickname: "동지니5333",
+          phone4: "5333",
+          firstJoinedAt: "Mon Dec 07 2026 02:37:21 GMT+0900 (한국 표준시)",
+          lastReservationAt: "Mon Dec 07 2026 02:53:43 GMT+0900 (한국 표준시)",
+          customerKey: "kakao_5198717427"
+        },
+        {
+          docId: "test_user",
+          nickname: "단골고객",
+          kakaoId: "test_user",
+          kakaoNickname: "단골고객",
+          phone4: "",
+          firstJoinedAt: "Mon Dec 07 2026 09:30:29 GMT+0900 (한국 표준시)",
+          lastReservationAt: "",
+          customerKey: "test_user"
+        }
+      ],
+      access: [
+        {
+          docId: "kakao_5198717427",
+          nickname: "동지니5333",
+          kakaoId: "kakao_5198717427",
+          firstAccessDate: "2026-12-07",
+          lastOrderDate: "2026-12-07",
+          accessStatus: "시스템 허용",
+          lastSeenAt: "2026-12-07 02:53:44",
+          exceptionApproved: false,
+          ownerMemo: ""
+        }
+      ],
+      history: [
+        {
+          docId: "hist_20261129_155826",
+          status: "완료",
+          pickupTime: "16:30:00",
+          cookType: "비튀김",
+          menu: "세트3 1개",
+          sauce: "없음",
+          nickname: "동지니5333",
+          receivedAt: "2026-11-29 15:57:45",
+          totalPrice: 10900,
+          eventPrize: "당첨 (삼천원 할인쿠폰)",
+          kakaoId: "kakao_5198717427",
+          closedAt: "2026-11-29 15:58:26"
+        },
+        {
+          docId: "hist_20261129_160709",
+          status: "완료",
+          pickupTime: "16:30:00",
+          cookType: "비튀김",
+          menu: "세트3 1개",
+          sauce: "없음",
+          nickname: "동지니5333",
+          receivedAt: "2026-11-29 16:06:15",
+          totalPrice: 9900,
+          eventPrize: "당첨 (천원 할인쿠폰)",
+          kakaoId: "kakao_5198717427",
+          closedAt: "2026-11-29 16:07:09"
+        },
+        {
+          docId: "hist_20261202_001330",
+          status: "미확인",
+          pickupTime: "00:40:00",
+          cookType: "튀김",
+          menu: "세트3 1개",
+          sauce: "없음",
+          nickname: "동지니5333",
+          receivedAt: "2026-12-02 00:04:59",
+          totalPrice: 12900,
+          eventPrize: "",
+          kakaoId: "kakao_5198717427",
+          closedAt: "2026-12-02 00:13:30"
+        }
+      ],
+      regulars: [
+        {
+          docId: "kakao_5198717427",
+          customerKey: "동지니5333",
+          visitCount: 3,
+          totalSpent: 33700,
+          lastVisitDate: "2026-12-02 00:04:59",
+          avgOrderAmount: 11233,
+          grade: "🌱 새싹손님",
+          kakaoId: "kakao_5198717427",
+          totalCouponDiscount: 5000,
+          memo: "ㅎㅇㅀ"
+        }
+      ],
+      fortune: [
+        { message: "오늘 하루도 참 잘 해내고 계신, 당신의 걸음걸음마다 환한 빛이 비치기를 응원합니다. 🍀" },
+        { message: "거창하지 않아도 좋아요. 오늘 당신이 마주할 모든 순간이 은은한 미소로 기억되기를 바랍니다. 💛" },
+        { message: "언제나 묵묵히 최선을 다하는 당신의 노력이 내일 더 큰 보답과 웃음으로 돌아올 거예요. 파이팅! 🔥" },
+        { message: "오늘 문득 마주치는 작은 행운들이 당신의 지친 마음을 기분 좋은 설렘으로 물들여줄 거예요. 🌈" },
+        { message: "당신은 생각보다 훨씬 더 멋진 사람이고, 언제나 빛나는 존재라는 걸 잊지 마세요! 😊" },
+        { message: "오늘 하루, 당신의 마음밭에 행복이라는 씨앗이 쑥쑥 자라나 따뜻한 꽃을 피울 거예요. 🌸" }
+      ]
+    };
+
+    async function seedTabCollectionToFirestore(tabKey) {
+      const colName = TAB_COLS[tabKey];
+      const items = INITIAL_SEED_DATA[tabKey] || [];
+      if (!colName || items.length === 0) {
+        showToast("이관할 기본 데이터가 없습니다.");
+        return;
+      }
+
+      let count = 0;
+      for (const item of items) {
+        const { docId, ...rest } = item;
+        const payload = {
+          ...rest,
+          updatedAt: new Date().toISOString()
+        };
+        if (docId) {
+          await setDoc(doc(db, colName, String(docId)), payload, { merge: true });
+        } else {
+          await addDoc(collection(db, colName), {
+            ...payload,
+            createdAt: new Date().toISOString()
+          });
+        }
+        count++;
+      }
+
+      showToast(`${count}건 데이터가 Firestore(${colName})에 반영되었습니다!`);
+      await renderTab(tabKey);
+    }
+
+    async function renderRealtimeTab() {
+      const rows = await fetchCollectionRows(TAB_COLS.realtime);
+      const html = rows.length === 0
+        ? '<div class="empty-box">현재 접수된 실시간예약 건이 없습니다.</div>'
+        : rows.map((r) => {
+          const st = String(r.status || r.confirmStatus || "미확인");
+          const isConf = st === "확인" || st === "완료";
+          return `
+            <div class="sub-card">
+              <div class="sub-card-top">
+                <span class="sub-card-title">${escapeHtml(r.nickname || r.customerName || r._id)}</span>
+                <span class="badge-tag ${isConf ? "ok" : "warn"}">${escapeHtml(st)}</span>
+              </div>
+              <div style="font-size:13px; color:#334155;">
+                픽업: <b>${escapeHtml(r.pickupTime || "-")}</b> · 조리: <b>${escapeHtml(r.cookType || "-")}</b> · 금액: <b>${Number(r.totalPrice || 0).toLocaleString()}원</b>
+              </div>
+              <div style="font-size:12.5px; color:#475569;">메뉴: ${escapeHtml(r.menu || "-")} / 소스: ${escapeHtml(r.sauce || "없음")}</div>
+              <div style="display:flex; gap:8px; margin-top:4px;">
+                <button type="button" class="btn-sm-primary" data-rt-confirm="${escapeHtml(r._id)}" data-rt-next="${isConf ? "미확인" : "확인"}">
+                  ${isConf ? "미확인으로 변경" : "확인 완료 처리"}
+                </button>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+      $("dynamicTabView").innerHTML = `
+        <section class="card tab-panel">
+          <div class="card-header">
+            <h2 class="card-title">실시간예약 (${rows.length}건)</h2>
+            <button type="button" id="refreshTabBtn" class="btn-sm-sec">새로고침</button>
+          </div>
+          ${html}
+        </section>
+      `;
+
+      $("refreshTabBtn")?.addEventListener("click", () => renderTab("realtime"));
+      document.querySelectorAll("[data-rt-confirm]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const id = btn.getAttribute("data-rt-confirm");
+          const nextStatus = btn.getAttribute("data-rt-next");
+          try {
+            await updateDoc(doc(db, TAB_COLS.realtime, id), {
+              status: nextStatus,
+              updatedAt: new Date().toISOString()
+            });
+            showToast(`예약 상태가 '${nextStatus}'로 변경되었습니다.`);
+            await renderTab("realtime");
+          } catch (err) {
+            console.error(err);
+            showToast("상태 변경에 실패했습니다.");
+          }
+        });
+      });
+    }
+
     async function renderMembersTab() {
       const rows = await fetchCollectionRows(TAB_COLS.members);
       const html = rows.length === 0
-        ? '<div class="empty-box">등록된 회원이 없습니다.</div>'
+        ? '<div class="empty-box">등록된 회원이 없습니다. [시트 기본값 이관]을 눌러보세요.</div>'
         : rows.map((r) => `
           <div class="sub-card">
             <div class="sub-card-top">
               <span class="sub-card-title">${escapeHtml(r.nickname || r.kakaoNickname || r._id)}</span>
-              <span class="badge-tag">뒷자리 ${escapeHtml(r.phoneLast4 || r.phoneSuffix || "-")}</span>
+              <span class="badge-tag">뒷자리 ${escapeHtml(r.phone4 || r.phoneSuffix || "-")}</span>
             </div>
             <div style="font-size:12.5px; color:#475569;">
               고객고유값: ${escapeHtml(r.customerKey || r._id)} · 최근예약: ${escapeHtml(r.lastReservationAt || "-")}
@@ -1549,18 +1741,22 @@
         <section class="card tab-panel">
           <div class="card-header">
             <h2 class="card-title">회원관리 (${rows.length}명)</h2>
-            <button type="button" id="refreshTabBtn" class="btn-sm-sec">새로고침</button>
+            <div style="display:flex; gap:6px;">
+              <button type="button" id="seedMembersBtn" class="btn-sm-primary">시트 기본값 이관</button>
+              <button type="button" id="refreshTabBtn" class="btn-sm-sec">새로고침</button>
+            </div>
           </div>
           ${html}
         </section>
       `;
+      $("seedMembersBtn")?.addEventListener("click", () => seedTabCollectionToFirestore("members"));
       $("refreshTabBtn")?.addEventListener("click", () => renderTab("members"));
     }
 
     async function renderAccessTab() {
       const rows = await fetchCollectionRows(TAB_COLS.access);
       const html = rows.length === 0
-        ? '<div class="empty-box">접속제한관리 데이터가 없습니다.</div>'
+        ? '<div class="empty-box">접속제한관리 데이터가 없습니다. [시트 기본값 이관]을 눌러보세요.</div>'
         : rows.map((r) => `
           <div class="sub-card">
             <div class="sub-card-top">
@@ -1582,12 +1778,16 @@
         <section class="card tab-panel">
           <div class="card-header">
             <h2 class="card-title">접속제한관리 (${rows.length}건)</h2>
-            <button type="button" id="refreshTabBtn" class="btn-sm-sec">새로고침</button>
+            <div style="display:flex; gap:6px;">
+              <button type="button" id="seedAccessBtn" class="btn-sm-primary">시트 기본값 이관</button>
+              <button type="button" id="refreshTabBtn" class="btn-sm-sec">새로고침</button>
+            </div>
           </div>
           ${html}
         </section>
       `;
 
+      $("seedAccessBtn")?.addEventListener("click", () => seedTabCollectionToFirestore("access"));
       $("refreshTabBtn")?.addEventListener("click", () => renderTab("access"));
       document.querySelectorAll("[data-save-acc]").forEach((btn) => {
         btn.addEventListener("click", async () => {
@@ -1612,7 +1812,7 @@
     async function renderHistoryTab() {
       const rows = await fetchCollectionRows(TAB_COLS.history);
       const html = rows.length === 0
-        ? '<div class="empty-box">누적DB 기록이 없습니다.</div>'
+        ? '<div class="empty-box">누적DB 기록이 없습니다. [시트 기본값 이관]을 눌러보세요.</div>'
         : rows.map((r) => `
           <div class="sub-card">
             <div class="sub-card-top">
@@ -1622,7 +1822,7 @@
             <div style="font-size:12.5px; color:#475569;">
               픽업: ${escapeHtml(r.pickupTime || "-")} · 금액: ${Number(r.totalPrice || 0).toLocaleString()}원 · 마감: ${escapeHtml(r.closedAt || r.updatedAt || "-")}
             </div>
-            <div style="font-size:12.5px; color:#334155;">메뉴: ${escapeHtml(r.menu || "-")}</div>
+            <div style="font-size:12.5px; color:#334155;">메뉴: ${escapeHtml(r.menu || "-")} / 소스: ${escapeHtml(r.sauce || "없음")}</div>
           </div>
         `).join("");
 
@@ -1630,18 +1830,22 @@
         <section class="card tab-panel">
           <div class="card-header">
             <h2 class="card-title">누적DB (${rows.length}건)</h2>
-            <button type="button" id="refreshTabBtn" class="btn-sm-sec">새로고침</button>
+            <div style="display:flex; gap:6px;">
+              <button type="button" id="seedHistoryBtn" class="btn-sm-primary">시트 기본값 이관</button>
+              <button type="button" id="refreshTabBtn" class="btn-sm-sec">새로고침</button>
+            </div>
           </div>
           ${html}
         </section>
       `;
+      $("seedHistoryBtn")?.addEventListener("click", () => seedTabCollectionToFirestore("history"));
       $("refreshTabBtn")?.addEventListener("click", () => renderTab("history"));
     }
 
     async function renderRegularsTab() {
       const rows = await fetchCollectionRows(TAB_COLS.regulars);
       const html = rows.length === 0
-        ? '<div class="empty-box">단골장부 데이터가 없습니다.</div>'
+        ? '<div class="empty-box">단골장부 데이터가 없습니다. [시트 기본값 이관]을 눌러보세요.</div>'
         : rows.map((r) => `
           <div class="sub-card">
             <div class="sub-card-top">
@@ -1649,7 +1853,7 @@
               <span class="badge-tag hot">${escapeHtml(r.grade || "단골")}</span>
             </div>
             <div style="font-size:12.5px; color:#334155;">
-              방문 <b>${Number(r.visitCount || 0)}회</b> · 누적 <b>${Number(r.totalSpent || 0).toLocaleString()}원</b>
+              방문 <b>${Number(r.visitCount || 0)}회</b> · 누적 <b>${Number(r.totalSpent || 0).toLocaleString()}원</b> · 평균 <b>${Number(r.avgOrderAmount || 0).toLocaleString()}원</b>
             </div>
             <div class="field-box">
               <label class="field-label">메모/비고</label>
@@ -1663,12 +1867,16 @@
         <section class="card tab-panel">
           <div class="card-header">
             <h2 class="card-title">단골장부 (${rows.length}명)</h2>
-            <button type="button" id="refreshTabBtn" class="btn-sm-sec">새로고침</button>
+            <div style="display:flex; gap:6px;">
+              <button type="button" id="seedRegularsBtn" class="btn-sm-primary">시트 기본값 이관</button>
+              <button type="button" id="refreshTabBtn" class="btn-sm-sec">새로고침</button>
+            </div>
           </div>
           ${html}
         </section>
       `;
 
+      $("seedRegularsBtn")?.addEventListener("click", () => seedTabCollectionToFirestore("regulars"));
       $("refreshTabBtn")?.addEventListener("click", () => renderTab("regulars"));
       document.querySelectorAll("[data-save-reg]").forEach((btn) => {
         btn.addEventListener("click", async () => {
@@ -1692,7 +1900,7 @@
       const rows = await fetchCollectionRows(TAB_COLS.fortune);
       fortuneEditorList = rows;
       const listHtml = rows.length === 0
-        ? '<div class="empty-box">등록된 포춘쿠키 문구가 없습니다.</div>'
+        ? '<div class="empty-box">등록된 포춘쿠키 문구가 없습니다. [시트 기본값 이관]을 눌러보세요.</div>'
         : rows.map((r) => `
           <div class="sub-card">
             <div style="font-size:13.5px; font-weight:700; color:#18181b;">${escapeHtml(r.message || r.text || "")}</div>
@@ -1706,7 +1914,10 @@
         <section class="card tab-panel">
           <div class="card-header">
             <h2 class="card-title">포춘쿠키 (${rows.length}개)</h2>
-            <button type="button" id="refreshTabBtn" class="btn-sm-sec">새로고침</button>
+            <div style="display:flex; gap:6px;">
+              <button type="button" id="seedFortuneBtn" class="btn-sm-primary">시트 기본값 이관</button>
+              <button type="button" id="refreshTabBtn" class="btn-sm-sec">새로고침</button>
+            </div>
           </div>
           <div class="field-box">
             <label class="field-label" for="newFortuneInp">새 포춘쿠키 문구 추가</label>
@@ -1719,6 +1930,7 @@
         </section>
       `;
 
+      $("seedFortuneBtn")?.addEventListener("click", () => seedTabCollectionToFirestore("fortune"));
       $("refreshTabBtn")?.addEventListener("click", () => renderTab("fortune"));
       $("addFortuneBtn")?.addEventListener("click", async () => {
         const msg = String($("newFortuneInp")?.value || "").trim();
@@ -1806,7 +2018,7 @@
         });
       });
     }
-
+    
     async function renderTab(tabKey) {
       currentActiveTab = tabKey;
 
