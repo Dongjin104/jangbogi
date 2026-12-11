@@ -2499,6 +2499,28 @@ function clearBlockedOverlay() {
   if (overlay) {
     overlay.style.display = "none";
   }
+
+  const alreadyEl = document.getElementById("alreadyOrderedNotice");
+  const pickupEl = document.getElementById("pickupCompletedNotice");
+  const closedEl = document.getElementById("closedNotice");
+  const alreadyVisible = alreadyEl && window.getComputedStyle(alreadyEl).display !== "none";
+  const pickupVisible = pickupEl && window.getComputedStyle(pickupEl).display !== "none";
+  const closedVisible = closedEl && window.getComputedStyle(closedEl).display !== "none";
+
+  if (!alreadyVisible && !pickupVisible && !closedVisible) {
+    const topNoticeEl = document.getElementById("topNoticeBox");
+    const orderFormEl = document.getElementById("orderForm");
+    if (topNoticeEl) topNoticeEl.style.display = "block";
+    if (orderFormEl) {
+      orderFormEl.style.display = "block";
+      if (typeof renderMenuAndSauceCards === "function") renderMenuAndSauceCards();
+      const curP = document.getElementById("pickupTime");
+      if (typeof populateTimeSelect === "function") {
+        populateTimeSelect("pickupTime", curP ? curP.value : "", false);
+      }
+      if (typeof handleMainCookTypeChange === "function") handleMainCookTypeChange();
+    }
+  }
 }
 
 window.enforceBlockedOverlay = enforceBlockedOverlay;
@@ -2538,9 +2560,7 @@ function applySettingsObject(s) {
     return;
   }
 
-  if (typeof clearBlockedOverlay === "function") {
-    clearBlockedOverlay();
-  }
+  clearBlockedOverlay();
 
   if (document.getElementById("orderForm")?.style.display === "block" && !isOrderFormEditingActive()) {
     renderMenuAndSauceCards();
