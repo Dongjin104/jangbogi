@@ -1678,6 +1678,29 @@ async function runFullAppInitialization() {
 
   try {
     if (typeof purgeLegacyAdminKeyLocalStorage === "function") purgeLegacyAdminKeyLocalStorage();
+
+    const isAdminTest = (() => {
+      try { return sessionStorage.getItem("isAdminTestMode") === "true"; } catch (e) { return false; }
+    })();
+
+    const cachedSettings = typeof loadSettingsCache === "function" ? loadSettingsCache() : null;
+    if (cachedSettings && cachedSettings.isBlocked && !isAdminTest && typeof enforceBlockedOverlay === "function") {
+      enforceBlockedOverlay(cachedSettings.blockMessage || "");
+      restoreScrollIfSafe();
+      return;
+    }
+
+    const initialSettings = await fetchDonkasSettingsDoc();
+    if (Object.keys(initialSettings).length > 0 && typeof saveSettingsCache === "function") {
+      saveSettingsCache(initialSettings);
+    }
+
+    if (initialSettings && initialSettings.isBlocked && !isAdminTest && typeof enforceBlockedOverlay === "function") {
+      enforceBlockedOverlay(initialSettings.blockMessage || "");
+      restoreScrollIfSafe();
+      return;
+    }
+
     if (typeof mountKakaoLoginModule === "function") await mountKakaoLoginModule();
 
     const activeAuth = window.KakaoAuthManager || KakaoAuthManager;
@@ -1690,6 +1713,7 @@ async function runFullAppInitialization() {
       if (typeof showKakaoGateOverlay === "function") {
         showKakaoGateOverlay("login", "예약을 진행하려면 카카오톡 로그인이 필요합니다.");
       }
+      startLiveCustomerSync();
       restoreScrollIfSafe();
       return;
     }
@@ -1702,16 +1726,18 @@ async function runFullAppInitialization() {
 
     if (typeof hideKakaoGateOverlay === "function") hideKakaoGateOverlay();
 
-    const cachedSettings = typeof loadSettingsCache === "function" ? loadSettingsCache() : null;
     if (cachedSettings && typeof applySettingsObject === "function") {
       applySettingsObject(cachedSettings);
     }
 
-    const settingsData = await fetchDonkasSettingsDoc();
+    const settingsData = initialSettings && Object.keys(initialSettings).length > 0
+      ? initialSettings
+      : await fetchDonkasSettingsDoc();
+
     if (Object.keys(settingsData).length > 0) {
       saveSettingsCache(settingsData);
       applySettingsObject(settingsData);
-      if (settingsData.isBlocked) {
+      if (settingsData.isBlocked && !isAdminTest) {
         if (typeof setLoadingSkeletonVisible === "function") setLoadingSkeletonVisible(false);
         restoreScrollIfSafe();
         return;
@@ -1719,7 +1745,7 @@ async function runFullAppInitialization() {
     }
 
     const isClosedNow = Boolean(settingsData.isClosed) || (typeof checkClosedStatus === "function" && checkClosedStatus());
-    if (isClosedNow) {
+    if (isClosedNow && !isAdminTest) {
       if (typeof showClosedNoticeScreen === "function") showClosedNoticeScreen();
       startHeartbeat();
       startLiveCustomerSync();
