@@ -779,28 +779,33 @@
       });
 
       function attachPickerEvents() {
-        ["openTimeInput", "closeTimeInput", "pickupStartInput", "pickupCloseInput"].forEach((id) => {
-          const el = document.getElementById(id);
-          if (!el || el.dataset.customPickerBound === "1") return;
-          el.dataset.customPickerBound = "1";
-          el.addEventListener("pointerdown", (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            openPickerFor(el);
-          }, true);
-          el.addEventListener("mousedown", (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            openPickerFor(el);
-          }, true);
-          el.addEventListener("click", (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            openPickerFor(el);
-          }, true);
-        });
-      }
+    ["openTimeInput", "closeTimeInput", "pickupStartInput", "pickupCloseInput"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el || el.dataset.customPickerBound === "1") return;
+      el.dataset.customPickerBound = "1";
 
+      const triggerCustomPicker = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof e.stopImmediatePropagation === "function") {
+          e.stopImmediatePropagation();
+        }
+        try { el.blur(); } catch (_) {}
+        setTimeout(() => {
+          openPickerFor(el);
+        }, 0);
+      };
+
+      el.addEventListener("pointerdown", triggerCustomPicker, true);
+      el.addEventListener("mousedown", triggerCustomPicker, true);
+      el.addEventListener("click", triggerCustomPicker, true);
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          triggerCustomPicker(e);
+        }
+      }, true);
+    });
+  }
       if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", attachPickerEvents);
       } else {
