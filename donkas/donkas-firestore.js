@@ -619,9 +619,6 @@ function stopLiveCustomerSync() {
 
 function startLiveCustomerSync() {
   stopFirestoreListeners();
-  const activeAuth = window.KakaoAuthManager || KakaoAuthManager;
-  const sess = activeAuth && activeAuth.session ? activeAuth.session : {};
-  if (!sess || !sess.kakaoId) return;
 
   const isAdminTest = () => {
     try { return sessionStorage.getItem("isAdminTestMode") === "true"; } catch (e) { return false; }
@@ -645,6 +642,10 @@ function startLiveCustomerSync() {
       }
     }, () => { });
   } catch (e) { }
+
+  const activeAuth = window.KakaoAuthManager || KakaoAuthManager;
+  const sess = activeAuth && activeAuth.session ? activeAuth.session : {};
+  if (!sess || !sess.kakaoId) return;
 
   const effClientId = getEffectiveClientId(sess);
   if (effClientId) {
