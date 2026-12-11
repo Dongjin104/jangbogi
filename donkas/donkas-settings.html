@@ -650,30 +650,51 @@
     }
 
     (function initFixedAmPmTimePicker() {
+      const existing = document.getElementById("fixedTimePickerModal");
+      if (existing) existing.remove();
+
       const modal = document.createElement("div");
       modal.id = "fixedTimePickerModal";
       modal.style.cssText = `
-    position: fixed; inset: 0; z-index: 9999;
-    background: rgba(15, 23, 42, 0.45);
-    display: none; align-items: center; justify-content: center; padding: 16px;
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(15, 23, 42, 0.68);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    touch-action: none;
+    overscroll-behavior: contain;
   `;
+
       modal.innerHTML = `
-    <div style="
-      width: 100%; max-width: 340px; background: #fff; border-radius: 18px;
-      padding: 16px; box-shadow: 0 14px 36px rgba(0,0,0,0.22);
+    <div id="ftpCard" style="
+      width: 100%;
+      max-width: 340px;
+      background: #ffffff;
+      border-radius: 18px;
+      padding: 16px;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.32);
+      touch-action: auto;
     ">
-      <div id="ftpTitle" style="font-size:16px; font-weight:800; margin-bottom:12px; text-align:center;">시간 선택</div>
-      <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:8px;">
-        <div id="ftpAmPmCol" style="display:flex; flex-direction:column; gap:6px;">
-          <button type="button" data-ampm="AM" style="height:44px; border-radius:10px; border:1.5px solid #cbd5e1; background:#f8fafc; font-weight:800; cursor:pointer;">오전</button>
-          <button type="button" data-ampm="PM" style="height:44px; border-radius:10px; border:1.5px solid #cbd5e1; background:#f8fafc; font-weight:800; cursor:pointer;">오후</button>
+      <div id="ftpTitle" style="font-size: 16px; font-weight: 800; margin-bottom: 12px; text-align: center; color: #0f172a;">시간 선택</div>
+      <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;">
+        <!-- 오전(위) / 오후(아래) 고정 -->
+        <div id="ftpAmPmCol" style="display: flex; flex-direction: column; gap: 6px;">
+          <button type="button" data-ampm="AM" style="height: 44px; border-radius: 10px; border: 1.5px solid #cbd5e1; background: #f8fafc; font-weight: 800; cursor: pointer;">오전</button>
+          <button type="button" data-ampm="PM" style="height: 44px; border-radius: 10px; border: 1.5px solid #cbd5e1; background: #f8fafc; font-weight: 800; cursor: pointer;">오후</button>
         </div>
-        <div id="ftpHourCol" style="max-height:190px; overflow-y:auto; display:flex; flex-direction:column; gap:4px; padding-right:2px;"></div>
-        <div id="ftpMinCol" style="max-height:190px; overflow-y:auto; display:flex; flex-direction:column; gap:4px; padding-right:2px;"></div>
+        <!-- 시(01~12) -->
+        <div id="ftpHourCol" style="max-height: 190px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 4px; padding-right: 2px;"></div>
+        <!-- 분(00~55, 5분 단위) -->
+        <div id="ftpMinCol" style="max-height: 190px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 4px; padding-right: 2px;"></div>
       </div>
-      <div style="display:flex; gap:8px; margin-top:14px;">
-        <button type="button" id="ftpCancelBtn" style="flex:1; height:44px; border-radius:12px; border:1.5px solid #cbd5e1; background:#fff; font-weight:800; cursor:pointer;">취소</button>
-        <button type="button" id="ftpConfirmBtn" style="flex:1; height:44px; border-radius:12px; border:none; background:#ea580c; color:#fff; font-weight:800; cursor:pointer;">확인</button>
+      <div style="display: flex; gap: 8px; margin-top: 14px;">
+        <button type="button" id="ftpCancelBtn" style="flex: 1; height: 44px; border-radius: 12px; border: 1.5px solid #cbd5e1; background: #ffffff; color: #334155; font-weight: 800; cursor: pointer;">취소</button>
+        <button type="button" id="ftpConfirmBtn" style="flex: 1; height: 44px; border-radius: 12px; border: none; background: #ea580c; color: #ffffff; font-weight: 800; cursor: pointer;">확인</button>
       </div>
     </div>
   `;
@@ -683,9 +704,60 @@
       let selAmPm = "AM";
       let selHour12 = 9;
       let selMin = 0;
+      let isOpening = false;
+      let savedScrollTargets = [];
 
       const hourCol = modal.querySelector("#ftpHourCol");
       const minCol = modal.querySelector("#ftpMinCol");
+
+      function lockBackgroundScroll() {
+        if (savedScrollTargets.length > 0) return;
+        const targets = [document.documentElement, document.body];
+        document.querySelectorAll("*").forEach((el) => {
+          if (el === modal || modal.contains(el)) return;
+          const st = window.getComputedStyle(el);
+          if (/(auto|scroll|overlay)/.test(st.overflowY) || /(auto|scroll|overlay)/.test(st.overflow)) {
+            targets.push(el);
+          }
+        });
+
+        savedScrollTargets = targets.map((el) => {
+          const prev = {
+            el,
+            overflow: el.style.overflow,
+            overflowY: el.style.overflowY,
+            touchAction: el.style.touchAction,
+            scrollTop: el.scrollTop
+          };
+          el.style.overflow = "hidden";
+          el.style.overflowY = "hidden";
+          el.style.touchAction = "none";
+          return prev;
+        });
+      }
+
+      function unlockBackgroundScroll() {
+        if (savedScrollTargets.length === 0) return;
+        savedScrollTargets.forEach((item) => {
+          item.el.style.overflow = item.overflow;
+          item.el.style.overflowY = item.overflowY;
+          item.el.style.touchAction = item.touchAction;
+          item.el.scrollTop = item.scrollTop;
+        });
+        savedScrollTargets = [];
+      }
+
+      function preventWheelOrTouchMove(e) {
+        if (modal.style.display !== "flex") return;
+        const insideCols = hourCol.contains(e.target) || minCol.contains(e.target);
+        if (!insideCols) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }
+
+      window.addEventListener("wheel", preventWheelOrTouchMove, { passive: false, capture: true });
+      window.addEventListener("touchmove", preventWheelOrTouchMove, { passive: false, capture: true });
 
       function renderCols() {
         hourCol.innerHTML = "";
@@ -696,11 +768,15 @@
           btn.type = "button";
           btn.textContent = label;
           btn.style.cssText = `
-        height:38px; border-radius:8px; border:1.5px solid ${active ? "#ea580c" : "#e2e8f0"};
-        background:${active ? "#fff7ed" : "#fff"}; color:${active ? "#c2410c" : "#18181b"};
-        font-weight:800; cursor:pointer; flex-shrink:0;
+        height: 38px; border-radius: 8px; border: 1.5px solid ${active ? "#ea580c" : "#e2e8f0"};
+        background: ${active ? "#fff7ed" : "#ffffff"}; color: ${active ? "#c2410c" : "#18181b"};
+        font-weight: 800; cursor: pointer; flex-shrink: 0;
       `;
-          btn.onclick = () => { selHour12 = h; renderCols(); };
+          btn.onclick = (ev) => {
+            ev.stopPropagation();
+            selHour12 = h;
+            renderCols();
+          };
           hourCol.appendChild(btn);
         }
 
@@ -712,11 +788,15 @@
           btn.type = "button";
           btn.textContent = label;
           btn.style.cssText = `
-        height:38px; border-radius:8px; border:1.5px solid ${active ? "#ea580c" : "#e2e8f0"};
-        background:${active ? "#fff7ed" : "#fff"}; color:${active ? "#c2410c" : "#18181b"};
-        font-weight:800; cursor:pointer; flex-shrink:0;
+        height: 38px; border-radius: 8px; border: 1.5px solid ${active ? "#ea580c" : "#e2e8f0"};
+        background: ${active ? "#fff7ed" : "#ffffff"}; color: ${active ? "#c2410c" : "#18181b"};
+        font-weight: 800; cursor: pointer; flex-shrink: 0;
       `;
-          btn.onclick = () => { selMin = m; renderCols(); };
+          btn.onclick = (ev) => {
+            ev.stopPropagation();
+            selMin = m;
+            renderCols();
+          };
           minCol.appendChild(btn);
         }
 
@@ -729,13 +809,17 @@
       }
 
       modal.querySelectorAll("[data-ampm]").forEach((btn) => {
-        btn.onclick = () => {
+        btn.onclick = (ev) => {
+          ev.stopPropagation();
           selAmPm = btn.getAttribute("data-ampm");
           renderCols();
         };
       });
 
       function openPickerFor(inputEl) {
+        if (!inputEl) return;
+        if (modal.style.display === "flex" && activeInput === inputEl) return;
+
         activeInput = inputEl;
         const labelEl = inputEl.closest(".field-box")?.querySelector(".field-label");
         modal.querySelector("#ftpTitle").textContent = labelEl ? labelEl.textContent : "시간 선택";
@@ -748,18 +832,30 @@
 
         selAmPm = h24 >= 12 ? "PM" : "AM";
         selHour12 = h24 % 12 === 0 ? 12 : h24 % 12;
-        selMin = Math.round(m / 5) * 5 % 60;
+        selMin = (Math.round(m / 5) * 5) % 60;
 
         renderCols();
+        lockBackgroundScroll();
+        isOpening = true;
         modal.style.display = "flex";
+        setTimeout(() => {
+          isOpening = false;
+        }, 120);
       }
 
-      modal.querySelector("#ftpCancelBtn").onclick = () => {
+      function closePicker() {
         modal.style.display = "none";
         activeInput = null;
+        unlockBackgroundScroll();
+      }
+
+      modal.querySelector("#ftpCancelBtn").onclick = (ev) => {
+        ev.stopPropagation();
+        closePicker();
       };
 
-      modal.querySelector("#ftpConfirmBtn").onclick = () => {
+      modal.querySelector("#ftpConfirmBtn").onclick = (ev) => {
+        ev.stopPropagation();
         if (!activeInput) return;
         let h24 = selHour12 % 12;
         if (selAmPm === "PM") h24 += 12;
@@ -767,52 +863,56 @@
         const mm = String(selMin).padStart(2, "0");
         activeInput.value = `${hh}:${mm}`;
         activeInput.dispatchEvent(new Event("change", { bubbles: true }));
-        modal.style.display = "none";
-        activeInput = null;
+        closePicker();
       };
 
       modal.addEventListener("click", (e) => {
+        if (isOpening) return;
         if (e.target === modal) {
-          modal.style.display = "none";
-          activeInput = null;
+          closePicker();
         }
       });
 
       function attachPickerEvents() {
-    ["openTimeInput", "closeTimeInput", "pickupStartInput", "pickupCloseInput"].forEach((id) => {
-      const el = document.getElementById(id);
-      if (!el || el.dataset.customPickerBound === "1") return;
-      el.dataset.customPickerBound = "1";
+        ["openTimeInput", "closeTimeInput", "pickupStartInput", "pickupCloseInput"].forEach((id) => {
+          const el = document.getElementById(id);
+          if (!el || el.dataset.customPickerBound === "1") return;
+          el.dataset.customPickerBound = "1";
+          el.readOnly = true;
 
-      const triggerCustomPicker = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (typeof e.stopImmediatePropagation === "function") {
-          e.stopImmediatePropagation();
-        }
-        try { el.blur(); } catch (_) {}
-        setTimeout(() => {
-          openPickerFor(el);
-        }, 0);
-      };
+          const interceptAndOpen = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof e.stopImmediatePropagation === "function") {
+              e.stopImmediatePropagation();
+            }
+            try { el.blur(); } catch (_) { }
+            openPickerFor(el);
+          };
 
-      el.addEventListener("pointerdown", triggerCustomPicker, true);
-      el.addEventListener("mousedown", triggerCustomPicker, true);
-      el.addEventListener("click", triggerCustomPicker, true);
-      el.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          triggerCustomPicker(e);
-        }
-      }, true);
-    });
-  }
+          el.addEventListener("pointerdown", interceptAndOpen, true);
+          el.addEventListener("mousedown", interceptAndOpen, true);
+          el.addEventListener("touchstart", interceptAndOpen, { passive: false, capture: true });
+          el.addEventListener("focus", (e) => {
+            e.preventDefault();
+            try { el.blur(); } catch (_) { }
+          }, true);
+          el.addEventListener("click", interceptAndOpen, true);
+          el.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              interceptAndOpen(e);
+            }
+          }, true);
+        });
+      }
+
       if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", attachPickerEvents);
       } else {
         attachPickerEvents();
       }
+      setTimeout(attachPickerEvents, 300);
     })();
-
     function updateToggleBadges() {
       const alarmOn = $("alarmEnabledInput").checked;
       const alarmBadge = $("alarmStateText");
