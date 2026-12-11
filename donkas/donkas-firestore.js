@@ -639,6 +639,14 @@ function startLiveCustomerSync() {
       const closedNow = Boolean(settingsData.isClosed) || (typeof checkClosedStatus === "function" && checkClosedStatus());
       if (closedNow && !isAdminTest() && typeof showClosedNoticeScreen === "function") {
         showClosedNoticeScreen();
+        return;
+      }
+
+      if (typeof renderMenuAndSauceCards === "function") {
+        renderMenuAndSauceCards();
+      }
+      if (typeof renderEditMenuAndSauceCards === "function") {
+        renderEditMenuAndSauceCards();
       }
     }, () => { });
   } catch (e) { }
@@ -2816,13 +2824,24 @@ function applySettingsObject(s) {
     return;
   }
 
-  if (document.getElementById("orderForm")?.style.display === "block" && !isOrderFormEditingActive()) {
+  const orderFormEl = document.getElementById("orderForm");
+  const isOrderFormVisible = orderFormEl && window.getComputedStyle(orderFormEl).display !== "none";
+  if (isOrderFormVisible) {
     renderMenuAndSauceCards();
     const curP = document.getElementById("pickupTime");
     if (typeof populateTimeSelect === "function") {
       populateTimeSelect("pickupTime", curP ? curP.value : "", false);
     }
     applyPrepDelayToPickupSelect(curP);
+  }
+
+  const editModalEl = document.getElementById("searchModal");
+  const isEditModalOpen = editModalEl && (editModalEl.classList.contains("active") || window.getComputedStyle(editModalEl).display !== "none");
+  if (isEditModalOpen && typeof renderEditMenuAndSauceCards === "function") {
+    renderEditMenuAndSauceCards();
+    if (typeof updateLiveSummary === "function") {
+      updateLiveSummary(editOrderItems, editSauceItems, "editSelectedSummary", "editTotalPrice");
+    }
   }
 }
 
@@ -2950,9 +2969,8 @@ function renderMenuAndSauceCards() {
     const safeName = typeof escapeHtml === 'function' ? escapeHtml(name) : String(name);
     const safeTitle = typeof escapeHtml === 'function' ? escapeHtml(displayTitle) : String(displayTitle);
     const safeImg = imgList[0] || '';
-    const encodedImgList = typeof escapeHtml === 'function' ? escapeHtml(JSON.stringify(imgList)) : JSON.stringify(imgList);
-    const isSoldOut = Boolean(item.isSoldOut);
-    const isHot = Boolean(item.isHot);
+    const isSoldOut = Boolean(item.isSoldOut || item.soldOut);
+    const isHot = Boolean(item.isHot || item.hot);
     const isSelected = qty > 0;
 
     if (isSoldOut) {
@@ -3006,7 +3024,7 @@ function renderMenuAndSauceCards() {
     const priceNum = typeof formatPriceNumber === 'function' ? formatPriceNumber(s.price) : Number(s.price || 0);
     const qty = (sauceItems && sauceItems[name]) || 0;
     const safeName = typeof escapeHtml === 'function' ? escapeHtml(name) : String(name);
-    const isSoldOut = Boolean(s.isSoldOut);
+    const isSoldOut = Boolean(s.isSoldOut || s.soldOut);
     const isSelected = qty > 0;
 
     if (isSoldOut) {
@@ -3461,10 +3479,8 @@ function renderEditMenuAndSauceCards() {
 
     const imgList = [...baseImages, ...(Array.isArray(mapImages) ? mapImages : [])].filter(Boolean);
     const safeImg = imgList[0] || "";
-    const encodedImgList = safeEscape(JSON.stringify(imgList));
-    const safeTitleArg = safeTitle.replace(/'/g, "\\'");
-    const isSoldOut = Boolean(item.isSoldOut);
-    const isHot = Boolean(item.isHot);
+    const isSoldOut = Boolean(item.isSoldOut || item.soldOut);
+    const isHot = Boolean(item.isHot || item.hot);
     const isSelected = qty > 0;
 
     if (isSoldOut && qty === 0) {
@@ -3539,7 +3555,7 @@ function renderEditMenuAndSauceCards() {
     const priceNum = safePrice(s.price);
     const qty = Number(curSauces[name] || 0);
     const safeName = safeEscape(name);
-    const isSoldOut = Boolean(s.isSoldOut);
+    const isSoldOut = Boolean(s.isSoldOut || s.soldOut);
     const isSelected = qty > 0;
 
     if (isSoldOut && qty === 0) {
