@@ -3218,9 +3218,9 @@ function populateTimeSelect(selectId, selectedValue, isEditModal) {
       (tLabel === origNormTime || slotMins === origMins)
     );
 
-    //if (isPastNow && !isMyOriginalReservedSlot) {
-    //  return;
-    //}
+    if (isPastNow && !isMyOriginalReservedSlot) {
+      return;
+    }
 
     const serverEntry =
       typeof findServerSlotEntry === "function" ? findServerSlotEntry(tLabel) : null;
