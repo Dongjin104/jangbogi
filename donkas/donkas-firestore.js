@@ -763,11 +763,17 @@ async function syncCustomerScreenWithSheet(forceApply = false) {
   const isAdminTest = (() => {
     try { return sessionStorage.getItem("isAdminTestMode") === "true"; } catch (e) { return false; }
   })();
-  const isClosedNow = Boolean(settingsData.isClosed) || (typeof checkClosedStatus === "function" && checkClosedStatus());
-  if (isClosedNow && !isAdminTest) {
-    if (typeof showClosedNoticeScreen === "function") showClosedNoticeScreen();
-    return;
-  }
+  const isClosedNow = Boolean(settingsData.isClosed)
+      || isOutsideReservationHoursNow()
+      || (typeof checkClosedStatus === "function" && checkClosedStatus());
+    if (isClosedNow && !isAdminTest) {
+      if (typeof setLoadingSkeletonVisible === "function") setLoadingSkeletonVisible(false);
+      showNotOperatingNotice();
+      startHeartbeat();
+      startLiveCustomerSync();
+      restoreScrollIfSafe();
+      return;
+    }
 
   const resData = await fetchActiveReservationForUser(sess);
   if (resData && resData.result === "found") {
@@ -2526,6 +2532,71 @@ function clearBlockedOverlay() {
 window.enforceBlockedOverlay = enforceBlockedOverlay;
 window.clearBlockedOverlay = clearBlockedOverlay;
 
+function isOutsideReservationHoursNow() {
+  const now = new Date();
+  const curMinutes = now.getHours() * 60 + now.getMinutes();
+
+  const openH = Number.isFinite(Number(globalOpenHour)) ? Number(globalOpenHour) : 9;
+  const openM = Number.isFinite(Number(globalOpenMin)) ? Number(globalOpenMin) : 0;
+  const closeH = Number.isFinite(Number(globalCloseHour)) ? Number(globalCloseHour) : 18;
+  const closeM = Number.isFinite(Number(globalCloseMin)) ? Number(globalCloseMin) : 30;
+
+  const openTotal = openH * 60 + openM;
+  const closeTotal = closeH * 60 + closeM;
+
+  if (openTotal === closeTotal) return false;
+  if (closeTotal > openTotal) {
+    return curMinutes < openTotal || curMinutes > closeTotal;
+  }
+  return curMinutes < openTotal && curMinutes > closeTotal;
+}
+
+function showNotOperatingNotice() {
+  if (typeof showClosedNoticeScreen === "function") {
+    showClosedNoticeScreen();
+  }
+  const closedEl = document.getElementById("closedNotice");
+  const orderFormEl = document.getElementById("orderForm");
+  const topNoticeEl = document.getElementById("topNoticeBox");
+  if (orderFormEl) orderFormEl.style.display = "none";
+  if (topNoticeEl) topNoticeEl.style.display = "none";
+  if (closedEl) closedEl.style.display = "block";
+}
+
+function applyPrepDelayToPickupSelect(selectEl) {
+  const el = selectEl || document.getElementById("pickupTime");
+  if (!el) return;
+
+  const prepMin = Math.max(0, Number(globalPrepMinutes) || 0);
+  if (prepMin <= 0) return;
+
+  const now = new Date();
+  const minAllowedMinutes = now.getHours() * 60 + now.getMinutes() + prepMin;
+
+  Array.from(el.options).forEach((opt) => {
+    if (!opt.value) return;
+    const match = String(opt.value).match(/(\d{1,2})\s*:\s*(\d{2})/);
+    if (!match) return;
+    let h = parseInt(match[1], 10);
+    const m = parseInt(match[2], 10);
+    if (/오후|pm/i.test(opt.textContent || opt.value) && h < 12) h += 12;
+    if (/오전|am/i.test(opt.textContent || opt.value) && h === 12) h = 0;
+
+    const slotMinutes = h * 60 + m;
+    if (slotMinutes < minAllowedMinutes) {
+      opt.disabled = true;
+      opt.hidden = true;
+    } else {
+      opt.disabled = false;
+      opt.hidden = false;
+    }
+  });
+
+  if (el.selectedOptions.length > 0 && el.selectedOptions[0].disabled) {
+    el.value = "";
+  }
+}
+
 function applySettingsObject(s) {
   if (!s || typeof s !== "object") return;
   if (s.maintenanceCode !== undefined) serverMaintenanceCode = String(s.maintenanceCode || "").trim();
@@ -2562,10 +2633,23 @@ function applySettingsObject(s) {
 
   clearBlockedOverlay();
 
+  const outsideHours = isOutsideReservationHoursNow();
+  const closedNow = Boolean(s.isClosed)
+    || outsideHours
+    || (typeof checkClosedStatus === "function" && checkClosedStatus());
+
+  if (closedNow && !isAdminTest) {
+    showNotOperatingNotice();
+    return;
+  }
+
   if (document.getElementById("orderForm")?.style.display === "block" && !isOrderFormEditingActive()) {
     renderMenuAndSauceCards();
     const curP = document.getElementById("pickupTime");
-    populateTimeSelect("pickupTime", curP ? curP.value : "", false);
+    if (typeof populateTimeSelect === "function") {
+      populateTimeSelect("pickupTime", curP ? curP.value : "", false);
+    }
+    applyPrepDelayToPickupSelect(curP);
   }
 }
 
