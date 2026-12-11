@@ -1972,6 +1972,159 @@ function renderActiveReservationNotice(resObj) {
   setLoadingSkeletonVisible(false);
 }
 
+// --- 오전(위) / 오후(아래) 고정 커스텀 시간 피커 ---
+(function initFixedAmPmTimePicker() {
+  const modal = document.createElement("div");
+  modal.id = "fixedTimePickerModal";
+  modal.style.cssText = `
+    position: fixed; inset: 0; z-index: 9999;
+    background: rgba(15, 23, 42, 0.45);
+    display: none; align-items: center; justify-content: center; padding: 16px;
+  `;
+  modal.innerHTML = `
+    <div style="
+      width: 100%; max-width: 340px; background: #fff; border-radius: 18px;
+      padding: 16px; box-shadow: 0 14px 36px rgba(0,0,0,0.22);
+    ">
+      <div id="ftpTitle" style="font-size:16px; font-weight:800; margin-bottom:12px; text-align:center;">시간 선택</div>
+      <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:8px;">
+        <!-- 오전(위) / 오후(아래) 고정 -->
+        <div id="ftpAmPmCol" style="display:flex; flex-direction:column; gap:6px;">
+          <button type="button" data-ampm="AM" class="ftp-btn" style="height:44px; border-radius:10px; border:1.5px solid #cbd5e1; background:#f8fafc; font-weight:800; cursor:pointer;">오전</button>
+          <button type="button" data-ampm="PM" class="ftp-btn" style="height:44px; border-radius:10px; border:1.5px solid #cbd5e1; background:#f8fafc; font-weight:800; cursor:pointer;">오후</button>
+        </div>
+        <!-- 시(01~12) -->
+        <div id="ftpHourCol" style="max-height:190px; overflow-y:auto; display:flex; flex-direction:column; gap:4px; padding-right:2px;"></div>
+        <!-- 분(00~55, 5분 단위) -->
+        <div id="ftpMinCol" style="max-height:190px; overflow-y:auto; display:flex; flex-direction:column; gap:4px; padding-right:2px;"></div>
+      </div>
+      <div style="display:flex; gap:8px; margin-top:14px;">
+        <button type="button" id="ftpCancelBtn" style="flex:1; height:44px; border-radius:12px; border:1.5px solid #cbd5e1; background:#fff; font-weight:800; cursor:pointer;">취소</button>
+        <button type="button" id="ftpConfirmBtn" style="flex:1; height:44px; border-radius:12px; border:none; background:#ea580c; color:#fff; font-weight:800; cursor:pointer;">확인</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+
+  let activeInput = null;
+  let selAmPm = "AM";
+  let selHour12 = 9;
+  let selMin = 0;
+
+  const hourCol = modal.querySelector("#ftpHourCol");
+  const minCol = modal.querySelector("#ftpMinCol");
+
+  function renderCols() {
+    hourCol.innerHTML = "";
+    for (let h = 1; h <= 12; h++) {
+      const label = String(h).padStart(2, "0");
+      const active = selHour12 === h;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = label;
+      btn.style.cssText = `
+        height:38px; border-radius:8px; border:1.5px solid ${active ? "#ea580c" : "#e2e8f0"};
+        background:${active ? "#fff7ed" : "#fff"}; color:${active ? "#c2410c" : "#18181b"};
+        font-weight:800; cursor:pointer; flex-shrink:0;
+      `;
+      btn.onclick = () => { selHour12 = h; renderCols(); };
+      hourCol.appendChild(btn);
+    }
+
+    minCol.innerHTML = "";
+    for (let m = 0; m < 60; m += 5) {
+      const label = String(m).padStart(2, "0");
+      const active = selMin === m;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = label;
+      btn.style.cssText = `
+        height:38px; border-radius:8px; border:1.5px solid ${active ? "#ea580c" : "#e2e8f0"};
+        background:${active ? "#fff7ed" : "#fff"}; color:${active ? "#c2410c" : "#18181b"};
+        font-weight:800; cursor:pointer; flex-shrink:0;
+      `;
+      btn.onclick = () => { selMin = m; renderCols(); };
+      minCol.appendChild(btn);
+    }
+
+    modal.querySelectorAll("[data-ampm]").forEach((btn) => {
+      const isMatch = btn.getAttribute("data-ampm") === selAmPm;
+      btn.style.borderColor = isMatch ? "#ea580c" : "#cbd5e1";
+      btn.style.background = isMatch ? "#fff7ed" : "#f8fafc";
+      btn.style.color = isMatch ? "#c2410c" : "#334155";
+    });
+  }
+
+  modal.querySelectorAll("[data-ampm]").forEach((btn) => {
+    btn.onclick = () => {
+      selAmPm = btn.getAttribute("data-ampm");
+      renderCols();
+    };
+  });
+
+  function openPickerFor(inputEl) {
+    activeInput = inputEl;
+    const labelEl = inputEl.closest(".field-box")?.querySelector(".field-label");
+    modal.querySelector("#ftpTitle").textContent = labelEl ? labelEl.textContent : "시간 선택";
+
+    const parts = String(inputEl.value || "09:00").split(":");
+    let h24 = parseInt(parts[0], 10);
+    let m = parseInt(parts[1], 10);
+    if (Number.isNaN(h24)) h24 = 9;
+    if (Number.isNaN(m)) m = 0;
+
+    selAmPm = h24 >= 12 ? "PM" : "AM";
+    selHour12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    selMin = Math.round(m / 5) * 5 % 60;
+
+    renderCols();
+    modal.style.display = "flex";
+  }
+
+  modal.querySelector("#ftpCancelBtn").onclick = () => {
+    modal.style.display = "none";
+    activeInput = null;
+  };
+
+  modal.querySelector("#ftpConfirmBtn").onclick = () => {
+    if (!activeInput) return;
+    let h24 = selHour12 % 12;
+    if (selAmPm === "PM") h24 += 12;
+    const hh = String(h24).padStart(2, "0");
+    const mm = String(selMin).padStart(2, "0");
+    activeInput.value = `${hh}:${mm}`;
+    activeInput.dispatchEvent(new Event("change", { bubbles: true }));
+    modal.style.display = "none";
+    activeInput = null;
+  };
+
+  modal.addEventListener("click", (e) => {
+    if (e.target === modal) {
+      modal.style.display = "none";
+      activeInput = null;
+    }
+  });
+
+  ["openTimeInput", "closeTimeInput", "pickupStartInput", "pickupCloseInput"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      openPickerFor(el);
+    });
+    el.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      openPickerFor(el);
+    }, { passive: false });
+    el.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openPickerFor(el);
+      }
+    });
+  });
+})();
+
 function saveSettingsCache(obj) {
   try { localStorage.setItem("donkatsu_cached_settings_v1", JSON.stringify(obj || {})); } catch (e) { }
 }
