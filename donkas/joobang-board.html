@@ -456,12 +456,21 @@
         };
 
         const RESERVATIONS_COLLECTION = "donkas_reservations";
+        const SETTINGS_COLLECTION = "donkas_settings";
+        const SETTINGS_DOC_ID = "main";
 
         let db = null;
         let previousActiveCount = 0;
         let isInitialLoad = true;
         let lastOrderSignature = "";
         let latestOrdersCache = [];
+        let isAlarmEnabled = true;
+
+        if (typeof window.globalAlarmEnabled === "boolean") {
+            isAlarmEnabled = window.globalAlarmEnabled;
+        } else {
+            window.globalAlarmEnabled = true;
+        }
 
         let audioCtx = null;
         function getAudioContext() {
@@ -477,11 +486,21 @@
             return audioCtx;
         }
 
+        function requestNotificationPermissionIfNeeded() {
+            try {
+                if ("Notification" in window && Notification.permission === "default") {
+                    Notification.requestPermission().catch(() => { });
+                }
+            } catch (e) { }
+        }
+
         document.addEventListener('pointerdown', function () {
             getAudioContext();
+            requestNotificationPermissionIfNeeded();
         }, { once: true });
 
         function playNewOrderSound() {
+            if (!isAlarmEnabled) return;
             try {
                 const ctx = getAudioContext();
                 if (!ctx) return;
@@ -502,6 +521,31 @@
                 gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
                 osc2.connect(gain2); gain2.connect(ctx.destination);
                 osc2.start(now + 0.15); osc2.stop(now + 0.45);
+            } catch (e) { }
+        }
+
+        function triggerNewOrderAlert(newestOrder) {
+            if (!isAlarmEnabled) return;
+
+            playNewOrderSound();
+
+            try {
+                if (navigator && typeof navigator.vibrate === "function") {
+                    navigator.vibrate([200, 100, 200]);
+                }
+            } catch (e) { }
+
+            try {
+                if ("Notification" in window && Notification.permission === "granted") {
+                    const nick = (newestOrder && newestOrder.nickname) ? newestOrder.nickname : "고객";
+                    const pTime = (newestOrder && newestOrder.pickupTime) ? newestOrder.pickupTime : "";
+                    const menuTxt = (newestOrder && newestOrder.menu) ? newestOrder.menu : "새 돈가스 예약";
+                    new Notification("장날동천 새 예약 접수", {
+                        body: `${nick} · ${pTime ? pTime + " · " : ""}${menuTxt}`,
+                        tag: "donkas-new-order",
+                        renotify: true
+                    });
+                }
             } catch (e) { }
         }
 
@@ -599,6 +643,7 @@
 
         function renderOrders(rawOrders) {
             const container = document.getElementById('orderContainer');
+            const prevIds = new Set(latestOrdersCache.map((o) => o.id));
             const activeOrders = sortOrdersByPickupTime(
                 (Array.isArray(rawOrders) ? rawOrders : []).filter((o) => {
                     const st = String(o.status || '미확인').trim();
@@ -606,6 +651,7 @@
                 })
             );
 
+            const newlyAddedOrder = activeOrders.find((o) => !prevIds.has(o.id)) || activeOrders[activeOrders.length - 1] || null;
             latestOrdersCache = activeOrders;
 
             const sig = JSON.stringify(activeOrders.map((o) => ({
@@ -635,7 +681,7 @@
             }
 
             if (!isInitialLoad && activeOrders.length > previousActiveCount) {
-                playNewOrderSound();
+                triggerNewOrderAlert(newlyAddedOrder);
             }
 
             previousActiveCount = activeOrders.length;
@@ -783,6 +829,15 @@
 
             const app = initializeApp(FIREBASE_CONFIG);
             db = getFirestore(app);
+
+            onSnapshot(doc(db, SETTINGS_COLLECTION, SETTINGS_DOC_ID), (docSnap) => {
+                if (!docSnap.exists()) return;
+                const sData = docSnap.data() || {};
+                if (sData.alarmEnabled !== undefined) {
+                    isAlarmEnabled = Boolean(sData.alarmEnabled);
+                    window.globalAlarmEnabled = isAlarmEnabled;
+                }
+            }, () => { });
 
             onSnapshot(collection(db, RESERVATIONS_COLLECTION), (snapshot) => {
                 const list = [];
