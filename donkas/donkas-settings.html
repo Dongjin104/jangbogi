@@ -573,32 +573,42 @@
 
     // 관리자 세션 인증 체크 (기존 admin-login.js와 동일한 sessionStorage 키 확인)
     function checkAdminSession() {
-  const adminKeys = ["gonggu_admin_session", "adminSession", "admin_session"];
-  for (const k of adminKeys) {
-    try {
-      const raw = sessionStorage.getItem(k);
-      if (!raw) continue;
-      const trimmed = String(raw).trim();
-      if (!trimmed || trimmed === "null" || trimmed === "undefined" || trimmed === "false") {
-        continue;
+      const adminKeys = [
+        "gonggu_admin_session_v1",
+        "gonggu_admin_session",
+        "adminSession",
+        "admin_session"
+      ];
+      for (const k of adminKeys) {
+        try {
+          const raw = sessionStorage.getItem(k);
+          if (!raw) continue;
+          const trimmed = String(raw).trim();
+          if (!trimmed || trimmed === "null" || trimmed === "undefined" || trimmed === "false") {
+            continue;
+          }
+          if (trimmed.startsWith("{")) {
+            const parsed = JSON.parse(trimmed);
+            if (parsed && parsed.adminId && parsed.status === "승인" && parsed.token) {
+              return true;
+            }
+            if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
+              return true;
+            }
+          } else {
+            return true;
+          }
+        } catch (e) {}
       }
-      if (trimmed.startsWith("{")) {
-        const parsed = JSON.parse(trimmed);
-        if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
-          return true;
-        }
-      } else {
-        return true;
-      }
-    } catch (e) {
-      if (String(raw).trim().length > 2) return true;
+      try {
+        if (sessionStorage.getItem("isAdminTestMode") === "true") return true;
+      } catch (e) {}
+      return false;
     }
-  }
-  try {
-    if (sessionStorage.getItem("isAdminTestMode") === "true") return true;
-  } catch (e) {}
-  return false;
-}
+
+    if (!checkAdminSession()) {
+      window.location.replace("../admin-login.html");
+    }
 if (!checkAdminSession()) {
       alert("관리자 로그인이 필요합니다.");
       window.location.href = "../admin-login.html";

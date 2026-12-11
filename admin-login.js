@@ -240,7 +240,7 @@ document.addEventListener('DOMContentLoaded', () => {
       await AdminAuth.loginWithCredentials(adminId, password);
       showLoginFeedback('관리자 로그인되었습니다.', 'success');
       setTimeout(() => {
-        location.replace('donkas/donkas-settings.html');
+        location.replace('admin.html');
       }, 350);
     } catch (err) {
       showLoginFeedback(err.message || '아이디 또는 비밀번호를 확인해 주세요.', 'error');
