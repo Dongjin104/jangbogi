@@ -607,11 +607,8 @@
     }
 
     if (!checkAdminSession()) {
-      window.location.replace("../admin-login.html");
-    }
-if (!checkAdminSession()) {
       alert("관리자 로그인이 필요합니다.");
-      window.location.href = "../admin-login.html";
+      window.location.replace("../admin-login.html");
     }
 
     const $ = (id) => document.getElementById(id);
