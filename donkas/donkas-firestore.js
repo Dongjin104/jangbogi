@@ -2441,8 +2441,8 @@ function closeLuxurySoldOutModal() {
 
 function applySettingsObject(s) {
   if (!s || typeof s !== "object") return;
-  if (s.maintenanceCode) serverMaintenanceCode = String(s.maintenanceCode).trim();
-  if (s.secretCode) serverSecretCode = String(s.secretCode).trim();
+  if (s.maintenanceCode !== undefined) serverMaintenanceCode = String(s.maintenanceCode || "").trim();
+  if (s.secretCode !== undefined) serverSecretCode = String(s.secretCode || "").trim();
   if (s.openHour !== undefined) globalOpenHour = Number(s.openHour);
   if (s.openMin !== undefined) globalOpenMin = Number(s.openMin);
   if (s.closeHour !== undefined) globalCloseHour = Number(s.closeHour);
@@ -2452,10 +2452,24 @@ function applySettingsObject(s) {
   if (s.pickupCloseHour !== undefined) globalPickupCloseHour = Number(s.pickupCloseHour);
   if (s.pickupCloseMin !== undefined) globalPickupCloseMin = Number(s.pickupCloseMin);
   if (s.prepMinutes !== undefined) globalPrepMinutes = Number(s.prepMinutes);
+  if (s.alarmEnabled !== undefined) window.globalAlarmEnabled = Boolean(s.alarmEnabled);
+  if (s.accessLimitDays !== undefined) window.globalAccessLimitDays = Number(s.accessLimitDays);
+  if (s.openDateTime !== undefined || s.nextOpenDateTime !== undefined) {
+    globalNextOpenDateTime = String(s.openDateTime ?? s.nextOpenDateTime ?? "").trim();
+  }
   if (Array.isArray(s.fortuneList)) globalFortuneList = s.fortuneList;
   if (Array.isArray(s.menuList)) menuList = s.menuList;
   if (Array.isArray(s.sauceList)) sauceList = s.sauceList;
   if (Array.isArray(s.pickupTimesList)) globalPickupTimesList = s.pickupTimesList;
+
+  const isAdminTest = (() => {
+    try { return sessionStorage.getItem("isAdminTestMode") === "true"; } catch (e) { return false; }
+  })();
+
+  if (s.isBlocked && !isAdminTest && typeof enforceBlockedOverlay === "function") {
+    enforceBlockedOverlay(s.blockMessage || "현재 매장 사정으로 잠시 예약 점검 중입니다.");
+    return;
+  }
 
   if (document.getElementById("orderForm")?.style.display === "block" && !isOrderFormEditingActive()) {
     renderMenuAndSauceCards();
