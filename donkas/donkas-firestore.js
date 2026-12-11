@@ -2439,6 +2439,43 @@ function closeLuxurySoldOutModal() {
   hideModal("customAlertModal");
 }
 
+function enforceBlockedOverlay(customMessage = "") {
+  try {
+    if (sessionStorage.getItem("isAdminTestMode") === "true") {
+      return;
+    }
+  } catch (e) {}
+
+  if (typeof setLoadingSkeletonVisible === "function") {
+    setLoadingSkeletonVisible(false);
+  }
+  if (typeof hideAllMainContentSections === "function") {
+    hideAllMainContentSections();
+  }
+
+  const overlay = document.getElementById("maintenanceOverlay");
+  if (!overlay) return;
+
+  const trimmedMsg = String(customMessage || "").trim();
+  if (trimmedMsg) {
+    const innerCard = overlay.firstElementChild;
+    const noticeBox =
+      innerCard && innerCard.children.length >= 3
+        ? innerCard.children[2]
+        : null;
+    if (noticeBox) {
+      noticeBox.textContent = trimmedMsg;
+    }
+  }
+
+  overlay.style.display = "flex";
+  overlay.style.alignItems = "center";
+  overlay.style.justifyContent = "center";
+  overlay.style.zIndex = "9999";
+}
+
+window.enforceBlockedOverlay = enforceBlockedOverlay;
+
 function applySettingsObject(s) {
   if (!s || typeof s !== "object") return;
   if (s.maintenanceCode !== undefined) serverMaintenanceCode = String(s.maintenanceCode || "").trim();
