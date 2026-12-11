@@ -2551,16 +2551,34 @@ function isOutsideReservationHoursNow() {
   return curMinutes < openTotal && curMinutes > closeTotal;
 }
 
+function formatOperatingHoursText() {
+  const oh = Number.isFinite(Number(globalOpenHour)) ? Number(globalOpenHour) : 9;
+  const om = Number.isFinite(Number(globalOpenMin)) ? Number(globalOpenMin) : 0;
+  const ch = Number.isFinite(Number(globalCloseHour)) ? Number(globalCloseHour) : 18;
+  const cm = Number.isFinite(Number(globalCloseMin)) ? Number(globalCloseMin) : 30;
+
+  const pad = (n) => String(Math.max(0, n)).padStart(2, "0");
+  return `${pad(oh)}:${pad(om)} ~ ${pad(ch)}:${pad(cm)}`;
+}
+
 function showNotOperatingNotice() {
   if (typeof showClosedNoticeScreen === "function") {
     showClosedNoticeScreen();
   }
+
   const closedEl = document.getElementById("closedNotice");
   const orderFormEl = document.getElementById("orderForm");
   const topNoticeEl = document.getElementById("topNoticeBox");
+  const timeRangeEl = document.getElementById("closedTimeRange");
+
   if (orderFormEl) orderFormEl.style.display = "none";
   if (topNoticeEl) topNoticeEl.style.display = "none";
-  if (closedEl) closedEl.style.display = "block";
+  if (timeRangeEl) {
+    timeRangeEl.textContent = formatOperatingHoursText();
+  }
+  if (closedEl) {
+    closedEl.style.display = "block";
+  }
 }
 
 function applyPrepDelayToPickupSelect(selectEl) {
