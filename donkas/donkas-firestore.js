@@ -2019,39 +2019,24 @@ function renderActiveReservationNotice(resObj) {
   setText("displayStatus", currentRenderedStatus);
   setText("displayEventPrize", resObj.eventPrize || "");
 
-  const alreadyEl = document.getElementById("alreadyOrderedNotice");
-  if (alreadyEl) {
-    let statusBanner = document.getElementById("customerConfirmStatusBanner");
-    if (!statusBanner) {
-      statusBanner = document.createElement("div");
-      statusBanner.id = "customerConfirmStatusBanner";
-      statusBanner.style.cssText =
-        "margin: 10px 0 12px; padding: 11px 13px; border-radius: 10px; font-size: 13px; font-weight: 700; line-height: 1.45; text-align: center;";
+  const oldTempBanner = document.getElementById("customerConfirmStatusBanner");
+  if (oldTempBanner && oldTempBanner.parentNode) {
+    oldTempBanner.parentNode.removeChild(oldTempBanner);
+  }
 
-      const editBtn =
-        alreadyEl.querySelector('button[onclick*="openSearchModal"]') ||
-        Array.from(alreadyEl.querySelectorAll("button")).find((b) =>
-          String(b.textContent || "").includes("수정")
-        );
-
-      if (editBtn && editBtn.parentNode) {
-        editBtn.parentNode.insertBefore(statusBanner, editBtn);
-      } else {
-        alreadyEl.appendChild(statusBanner);
-      }
-    }
-
+  const badgeBox = document.getElementById("statusBadgeBox");
+  if (badgeBox) {
     if (isConfirmed) {
-      statusBanner.style.background = "#fef2f2";
-      statusBanner.style.border = "1px solid #fecaca";
-      statusBanner.style.color = "#b91c1c";
-      statusBanner.textContent =
+      badgeBox.style.background = "#FEF2F2";
+      badgeBox.style.border = "1px solid #FECACA";
+      badgeBox.style.color = "#B91C1C";
+      badgeBox.textContent =
         "삼촌이 예약을 확인 완료했습니다. 조리가 진행되므로 예약 수정이 불가능합니다.";
     } else {
-      statusBanner.style.background = "#f0fdf4";
-      statusBanner.style.border = "1px solid #bbf7d0";
-      statusBanner.style.color = "#15803d";
-      statusBanner.textContent =
+      badgeBox.style.background = "#F0FDF4";
+      badgeBox.style.border = "1px solid #BBF7D0";
+      badgeBox.style.color = "#15803D";
+      badgeBox.textContent =
         "삼촌이 아직 확인 전입니다. 지금 내 예약 내용 수정하기가 가능합니다.";
     }
   }
