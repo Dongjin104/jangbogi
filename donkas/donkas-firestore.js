@@ -2474,7 +2474,15 @@ function enforceBlockedOverlay(customMessage = "") {
   overlay.style.zIndex = "9999";
 }
 
+function clearBlockedOverlay() {
+  const overlay = document.getElementById("maintenanceOverlay");
+  if (overlay) {
+    overlay.style.display = "none";
+  }
+}
+
 window.enforceBlockedOverlay = enforceBlockedOverlay;
+window.clearBlockedOverlay = clearBlockedOverlay;
 
 function applySettingsObject(s) {
   if (!s || typeof s !== "object") return;
