@@ -573,25 +573,31 @@
 
     // 관리자 세션 인증 체크 (기존 admin-login.js와 동일한 sessionStorage 키 확인)
     function checkAdminSession() {
-      const adminKeys = ["gonggu_admin_session", "adminSession", "admin_session"];
-      for (const k of adminKeys) {
-        try {
-          const raw = sessionStorage.getItem(k);
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (parsed && (parsed.id || parsed.username || parsed.authenticated)) {
-              return true;
-            }
-          }
-        } catch (e) {}
+  const adminKeys = ["gonggu_admin_session", "adminSession", "admin_session"];
+  for (const k of adminKeys) {
+    try {
+      const raw = sessionStorage.getItem(k);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (
+          parsed &&
+          (parsed.id ||
+            parsed.adminId ||
+            parsed.username ||
+            parsed.name ||
+            parsed.loggedInAt ||
+            parsed.authenticated)
+        ) {
+          return true;
+        }
       }
-      // 테스트 모드 허용
-      try {
-        if (sessionStorage.getItem("isAdminTestMode") === "true") return true;
-      } catch (e) {}
-      return false;
-    }
-
+    } catch (e) {}
+  }
+  try {
+    if (sessionStorage.getItem("isAdminTestMode") === "true") return true;
+  } catch (e) {}
+  return false;
+}
     if (!checkAdminSession()) {
       alert("관리자 로그인이 필요합니다.");
       window.location.href = "../admin-login.html";
