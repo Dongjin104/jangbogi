@@ -3270,10 +3270,11 @@ function populateTimeSelect(selectId, selectedValue, isEditModal) {
     }
 
     if (
-      normalizedSelected &&
-      (tLabel === normalizedSelected ||
-        slotMins === parseTimeToMinutesSafe(normalizedSelected)) &&
-      !opt.disabled
+      (normalizedSelected &&
+        (tLabel === normalizedSelected ||
+          slotMins === parseTimeToMinutesSafe(normalizedSelected)) &&
+        !opt.disabled) ||
+      (isEditModal && !normalizedSelected && isMyOriginalReservedSlot && !opt.disabled)
     ) {
       matchedValueToSelect = tLabel;
     }
