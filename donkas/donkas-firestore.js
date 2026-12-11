@@ -2025,21 +2025,21 @@ function renderActiveReservationNotice(resObj) {
   }
 
   const badgeBox = document.getElementById("statusBadgeBox");
-  if (badgeBox) {
-    if (isConfirmed) {
-      badgeBox.style.background = "#FEF2F2";
-      badgeBox.style.border = "1px solid #FECACA";
-      badgeBox.style.color = "#B91C1C";
-      badgeBox.textContent =
-        "삼촌이 예약을 확인 완료했습니다. 조리가 진행되므로 예약 수정이 불가능합니다.";
-    } else {
-      badgeBox.style.background = "#F0FDF4";
-      badgeBox.style.border = "1px solid #BBF7D0";
-      badgeBox.style.color = "#15803D";
-      badgeBox.textContent =
-        "삼촌이 아직 확인 전입니다. 지금 내 예약 내용 수정하기가 가능합니다.";
-    }
+if (badgeBox) {
+  if (isConfirmed) {
+    badgeBox.style.background = "#FEF2F2";
+    badgeBox.style.border = "1px solid #FECACA";
+    badgeBox.style.color = "#B91C1C";
+    badgeBox.innerHTML =
+      "삼촌이 예약을 확인 완료했습니다.<br>조리가 진행되므로 예약 수정이 불가능합니다.";
+  } else {
+    badgeBox.style.background = "#F0FDF4";
+    badgeBox.style.border = "1px solid #BBF7D0";
+    badgeBox.style.color = "#15803D";
+    badgeBox.innerHTML =
+      "삼촌이 아직 확인 전입니다.<br>지금 내 예약 내용 수정하기가 가능합니다.";
   }
+}
 
   const show = (id, val) => {
     const el = document.getElementById(id);
