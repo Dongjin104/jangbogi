@@ -821,16 +821,16 @@ async function syncCustomerScreenWithSheet(forceApply = false) {
     try { return sessionStorage.getItem("isAdminTestMode") === "true"; } catch (e) { return false; }
   })();
   const isClosedNow = Boolean(settingsData.isClosed)
-      || isOutsideReservationHoursNow()
-      || (typeof checkClosedStatus === "function" && checkClosedStatus());
-    if (isClosedNow && !isAdminTest) {
-      if (typeof setLoadingSkeletonVisible === "function") setLoadingSkeletonVisible(false);
-      showNotOperatingNotice();
-      startHeartbeat();
-      startLiveCustomerSync();
-      restoreScrollIfSafe();
-      return;
-    }
+    || isOutsideReservationHoursNow()
+    || (typeof checkClosedStatus === "function" && checkClosedStatus());
+  if (isClosedNow && !isAdminTest) {
+    if (typeof setLoadingSkeletonVisible === "function") setLoadingSkeletonVisible(false);
+    showNotOperatingNotice();
+    startHeartbeat();
+    startLiveCustomerSync();
+    restoreScrollIfSafe();
+    return;
+  }
 
   const resData = await fetchActiveReservationForUser(sess);
   if (resData && resData.result === "found") {
@@ -2025,21 +2025,25 @@ function renderActiveReservationNotice(resObj) {
   }
 
   const badgeBox = document.getElementById("statusBadgeBox");
-if (badgeBox) {
-  if (isConfirmed) {
-    badgeBox.style.background = "#FEF2F2";
-    badgeBox.style.border = "1px solid #FECACA";
-    badgeBox.style.color = "#B91C1C";
-    badgeBox.innerHTML =
-      "삼촌이 예약을 확인 완료했습니다.<br>조리가 진행되므로 예약 수정이 불가능합니다.";
-  } else {
-    badgeBox.style.background = "#F0FDF4";
-    badgeBox.style.border = "1px solid #BBF7D0";
-    badgeBox.style.color = "#15803D";
-    badgeBox.innerHTML =
-      "삼촌이 아직 확인 전입니다.<br>지금 내 예약 내용 수정하기가 가능합니다.";
+  if (badgeBox) {
+    badgeBox.style.fontSize = "14px";
+    badgeBox.style.lineHeight = "1.5";
+    badgeBox.style.fontWeight = "800";
+
+    if (isConfirmed) {
+      badgeBox.style.background = "#FEF2F2";
+      badgeBox.style.border = "1px solid #FECACA";
+      badgeBox.style.color = "#B91C1C";
+      badgeBox.innerHTML =
+        "삼촌이 확인 완료했어요!<br>조리 시작 전이라 수정은 어려워요.";
+    } else {
+      badgeBox.style.background = "#F0FDF4";
+      badgeBox.style.border = "1px solid #BBF7D0";
+      badgeBox.style.color = "#15803D";
+      badgeBox.innerHTML =
+        "삼촌이 확인 전이에요.<br>지금은 예약 수정이 가능해요!";
+    }
   }
-}
 
   const show = (id, val) => {
     const el = document.getElementById(id);
@@ -2551,7 +2555,7 @@ function enforceBlockedOverlay(customMessage = "") {
     if (sessionStorage.getItem("isAdminTestMode") === "true") {
       return;
     }
-  } catch (e) {}
+  } catch (e) { }
 
   if (typeof setLoadingSkeletonVisible === "function") {
     setLoadingSkeletonVisible(false);
