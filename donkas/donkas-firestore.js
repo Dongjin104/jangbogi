@@ -1683,13 +1683,6 @@ async function runFullAppInitialization() {
       try { return sessionStorage.getItem("isAdminTestMode") === "true"; } catch (e) { return false; }
     })();
 
-    const cachedSettings = typeof loadSettingsCache === "function" ? loadSettingsCache() : null;
-    if (cachedSettings && cachedSettings.isBlocked && !isAdminTest && typeof enforceBlockedOverlay === "function") {
-      enforceBlockedOverlay(cachedSettings.blockMessage || "");
-      restoreScrollIfSafe();
-      return;
-    }
-
     const initialSettings = await fetchDonkasSettingsDoc();
     if (Object.keys(initialSettings).length > 0 && typeof saveSettingsCache === "function") {
       saveSettingsCache(initialSettings);
@@ -1699,6 +1692,10 @@ async function runFullAppInitialization() {
       enforceBlockedOverlay(initialSettings.blockMessage || "");
       restoreScrollIfSafe();
       return;
+    }
+
+    if (typeof clearBlockedOverlay === "function") {
+      clearBlockedOverlay();
     }
 
     if (typeof mountKakaoLoginModule === "function") await mountKakaoLoginModule();
@@ -1725,10 +1722,6 @@ async function runFullAppInitialization() {
     }
 
     if (typeof hideKakaoGateOverlay === "function") hideKakaoGateOverlay();
-
-    if (cachedSettings && typeof applySettingsObject === "function") {
-      applySettingsObject(cachedSettings);
-    }
 
     const settingsData = initialSettings && Object.keys(initialSettings).length > 0
       ? initialSettings
