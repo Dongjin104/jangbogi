@@ -211,7 +211,7 @@
 
     textarea {
       padding: 10px 12px;
-      min-height: 76px;
+      min-height: 90px;
       font-size: 14px;
       font-weight: 600;
       resize: vertical;
@@ -614,9 +614,7 @@
   </nav>
 
   <main class="container">
-    <!-- 기본 설정 탭 영역 -->
     <div id="defaultSettingsView">
-      <!-- 1. 예약 접수 시간 -->
       <section class="card">
         <div class="card-header">
           <h2 class="card-title">1. 예약 접수 시간</h2>
@@ -634,7 +632,6 @@
         </div>
       </section>
 
-      <!-- 2. 픽업 가능 시간 -->
       <section class="card" style="margin-top: 14px;">
         <div class="card-header">
           <h2 class="card-title">2. 픽업 가능 시간</h2>
@@ -652,7 +649,6 @@
         </div>
       </section>
 
-      <!-- 3. 지연시간 (조리 여유시간) -->
       <section class="card" style="margin-top: 14px;">
         <div class="card-header">
           <h2 class="card-title">3. 지연시간 (조리 여유시간)</h2>
@@ -670,7 +666,6 @@
         </div>
       </section>
 
-      <!-- 4. 알림설정 -->
       <section class="card" style="margin-top: 14px;">
         <div class="toggle-row">
           <div class="toggle-info">
@@ -685,7 +680,6 @@
         </div>
       </section>
 
-      <!-- 5. 긴급점검 -->
       <section class="card danger-card" style="margin-top: 14px;">
         <div class="toggle-row">
           <div class="toggle-info">
@@ -711,7 +705,6 @@
         </div>
       </section>
 
-      <!-- 6. 접속제한 (날짜) -->
       <section class="card" style="margin-top: 14px;">
         <div class="card-header">
           <h2 class="card-title">6. 접속제한 (날짜)</h2>
@@ -729,7 +722,6 @@
         </div>
       </section>
 
-      <!-- 7. 오픈날짜 -->
       <section class="card" style="margin-top: 14px;">
         <div class="card-header">
           <h2 class="card-title">7. 오픈날짜 (예약 오픈 일시)</h2>
@@ -742,7 +734,6 @@
       </section>
     </div>
 
-    <!-- 나머지 8개 시트 탭 화면 영역 -->
     <div id="dynamicTabView" style="display: none;"></div>
 
     <div id="lastUpdatedMeta" class="meta-footer">마지막 저장 정보 확인 중...</div>
@@ -783,11 +774,106 @@
       feedback: "donkas_feedback"
     };
 
+    const INITIAL_SEED_DATA = {
+      members: [
+        {
+          docId: "kakao_5198717427",
+          nickname: "동지니5333",
+          kakaoId: "kakao_5198717427",
+          kakaoNickname: "동지니5333",
+          phone4: "5333",
+          firstJoinedAt: "Mon Dec 07 2026 02:37:21 GMT+0900 (한국 표준시)",
+          lastReservationAt: "Mon Dec 07 2026 02:53:43 GMT+0900 (한국 표준시)",
+          customerKey: "kakao_5198717427"
+        },
+        {
+          docId: "test_user",
+          nickname: "단골고객",
+          kakaoId: "test_user",
+          kakaoNickname: "단골고객",
+          phone4: "",
+          firstJoinedAt: "Mon Dec 07 2026 09:30:29 GMT+0900 (한국 표준시)",
+          lastReservationAt: "",
+          customerKey: "test_user"
+        }
+      ],
+      access: [
+        {
+          docId: "kakao_5198717427",
+          nickname: "동지니5333",
+          kakaoId: "kakao_5198717427",
+          firstAccessDate: "2026-12-07",
+          lastOrderDate: "2026-12-07",
+          accessStatus: "시스템 허용",
+          lastSeenAt: "2026-12-07 02:53:44",
+          exceptionApproved: false,
+          ownerMemo: ""
+        }
+      ],
+      history: [
+        {
+          docId: "hist_20261129_155826",
+          status: "완료",
+          pickupTime: "16:30:00",
+          cookType: "비튀김",
+          menu: "세트3 1개",
+          sauce: "없음",
+          nickname: "동지니5333",
+          receivedAt: "2026-11-29 15:57:45",
+          totalPrice: 10900,
+          eventPrize: "당첨 (삼천원 할인쿠폰)",
+          kakaoId: "kakao_5198717427",
+          closedAt: "2026-11-29 15:58:26"
+        },
+        {
+          docId: "hist_20261129_160709",
+          status: "완료",
+          pickupTime: "16:30:00",
+          cookType: "비튀김",
+          menu: "세트3 1개",
+          sauce: "없음",
+          nickname: "동지니5333",
+          receivedAt: "2026-11-29 16:06:15",
+          totalPrice: 9900,
+          eventPrize: "당첨 (천원 할인쿠폰)",
+          kakaoId: "kakao_5198717427",
+          closedAt: "2026-11-29 16:07:09"
+        },
+        {
+          docId: "hist_20261202_001330",
+          status: "미확인",
+          pickupTime: "00:40:00",
+          cookType: "튀김",
+          menu: "세트3 1개",
+          sauce: "없음",
+          nickname: "동지니5333",
+          receivedAt: "2026-12-02 00:04:59",
+          totalPrice: 12900,
+          eventPrize: "",
+          kakaoId: "kakao_5198717427",
+          closedAt: "2026-12-02 00:13:30"
+        }
+      ],
+      regulars: [
+        {
+          docId: "kakao_5198717427",
+          customerKey: "동지니5333",
+          visitCount: 3,
+          totalSpent: 33700,
+          lastVisitDate: "2026-12-02 00:04:59",
+          avgOrderAmount: 11233,
+          grade: "🌱 새싹손님",
+          kakaoId: "kakao_5198717427",
+          totalCouponDiscount: 5000,
+          memo: "ㅎㅇㅀ"
+        }
+      ]
+    };
+
     let currentActiveTab = "settings";
     let settingsDocCache = {};
     let menuEditorList = [];
     let sauceEditorList = [];
-    let fortuneEditorList = [];
 
     function checkAdminSession() {
       const adminKeys = [
@@ -835,7 +921,7 @@
       el.textContent = msg;
       el.classList.add("show");
       clearTimeout(window.__toastTimer);
-      window.__toastTimer = setTimeout(() => el.classList.remove("show"), 2400);
+      window.__toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
     }
 
     function escapeHtml(str) {
@@ -1277,7 +1363,7 @@
           <div class="sub-card-top">
             <span class="sub-card-title">메뉴 #${i + 1}</span>
             <div style="display:flex; gap:6px; align-items:center;">
-              ${m.soldOut ? '<span class="badge-tag warn">품절</span>' : '<span class="badge-tag ok">판매중</span>'}
+              ${(m.isSoldOut || m.soldOut) ? '<span class="badge-tag warn">품절</span>' : '<span class="badge-tag ok">판매중</span>'}
               ${(m.isHot || m.hot) ? '<span class="badge-tag hot">HOT</span>' : ''}
               <button type="button" class="btn-sm-danger" data-del-menu="${i}">삭제</button>
             </div>
@@ -1301,7 +1387,7 @@
             <input type="text" class="menu-img-inp" data-idx="${i}" value="${escapeHtml(m.image || m.photo || "")}" placeholder="이미지 주소" />
           </div>
           <div class="mini-checks">
-            <label><input type="checkbox" class="menu-soldout-chk" data-idx="${i}" ${m.soldOut ? "checked" : ""} /> 품절처리</label>
+            <label><input type="checkbox" class="menu-soldout-chk" data-idx="${i}" ${(m.isSoldOut || m.soldOut) ? "checked" : ""} /> 품절처리</label>
             <label><input type="checkbox" class="menu-hot-chk" data-idx="${i}" ${(m.isHot || m.hot) ? "checked" : ""} /> 인기메뉴(HOT)</label>
           </div>
         </div>
@@ -1329,10 +1415,10 @@
       return `
         <section class="card tab-panel">
           <div class="card-header">
-            <h2 class="card-title">메뉴판 관리 (메뉴 · 숏네임 · 가격 · 품절 · HOT)</h2>
+            <h2 class="card-title">메뉴판 관리</h2>
             <button type="button" id="addMenuRowBtn" class="btn-sm-sec">+ 메뉴 추가</button>
           </div>
-          <p class="card-desc">수정 후 아래 '메뉴판·소스 Firestore 저장'을 누르면 바로 반영됩니다.</p>
+          <p class="card-desc">메뉴명, 숏네임, 가격, 품절, 인기(HOT)를 수정 후 아래 저장을 누르세요.</p>
           <div id="menuCardsWrap" style="display:flex; flex-direction:column; gap:10px;">
             ${menuCards || '<div class="empty-box">등록된 메뉴가 없습니다. [+ 메뉴 추가]를 눌러보세요.</div>'}
           </div>
@@ -1410,6 +1496,7 @@
       menuEditorList = nextMenus;
       sauceEditorList = nextSauces;
     }
+
     function bindMenuTabEvents() {
       $("addMenuRowBtn")?.addEventListener("click", () => {
         collectMenuAndSauceFromInputs();
@@ -1418,6 +1505,7 @@
           shortName: "",
           price: 12900,
           image: "",
+          isSoldOut: false,
           soldOut: false,
           isHot: false,
           hot: false
@@ -1475,166 +1563,6 @@
       });
     }
 
-    async function renderRealtimeTab() {
-      const rows = await fetchCollectionRows(TAB_COLS.realtime);
-      const html = rows.length === 0
-        ? '<div class="empty-box">현재 접수된 실시간예약 건이 없습니다.</div>'
-        : rows.map((r) => {
-          const st = String(r.status || r.confirmStatus || "미확인");
-          const isConf = st === "확인" || st === "완료";
-          return `
-            <div class="sub-card">
-              <div class="sub-card-top">
-                <span class="sub-card-title">${escapeHtml(r.nickname || r.customerName || r._id)}</span>
-                <span class="badge-tag ${isConf ? "ok" : "warn"}">${escapeHtml(st)}</span>
-              </div>
-              <div style="font-size:13px; color:#334155;">
-                픽업: <b>${escapeHtml(r.pickupTime || "-")}</b> · 조리: <b>${escapeHtml(r.cookType || "-")}</b> · 금액: <b>${Number(r.totalPrice || 0).toLocaleString()}원</b>
-              </div>
-              <div style="font-size:12.5px; color:#475569;">메뉴: ${escapeHtml(r.menu || "-")} / 소스: ${escapeHtml(r.sauce || "없음")}</div>
-              <div style="display:flex; gap:8px; margin-top:4px;">
-                <button type="button" class="btn-sm-primary" data-rt-confirm="${escapeHtml(r._id)}" data-rt-next="${isConf ? "미확인" : "확인"}">
-                  ${isConf ? "미확인으로 변경" : "확인 완료 처리"}
-                </button>
-              </div>
-            </div>
-          `;
-        }).join("");
-
-      $("dynamicTabView").innerHTML = `
-        <section class="card tab-panel">
-          <div class="card-header">
-            <h2 class="card-title">실시간예약 (${rows.length}건)</h2>
-            <button type="button" id="refreshTabBtn" class="btn-sm-sec">새로고침</button>
-          </div>
-          ${html}
-        </section>
-      `;
-
-      $("refreshTabBtn")?.addEventListener("click", () => renderTab("realtime"));
-      document.querySelectorAll("[data-rt-confirm]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const id = btn.getAttribute("data-rt-confirm");
-          const nextStatus = btn.getAttribute("data-rt-next");
-          try {
-            await updateDoc(doc(db, TAB_COLS.realtime, id), {
-              status: nextStatus,
-              updatedAt: new Date().toISOString()
-            });
-            showToast(`예약 상태가 '${nextStatus}'로 변경되었습니다.`);
-            await renderTab("realtime");
-          } catch (err) {
-            console.error(err);
-            showToast("상태 변경에 실패했습니다.");
-          }
-        });
-      });
-    }
-
-    const INITIAL_SEED_DATA = {
-      members: [
-        {
-          docId: "kakao_5198717427",
-          nickname: "동지니5333",
-          kakaoId: "kakao_5198717427",
-          kakaoNickname: "동지니5333",
-          phone4: "5333",
-          firstJoinedAt: "Mon Dec 07 2026 02:37:21 GMT+0900 (한국 표준시)",
-          lastReservationAt: "Mon Dec 07 2026 02:53:43 GMT+0900 (한국 표준시)",
-          customerKey: "kakao_5198717427"
-        },
-        {
-          docId: "test_user",
-          nickname: "단골고객",
-          kakaoId: "test_user",
-          kakaoNickname: "단골고객",
-          phone4: "",
-          firstJoinedAt: "Mon Dec 07 2026 09:30:29 GMT+0900 (한국 표준시)",
-          lastReservationAt: "",
-          customerKey: "test_user"
-        }
-      ],
-      access: [
-        {
-          docId: "kakao_5198717427",
-          nickname: "동지니5333",
-          kakaoId: "kakao_5198717427",
-          firstAccessDate: "2026-12-07",
-          lastOrderDate: "2026-12-07",
-          accessStatus: "시스템 허용",
-          lastSeenAt: "2026-12-07 02:53:44",
-          exceptionApproved: false,
-          ownerMemo: ""
-        }
-      ],
-      history: [
-        {
-          docId: "hist_20261129_155826",
-          status: "완료",
-          pickupTime: "16:30:00",
-          cookType: "비튀김",
-          menu: "세트3 1개",
-          sauce: "없음",
-          nickname: "동지니5333",
-          receivedAt: "2026-11-29 15:57:45",
-          totalPrice: 10900,
-          eventPrize: "당첨 (삼천원 할인쿠폰)",
-          kakaoId: "kakao_5198717427",
-          closedAt: "2026-11-29 15:58:26"
-        },
-        {
-          docId: "hist_20261129_160709",
-          status: "완료",
-          pickupTime: "16:30:00",
-          cookType: "비튀김",
-          menu: "세트3 1개",
-          sauce: "없음",
-          nickname: "동지니5333",
-          receivedAt: "2026-11-29 16:06:15",
-          totalPrice: 9900,
-          eventPrize: "당첨 (천원 할인쿠폰)",
-          kakaoId: "kakao_5198717427",
-          closedAt: "2026-11-29 16:07:09"
-        },
-        {
-          docId: "hist_20261202_001330",
-          status: "미확인",
-          pickupTime: "00:40:00",
-          cookType: "튀김",
-          menu: "세트3 1개",
-          sauce: "없음",
-          nickname: "동지니5333",
-          receivedAt: "2026-12-02 00:04:59",
-          totalPrice: 12900,
-          eventPrize: "",
-          kakaoId: "kakao_5198717427",
-          closedAt: "2026-12-02 00:13:30"
-        }
-      ],
-      regulars: [
-        {
-          docId: "kakao_5198717427",
-          customerKey: "동지니5333",
-          visitCount: 3,
-          totalSpent: 33700,
-          lastVisitDate: "2026-12-02 00:04:59",
-          avgOrderAmount: 11233,
-          grade: "🌱 새싹손님",
-          kakaoId: "kakao_5198717427",
-          totalCouponDiscount: 5000,
-          memo: "ㅎㅇㅀ"
-        }
-      ],
-      fortune: [
-        { message: "오늘 하루도 참 잘 해내고 계신, 당신의 걸음걸음마다 환한 빛이 비치기를 응원합니다. 🍀" },
-        { message: "거창하지 않아도 좋아요. 오늘 당신이 마주할 모든 순간이 은은한 미소로 기억되기를 바랍니다. 💛" },
-        { message: "언제나 묵묵히 최선을 다하는 당신의 노력이 내일 더 큰 보답과 웃음으로 돌아올 거예요. 파이팅! 🔥" },
-        { message: "오늘 문득 마주치는 작은 행운들이 당신의 지친 마음을 기분 좋은 설렘으로 물들여줄 거예요. 🌈" },
-        { message: "당신은 생각보다 훨씬 더 멋진 사람이고, 언제나 빛나는 존재라는 걸 잊지 마세요! 😊" },
-        { message: "오늘 하루, 당신의 마음밭에 행복이라는 씨앗이 쑥쑥 자라나 따뜻한 꽃을 피울 거예요. 🌸" }
-      ]
-    };
-
     async function seedTabCollectionToFirestore(tabKey) {
       const colName = TAB_COLS[tabKey];
       const items = INITIAL_SEED_DATA[tabKey] || [];
@@ -1661,7 +1589,7 @@
         count++;
       }
 
-      showToast(`${count}건 데이터가 Firestore(${colName})에 반영되었습니다!`);
+      showToast(`${count}건 데이터가 Firestore에 저장되었습니다!`);
       await renderTab(tabKey);
     }
 
@@ -1724,7 +1652,7 @@
     async function renderMembersTab() {
       const rows = await fetchCollectionRows(TAB_COLS.members);
       const html = rows.length === 0
-        ? '<div class="empty-box">등록된 회원이 없습니다. [시트 기본값 이관]을 눌러보세요.</div>'
+        ? '<div class="empty-box">등록된 회원이 없습니다. [기본값 이관]을 눌러보세요.</div>'
         : rows.map((r) => `
           <div class="sub-card">
             <div class="sub-card-top">
@@ -1742,7 +1670,7 @@
           <div class="card-header">
             <h2 class="card-title">회원관리 (${rows.length}명)</h2>
             <div style="display:flex; gap:6px;">
-              <button type="button" id="seedMembersBtn" class="btn-sm-primary">시트 기본값 이관</button>
+              <button type="button" id="seedMembersBtn" class="btn-sm-primary">기본값 이관</button>
               <button type="button" id="refreshTabBtn" class="btn-sm-sec">새로고침</button>
             </div>
           </div>
@@ -1756,7 +1684,7 @@
     async function renderAccessTab() {
       const rows = await fetchCollectionRows(TAB_COLS.access);
       const html = rows.length === 0
-        ? '<div class="empty-box">접속제한관리 데이터가 없습니다. [시트 기본값 이관]을 눌러보세요.</div>'
+        ? '<div class="empty-box">접속제한관리 데이터가 없습니다. [기본값 이관]을 눌러보세요.</div>'
         : rows.map((r) => `
           <div class="sub-card">
             <div class="sub-card-top">
@@ -1779,7 +1707,7 @@
           <div class="card-header">
             <h2 class="card-title">접속제한관리 (${rows.length}건)</h2>
             <div style="display:flex; gap:6px;">
-              <button type="button" id="seedAccessBtn" class="btn-sm-primary">시트 기본값 이관</button>
+              <button type="button" id="seedAccessBtn" class="btn-sm-primary">기본값 이관</button>
               <button type="button" id="refreshTabBtn" class="btn-sm-sec">새로고침</button>
             </div>
           </div>
@@ -1812,7 +1740,7 @@
     async function renderHistoryTab() {
       const rows = await fetchCollectionRows(TAB_COLS.history);
       const html = rows.length === 0
-        ? '<div class="empty-box">누적DB 기록이 없습니다. [시트 기본값 이관]을 눌러보세요.</div>'
+        ? '<div class="empty-box">누적DB 기록이 없습니다. [기본값 이관]을 눌러보세요.</div>'
         : rows.map((r) => `
           <div class="sub-card">
             <div class="sub-card-top">
@@ -1831,7 +1759,7 @@
           <div class="card-header">
             <h2 class="card-title">누적DB (${rows.length}건)</h2>
             <div style="display:flex; gap:6px;">
-              <button type="button" id="seedHistoryBtn" class="btn-sm-primary">시트 기본값 이관</button>
+              <button type="button" id="seedHistoryBtn" class="btn-sm-primary">기본값 이관</button>
               <button type="button" id="refreshTabBtn" class="btn-sm-sec">새로고침</button>
             </div>
           </div>
@@ -1845,7 +1773,7 @@
     async function renderRegularsTab() {
       const rows = await fetchCollectionRows(TAB_COLS.regulars);
       const html = rows.length === 0
-        ? '<div class="empty-box">단골장부 데이터가 없습니다. [시트 기본값 이관]을 눌러보세요.</div>'
+        ? '<div class="empty-box">단골장부 데이터가 없습니다. [기본값 이관]을 눌러보세요.</div>'
         : rows.map((r) => `
           <div class="sub-card">
             <div class="sub-card-top">
@@ -1868,7 +1796,7 @@
           <div class="card-header">
             <h2 class="card-title">단골장부 (${rows.length}명)</h2>
             <div style="display:flex; gap:6px;">
-              <button type="button" id="seedRegularsBtn" class="btn-sm-primary">시트 기본값 이관</button>
+              <button type="button" id="seedRegularsBtn" class="btn-sm-primary">기본값 이관</button>
               <button type="button" id="refreshTabBtn" class="btn-sm-sec">새로고침</button>
             </div>
           </div>
@@ -1898,9 +1826,8 @@
 
     async function renderFortuneTab() {
       const rows = await fetchCollectionRows(TAB_COLS.fortune);
-      fortuneEditorList = rows;
       const listHtml = rows.length === 0
-        ? '<div class="empty-box">등록된 포춘쿠키 문구가 없습니다. [시트 기본값 이관]을 눌러보세요.</div>'
+        ? '<div class="empty-box">등록된 포춘쿠키 문구가 없습니다. 아래에 문구를 붙여넣고 일괄 등록해 보세요.</div>'
         : rows.map((r) => `
           <div class="sub-card">
             <div style="font-size:13.5px; font-weight:700; color:#18181b;">${escapeHtml(r.message || r.text || "")}</div>
@@ -1914,24 +1841,28 @@
         <section class="card tab-panel">
           <div class="card-header">
             <h2 class="card-title">포춘쿠키 (${rows.length}개)</h2>
-            <div style="display:flex; gap:6px;">
-              <button type="button" id="seedFortuneBtn" class="btn-sm-primary">시트 기본값 이관</button>
-              <button type="button" id="refreshTabBtn" class="btn-sm-sec">새로고침</button>
-            </div>
+            <button type="button" id="refreshTabBtn" class="btn-sm-sec">새로고침</button>
           </div>
           <div class="field-box">
-            <label class="field-label" for="newFortuneInp">새 포춘쿠키 문구 추가</label>
+            <label class="field-label" for="newFortuneInp">문구 1개 추가</label>
             <input type="text" id="newFortuneInp" placeholder="예: 오늘 하루도 웃음 가득한 돈가스 행운이 함께해요!" />
           </div>
-          <button type="button" id="addFortuneBtn" class="btn-sm-primary">포춘쿠키 문구 추가</button>
-          <div style="display:flex; flex-direction:column; gap:8px; max-height:380px; overflow-y:auto; margin-top:4px;">
+          <button type="button" id="addFortuneBtn" class="btn-sm-primary">문구 1개 추가</button>
+
+          <div class="field-box" style="margin-top: 8px; padding-top: 10px; border-top: 1px dashed #cbd5e1;">
+            <label class="field-label" for="bulkFortuneTextarea">시트에서 복사한 문구 여러 줄 한 번에 넣기 (줄바꿈으로 구분)</label>
+            <textarea id="bulkFortuneTextarea" placeholder="시트 A열 문구들을 복사해서 여기에 그대로 붙여넣으세요. 중복 문구는 자동으로 빼고 들어갑니다."></textarea>
+          </div>
+          <button type="button" id="bulkAddFortuneBtn" class="btn-sm-sec">붙여넣은 문구 한 번에 저장</button>
+
+          <div style="display:flex; flex-direction:column; gap:8px; max-height:360px; overflow-y:auto; margin-top:4px;">
             ${listHtml}
           </div>
         </section>
       `;
 
-      $("seedFortuneBtn")?.addEventListener("click", () => seedTabCollectionToFirestore("fortune"));
       $("refreshTabBtn")?.addEventListener("click", () => renderTab("fortune"));
+
       $("addFortuneBtn")?.addEventListener("click", async () => {
         const msg = String($("newFortuneInp")?.value || "").trim();
         if (!msg) {
@@ -1948,6 +1879,43 @@
         } catch (err) {
           console.error(err);
           showToast("추가에 실패했습니다.");
+        }
+      });
+
+      $("bulkAddFortuneBtn")?.addEventListener("click", async () => {
+        const rawText = String($("bulkFortuneTextarea")?.value || "");
+        const lines = Array.from(
+          new Set(
+            rawText
+              .split(/\r?\n/)
+              .map((l) => l.trim())
+              .filter(Boolean)
+          )
+        );
+        if (lines.length === 0) {
+          showToast("붙여넣은 문구가 없습니다.");
+          return;
+        }
+
+        const existingSet = new Set(
+          rows.map((r) => String(r.message || r.text || "").trim()).filter(Boolean)
+        );
+        let added = 0;
+        try {
+          for (const line of lines) {
+            if (existingSet.has(line)) continue;
+            await addDoc(collection(db, TAB_COLS.fortune), {
+              message: line,
+              createdAt: new Date().toISOString()
+            });
+            existingSet.add(line);
+            added++;
+          }
+          showToast(`새 문구 ${added}개 저장 완료! (중복 제외)`);
+          await renderTab("fortune");
+        } catch (err) {
+          console.error(err);
+          showToast("일괄 저장 중 오류가 발생했습니다.");
         }
       });
 
@@ -2018,7 +1986,7 @@
         });
       });
     }
-    
+
     async function renderTab(tabKey) {
       currentActiveTab = tabKey;
 
