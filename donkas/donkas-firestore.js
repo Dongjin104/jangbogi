@@ -1503,10 +1503,9 @@ async function updateReservation() {
   const selectedOpt =
     editSelectEl && editSelectEl.selectedOptions ? editSelectEl.selectedOptions[0] : null;
   if (!newTime || (selectedOpt && (selectedOpt.disabled || selectedOpt.dataset.isPrep === "1"))) {
-    showCustomAlert(
-      "알림",
-      "선택 가능한 픽업 시간을 선택해 주세요! (준비중 시간대는 선택할 수 없습니다)"
-    );
+    if (typeof showPickupTimeInlineNotice === "function") {
+      showPickupTimeInlineNotice(true);
+    }
     return;
   }
 
@@ -2000,6 +1999,77 @@ function showCustomAlert(title, message, callback = null) {
   }
   showModal("customAlertModal");
 }
+
+function showPickupTimeInlineNotice(isEditModal = false) {
+  const selectId = isEditModal ? "newPickupTime" : "pickupTime";
+  const selectEl = document.getElementById(selectId);
+  const noticeId = isEditModal
+    ? "editPickupTimeInlineNotice"
+    : "mainPickupTimeInlineNotice";
+
+  const anchorEl =
+    selectEl?.closest(".form-group, .field-group, .input-group, .section-card, .order-section") ||
+    selectEl?.parentElement ||
+    null;
+
+  let noticeEl = document.getElementById(noticeId);
+  if (!noticeEl) {
+    noticeEl = document.createElement("div");
+    noticeEl.id = noticeId;
+    noticeEl.style.cssText = [
+      "margin-top: 10px",
+      "padding: 12px 14px",
+      "border-radius: 12px",
+      "background: linear-gradient(180deg, #FFFDF8 0%, #FDF4E3 100%)",
+      "border: 1.5px solid #E5C485",
+      "box-shadow: 0 6px 18px rgba(180, 125, 30, 0.10)",
+      "color: #7C4A03",
+      "font-size: 13.5px",
+      "font-weight: 800",
+      "line-height: 1.5",
+      "word-break: keep-all",
+      "display: none"
+    ].join(";");
+
+    if (selectEl && selectEl.parentNode) {
+      selectEl.insertAdjacentElement("afterend", noticeEl);
+    } else if (anchorEl && anchorEl.parentNode) {
+      anchorEl.appendChild(noticeEl);
+    }
+  }
+
+  noticeEl.innerHTML =
+    "⏰ 픽업 시간을 먼저 선택해 주세요!<br><span style='font-size:12px; font-weight:700; color:#9A5B08;'>원하시는 수령 시간을 고르시면 예약 진행이 가능해요.</span>";
+  noticeEl.style.display = "block";
+
+  if (selectEl) {
+    selectEl.style.borderColor = "#D97706";
+    selectEl.style.boxShadow = "0 0 0 3px rgba(217, 119, 6, 0.16)";
+    try {
+      selectEl.scrollIntoView({ behavior: "smooth", block: "center" });
+    } catch (e) {
+      selectEl.scrollIntoView();
+    }
+    setTimeout(() => {
+      try {
+        selectEl.focus({ preventScroll: true });
+      } catch (e) {
+        try { selectEl.focus(); } catch (_) { }
+      }
+    }, 180);
+
+    const clearNoticeOnce = () => {
+      noticeEl.style.display = "none";
+      selectEl.style.borderColor = "";
+      selectEl.style.boxShadow = "";
+      selectEl.removeEventListener("change", clearNoticeOnce);
+    };
+    selectEl.removeEventListener("change", clearNoticeOnce);
+    selectEl.addEventListener("change", clearNoticeOnce);
+  }
+}
+
+window.showPickupTimeInlineNotice = showPickupTimeInlineNotice;
 
 function renderActiveReservationNotice(resObj) {
   if (!resObj) return;
@@ -3317,10 +3387,8 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     if (!pickupTimeVal) {
-      if (typeof showCustomAlert === "function") {
-        showCustomAlert("픽업 시간 선택", "픽업 시간을 선택해 주세요.");
-      } else {
-        alert("픽업 시간을 선택해 주세요.");
+      if (typeof showPickupTimeInlineNotice === "function") {
+        showPickupTimeInlineNotice(false);
       }
       return;
     }
