@@ -2797,8 +2797,14 @@ function applySettingsObject(s) {
     globalNextOpenDateTime = String(s.openDateTime ?? s.nextOpenDateTime ?? "").trim();
   }
   if (Array.isArray(s.fortuneList)) globalFortuneList = s.fortuneList;
-  if (Array.isArray(s.menuList)) menuList = s.menuList;
-  if (Array.isArray(s.sauceList)) sauceList = s.sauceList;
+  if (Array.isArray(s.menuList)) {
+    menuList = s.menuList;
+    window.menuList = s.menuList;
+  }
+  if (Array.isArray(s.sauceList)) {
+    sauceList = s.sauceList;
+    window.sauceList = s.sauceList;
+  }
   if (Array.isArray(s.pickupTimesList)) globalPickupTimesList = s.pickupTimesList;
 
   const isAdminTest = (() => {
@@ -2824,10 +2830,13 @@ function applySettingsObject(s) {
     return;
   }
 
+  if (typeof renderMenuAndSauceCards === "function") {
+    renderMenuAndSauceCards();
+  }
+
   const orderFormEl = document.getElementById("orderForm");
   const isOrderFormVisible = orderFormEl && window.getComputedStyle(orderFormEl).display !== "none";
   if (isOrderFormVisible) {
-    renderMenuAndSauceCards();
     const curP = document.getElementById("pickupTime");
     if (typeof populateTimeSelect === "function") {
       populateTimeSelect("pickupTime", curP ? curP.value : "", false);
@@ -2835,13 +2844,13 @@ function applySettingsObject(s) {
     applyPrepDelayToPickupSelect(curP);
   }
 
+  if (typeof renderEditMenuAndSauceCards === "function") {
+    renderEditMenuAndSauceCards();
+  }
   const editModalEl = document.getElementById("searchModal");
   const isEditModalOpen = editModalEl && (editModalEl.classList.contains("active") || window.getComputedStyle(editModalEl).display !== "none");
-  if (isEditModalOpen && typeof renderEditMenuAndSauceCards === "function") {
-    renderEditMenuAndSauceCards();
-    if (typeof updateLiveSummary === "function") {
-      updateLiveSummary(editOrderItems, editSauceItems, "editSelectedSummary", "editTotalPrice");
-    }
+  if (isEditModalOpen && typeof updateLiveSummary === "function") {
+    updateLiveSummary(editOrderItems, editSauceItems, "editSelectedSummary", "editTotalPrice");
   }
 }
 
@@ -2947,15 +2956,19 @@ function handleMainCookTypeChange() {
 }
 
 function renderMenuAndSauceCards() {
-  const menuContainer = document.getElementById('menuCardContainer');
-  const sauceContainer = document.getElementById('sauceCardContainer');
+  const menuContainer = document.getElementById("menuCardContainer");
+  const sauceContainer = document.getElementById("sauceCardContainer");
   if (!menuContainer || !sauceContainer) return;
 
-  let mHtml = '';
-  (Array.isArray(menuList) ? menuList : []).forEach(item => {
-    const name = item.shortName || item.name;
-    const displayTitle = item.name;
-    const priceNum = typeof formatPriceNumber === 'function' ? formatPriceNumber(item.price) : Number(item.price || 0);
+  const currentMenus = Array.isArray(menuList) ? menuList : (Array.isArray(window.menuList) ? window.menuList : []);
+  const currentSauces = Array.isArray(sauceList) ? sauceList : (Array.isArray(window.sauceList) ? window.sauceList : []);
+
+  let mHtml = "";
+  currentMenus.forEach((item) => {
+    if (!item) return;
+    const name = item.shortName || item.name || "";
+    const displayTitle = item.name || name;
+    const priceNum = typeof formatPriceNumber === "function" ? formatPriceNumber(item.price) : Number(item.price || 0);
     const qty = (orderItems && orderItems[name]) || 0;
     const baseImages = typeof extractMenuImageList === "function"
       ? extractMenuImageList(item.image || "")
@@ -2966,23 +2979,23 @@ function renderMenuAndSauceCards() {
       : [];
 
     const imgList = [...baseImages, ...(Array.isArray(mapImages) ? mapImages : [])].filter(Boolean);
-    const safeName = typeof escapeHtml === 'function' ? escapeHtml(name) : String(name);
-    const safeTitle = typeof escapeHtml === 'function' ? escapeHtml(displayTitle) : String(displayTitle);
-    const safeImg = imgList[0] || '';
+    const safeName = typeof escapeHtml === "function" ? escapeHtml(name) : String(name);
+    const safeTitle = typeof escapeHtml === "function" ? escapeHtml(displayTitle) : String(displayTitle);
+    const safeImg = imgList[0] || "";
     const isSoldOut = Boolean(item.isSoldOut || item.soldOut);
     const isHot = Boolean(item.isHot || item.hot);
     const isSelected = qty > 0;
 
     if (isSoldOut) {
       mHtml += `
-        <div class="menu-item-card sold-out${isHot ? ' hot-menu' : ''}">
+        <div class="menu-item-card sold-out${isHot ? " hot-menu" : ""}">
           <div class="sold-out-badge-overlay"><div class="sold-out-badge-text">SOLD OUT</div></div>
           <div class="menu-card-top">
-            ${safeImg ? `<img src="${typeof escapeHtml === 'function' ? escapeHtml(safeImg) : safeImg}" class="menu-thumb" alt="${safeTitle}" onclick="event.stopPropagation(); window.openMenuImageModal('${safeTitle.replace(/'/g, "\\'")}')">` : ''}
+            ${safeImg ? `<img src="${escapeHtml(safeImg)}" class="menu-thumb" alt="${safeTitle}" onclick="event.stopPropagation(); window.openMenuImageModal('${safeTitle.replace(/'/g, "\\'")}')">` : ""}
             <div class="menu-details">
-              ${isHot ? `<div class="hot-badge-pill"><span class="hot-badge-fire">🔥</span><span>인기메뉴</span></div>` : ''}
+              ${isHot ? `<div class="hot-badge-pill"><span class="hot-badge-fire">🔥</span><span>인기메뉴</span></div>` : ""}
               <div class="menu-title">${safeTitle}</div>
-              <div class="menu-price">${priceNum > 0 ? priceNum.toLocaleString() + '원' : ''}</div>
+              <div class="menu-price">${priceNum > 0 ? priceNum.toLocaleString() + "원" : ""}</div>
             </div>
           </div>
           <div class="menu-card-bottom">
@@ -2996,18 +3009,18 @@ function renderMenuAndSauceCards() {
       `;
     } else {
       mHtml += `
-        <div class="menu-item-card${isHot ? ' hot-menu' : ''}${isSelected ? ' selected-item' : ''}">
+        <div class="menu-item-card${isHot ? " hot-menu" : ""}${isSelected ? " selected-item" : ""}">
           <div class="menu-card-top">
-            ${safeImg ? `<img src="${typeof escapeHtml === 'function' ? escapeHtml(safeImg) : safeImg}" class="menu-thumb" alt="${safeTitle}" onclick="event.stopPropagation(); window.openMenuImageModal('${safeTitle.replace(/'/g, "\\'")}')">` : ''}
+            ${safeImg ? `<img src="${escapeHtml(safeImg)}" class="menu-thumb" alt="${safeTitle}" onclick="event.stopPropagation(); window.openMenuImageModal('${safeTitle.replace(/'/g, "\\'")}')">` : ""}
             <div class="menu-details">
-              ${isHot ? `<div class="hot-badge-pill"><span class="hot-badge-fire">🔥</span><span>인기메뉴</span></div>` : ''}
-              <div class="menu-title">${safeTitle}${qty > 0 ? `<span class="selected-qty-badge">${qty}개</span>` : ''}</div>
-              <div class="menu-price">${priceNum > 0 ? priceNum.toLocaleString() + '원' : ''}</div>
+              ${isHot ? `<div class="hot-badge-pill"><span class="hot-badge-fire">🔥</span><span>인기메뉴</span></div>` : ""}
+              <div class="menu-title">${safeTitle}${qty > 0 ? `<span class="selected-qty-badge">${qty}개</span>` : ""}</div>
+              <div class="menu-price">${priceNum > 0 ? priceNum.toLocaleString() + "원" : ""}</div>
             </div>
           </div>
           <div class="menu-card-bottom">
             <div class="item-qty-control">
-              <button type="button" class="item-q-btn" onclick="changeMainQty('${safeName}', false, -1)" ${qty <= 0 ? 'disabled' : ''}>-</button>
+              <button type="button" class="item-q-btn" onclick="changeMainQty('${safeName}', false, -1)" ${qty <= 0 ? "disabled" : ""}>-</button>
               <span style="min-width:24px; text-align:center; font-weight:800; font-size:14px;">${qty}</span>
               <button type="button" class="item-q-btn" onclick="changeMainQty('${safeName}', false, 1)">+</button>
             </div>
@@ -3018,12 +3031,13 @@ function renderMenuAndSauceCards() {
   });
   menuContainer.innerHTML = mHtml;
 
-  let sHtml = '';
-  (Array.isArray(sauceList) ? sauceList : []).forEach(s => {
-    const name = s.shortName || s.name;
-    const priceNum = typeof formatPriceNumber === 'function' ? formatPriceNumber(s.price) : Number(s.price || 0);
+  let sHtml = "";
+  currentSauces.forEach((s) => {
+    if (!s) return;
+    const name = s.shortName || s.name || "";
+    const priceNum = typeof formatPriceNumber === "function" ? formatPriceNumber(s.price) : Number(s.price || 0);
     const qty = (sauceItems && sauceItems[name]) || 0;
-    const safeName = typeof escapeHtml === 'function' ? escapeHtml(name) : String(name);
+    const safeName = typeof escapeHtml === "function" ? escapeHtml(name) : String(name);
     const isSoldOut = Boolean(s.isSoldOut || s.soldOut);
     const isSelected = qty > 0;
 
@@ -3032,7 +3046,7 @@ function renderMenuAndSauceCards() {
         <div class="sauce-item-card sold-out">
           <div class="sold-out-badge-overlay"><div class="sold-out-badge-text">SOLD OUT</div></div>
           <div style="font-weight:700; font-size:13.5px; color:var(--text-main);">${safeName}</div>
-          <div style="font-size:12.5px; color:var(--text-sub); font-weight:700;">${priceNum > 0 ? '+' + priceNum.toLocaleString() + '원' : '추가'}</div>
+          <div style="font-size:12.5px; color:var(--text-sub); font-weight:700;">${priceNum > 0 ? "+" + priceNum.toLocaleString() + "원" : "추가"}</div>
           <div class="sauce-card-bottom">
             <div class="item-qty-control">
               <button type="button" class="item-q-btn" disabled>-</button>
@@ -3044,12 +3058,12 @@ function renderMenuAndSauceCards() {
       `;
     } else {
       sHtml += `
-        <div class="sauce-item-card${isSelected ? ' selected-item' : ''}">
-          <div style="font-weight:700; font-size:13.5px; color:var(--text-main);">${safeName}${qty > 0 ? `<span class="selected-qty-badge">${qty}개</span>` : ''}</div>
-          <div style="font-size:12.5px; color:var(--text-sub); font-weight:700;">${priceNum > 0 ? '+' + priceNum.toLocaleString() + '원' : '추가'}</div>
+        <div class="sauce-item-card${isSelected ? " selected-item" : ""}">
+          <div style="font-weight:700; font-size:13.5px; color:var(--text-main);">${safeName}${qty > 0 ? `<span class="selected-qty-badge">${qty}개</span>` : ""}</div>
+          <div style="font-size:12.5px; color:var(--text-sub); font-weight:700;">${priceNum > 0 ? "+" + priceNum.toLocaleString() + "원" : "추가"}</div>
           <div class="sauce-card-bottom">
             <div class="item-qty-control">
-              <button type="button" class="item-q-btn" onclick="changeMainQty('${safeName}', true, -1)" ${qty <= 0 ? 'disabled' : ''}>-</button>
+              <button type="button" class="item-q-btn" onclick="changeMainQty('${safeName}', true, -1)" ${qty <= 0 ? "disabled" : ""}>-</button>
               <span style="min-width:22px; text-align:center; font-weight:800; font-size:13px;">${qty}</span>
               <button type="button" class="item-q-btn" onclick="changeMainQty('${safeName}', true, 1)">+</button>
             </div>
@@ -3060,8 +3074,8 @@ function renderMenuAndSauceCards() {
   });
   sauceContainer.innerHTML = sHtml;
 
-  if (typeof updateLiveSummary === 'function') {
-    updateLiveSummary(orderItems, sauceItems, 'mainSelectedSummaryList', 'mainTotalPrice');
+  if (typeof updateLiveSummary === "function") {
+    updateLiveSummary(orderItems, sauceItems, "mainSelectedSummaryList", "mainTotalPrice");
   }
 }
 
@@ -3452,8 +3466,8 @@ function renderEditMenuAndSauceCards() {
     return Number(String(val ?? "0").replace(/[^0-9.-]/g, "")) || 0;
   };
 
-  const menus = Array.isArray(menuList) ? menuList : [];
-  const sauces = Array.isArray(sauceList) ? sauceList : [];
+  const menus = Array.isArray(menuList) ? menuList : (Array.isArray(window.menuList) ? window.menuList : []);
+  const sauces = Array.isArray(sauceList) ? sauceList : (Array.isArray(window.sauceList) ? window.sauceList : []);
   const curMenus = editOrderItems && typeof editOrderItems === "object" ? editOrderItems : {};
   const origMenus =
     originalReservedItems && typeof originalReservedItems === "object" ? originalReservedItems : {};
@@ -3488,7 +3502,7 @@ function renderEditMenuAndSauceCards() {
         <div class="menu-item-card sold-out${isHot ? " hot-menu" : ""}">
           <div class="sold-out-badge-overlay"><div class="sold-out-badge-text">SOLD OUT</div></div>
           <div class="menu-card-top">
-            ${safeImg ? `<img src="${safeEscape(safeImg)}" class="menu-thumb" alt="${safeTitle}" onclick="event.stopPropagation(); window.openMenuImageModal('${safeTitle.replace(/'/g, "\\'")}')">` : ''}
+            ${safeImg ? `<img src="${safeEscape(safeImg)}" class="menu-thumb" alt="${safeTitle}" onclick="event.stopPropagation(); window.openMenuImageModal('${safeTitle.replace(/'/g, "\\'")}')">` : ""}
             <div class="menu-details">
               ${isHot ? `<div class="hot-badge-pill"><span class="hot-badge-fire">🔥</span><span>인기메뉴</span></div>` : ""}
               <div class="menu-title">${safeTitle}</div>
@@ -3508,7 +3522,7 @@ function renderEditMenuAndSauceCards() {
       mHtml += `
         <div class="menu-item-card sold-out-reserved${isHot ? " hot-menu" : ""}${isSelected ? " selected-item" : ""}">
           <div class="menu-card-top">
-            ${safeImg ? `<img src="${safeEscape(safeImg)}" class="menu-thumb" alt="${safeTitle}" onclick="event.stopPropagation(); window.openMenuImageModal('${safeTitle.replace(/'/g, "\\'")}')">` : ''}
+            ${safeImg ? `<img src="${safeEscape(safeImg)}" class="menu-thumb" alt="${safeTitle}" onclick="event.stopPropagation(); window.openMenuImageModal('${safeTitle.replace(/'/g, "\\'")}')">` : ""}
             <div class="menu-details">
               ${isHot ? `<div class="hot-badge-pill"><span class="hot-badge-fire">🔥</span><span>인기메뉴</span></div>` : ""}
               <div class="menu-title">${safeTitle}<span class="sold-out-reserved-pill">품절·예약중${origQty > 0 ? ` · 기존 ${origQty}` : ""}</span></div>
@@ -3528,7 +3542,7 @@ function renderEditMenuAndSauceCards() {
       mHtml += `
         <div class="menu-item-card${isHot ? " hot-menu" : ""}${isSelected ? " selected-item" : ""}">
           <div class="menu-card-top">
-            ${safeImg ? `<img src="${safeEscape(safeImg)}" class="menu-thumb" alt="${safeTitle}" onclick="event.stopPropagation(); window.openMenuImageModal('${safeTitle.replace(/'/g, "\\'")}')">` : ''}
+            ${safeImg ? `<img src="${safeEscape(safeImg)}" class="menu-thumb" alt="${safeTitle}" onclick="event.stopPropagation(); window.openMenuImageModal('${safeTitle.replace(/'/g, "\\'")}')">` : ""}
             <div class="menu-details">
               ${isHot ? `<div class="hot-badge-pill"><span class="hot-badge-fire">🔥</span><span>인기메뉴</span></div>` : ""}
               <div class="menu-title">${safeTitle}${qty > 0 ? `<span class="selected-qty-badge">${qty}개</span>` : ""}</div>
