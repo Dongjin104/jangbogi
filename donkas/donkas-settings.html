@@ -1328,6 +1328,13 @@
         updatedAt: new Date().toISOString()
       };
 
+      const hasMenuInputs = document.querySelectorAll(".menu-name-inp, .sauce-name-inp").length > 0;
+      if (hasMenuInputs) {
+        collectMenuAndSauceFromInputs();
+        payload.menuList = menuEditorList;
+        payload.sauceList = sauceEditorList;
+      }
+
       $("saveBtn").disabled = true;
       $("reloadBtn").disabled = true;
       $("saveBtn").textContent = "저장 중...";
@@ -1347,7 +1354,7 @@
         $("saveBtn").textContent = "설정 저장하기";
       }
     }
-
+    
     async function fetchCollectionRows(colName) {
       const snap = await getDocs(collection(db, colName));
       const rows = [];
@@ -1561,6 +1568,11 @@
       });
 
       $("saveMenuAllBtn")?.addEventListener("click", async () => {
+        const btn = $("saveMenuAllBtn");
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = "저장 중...";
+        }
         collectMenuAndSauceFromInputs();
         try {
           await setDoc(
@@ -1574,10 +1586,16 @@
           );
           settingsDocCache.menuList = menuEditorList;
           settingsDocCache.sauceList = sauceEditorList;
+          $("lastUpdatedMeta").textContent = `마지막 저장: ${new Date().toLocaleString("ko-KR")}`;
           showToast("메뉴판과 추가소스가 Firestore에 저장되었습니다!");
         } catch (err) {
           console.error(err);
           showToast("메뉴 저장 중 오류가 발생했습니다.");
+        } finally {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = "메뉴판·소스 Firestore 저장";
+          }
         }
       });
     }

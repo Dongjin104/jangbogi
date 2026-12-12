@@ -2852,6 +2852,14 @@ function applySettingsObject(s) {
   if (isEditModalOpen && typeof updateLiveSummary === "function") {
     updateLiveSummary(editOrderItems, editSauceItems, "editSelectedSummary", "editTotalPrice");
   }
+  setTimeout(() => {
+    if (typeof renderMenuAndSauceCards === "function") {
+      renderMenuAndSauceCards();
+    }
+    if (typeof renderEditMenuAndSauceCards === "function") {
+      renderEditMenuAndSauceCards();
+    }
+  }, 0);
 }
 
 function parseSummaryToMap(summaryStr) {
@@ -2955,48 +2963,63 @@ function handleMainCookTypeChange() {
   }
 }
 
+function normalizeMenuFlag(item, keys) {
+  if (!item || typeof item !== "object") return false;
+  return keys.some((k) => {
+    const v = item[k];
+    return v === true || v === "true" || v === 1 || v === "1" || v === "Y" || v === "y";
+  });
+}
+
 function renderMenuAndSauceCards() {
   const menuContainer = document.getElementById("menuCardContainer");
   const sauceContainer = document.getElementById("sauceCardContainer");
   if (!menuContainer || !sauceContainer) return;
 
-  const rawMenus = Array.isArray(window.menuList) && window.menuList.length > 0
+  const sourceMenus = Array.isArray(window.menuList) && window.menuList.length > 0
     ? window.menuList
     : (typeof menuList !== "undefined" && Array.isArray(menuList) ? menuList : []);
-  const rawSauces = Array.isArray(window.sauceList) && window.sauceList.length > 0
+  const sourceSauces = Array.isArray(window.sauceList) && window.sauceList.length > 0
     ? window.sauceList
     : (typeof sauceList !== "undefined" && Array.isArray(sauceList) ? sauceList : []);
 
-  const currentMenus = Array.isArray(rawMenus) ? rawMenus : Object.values(rawMenus || {});
-  const currentSauces = Array.isArray(rawSauces) ? rawSauces : Object.values(rawSauces || {});
+  const currentMenus = Array.isArray(sourceMenus) ? sourceMenus : Object.values(sourceMenus || {});
+  const currentSauces = Array.isArray(sourceSauces) ? sourceSauces : Object.values(sourceSauces || {});
 
   let mHtml = "";
   currentMenus.forEach((item) => {
-    if (!item) return;
-    const name = item.shortName || item.name || item.title || "";
-    const displayTitle = item.name || item.title || name;
+    if (!item || typeof item !== "object") return;
+    const name = String(item.shortName || item.name || item.title || "").trim();
+    const displayTitle = String(item.name || item.title || name).trim();
     if (!displayTitle) return;
 
-    const priceNum = typeof formatPriceNumber === "function"
+    const rawPrice = typeof formatPriceNumber === "function"
       ? formatPriceNumber(item.price)
       : Number(String(item.price || 0).replace(/[^0-9]/g, "") || 0);
-    const qty = (typeof orderItems !== "undefined" && orderItems && orderItems[name]) || 0;
+    const priceNum = Number.isFinite(rawPrice) ? rawPrice : 0;
+    const qty = (typeof orderItems !== "undefined" && orderItems && (Number(orderItems[name]) || Number(orderItems[displayTitle]))) || 0;
 
-    const baseImages = typeof extractMenuImageList === "function"
-      ? extractMenuImageList(item.image || "")
-      : (item.image ? [item.image] : []);
-    const mapImages = (window.donkasMenuImages && typeof window.donkasMenuImages === "object")
-      ? (window.donkasMenuImages[displayTitle] || window.donkasMenuImages[item.name] || [])
-      : [];
-    const imgList = [...baseImages, ...(Array.isArray(mapImages) ? mapImages : [])].filter(Boolean);
+    let imgUrl = "";
+    try {
+      const baseImages = typeof extractMenuImageList === "function"
+        ? extractMenuImageList(item.image || item.img || item.imageUrl || "")
+        : (item.image ? [item.image] : []);
+      const mapImages = (window.donkasMenuImages && typeof window.donkasMenuImages === "object")
+        ? (window.donkasMenuImages[displayTitle] || window.donkasMenuImages[item.name] || [])
+        : [];
+      const list = [...(Array.isArray(baseImages) ? baseImages : []), ...(Array.isArray(mapImages) ? mapImages : [])].filter(Boolean);
+      imgUrl = list[0] || "";
+    } catch (e) {
+      imgUrl = "";
+    }
 
-    const safeName = typeof escapeHtml === "function" ? escapeHtml(name) : String(name);
+    const safeName = typeof escapeHtml === "function" ? escapeHtml(name || displayTitle) : String(name || displayTitle);
     const safeTitle = typeof escapeHtml === "function" ? escapeHtml(displayTitle) : String(displayTitle);
-    const safeImg = imgList[0] ? (typeof escapeHtml === "function" ? escapeHtml(imgList[0]) : String(imgList[0])) : "";
+    const safeImg = imgUrl ? (typeof escapeHtml === "function" ? escapeHtml(imgUrl) : String(imgUrl)) : "";
     const safeModalTitle = safeTitle.replace(/'/g, "\\'");
 
-    const isSoldOut = Boolean(item.isSoldOut || item.soldOut);
-    const isHot = Boolean(item.isHot || item.hot);
+    const isSoldOut = normalizeMenuFlag(item, ["isSoldOut", "soldOut", "sold_out", "is_sold_out", "soldOutYn", "sold"]);
+    const isHot = normalizeMenuFlag(item, ["isHot", "hot", "hot_menu", "is_hot", "hotYn", "popular", "isPopular"]);
     const isSelected = qty > 0;
 
     if (isSoldOut) {
@@ -3042,20 +3065,24 @@ function renderMenuAndSauceCards() {
       `;
     }
   });
-  menuContainer.innerHTML = mHtml;
+
+  if (mHtml.length > 0) {
+    menuContainer.innerHTML = mHtml;
+  }
 
   let sHtml = "";
   currentSauces.forEach((s) => {
-    if (!s) return;
-    const name = s.shortName || s.name || s.title || "";
+    if (!s || typeof s !== "object") return;
+    const name = String(s.shortName || s.name || s.title || "").trim();
     if (!name) return;
 
-    const priceNum = typeof formatPriceNumber === "function"
+    const rawPrice = typeof formatPriceNumber === "function"
       ? formatPriceNumber(s.price)
       : Number(String(s.price || 0).replace(/[^0-9]/g, "") || 0);
-    const qty = (typeof sauceItems !== "undefined" && sauceItems && sauceItems[name]) || 0;
+    const priceNum = Number.isFinite(rawPrice) ? rawPrice : 0;
+    const qty = (typeof sauceItems !== "undefined" && sauceItems && Number(sauceItems[name])) || 0;
     const safeName = typeof escapeHtml === "function" ? escapeHtml(name) : String(name);
-    const isSoldOut = Boolean(s.isSoldOut || s.soldOut);
+    const isSoldOut = normalizeMenuFlag(s, ["isSoldOut", "soldOut", "sold_out", "is_sold_out", "soldOutYn", "sold"]);
     const isSelected = qty > 0;
 
     if (isSoldOut) {
@@ -3089,7 +3116,10 @@ function renderMenuAndSauceCards() {
       `;
     }
   });
-  sauceContainer.innerHTML = sHtml;
+
+  if (sHtml.length > 0) {
+    sauceContainer.innerHTML = sHtml;
+  }
 
   if (typeof updateLiveSummary === "function") {
     updateLiveSummary(
@@ -3100,6 +3130,8 @@ function renderMenuAndSauceCards() {
     );
   }
 }
+
+window.renderMenuAndSauceCards = renderMenuAndSauceCards;
 
 function changeMainQty(itemName, isSauce, delta) {
   if (!itemName || !delta) return;
