@@ -407,7 +407,7 @@
                 const img = new Image();
                 img.onload = function () {
                     cleanupSourceUrl();
-                    const MAX_LONG_EDGE = 800;
+                    const MAX_LONG_EDGE = 640;
                     let width = img.width || 0;
                     let height = img.height || 0;
 
@@ -430,7 +430,7 @@
                     const ctx = canvas.getContext('2d');
                     ctx.drawImage(img, 0, 0, width, height);
 
-                    const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+                    const dataUrl = canvas.toDataURL('image/jpeg', 0.62);
                     resolve(dataUrl);
                 };
                 img.onerror = () => {
@@ -449,6 +449,14 @@
                     reader.readAsDataURL(file);
                 }
             });
+        }
+
+        function estimateBytes(obj) {
+            try {
+                return new Blob([JSON.stringify(obj)]).size;
+            } catch (e) {
+                return 0;
+            }
         }
 
         async function uploadImages(retryOnly = false) {
@@ -508,17 +516,37 @@
                             : {};
                         const prevList = Array.isArray(existingMap[menuName]) ? existingMap[menuName] : [];
 
-                        await setDoc(settingsRef, {
+                        const nextPayload = {
+                            ...existingData,
                             menuImages: {
                                 ...existingMap,
                                 [menuName]: [...prevList, ...compressedImages]
                             },
                             updatedAt: new Date().toISOString()
+                        };
+
+                        const approxSize = estimateBytes(nextPayload);
+                        if (approxSize > 980000) {
+                            throw new Error("Firestore 문서 용량 한도(1MB)에 도달했습니다. 돈가스 설정 > 메뉴판에서 기존 사진을 일부 삭제한 뒤 다시 올려주세요.");
+                        }
+
+                        await setDoc(settingsRef, {
+                            menuImages: nextPayload.menuImages,
+                            updatedAt: nextPayload.updatedAt
                         }, { merge: true });
                     } catch (saveErr) {
                         console.error('[Firestore사진저장실패]', saveErr);
                         successCount = 0;
                         currentFailed.push(...targetFiles.filter(f => !currentFailed.includes(f)));
+                        statusBox.style.background = '#ffebee';
+                        statusBox.style.borderColor = '#ffcdd2';
+                        statusText.style.color = '#c62828';
+                        statusText.innerHTML = `❌ <b>저장 용량 초과 또는 오류</b><br><span style="font-size:12.5px; color:#555;">${escapeHtml(saveErr?.message || "Firestore 저장에 실패했습니다.")}</span>`;
+                        progressFill.style.width = '100%';
+                        failedFilesList = currentFailed;
+                        retryBtn.disabled = false;
+                        retryBtn.style.display = 'block';
+                        return;
                     }
                 }
 
@@ -551,7 +579,7 @@
                 checkFormReady();
             }
         }
-
+        
         document.getElementById('uploadBtn').addEventListener('click', () => uploadImages(false));
         document.getElementById('retryFailedBtn').addEventListener('click', () => uploadImages(true));
     </script>

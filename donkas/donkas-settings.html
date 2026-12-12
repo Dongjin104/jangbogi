@@ -1616,6 +1616,58 @@
       return rows;
     }
 
+    function getMenuUploadedPhotos(menuObj) {
+      const menuName = String(menuObj?.name || menuObj?.menuName || menuObj?.shortName || "").trim();
+      const map = (settingsDocCache && typeof settingsDocCache.menuImages === "object" && settingsDocCache.menuImages !== null)
+        ? settingsDocCache.menuImages
+        : {};
+      const byName = menuName && Array.isArray(map[menuName]) ? map[menuName] : [];
+      if (byName.length > 0) return byName.slice();
+      if (Array.isArray(menuObj?.photos) && menuObj.photos.length > 0) return menuObj.photos.slice();
+      if (Array.isArray(menuObj?.images) && menuObj.images.length > 0) return menuObj.images.slice();
+      return [];
+    }
+
+    function renderMenuPhotosBlockHtml(menuObj, menuIdx) {
+      const photos = getMenuUploadedPhotos(menuObj);
+      if (photos.length === 0) {
+        return `
+          <div style="margin-top:4px; padding:10px 12px; border-radius:10px; background:#f8fafc; border:1px dashed #cbd5e1; font-size:12px; color:#64748b;">
+            일괄 등록기로 올린 사진이 없습니다.
+          </div>
+        `;
+      }
+
+      const itemsHtml = photos.map((src, pIdx) => `
+        <div style="border:1px solid #e2e8f0; border-radius:10px; background:#ffffff; padding:6px; display:flex; flex-direction:column; gap:6px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-size:10.5px; font-weight:800; padding:2px 6px; border-radius:999px; background:#18181b; color:#ffffff;">${pIdx + 1}/${photos.length}</span>
+            <span style="font-size:10.5px; color:#64748b; font-weight:700;">사진 ${pIdx + 1}</span>
+          </div>
+          <img src="${escapeHtml(src)}" alt="사진 ${pIdx + 1}" style="width:100%; height:76px; object-fit:cover; border-radius:8px; background:#f1f5f9;" />
+          <button
+            type="button"
+            class="btn-sm-danger"
+            data-del-menu-photo="${menuIdx}"
+            data-photo-idx="${pIdx}"
+            style="width:100%; height:30px; font-size:11.5px; padding:0;"
+          >DB 삭제</button>
+        </div>
+      `).join("");
+
+      return `
+        <div style="margin-top:4px; padding:10px; border-radius:12px; background:#f8fafc; border:1px solid #e2e8f0;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <span style="font-size:12.5px; font-weight:800; color:#1e293b;">등록된 사진 (${photos.length}장)</span>
+            <span style="font-size:11px; color:#64748b;">누르면 DB에서 즉시 삭제</span>
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px;">
+            ${itemsHtml}
+          </div>
+        </div>
+      `;
+    }
+
     function renderMenuTabHtml() {
       const menuCards = menuEditorList.map((m, i) => `
         <div class="sub-card">
@@ -1647,6 +1699,7 @@
             <label class="field-label">사진 URL</label>
             <input type="text" class="menu-img-inp" data-idx="${i}" value="${escapeHtml(m.image || m.photo || "")}" placeholder="이미지 주소" />
           </div>
+          ${renderMenuPhotosBlockHtml(m, i)}
           <div class="mini-checks">
             <label><input type="checkbox" class="menu-soldout-chk" data-idx="${i}" ${(m.isSoldOut || m.soldOut) ? "checked" : ""} /> 품절처리</label>
             <label><input type="checkbox" class="menu-hot-chk" data-idx="${i}" ${(m.isHot || m.hot) ? "checked" : ""} /> 인기메뉴(HOT)</label>
@@ -1839,6 +1892,63 @@
         });
       });
 
+      document.querySelectorAll("[data-del-menu-photo]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          collectMenuAndSauceFromInputs();
+          const mIdx = Number(btn.getAttribute("data-del-menu-photo"));
+          const pIdx = Number(btn.getAttribute("data-photo-idx"));
+          const menuObj = menuEditorList[mIdx];
+          if (!menuObj) return;
+
+          const menuKey = String(menuObj.name || menuObj.menuName || menuObj.shortName || "").trim();
+          const currentMap = (settingsDocCache && typeof settingsDocCache.menuImages === "object" && settingsDocCache.menuImages !== null)
+            ? { ...settingsDocCache.menuImages }
+            : {};
+          const list = Array.isArray(currentMap[menuKey]) ? currentMap[menuKey].slice() : getMenuUploadedPhotos(menuObj);
+          if (pIdx < 0 || pIdx >= list.length) return;
+
+          const ok = await showCustomConfirm(
+            `'${menuKey || `메뉴 #${mIdx + 1}`}'의 ${pIdx + 1}번째 사진을 DB에서 삭제할까요?`,
+            {
+              title: "등록 사진 삭제",
+              badge: "DB 즉시 반영",
+              confirmText: "삭제하기",
+              cancelText: "취소",
+              danger: true
+            }
+          );
+          if (!ok) return;
+
+          btn.disabled = true;
+          btn.textContent = "삭제중...";
+
+          list.splice(pIdx, 1);
+          if (menuKey) {
+            currentMap[menuKey] = list;
+          }
+
+          try {
+            await setDoc(
+              doc(db, SETTINGS_COL, SETTINGS_DOC_ID),
+              {
+                menuImages: currentMap,
+                updatedAt: new Date().toISOString()
+              },
+              { merge: true }
+            );
+            settingsDocCache.menuImages = currentMap;
+            $("dynamicTabView").innerHTML = renderMenuTabHtml();
+            bindMenuTabEvents();
+            showToast("등록된 사진이 DB에서 삭제되었습니다.");
+          } catch (err) {
+            console.error("사진 DB 삭제 오류:", err);
+            showToast("사진 삭제 중 오류가 발생했습니다.");
+            btn.disabled = false;
+            btn.textContent = "DB 삭제";
+          }
+        });
+      });
+
       document.querySelectorAll("[data-del-sauce]").forEach((btn) => {
         btn.addEventListener("click", () => {
           collectMenuAndSauceFromInputs();
@@ -1887,7 +1997,7 @@
         }
       });
     }
-
+    
     async function seedTabCollectionToFirestore(tabKey) {
       const colName = TAB_COLS[tabKey];
       const items = INITIAL_SEED_DATA[tabKey] || [];
