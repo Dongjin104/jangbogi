@@ -4342,8 +4342,11 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
 
 (function initSingleActiveReservationLock() {
   let unsubscribeActiveWatcher = null;
+  let unsubscribeAccessWatcher = null;
   let firestoreModulePromise = null;
   let originalOpenSearchModalRef = null;
+  let latestAccessBlocked = false;
+  let latestActiveDoc = null;
 
   function getFirestoreMod() {
     if (!firestoreModulePromise) {
@@ -4456,6 +4459,140 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     return found;
   }
 
+  function parseDateToMs(val) {
+    if (!val) return NaN;
+    if (typeof val === "number") return Number.isFinite(val) ? val : NaN;
+    if (typeof val === "object") {
+      if (typeof val.toMillis === "function") return val.toMillis();
+      if (typeof val.seconds === "number") return val.seconds * 1000;
+    }
+    const str = String(val).trim();
+    if (!str) return NaN;
+    const parsed = Date.parse(str.replace(/\./g, "-").replace(" ", "T"));
+    return Number.isFinite(parsed) ? parsed : NaN;
+  }
+
+  function evaluateSystemAutoBlock(d) {
+    const dayMs = 1000 * 60 * 60 * 24;
+    const nowMs = Date.now();
+
+    const limitDaysRaw =
+      d.limitDays ??
+      d.accessDays ??
+      d.maxDays ??
+      d.expireDays ??
+      d.periodDays ??
+      window.__accessLimitDays ??
+      30;
+    const limitDays = Number(limitDaysRaw);
+    const validLimitDays = Number.isFinite(limitDays) && limitDays > 0 ? limitDays : 30;
+
+    const directElapsedRaw =
+      d.elapsedDays ?? d.inactiveDays ?? d.daysSinceAccess ?? d.days;
+    if (directElapsedRaw !== undefined && directElapsedRaw !== null && String(directElapsedRaw).trim() !== "") {
+      const daysVal = Number(directElapsedRaw);
+      if (Number.isFinite(daysVal)) {
+        return daysVal > validLimitDays;
+      }
+    }
+
+    const dateCandidates = [
+      d.lastPurchaseAt,
+      d.최근구매일,
+      d["최근 구매(예약)일"],
+      d.lastAccessAt,
+      d.lastVisitAt,
+      d.firstAccessAt,
+      d.최초접속일
+    ];
+
+    for (const rawDate of dateCandidates) {
+      const ms = parseDateToMs(rawDate);
+      if (Number.isFinite(ms)) {
+        const diffDays = (nowMs - ms) / dayMs;
+        return diffDays > validLimitDays;
+      }
+    }
+
+    const usageStatus = String(
+      d.status || d.accessStatus || d.현재이용상태 || d.이용상태 || ""
+    ).trim();
+    if (usageStatus === "시스템 차단") return true;
+    if (usageStatus === "시스템 허용") return false;
+
+    return false;
+  }
+
+  function evaluateAccessBlockedFromSnapshot(snap, idList) {
+    if (!snap || snap.empty || !idList || idList.length === 0) return false;
+    const idSet = new Set(idList.map((x) => String(x || "").trim()).filter(Boolean));
+    let blocked = false;
+
+    snap.forEach((docSnap) => {
+      if (blocked) return;
+      const d = docSnap.data() || {};
+      const candidates = [
+        d.nickname,
+        d.예약식별명,
+        d.customerName,
+        d.kakaoId,
+        d.카카오회원번호,
+        d.clientId,
+        d.userId,
+        d.ident
+      ]
+        .map((x) => String(x || "").trim())
+        .filter(Boolean);
+
+      if (!candidates.some((c) => idSet.has(c))) return;
+
+      const exceptionApproval = String(
+        d.exceptionApproval ?? d.사장님예외승인 ?? d.예외승인 ?? ""
+      ).trim();
+
+      const manualStatus = String(
+        d.manualStatus ?? d.adminStatus ?? d.관리자상태 ?? ""
+      ).trim();
+
+      if (exceptionApproval === "허용" || manualStatus === "관리자 허용") {
+        blocked = false;
+        return;
+      }
+
+      if (exceptionApproval === "차단" || manualStatus === "관리자 차단") {
+        blocked = true;
+        return;
+      }
+
+      // 예외 승인이나 관리자 지정이 빈값인 경우 접속기간/시스템 자동 로직으로 진행
+      blocked = evaluateSystemAutoBlock(d);
+    });
+
+    return blocked;
+  }
+
+  function setBlockedOverlayVisible(isBlocked) {
+    const outer = document.getElementById("blockedOverlay");
+    if (!outer) return;
+
+    const innerOverlay =
+      outer.querySelector("div[style*='position: fixed']") ||
+      outer.firstElementChild ||
+      outer;
+
+    if (isBlocked) {
+      outer.style.display = "block";
+      if (innerOverlay && innerOverlay !== outer) {
+        innerOverlay.style.setProperty("display", "flex", "important");
+      }
+    } else {
+      if (innerOverlay && innerOverlay !== outer) {
+        innerOverlay.style.setProperty("display", "none", "important");
+      }
+      outer.style.display = "none";
+    }
+  }
+
   function fillAlreadyOrderedNotice(activeDoc) {
     if (!activeDoc) return;
 
@@ -4510,15 +4647,21 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     }
   }
 
-  function applyReservationViewState(activeDoc) {
-    window.__latestActiveDonkasReservation = activeDoc || null;
+  function renderCombinedCustomerState() {
+    window.__latestActiveDonkasReservation = latestActiveDoc || null;
+    if (latestActiveDoc && typeof window.currentRenderedStatus !== "undefined") {
+      window.currentRenderedStatus = latestActiveDoc.status;
+    }
+
+    setBlockedOverlayVisible(latestAccessBlocked);
+
     const orderForm = document.getElementById("orderForm");
     const notice = document.getElementById("alreadyOrderedNotice");
 
-    if (activeDoc) {
+    if (latestActiveDoc) {
       if (orderForm) orderForm.style.display = "none";
       if (notice) {
-        fillAlreadyOrderedNotice(activeDoc);
+        fillAlreadyOrderedNotice(latestActiveDoc);
         notice.style.display = "block";
       }
     } else {
@@ -4529,6 +4672,7 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
 
   function hideBlockedChangeModals() {
     document.querySelectorAll(".modal, [id*='modal' i], [id*='Modal' i], [class*='popup' i], [class*='Popup' i]").forEach((el) => {
+      if (el.id === "blockedOverlay") return;
       const txt = String(el.textContent || "");
       if (txt.includes("예약 변경 불가") || txt.includes("예약 확인을 완료처리")) {
         el.style.display = "none";
@@ -4540,7 +4684,7 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     const fn = window.openSearchModal || (typeof openSearchModal === "function" ? openSearchModal : null);
     if (typeof fn === "function" && !originalOpenSearchModalRef) {
       originalOpenSearchModalRef = fn;
-      const wrapped = function patchedOpenSearchModal(...args) {
+      window.openSearchModal = function patchedOpenSearchModal(...args) {
         const res = originalOpenSearchModalRef.apply(this, args);
         const latest = window.__latestActiveDonkasReservation;
         if (latest && latest.status === "미확인") {
@@ -4548,7 +4692,6 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
         }
         return res;
       };
-      window.openSearchModal = wrapped;
     }
   }
 
@@ -4559,44 +4702,69 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
       try { return sessionStorage.getItem("isAdminTestMode") === "true"; } catch (e) { return false; }
     })();
     if (isAdminTest) {
-      applyReservationViewState(null);
+      latestAccessBlocked = false;
+      latestActiveDoc = null;
+      renderCombinedCustomerState();
       return;
     }
 
     const dbInstance = await resolveFirestoreDb();
     const idList = extractCustomerIdentifiers();
     if (!dbInstance || idList.length === 0) {
-      applyReservationViewState(null);
+      latestAccessBlocked = false;
+      latestActiveDoc = null;
+      renderCombinedCustomerState();
       return;
     }
 
     const fsMod = await getFirestoreMod();
-    const colRef = fsMod.collection(dbInstance, "donkas_reservations");
 
     if (typeof unsubscribeActiveWatcher === "function") {
       try { unsubscribeActiveWatcher(); } catch (e) {}
       unsubscribeActiveWatcher = null;
     }
+    if (typeof unsubscribeAccessWatcher === "function") {
+      try { unsubscribeAccessWatcher(); } catch (e) {}
+      unsubscribeAccessWatcher = null;
+    }
 
+    const resCol = fsMod.collection(dbInstance, "donkas_reservations");
     try {
       unsubscribeActiveWatcher = fsMod.onSnapshot(
-        colRef,
+        resCol,
         (snap) => {
-          const activeDoc = pickActiveReservationFromSnapshot(snap, idList);
-          applyReservationViewState(activeDoc);
+          latestActiveDoc = pickActiveReservationFromSnapshot(snap, idList);
+          renderCombinedCustomerState();
         },
         async () => {
           try {
-            const snap = await fsMod.getDocs(colRef);
-            const activeDoc = pickActiveReservationFromSnapshot(snap, idList);
-            applyReservationViewState(activeDoc);
+            const snap = await fsMod.getDocs(resCol);
+            latestActiveDoc = pickActiveReservationFromSnapshot(snap, idList);
+            renderCombinedCustomerState();
           } catch (e) {}
         }
       );
     } catch (e) {
-      const snap = await fsMod.getDocs(colRef);
-      const activeDoc = pickActiveReservationFromSnapshot(snap, idList);
-      applyReservationViewState(activeDoc);
+      const snap = await fsMod.getDocs(resCol);
+      latestActiveDoc = pickActiveReservationFromSnapshot(snap, idList);
+      renderCombinedCustomerState();
+    }
+
+    const accessColNames = ["donkas_access_control", "access_control", "donkas_user_access"];
+    for (const colName of accessColNames) {
+      try {
+        const accCol = fsMod.collection(dbInstance, colName);
+        unsubscribeAccessWatcher = fsMod.onSnapshot(
+          accCol,
+          (snap) => {
+            if (!snap.empty) {
+              latestAccessBlocked = evaluateAccessBlockedFromSnapshot(snap, idList);
+              renderCombinedCustomerState();
+            }
+          },
+          () => {}
+        );
+      } catch (e) {}
     }
   }
 
