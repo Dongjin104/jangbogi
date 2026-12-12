@@ -4331,7 +4331,7 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
         el.removeAttribute("hidden");
       }
       if (el.style && el.style.display === "none") {
-        el.style.setProperty("display", "block", "important");
+        el.style.removeProperty("display");
       }
       if (el.style && el.style.visibility === "hidden") {
         el.style.setProperty("visibility", "visible", "important");
@@ -4358,8 +4358,8 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     }
   }
 
-  function fillOrRenderCompleteNotice(notice, activeDoc) {
-    if (!notice || !activeDoc) return;
+  function fillCompleteNoticeTexts(activeDoc) {
+    if (!activeDoc) return;
 
     const amtNum = Number(activeDoc.totalPrice ?? activeDoc.price ?? activeDoc.amount ?? 0);
     const amtStr = `${Number.isFinite(amtNum) ? amtNum.toLocaleString("ko-KR") : "0"}원`;
@@ -4381,34 +4381,12 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
       completeStatus: activeDoc.status || "미확인"
     };
 
-    let anyUpdated = false;
     Object.entries(fieldMap).forEach(([id, val]) => {
       const el = document.getElementById(id);
       if (el) {
         el.textContent = String(val);
-        anyUpdated = true;
       }
     });
-
-    if (!anyUpdated) {
-      const isConfirmed = activeDoc.status === "확인";
-      notice.innerHTML = `
-        <div style="margin:14px 0; padding:18px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:16px; color:#1e3a8a;">
-          <div style="font-size:18px; font-weight:800; text-align:center; margin-bottom:12px;">예약이 완료되었습니다</div>
-          <div style="background:#ffffff; border-radius:12px; padding:12px; font-size:13.5px; display:flex; flex-direction:column; gap:6px; color:#1e293b;">
-            <div><b>닉네임/전화번호:</b> ${nickAndPhone}</div>
-            <div><b>조리방식:</b> ${String(activeDoc.cookType || "-")}</div>
-            <div><b>예약메뉴:</b> ${String(activeDoc.menu || "-")}</div>
-            <div><b>추가소스:</b> ${String(activeDoc.sauce || "없음")}</div>
-            <div><b>픽업시간:</b> ${String(activeDoc.pickupTime || "-")}</div>
-            <div><b>총 결제 금액:</b> <b>${amtStr}</b></div>
-          </div>
-          <div style="margin-top:12px; text-align:center; font-size:13px; font-weight:800; color:${isConfirmed ? "#15803d" : "#1d4ed8"};">
-            ${isConfirmed ? "삼촌이 예약을 확인했어요." : "삼촌이 확인 전이에요."}
-          </div>
-        </div>
-      `;
-    }
   }
 
   function enforceDomLockState() {
@@ -4421,7 +4399,7 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
       }
       if (notice) {
         if (currentActiveDoc) {
-          fillOrRenderCompleteNotice(notice, currentActiveDoc);
+          fillCompleteNoticeTexts(currentActiveDoc);
         }
         showElementAndChildren(notice);
       }
@@ -4431,7 +4409,7 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
         delete orderForm.dataset.lockedByActiveGuard;
       }
       if (notice && notice.dataset.shownByActiveGuard === "1") {
-        notice.style.removeProperty("display");
+        notice.style.setProperty("display", "none", "important");
         notice.style.removeProperty("visibility");
         notice.style.removeProperty("opacity");
         delete notice.dataset.shownByActiveGuard;
@@ -4581,7 +4559,7 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     const notice = document.getElementById("pickupCompleteNotice");
     if (notice) {
       notice.dataset.shownByActiveGuard = "1";
-      fillOrRenderCompleteNotice(notice, activeDoc);
+      fillCompleteNoticeTexts(activeDoc);
     }
 
     enforceDomLockState();
@@ -4628,6 +4606,9 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
   } else {
     setTimeout(checkAndRenderActiveReservationLock, 300);
   }
+  window.addEventListener("pageshow", () => {
+    setTimeout(checkAndRenderActiveReservationLock, 200);
+  });
   setInterval(checkAndRenderActiveReservationLock, 4000);
 })();
 
