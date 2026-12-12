@@ -2528,7 +2528,7 @@
 })();
 
 // =========================================================================
-// [행사상품 상세 수정(#camp-prod-edit-view) 통합 영역 - Firestore 전용 저장]
+// [행사상품 상세 수정(#camp-prod-edit-view) 통합 영역 - 커스텀 모달 & Firestore]
 // =========================================================================
 (() => {
   const PE_DEFAULT_IMG = "https://placehold.co/160x160/f3f4f6/9ca3af?text=ITEM";
@@ -2557,6 +2557,57 @@
     }
   };
 
+  let _peSdk = null;
+  async function peGetSdk() {
+    if (_peSdk) return _peSdk;
+    _peSdk = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+    return _peSdk;
+  }
+
+  function peGetDb() {
+    return window.db || (window.FirestoreStore && window.FirestoreStore.db) || (window.CampaignsStore && window.CampaignsStore.db) || null;
+  }
+
+  function peGetStore() {
+    return window.CampaignsStore || window.FirestoreStore || null;
+  }
+
+  async function peSaveProd(campId, prod) {
+    if (!campId || !prod) return;
+    const cid = String(campId).trim();
+    const pid = String(prod.productId || prod.id || "").trim();
+    const payload = {
+      ...prod,
+      id: pid,
+      productId: pid,
+      campaignId: cid,
+      updatedAt: new Date().toISOString()
+    };
+    const store = peGetStore();
+    if (store && typeof store.saveCampaignProduct === "function") {
+      return await store.saveCampaignProduct(cid, payload);
+    }
+    const db = peGetDb();
+    if (!db) return payload;
+    const { doc, setDoc } = await peGetSdk();
+    await setDoc(doc(db, "campaign_products", pid), payload, { merge: true });
+    return payload;
+  }
+
+  async function peDeleteProd(campId, prodId) {
+    if (!campId || !prodId) return;
+    const cid = String(campId).trim();
+    const pid = String(prodId).trim();
+    const store = peGetStore();
+    if (store && typeof store.deleteCampaignProduct === "function") {
+      return await store.deleteCampaignProduct(cid, pid);
+    }
+    const db = peGetDb();
+    if (!db) return;
+    const { doc, deleteDoc } = await peGetSdk();
+    await deleteDoc(doc(db, "campaign_products", pid));
+  }
+
   const peEl = (id) => document.getElementById(id);
   function peBind(id, ev, fn) {
     const node = peEl(id);
@@ -2576,12 +2627,14 @@
     }
     if (window.UI && typeof window.UI.toast === "function") {
       window.UI.toast(msg, "info");
-      return;
     }
-    console.log(msg);
   }
 
   function peCopy(text, okMsg) {
+    if (!text) {
+      peToast("복사할 내용이 없습니다.");
+      return;
+    }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(() => peToast(okMsg)).catch(() => peFallbackCopy(text, okMsg));
     } else {
@@ -2601,6 +2654,428 @@
       peToast("복사에 실패했습니다.");
     }
     document.body.removeChild(ta);
+  }
+
+  function peEnsureModalStyles() {
+    if (document.getElementById("pe-custom-modal-style")) return;
+    const style = document.createElement("style");
+    style.id = "pe-custom-modal-style";
+    style.textContent = `
+      .pe-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.56);
+        backdrop-filter: blur(2px);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        z-index: 9999;
+      }
+      .pe-modal-backdrop.open {
+        display: flex;
+      }
+      .pe-modal-card {
+        width: 100%;
+        max-width: 440px;
+        background: #ffffff;
+        border-radius: 20px;
+        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24);
+        border: 1px solid #eef0f4;
+        overflow: hidden;
+        animation: peModalIn 0.16s ease-out;
+      }
+      @keyframes peModalIn {
+        from { opacity: 0; transform: translateY(8px) scale(0.985); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+      }
+      .pe-modal-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 20px 20px 12px;
+      }
+      .pe-modal-kicker {
+        font-size: 12px;
+        font-weight: 600;
+        color: #6b7280;
+        margin-bottom: 4px;
+      }
+      .pe-modal-title {
+        margin: 0;
+        font-size: 19px;
+        font-weight: 800;
+        color: #111827;
+        letter-spacing: -0.02em;
+        line-height: 1.3;
+      }
+      .pe-modal-sub {
+        margin: 4px 0 0;
+        font-size: 14px;
+        font-weight: 600;
+        color: #374151;
+      }
+      .pe-modal-x {
+        width: 34px;
+        height: 34px;
+        border-radius: 999px;
+        border: 1.5px solid #3b82f6;
+        background: #ffffff;
+        color: #2563eb;
+        font-size: 18px;
+        line-height: 1;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .pe-modal-body {
+        padding: 8px 20px 20px;
+      }
+      .pe-modal-msg {
+        text-align: center;
+        font-size: 15px;
+        font-weight: 600;
+        color: #1f2937;
+        line-height: 1.55;
+        margin: 12px 0 20px;
+        white-space: pre-line;
+      }
+      .pe-modal-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-top: 16px;
+      }
+      .pe-modal-actions.single {
+        grid-template-columns: 1fr;
+      }
+      .pe-btn-cancel {
+        height: 46px;
+        border-radius: 12px;
+        border: 1px solid #e5e7eb;
+        background: #f3f4f6;
+        color: #4b5563;
+        font-size: 15px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .pe-btn-amber {
+        height: 46px;
+        border-radius: 12px;
+        border: none;
+        background: #f59e0b;
+        color: #ffffff;
+        font-size: 15px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .pe-btn-danger {
+        height: 46px;
+        border-radius: 12px;
+        border: none;
+        background: #f41f5a;
+        color: #ffffff;
+        font-size: 15px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .pe-btn-primary {
+        height: 46px;
+        border-radius: 12px;
+        border: none;
+        background: #0d6efd;
+        color: #ffffff;
+        font-size: 15px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .pe-btn-primary:disabled {
+        background: #93c5fd;
+        cursor: not-allowed;
+      }
+      .pe-pitch-row-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: 8px 0 8px;
+      }
+      .pe-pitch-label {
+        font-size: 14px;
+        font-weight: 700;
+        color: #1f2937;
+      }
+      .pe-pitch-copy-btn {
+        padding: 5px 14px;
+        border-radius: 8px;
+        border: 1px solid #d1d5db;
+        background: #ffffff;
+        color: #6b7280;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .pe-pitch-textarea {
+        width: 100%;
+        min-height: 150px;
+        border-radius: 14px;
+        border: 1px solid #e5e7eb;
+        background: #f9fafb;
+        padding: 14px;
+        font-size: 14px;
+        line-height: 1.55;
+        color: #111827;
+        resize: vertical;
+        box-sizing: border-box;
+      }
+      .pe-pitch-tpl-box {
+        margin-top: 14px;
+        padding: 14px;
+        border-radius: 14px;
+        background: #f8fafc;
+        border: 1px solid #eef2f6;
+      }
+      .pe-pitch-tpl-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 8px;
+        font-size: 13px;
+        font-weight: 600;
+        color: #4b5563;
+      }
+      .pe-link-btn {
+        border: none;
+        background: none;
+        color: #2563eb;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        padding: 0;
+      }
+      .pe-select-box {
+        width: 100%;
+        height: 44px;
+        border-radius: 12px;
+        border: 1px solid #e5e7eb;
+        background: #f9fafb;
+        padding: 0 12px;
+        font-size: 14px;
+        color: #111827;
+        box-sizing: border-box;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  function peEnsureModals() {
+    peEnsureModalStyles();
+    if (peEl("pe-confirm-modal")) return;
+
+    const wrap = document.createElement("div");
+    wrap.innerHTML = `
+      <!-- 확인 커스텀 모달 (품절 / 삭제 / 숨기기) -->
+      <div id="pe-confirm-modal" class="pe-modal-backdrop" role="dialog" aria-modal="true">
+        <div class="pe-modal-card">
+          <div class="pe-modal-head">
+            <h3 id="pe-confirm-title" class="pe-modal-title">확인</h3>
+            <button type="button" id="pe-confirm-x" class="pe-modal-x" aria-label="닫기">✕</button>
+          </div>
+          <div class="pe-modal-body">
+            <p id="pe-confirm-msg" class="pe-modal-msg"></p>
+            <div class="pe-modal-actions">
+              <button type="button" id="pe-confirm-cancel" class="pe-btn-cancel">취소</button>
+              <button type="button" id="pe-confirm-ok" class="pe-btn-amber">확인</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 판매문구 커스텀 모달 -->
+      <div id="pe-pitch-modal" class="pe-modal-backdrop" role="dialog" aria-modal="true">
+        <div class="pe-modal-card">
+          <div class="pe-modal-head">
+            <div>
+              <div class="pe-modal-kicker">판매문구</div>
+              <h3 id="pe-pitch-prod-name" class="pe-modal-title">상품명</h3>
+            </div>
+            <button type="button" id="pe-pitch-x" class="pe-modal-x" aria-label="닫기">✕</button>
+          </div>
+          <div class="pe-modal-body">
+            <div class="pe-pitch-row-top">
+              <span class="pe-pitch-label">등록된 판매문구</span>
+              <button type="button" id="pe-pitch-copy" class="pe-pitch-copy-btn">복사</button>
+            </div>
+            <textarea id="pe-pitch-textarea" class="pe-pitch-textarea" placeholder="상품의 판매문구를 입력해주세요."></textarea>
+
+            <div class="pe-pitch-tpl-box">
+              <div class="pe-pitch-tpl-head">
+                <span>판매문구 생성 서식</span>
+                <button type="button" id="pe-pitch-new-tpl" class="pe-link-btn">+ 새 서식 만들기</button>
+              </div>
+              <select id="pe-pitch-tpl-select" class="pe-select-box" style="background:#ffffff;margin-bottom:10px;">
+                <option value="BASIC">기본 판매문구 서식</option>
+                <option value="PICKUP_LIMITED">수령일 픽업 한정 특가 서식</option>
+                <option value="KAKAO_SHORT">오픈톡 간편 요약 서식</option>
+              </select>
+              <button type="button" id="pe-pitch-generate" class="pe-btn-primary" style="width:100%;">판매문구 생성하기</button>
+            </div>
+
+            <div class="pe-modal-actions">
+              <button type="button" id="pe-pitch-close" class="pe-btn-cancel">닫기</button>
+              <button type="button" id="pe-pitch-save" class="pe-btn-primary">저장</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 행사 변경 커스텀 모달 -->
+      <div id="pe-camp-change-modal" class="pe-modal-backdrop" role="dialog" aria-modal="true">
+        <div class="pe-modal-card">
+          <div class="pe-modal-head">
+            <h3 class="pe-modal-title">행사 변경</h3>
+            <button type="button" id="pe-camp-change-x" class="pe-modal-x" aria-label="닫기">✕</button>
+          </div>
+          <div class="pe-modal-body">
+            <div class="pe-pitch-tpl-box" style="margin-top:4px;">
+              <div class="pe-pitch-label" style="margin-bottom:8px;">행사명</div>
+              <select id="pe-camp-change-select" class="pe-select-box" style="background:#ffffff;"></select>
+            </div>
+            <div class="pe-modal-actions">
+              <button type="button" id="pe-camp-change-cancel" class="pe-btn-cancel">취소</button>
+              <button type="button" id="pe-camp-change-ok" class="pe-btn-primary">변경 이동</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(wrap);
+  }
+
+  function peOpenConfirmModal({ title, message, okText = "확인", okStyle = "amber", onConfirm }) {
+    peEnsureModals();
+    const modal = peEl("pe-confirm-modal");
+    if (!modal) return;
+    peEl("pe-confirm-title").textContent = title;
+    peEl("pe-confirm-msg").textContent = message;
+    const okBtn = peEl("pe-confirm-ok");
+    okBtn.textContent = okText;
+    okBtn.className = okStyle === "danger" ? "pe-btn-danger" : okStyle === "primary" ? "pe-btn-primary" : "pe-btn-amber";
+
+    const close = () => { modal.classList.remove("open"); };
+    peEl("pe-confirm-x").onclick = close;
+    peEl("pe-confirm-cancel").onclick = close;
+    modal.onclick = (e) => { if (e.target === modal) close(); };
+    okBtn.onclick = async () => {
+      close();
+      if (typeof onConfirm === "function") await onConfirm();
+    };
+    modal.classList.add("open");
+  }
+
+  function peOpenPitchModal() {
+    peEnsureModals();
+    const { camp, prod } = peGetTarget();
+    const pName = (peEl("pe-name")?.value || prod?.name || "행사상품").trim();
+    const pPrice = Number(peEl("pe-price")?.value || prod?.price || 0);
+    const cName = camp?.name || "공동구매 행사";
+    const currentPitch = peCtx.draft.pitch || (Array.isArray(peCtx.draft.promos) && peCtx.draft.promos[0]) || "";
+
+    const modal = peEl("pe-pitch-modal");
+    peEl("pe-pitch-prod-name").textContent = pName;
+    peEl("pe-pitch-textarea").value = currentPitch;
+    peEl("pe-pitch-tpl-select").value = "BASIC";
+
+    const close = () => { modal.classList.remove("open"); };
+    peEl("pe-pitch-x").onclick = close;
+    peEl("pe-pitch-close").onclick = close;
+    modal.onclick = (e) => { if (e.target === modal) close(); };
+
+    peEl("pe-pitch-copy").onclick = () => {
+      peCopy(peEl("pe-pitch-textarea").value.trim(), "판매문구가 복사되었습니다.");
+    };
+
+    peEl("pe-pitch-new-tpl").onclick = () => {
+      const customTpl = `[${cName}] ${pName} (${pPrice.toLocaleString()}원)\n• 구성: \n• 수령안내: `;
+      peEl("pe-pitch-textarea").value = customTpl;
+      peToast("새 서식 초안이 입력되었습니다. 편하게 수정해 보세요.");
+    };
+
+    peEl("pe-pitch-generate").onclick = () => {
+      const tpl = peEl("pe-pitch-tpl-select").value;
+      if (tpl === "PICKUP_LIMITED") {
+        peEl("pe-pitch-textarea").value =
+          `🔥 [${cName}] 수령일 픽업 한정!\n${pName}\n판매가: ${pPrice.toLocaleString()}원\n준비된 수량 소진 시 조기 마감됩니다. 서둘러 예약해 주세요!`;
+      } else if (tpl === "KAKAO_SHORT") {
+        peEl("pe-pitch-textarea").value =
+          `[${cName}] ${pName} · ${pPrice.toLocaleString()}원\n주문서에서 수량 확인 후 신청해 주세요!`;
+      } else {
+        peEl("pe-pitch-textarea").value =
+          `✨ [${cName}] ${pName}\n가격: ${pPrice.toLocaleString()}원\n정성껏 준비한 상품으로 만나보세요. 주문 및 픽업 안내는 행사 안내를 확인해 주세요!`;
+      }
+      peToast("판매문구가 생성되었습니다.");
+    };
+
+    peEl("pe-pitch-save").onclick = async () => {
+      const text = peEl("pe-pitch-textarea").value.trim();
+      peCtx.draft.pitch = text;
+      if (prod) {
+        prod.pitch = text;
+        if (Array.isArray(prod.promos) && prod.promos.length > 0) {
+          prod.promos[0] = text;
+        }
+        await peSaveProd(camp.id, prod);
+      }
+      close();
+      peToast("판매문구가 저장되었습니다.");
+    };
+
+    modal.classList.add("open");
+  }
+
+  function peOpenCampChangeModal() {
+    peEnsureModals();
+    const { camp, prod } = peGetTarget();
+    if (!camp || !prod) return;
+    const list = Array.isArray(window.campaigns) ? window.campaigns : [];
+    const others = list.filter((c) => String(c.id) !== String(camp.id));
+    if (!others.length) {
+      peToast("이동할 수 있는 다른 행사가 없습니다.");
+      return;
+    }
+
+    const modal = peEl("pe-camp-change-modal");
+    const sel = peEl("pe-camp-change-select");
+    sel.innerHTML = others.map((c) => {
+      const dateStr = c.pickupDate ? `(${String(c.pickupDate).slice(2)}) ` : "";
+      return `<option value="${c.id}">${dateStr}${c.name}</option>`;
+    }).join("");
+
+    const close = () => { modal.classList.remove("open"); };
+    peEl("pe-camp-change-x").onclick = close;
+    peEl("pe-camp-change-cancel").onclick = close;
+    modal.onclick = (e) => { if (e.target === modal) close(); };
+
+    peEl("pe-camp-change-ok").onclick = async () => {
+      const targetCampId = sel.value;
+      const nextCamp = list.find((c) => String(c.id) === String(targetCampId));
+      if (!nextCamp) return;
+
+      camp.products = (camp.products || []).filter((p) => String(p.id) !== String(prod.id));
+      prod.campaignId = nextCamp.id;
+      nextCamp.products = nextCamp.products || [];
+      nextCamp.products.unshift(prod);
+
+      await peSaveProd(nextCamp.id, prod);
+      peCtx.campId = nextCamp.id;
+      peFillForm(nextCamp, prod);
+      close();
+      peToast(`'${nextCamp.name}' 행사로 이동되었습니다.`);
+    };
+
+    modal.classList.add("open");
   }
 
   function peGetTarget() {
@@ -2722,7 +3197,7 @@
       };
     });
     box.querySelectorAll("[data-pe-mgr-promo]").forEach((btn) => {
-      btn.onclick = () => peToast("추천 문구 목록에서 선택하거나 직접 입력할 수 있습니다.");
+      btn.onclick = () => peOpenPitchModal();
     });
   }
 
@@ -3003,20 +3478,8 @@
     prod.detailHtml = detailHtml;
     prod.soldOut = !unlimitedStock && Math.max(0, Number(stock || 0) - Number(prod.sold || 0)) <= 0;
 
-    await syncProductToFirestore(camp.id, prod);
+    await peSaveProd(camp.id, prod);
     peToast("행사상품이 수정되었습니다.");
-    peHideView(peCtx.returnView);
-  }
-
-  async function peDeleteProduct() {
-    const { camp, prod } = peGetTarget();
-    if (!camp || !prod) return;
-    if (!confirm(`'${prod.name}' 상품을 이 행사에서 삭제할까요?`)) return;
-
-    const targetId = prod.id;
-    camp.products = (camp.products || []).filter((p) => String(p.id) !== String(targetId));
-    await deleteProductFromFirestore(camp.id, targetId);
-    peToast("상품이 삭제되었습니다.");
     peHideView(peCtx.returnView);
   }
 
@@ -3066,40 +3529,64 @@
         peCopy(shareUrl, "공유 링크가 복사되었습니다.");
       } else if (label === "품절") {
         e.preventDefault();
-        prod.soldOut = !prod.soldOut;
-        await syncProductToFirestore(camp.id, prod);
-        peToast(prod.soldOut ? "품절 처리되었습니다." : "품절이 해제되었습니다.");
-      } else if (label === "숨김/노출") {
+        const willSoldOut = !prod.soldOut;
+        peOpenConfirmModal({
+          title: willSoldOut ? "품절 처리" : "품절 해제",
+          message: willSoldOut
+            ? "품절 처리하시겠습니까?\n판매재고가 현재 판매수량으로 설정됩니다."
+            : "품절을 해제하시겠습니까?",
+          okText: willSoldOut ? "품절 처리" : "품절 해제",
+          okStyle: "amber",
+          onConfirm: async () => {
+            prod.soldOut = willSoldOut;
+            if (willSoldOut && !prod.unlimitedStock) {
+              const soldNow = Math.max(0, Number(prod.sold || 0));
+              prod.stock = soldNow;
+              if (peEl("pe-stock")) peEl("pe-stock").value = String(soldNow);
+              peSyncStockUI();
+            }
+            await peSaveProd(camp.id, prod);
+            peToast(willSoldOut ? "품절 처리되었습니다." : "품절이 해제되었습니다.");
+          }
+        });
+      } else if (label === "숨김/노출" || label === "숨기기" || label === "노출하기") {
         e.preventDefault();
-        prod.hidden = !prod.hidden;
-        await syncProductToFirestore(camp.id, prod);
-        peToast(prod.hidden ? "상품이 숨김 처리되었습니다." : "상품이 노출 처리되었습니다.");
+        const willHide = !prod.hidden;
+        peOpenConfirmModal({
+          title: willHide ? "상품 숨기기" : "상품 노출하기",
+          message: willHide ? "숨기시겠습니까?" : "고객 화면에 노출하시겠습니까?",
+          okText: willHide ? "숨기기" : "노출하기",
+          okStyle: "amber",
+          onConfirm: async () => {
+            prod.hidden = willHide;
+            await peSaveProd(camp.id, prod);
+            peToast(willHide ? "상품이 숨김 처리되었습니다." : "상품이 노출 처리되었습니다.");
+          }
+        });
       } else if (label === "삭제") {
         e.preventDefault();
-        await peDeleteProduct();
+        peOpenConfirmModal({
+          title: "상품 삭제",
+          message: "정말 삭제하시겠습니까?",
+          okText: "삭제",
+          okStyle: "danger",
+          onConfirm: async () => {
+            const targetId = prod.id;
+            camp.products = (camp.products || []).filter((p) => String(p.id) !== String(targetId));
+            await peDeleteProd(camp.id, targetId);
+            peToast("상품이 삭제되었습니다.");
+            peHideView(peCtx.returnView);
+          }
+        });
       } else if (label === "행사 변경") {
         e.preventDefault();
-        const list = Array.isArray(window.campaigns) ? window.campaigns : [];
-        if (list.length <= 1) {
-          peToast("변경할 다른 행사가 없습니다.");
-          return;
-        }
-        const nextCamp = list.find((c) => String(c.id) !== String(camp.id));
-        if (!nextCamp) return;
-        camp.products = (camp.products || []).filter((p) => String(p.id) !== String(prod.id));
-        prod.campaignId = nextCamp.id;
-        nextCamp.products = nextCamp.products || [];
-        nextCamp.products.unshift(prod);
-        peCtx.campId = nextCamp.id;
-        await deleteProductFromFirestore(camp.id, prod.id);
-        await syncProductToFirestore(nextCamp.id, prod);
-        peFillForm(nextCamp, prod);
-        peToast(`'${nextCamp.name}' 행사로 이동되었습니다.`);
+        peOpenCampChangeModal();
       }
     });
   }
 
   function peBindEvents() {
+    peEnsureModals();
     peRenderPalette();
     peBindToolbarActions();
 
@@ -3107,6 +3594,7 @@
     peBind("btn-pe-save", "onclick", peSaveEdit);
     peBind("pe-save-top", "onclick", peSaveEdit);
     peBind("btn-pe-download-img", "onclick", peDownloadImage);
+    peBind("btn-pe-open-pitch-modal", "onclick", peOpenPitchModal);
 
     peBind("btn-pe-schedule-save", "onclick", async () => {
       const { camp, prod } = peGetTarget();
@@ -3120,7 +3608,7 @@
       }
       prod.scheduleAt = enabled ? scheduleAt : "";
       prod.scheduleAction = scheduleAction;
-      await syncProductToFirestore(camp.id, prod);
+      await peSaveProd(camp.id, prod);
       peToast("오픈 시간 예약이 저장되었습니다.");
     });
 
@@ -3218,15 +3706,6 @@
       if (peEl("pe-schedule-body")) {
         peEl("pe-schedule-body").style.display = peEl("pe-schedule-enabled")?.checked ? "block" : "none";
       }
-    });
-
-    peBind("btn-pe-open-pitch-modal", "onclick", () => {
-      const { camp, prod } = peGetTarget();
-      const pName = (peEl("pe-name")?.value || prod?.name || "오늘의 행사상품").trim();
-      const pPrice = Number(peEl("pe-price")?.value || prod?.price || 0);
-      const cName = camp?.name || "오늘공구";
-      const generated = peCtx.draft.pitch || `[${cName}] ${pName}\n판매가: ${pPrice.toLocaleString()}원\n수령일 픽업 한정 수량으로 준비했어요!`;
-      peCopy(generated, "판매문구가 복사되었습니다.");
     });
 
     peBind("pe-ed-size", "onchange", () => {
