@@ -4315,6 +4315,49 @@ function applyPreOpenCountdownFromSettings(settingsObj) {
 window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
 
 (function initSingleActiveReservationLock() {
+  let isActiveReservationLocked = false;
+  let lockObserver = null;
+
+  function enforceDomLockState() {
+    const orderForm = document.getElementById("orderForm");
+    const notice = document.getElementById("pickupCompleteNotice");
+
+    if (isActiveReservationLocked) {
+      if (orderForm && orderForm.style.display !== "none") {
+        orderForm.style.setProperty("display", "none", "important");
+      }
+      if (notice && notice.style.display !== "block") {
+        notice.style.setProperty("display", "block", "important");
+      }
+    } else {
+      if (orderForm && orderForm.dataset.lockedByActiveGuard === "1") {
+        orderForm.style.removeProperty("display");
+        delete orderForm.dataset.lockedByActiveGuard;
+      }
+      if (notice && notice.dataset.shownByActiveGuard === "1") {
+        notice.style.removeProperty("display");
+        delete notice.dataset.shownByActiveGuard;
+      }
+    }
+  }
+
+  function startLockObserver() {
+    if (lockObserver || typeof MutationObserver === "undefined") return;
+    lockObserver = new MutationObserver(() => {
+      if (isActiveReservationLocked) {
+        enforceDomLockState();
+      }
+    });
+    const target = document.body || document.documentElement;
+    if (target) {
+      lockObserver.observe(target, {
+        attributes: true,
+        attributeFilter: ["style", "class"],
+        subtree: true
+      });
+    }
+  }
+
   function getUrlIdentityParams() {
     try {
       const sp = new URLSearchParams(window.location.search || "");
@@ -4377,7 +4420,9 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
       if (!dbInstance) return null;
 
       let snap = null;
-      if (window.firestore && window.firestore.collection && window.firestore.getDocs) {
+      if (typeof getDocs === "function" && typeof collection === "function") {
+        snap = await getDocs(collection(dbInstance, "donkas_reservations"));
+      } else if (window.firestore && window.firestore.collection && window.firestore.getDocs) {
         snap = await window.firestore.getDocs(
           window.firestore.collection(dbInstance, "donkas_reservations")
         );
@@ -4455,19 +4500,22 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     });
   }
 
-  function showReservationCompleteCard(activeDoc) {
+  function activateCompleteView(activeDoc) {
+    isActiveReservationLocked = true;
+    startLockObserver();
+
     const orderForm = document.getElementById("orderForm");
     if (orderForm) {
-      orderForm.style.display = "none";
       orderForm.dataset.lockedByActiveGuard = "1";
     }
 
     const notice = document.getElementById("pickupCompleteNotice");
     if (notice) {
-      notice.style.display = "block";
       notice.dataset.shownByActiveGuard = "1";
       fillCompleteNoticeFields(activeDoc);
     }
+
+    enforceDomLockState();
 
     if (activeDoc && typeof window.renderCompleteReservation === "function") {
       try { window.renderCompleteReservation(activeDoc); } catch (e) {}
@@ -4476,18 +4524,9 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     }
   }
 
-  function restoreOrderFormCard() {
-    const orderForm = document.getElementById("orderForm");
-    if (orderForm && orderForm.dataset.lockedByActiveGuard === "1") {
-      orderForm.style.display = "";
-      delete orderForm.dataset.lockedByActiveGuard;
-    }
-
-    const notice = document.getElementById("pickupCompleteNotice");
-    if (notice && notice.dataset.shownByActiveGuard === "1") {
-      notice.style.display = "none";
-      delete notice.dataset.shownByActiveGuard;
-    }
+  function deactivateCompleteView() {
+    isActiveReservationLocked = false;
+    enforceDomLockState();
   }
 
   async function checkAndRenderActiveReservationLock() {
@@ -4495,7 +4534,10 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
       const isAdminTest = (() => {
         try { return sessionStorage.getItem("isAdminTestMode") === "true"; } catch (e) { return false; }
       })();
-      if (isAdminTest) return;
+      if (isAdminTest) {
+        deactivateCompleteView();
+        return;
+      }
 
       const idList = extractCustomerIdentifiers();
       const activeDoc = idList.length > 0
@@ -4503,11 +4545,11 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
         : null;
 
       if (!activeDoc) {
-        restoreOrderFormCard();
+        deactivateCompleteView();
         return;
       }
 
-      showReservationCompleteCard(activeDoc);
+      activateCompleteView(activeDoc);
     } catch (e) {
       console.error("1기기 1예약 상태 확인 오류:", e);
     }
@@ -4522,7 +4564,7 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
   } else {
     setTimeout(checkAndRenderActiveReservationLock, 300);
   }
-  setInterval(checkAndRenderActiveReservationLock, 8000);
+  setInterval(checkAndRenderActiveReservationLock, 4000);
 })();
 
 Object.assign(window, {
