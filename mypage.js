@@ -1373,6 +1373,18 @@ function renderMyOrders(allOrders) {
   }).join('');
 }
 
+function notifyUser(message, type = 'info') {
+  if (typeof window !== 'undefined' && window.UI && typeof window.UI.toast === 'function') {
+    window.UI.toast(message, type);
+    return;
+  }
+  if (typeof UI !== 'undefined' && typeof UI.toast === 'function') {
+    UI.toast(message, type);
+    return;
+  }
+  console.log(`[${type}] ${message}`);
+}
+
 async function handlePartialCancel(orderId, itemIndex) {
   const orderKey = String(orderId);
   const itemKey = `${orderKey}:${itemIndex}`;
@@ -1387,7 +1399,7 @@ async function handlePartialCancel(orderId, itemIndex) {
   if (!order) return;
 
   if (!canCancelOrder(order)) {
-    UI.toast(`'${order.status}' 상태의 주문은 직접 취소할 수 없습니다.`, 'error');
+    notifyUser(`'${order.status}' 상태의 주문은 직접 취소할 수 없습니다.`, 'error');
     renderMyOrders(orders);
     return;
   }
@@ -1436,13 +1448,14 @@ async function handlePartialCancel(orderId, itemIndex) {
   try {
     await pushOrderUpdateToFirestore(order);
     saveLocalOrders(orders);
-    UI.toast('선택하신 상품이 취소 되었습니다.', 'success');
+    mypageFilterState.allOrdersCache = orders;
+    notifyUser('선택하신 상품이 취소 되었습니다.', 'success');
   } catch (err) {
     targetItem.itemStatus = prevItemStatus;
     targetItem.cancelBy = prevCancelBy;
     order.status = prevStatus;
     order.totalPrice = prevTotal;
-    UI.toast(`취소 처리 중 문제가 발생했습니다: ${err.message || err}`, 'error');
+    notifyUser(`취소 처리 중 문제가 발생했습니다: ${err.message || err}`, 'error');
   } finally {
     mypageFilterState.busyOrderKeys.delete(orderKey);
     renderMyOrders(orders);
@@ -1460,7 +1473,7 @@ async function handleFullCancel(orderId) {
   if (!order) return;
 
   if (!canCancelOrder(order)) {
-    UI.toast(`'${order.status}' 상태의 주문은 직접 취소할 수 없습니다.`, 'error');
+    notifyUser(`'${order.status}' 상태의 주문은 직접 취소할 수 없습니다.`, 'error');
     renderMyOrders(orders);
     return;
   }
@@ -1493,14 +1506,15 @@ async function handleFullCancel(orderId) {
   try {
     await pushOrderUpdateToFirestore(order);
     saveLocalOrders(orders);
-    UI.toast('주문이 전체 취소 되었습니다.', 'success');
+    mypageFilterState.allOrdersCache = orders;
+    notifyUser('주문이 전체 취소 되었습니다.', 'success');
   } catch (err) {
     order.status = prevStatus;
     order.totalPrice = prevTotal;
     order.items.forEach((it, i) => {
       it.itemStatus = prevItemStatuses[i];
     });
-    UI.toast(`전체 취소 처리 중 문제가 발생했습니다: ${err.message || err}`, 'error');
+    notifyUser(`전체 취소 처리 중 문제가 발생했습니다: ${err.message || err}`, 'error');
   } finally {
     mypageFilterState.busyOrderKeys.delete(orderKey);
     renderMyOrders(orders);
