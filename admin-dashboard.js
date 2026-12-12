@@ -3424,7 +3424,7 @@ window.AdminDashboard = (() => {
     return sec;
   }
 
-  function syncSettingsIfVisible() {
+function syncSettingsIfVisible() {
     const sec = document.getElementById('view-settings');
     if (!sec) return;
     const isHidden =
@@ -3439,50 +3439,76 @@ window.AdminDashboard = (() => {
     const sec = document.getElementById('view-settings') || ensureSettingsViewContainer();
     if (!sec) return;
 
+    // 상단 중복 "설정" 헤딩은 숨기고 탭 + 컨텐츠만 깔끔하게 표시
+    sec.querySelectorAll('.page-heading-row').forEach((el) => {
+      el.style.display = 'none';
+    });
+
     if (!SETTINGS_TABS.some((t) => t.id === activeSettingsTab)) {
       activeSettingsTab = SETTINGS_TABS[0].id;
     }
 
+    const pendingCount = adminAccountsCache.filter((a) => (a.status || '대기') === '대기').length;
+
     const tabButtonsHtml = SETTINGS_TABS.map((t) => {
       const isAct = t.id === activeSettingsTab;
+      const badgeHtml =
+        t.id === 'accounts' && pendingCount > 0
+          ? `<span style="margin-left:5px;padding:1px 6px;border-radius:999px;font-size:10.5px;font-weight:800;background:${isAct ? '#b8833a' : 'rgba(184,131,58,0.2)'};color:${isAct ? '#ffffff' : '#9d6c29'};">${pendingCount}</span>`
+          : '';
       return `
         <button
           type="button"
           data-settings-tab="${escapeHtml(t.id)}"
-          style="height:34px;padding:0 14px;border:none;border-radius:9px;font-size:12.5px;font-weight:800;cursor:pointer;background:${isAct ? '#fcfaf6' : 'transparent'};color:${isAct ? '#181412' : '#665c53'};box-shadow:${isAct ? '0 2px 8px rgba(24,20,18,0.08)' : 'none'};"
-        >${escapeHtml(t.label)}</button>
+          style="height:34px;padding:0 14px;border:none;border-radius:10px;font-size:12.5px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;transition:all 0.16s ease;background:${isAct ? '#161311' : 'transparent'};color:${isAct ? '#fbf8f3' : '#665c53'};box-shadow:${isAct ? '0 4px 12px rgba(22,19,17,0.18)' : 'none'};"
+        >${escapeHtml(t.label)}${badgeHtml}</button>
       `;
     }).join('');
 
     const accountTabBodyHtml = `
-      <div class="d2-panel">
-        <div class="d2-panel-head">
-          <h3 class="d2-panel-title">관리자 계정 직접 추가</h3>
+      <div style="background:#fcfaf6;border:1px solid rgba(24,20,18,0.1);border-radius:18px;padding:16px;box-shadow:0 12px 30px -20px rgba(24,20,18,0.22);box-sizing:border-box;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">
+          <div>
+            <div style="font-size:10.5px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#b8833a;margin-bottom:2px;">ACCESS CONTROL</div>
+            <h3 style="margin:0;font-size:14.5px;font-weight:800;color:#181412;">관리자 계정 직접 추가</h3>
+          </div>
+          <span style="font-size:11px;color:#7c7065;font-weight:600;">즉시 승인</span>
         </div>
-        <form id="settingsAddAdminForm" style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:center;">
-          <input
-            type="text"
-            id="newAdminIdInput"
-            placeholder="아이디"
-            style="height:38px;padding:0 11px;border-radius:10px;border:1px solid rgba(24,20,18,0.16);background:#fff;font-size:13px;"
-          />
-          <input
-            type="password"
-            id="newAdminPwInput"
-            placeholder="비밀번호"
-            style="height:38px;padding:0 11px;border-radius:10px;border:1px solid rgba(24,20,18,0.16);background:#fff;font-size:13px;"
-          />
+        <form id="settingsAddAdminForm" style="display:flex;flex-direction:column;gap:8px;width:100%;box-sizing:border-box;">
+          <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;width:100%;">
+            <input
+              type="text"
+              id="newAdminIdInput"
+              placeholder="아이디 입력"
+              autocomplete="off"
+              style="min-width:0;width:100%;height:42px;padding:0 12px;border-radius:11px;border:1px solid rgba(24,20,18,0.14);background:#f7f3eb;color:#181412;font-size:13.5px;font-weight:600;box-sizing:border-box;outline:none;"
+            />
+            <input
+              type="password"
+              id="newAdminPwInput"
+              placeholder="비밀번호 입력"
+              autocomplete="new-password"
+              style="min-width:0;width:100%;height:42px;padding:0 12px;border-radius:11px;border:1px solid rgba(24,20,18,0.14);background:#f7f3eb;color:#181412;font-size:13.5px;font-weight:600;box-sizing:border-box;outline:none;"
+            />
+          </div>
           <button
             type="submit"
-            style="height:38px;padding:0 14px;border-radius:10px;border:none;background:#181412;color:#fbf8f3;font-size:12.5px;font-weight:800;cursor:pointer;white-space:nowrap;"
-          >승인 추가</button>
+            style="width:100%;height:42px;border-radius:11px;border:none;background:linear-gradient(135deg,#b8833a 0%,#9d6c29 100%);color:#ffffff;font-size:13px;font-weight:800;cursor:pointer;box-shadow:0 8px 18px -8px rgba(157,108,41,0.65);"
+          >승인 계정으로 등록</button>
         </form>
       </div>
 
-      <div class="d2-panel">
-        <div class="d2-panel-head">
-          <h3 class="d2-panel-title">로그인 승인 요청 및 계정 관리</h3>
-          <button type="button" id="btnRefreshAdminAccounts" class="d2-link-btn">새로고침</button>
+      <div style="background:#fcfaf6;border:1px solid rgba(24,20,18,0.1);border-radius:18px;padding:16px;box-shadow:0 12px 30px -20px rgba(24,20,18,0.22);box-sizing:border-box;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">
+          <div>
+            <div style="font-size:10.5px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#b8833a;margin-bottom:2px;">APPROVAL QUEUE</div>
+            <h3 style="margin:0;font-size:14.5px;font-weight:800;color:#181412;">로그인 승인 요청 및 계정 목록</h3>
+          </div>
+          <button
+            type="button"
+            id="btnRefreshAdminAccounts"
+            style="height:30px;padding:0 11px;border-radius:999px;border:1px solid rgba(24,20,18,0.14);background:#f7f3eb;color:#3d352e;font-size:11.5px;font-weight:700;cursor:pointer;"
+          >새로고침</button>
         </div>
         <div id="settingsAccountListBox" style="display:flex;flex-direction:column;gap:8px;"></div>
       </div>
@@ -3497,6 +3523,7 @@ window.AdminDashboard = (() => {
         existingCard.style.border = 'none';
         existingCard.style.boxShadow = 'none';
         existingCard.style.padding = '0';
+        existingCard.style.margin = '0';
         mountHost = existingCard;
       } else {
         sec.innerHTML = `<div id="settingsTabMountHost"></div>`;
@@ -3505,13 +3532,20 @@ window.AdminDashboard = (() => {
     }
 
     mountHost.innerHTML = `
-      <div class="d2-shell" style="padding:0;max-width:100%;">
-        <div class="d2-panel" style="padding:12px 14px;">
+      <div style="display:flex;flex-direction:column;gap:12px;width:100%;max-width:680px;margin:0 auto;box-sizing:border-box;">
+        <div style="background:linear-gradient(160deg,#161311 0%,#231c17 100%);color:#fbf8f3;border:1px solid rgba(251,248,243,0.12);border-radius:18px;padding:14px 16px;box-shadow:0 16px 34px -20px rgba(24,20,18,0.45);box-sizing:border-box;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
-            <h2 class="d2-panel-title" style="font-size:15px;">설정</h2>
-            <button type="button" data-dash-nav="dashboard" class="d2-link-btn">← 대시보드로</button>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span style="width:7px;height:7px;border-radius:999px;background:#e4b775;display:inline-block;"></span>
+              <span style="font-size:15px;font-weight:800;letter-spacing:-0.02em;">운영 설정</span>
+            </div>
+            <button
+              type="button"
+              data-dash-nav="dashboard"
+              style="height:28px;padding:0 11px;border-radius:999px;border:1px solid rgba(251,248,243,0.18);background:rgba(251,248,243,0.08);color:#e6dbd0;font-size:11.5px;font-weight:700;cursor:pointer;"
+            >대시보드</button>
           </div>
-          <div style="display:flex;gap:6px;background:#ece5d8;padding:4px;border-radius:12px;overflow-x:auto;">
+          <div style="display:flex;gap:6px;background:#fcfaf6;padding:4px;border-radius:12px;overflow-x:auto;">
             ${tabButtonsHtml}
           </div>
         </div>
