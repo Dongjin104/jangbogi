@@ -4371,7 +4371,7 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     return Array.from(ids);
   }
 
-  async function hasActiveReservationInFirestore(idList) {
+  async function findActiveReservationInFirestore(idList) {
     try {
       const dbInstance = window.db || (typeof db !== "undefined" ? db : null);
       if (!dbInstance) return null;
@@ -4425,50 +4425,69 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     }
   }
 
-  function showExistingCompleteView(activeDoc) {
+  function fillCompleteNoticeFields(activeDoc) {
+    const notice = document.getElementById("pickupCompleteNotice");
+    if (!notice || !activeDoc) return;
+
+    const amtNum = Number(activeDoc.totalPrice ?? activeDoc.price ?? activeDoc.amount ?? 0);
+    const amtStr = `${Number.isFinite(amtNum) ? amtNum.toLocaleString("ko-KR") : "0"}원`;
+    const nickStr = String(activeDoc.nickname || activeDoc.customerName || "").trim();
+    const p4Str = String(activeDoc.phone4 || activeDoc.phoneSuffix || getUrlIdentityParams().ggP4 || "").trim();
+    const nickAndPhone = nickStr && p4Str && !nickStr.endsWith(p4Str)
+      ? `${nickStr} (${p4Str})`
+      : (nickStr || p4Str || "-");
+
+    const mapById = {
+      completeNickname: nickAndPhone,
+      completeCustomer: nickAndPhone,
+      completeCookType: activeDoc.cookType || "-",
+      completeMenu: activeDoc.menu || "-",
+      completeSauce: activeDoc.sauce || "없음",
+      completePickupTime: activeDoc.pickupTime || "-",
+      completeTotalPrice: amtStr,
+      completeAmount: amtStr,
+      completeStatus: activeDoc.status || "미확인"
+    };
+
+    Object.entries(mapById).forEach(([id, val]) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(val);
+    });
+  }
+
+  function showReservationCompleteCard(activeDoc) {
     const orderForm = document.getElementById("orderForm");
     if (orderForm) {
       orderForm.style.display = "none";
       orderForm.dataset.lockedByActiveGuard = "1";
     }
 
-    const completeSelectors = [
-      "#pickupCompleteNotice",
-      "#completeSection",
-      "#completeView",
-      "#reservationComplete",
-      "#orderComplete"
-    ];
-
-    let shown = false;
-    completeSelectors.forEach((sel) => {
-      document.querySelectorAll(sel).forEach((el) => {
-        el.style.display = "block";
-        el.dataset.shownByActiveGuard = "1";
-        shown = true;
-      });
-    });
+    const notice = document.getElementById("pickupCompleteNotice");
+    if (notice) {
+      notice.style.display = "block";
+      notice.dataset.shownByActiveGuard = "1";
+      fillCompleteNoticeFields(activeDoc);
+    }
 
     if (activeDoc && typeof window.renderCompleteReservation === "function") {
       try { window.renderCompleteReservation(activeDoc); } catch (e) {}
     } else if (activeDoc && typeof window.showCompletePage === "function") {
       try { window.showCompletePage(activeDoc); } catch (e) {}
     }
-
-    return shown;
   }
 
-  function restoreOrderFormView() {
+  function restoreOrderFormCard() {
     const orderForm = document.getElementById("orderForm");
     if (orderForm && orderForm.dataset.lockedByActiveGuard === "1") {
       orderForm.style.display = "";
       delete orderForm.dataset.lockedByActiveGuard;
     }
 
-    document.querySelectorAll('[data-shown-by-active-guard="1"]').forEach((el) => {
-      el.style.display = "none";
-      delete el.dataset.shownByActiveGuard;
-    });
+    const notice = document.getElementById("pickupCompleteNotice");
+    if (notice && notice.dataset.shownByActiveGuard === "1") {
+      notice.style.display = "none";
+      delete notice.dataset.shownByActiveGuard;
+    }
   }
 
   async function checkAndRenderActiveReservationLock() {
@@ -4480,17 +4499,17 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
 
       const idList = extractCustomerIdentifiers();
       const activeDoc = idList.length > 0
-        ? await hasActiveReservationInFirestore(idList)
+        ? await findActiveReservationInFirestore(idList)
         : null;
 
       if (!activeDoc) {
-        restoreOrderFormView();
+        restoreOrderFormCard();
         return;
       }
 
-      showExistingCompleteView(activeDoc);
+      showReservationCompleteCard(activeDoc);
     } catch (e) {
-      console.error("활성 예약 상태 확인 오류:", e);
+      console.error("1기기 1예약 상태 확인 오류:", e);
     }
   }
 
