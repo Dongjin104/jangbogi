@@ -4358,40 +4358,61 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     }
   }
 
-  function fillCompleteNoticeTexts(activeDoc) {
+  function getUrlIdentityParams() {
+    try {
+      const sp = new URLSearchParams(window.location.search || "");
+      return {
+        ggId: String(sp.get("gg_id") || "").trim(),
+        ggNick: String(sp.get("gg_nick") || "").trim(),
+        ggIdent: String(sp.get("gg_ident") || "").trim(),
+        ggP4: String(sp.get("gg_p4") || "").trim()
+      };
+    } catch (e) {
+      return { ggId: "", ggNick: "", ggIdent: "", ggP4: "" };
+    }
+  }
+
+  function fillAlreadyOrderedNotice(activeDoc) {
     if (!activeDoc) return;
 
-    const amtNum = Number(activeDoc.totalPrice ?? activeDoc.price ?? activeDoc.amount ?? 0);
-    const amtStr = `${Number.isFinite(amtNum) ? amtNum.toLocaleString("ko-KR") : "0"}원`;
     const nickStr = String(activeDoc.nickname || activeDoc.customerName || "-").trim();
     const p4Str = String(activeDoc.phone4 || activeDoc.phoneSuffix || getUrlIdentityParams().ggP4 || "").trim();
     const nickAndPhone = nickStr && p4Str && !nickStr.endsWith(p4Str)
       ? `${nickStr} (${p4Str})`
       : (nickStr || p4Str || "-");
 
-    const fieldMap = {
-      completeNickname: nickAndPhone,
-      completeCustomer: nickAndPhone,
-      completeCookType: activeDoc.cookType || "-",
-      completeMenu: activeDoc.menu || "-",
-      completeSauce: activeDoc.sauce || "없음",
-      completePickupTime: activeDoc.pickupTime || "-",
-      completeTotalPrice: amtStr,
-      completeAmount: amtStr,
-      completeStatus: activeDoc.status || "미확인"
+    const amtNum = Number(activeDoc.totalPrice ?? activeDoc.price ?? activeDoc.amount ?? 0);
+    const amtStr = `${Number.isFinite(amtNum) ? amtNum.toLocaleString("ko-KR") : "0"}원`;
+
+    const textMap = {
+      displayNick: nickAndPhone,
+      displayCookType: activeDoc.cookType || "-",
+      displayMenu: activeDoc.menu || "-",
+      displaySauce: activeDoc.sauce || "없음",
+      displayPickupTime: activeDoc.pickupTime || "-",
+      displayTotalPrice: amtStr
     };
 
-    Object.entries(fieldMap).forEach(([id, val]) => {
+    Object.entries(textMap).forEach(([id, val]) => {
       const el = document.getElementById(id);
-      if (el) {
-        el.textContent = String(val);
-      }
+      if (el) el.textContent = String(val);
     });
+
+    const badgeBox = document.getElementById("statusBadgeBox");
+    if (badgeBox) {
+      const isConfirmed = activeDoc.status === "확인";
+      badgeBox.textContent = isConfirmed
+        ? "✅ 삼촌이 예약을 확인했어요! 픽업 시간에 맞춰 방문해 주세요."
+        : "⏳ 삼촌이 확인 전이에요. 지금은 예약 수정이 가능해요.";
+      badgeBox.style.background = isConfirmed ? "#ECFDF5" : "#FFFBEB";
+      badgeBox.style.color = isConfirmed ? "#065F46" : "#92400E";
+      badgeBox.style.border = isConfirmed ? "1px solid #A7F3D0" : "1px solid #FDE68A";
+    }
   }
 
   function enforceDomLockState() {
     const orderForm = document.getElementById("orderForm");
-    const notice = document.getElementById("pickupCompleteNotice");
+    const notice = document.getElementById("alreadyOrderedNotice");
 
     if (isActiveReservationLocked) {
       if (orderForm && orderForm.style.display !== "none") {
@@ -4399,7 +4420,7 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
       }
       if (notice) {
         if (currentActiveDoc) {
-          fillCompleteNoticeTexts(currentActiveDoc);
+          fillAlreadyOrderedNotice(currentActiveDoc);
         }
         showElementAndChildren(notice);
       }
@@ -4431,20 +4452,6 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
         attributeFilter: ["style", "class", "hidden"],
         subtree: true
       });
-    }
-  }
-
-  function getUrlIdentityParams() {
-    try {
-      const sp = new URLSearchParams(window.location.search || "");
-      return {
-        ggId: String(sp.get("gg_id") || "").trim(),
-        ggNick: String(sp.get("gg_nick") || "").trim(),
-        ggIdent: String(sp.get("gg_ident") || "").trim(),
-        ggP4: String(sp.get("gg_p4") || "").trim()
-      };
-    } catch (e) {
-      return { ggId: "", ggNick: "", ggIdent: "", ggP4: "" };
     }
   }
 
@@ -4541,7 +4548,6 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
 
       return found;
     } catch (e) {
-      console.error("Firestore 활성 예약 조회 오류:", e);
       return null;
     }
   }
@@ -4556,10 +4562,10 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
       orderForm.dataset.lockedByActiveGuard = "1";
     }
 
-    const notice = document.getElementById("pickupCompleteNotice");
+    const notice = document.getElementById("alreadyOrderedNotice");
     if (notice) {
       notice.dataset.shownByActiveGuard = "1";
-      fillCompleteNoticeTexts(activeDoc);
+      fillAlreadyOrderedNotice(activeDoc);
     }
 
     enforceDomLockState();
@@ -4592,9 +4598,7 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
       }
 
       activateCompleteView(activeDoc);
-    } catch (e) {
-      console.error("1기기 1예약 상태 확인 오류:", e);
-    }
+    } catch (e) {}
   }
 
   window.checkAndRenderActiveReservationLock = checkAndRenderActiveReservationLock;
