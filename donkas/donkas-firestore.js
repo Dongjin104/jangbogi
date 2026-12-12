@@ -4501,12 +4501,28 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     }
   }
 
+  function hideBlockedChangeModals() {
+    document.querySelectorAll(".modal, [id*='modal' i], [id*='Modal' i], [class*='popup' i], [class*='Popup' i]").forEach((el) => {
+      const txt = String(el.textContent || "");
+      if (txt.includes("예약 변경 불가") || txt.includes("예약 확인을 완료처리")) {
+        el.style.display = "none";
+      }
+    });
+  }
+
   function wrapOpenSearchModalIfNeeded() {
-    if (typeof window.openSearchModal === "function" && !originalOpenSearchModalRef) {
-      originalOpenSearchModalRef = window.openSearchModal;
-      window.openSearchModal = function patchedOpenSearchModal(...args) {
-        return originalOpenSearchModalRef.apply(this, args);
+    const fn = window.openSearchModal || (typeof openSearchModal === "function" ? openSearchModal : null);
+    if (typeof fn === "function" && !originalOpenSearchModalRef) {
+      originalOpenSearchModalRef = fn;
+      const wrapped = function patchedOpenSearchModal(...args) {
+        const res = originalOpenSearchModalRef.apply(this, args);
+        const latest = window.__latestActiveDonkasReservation;
+        if (latest && latest.status === "미확인") {
+          hideBlockedChangeModals();
+        }
+        return res;
       };
+      window.openSearchModal = wrapped;
     }
   }
 
