@@ -3649,17 +3649,28 @@
     editView.addEventListener("click", async (e) => {
       const btn = e.target.closest("button, a");
       if (!btn) return;
-      const label = (btn.textContent || "").replace(/\s+/g, " ").trim();
-      const { camp, prod } = peGetTarget();
-      if (!camp || !prod) return;
+      const compactLabel = (btn.textContent || "").replace(/\s+/g, "").trim();
+      if (!compactLabel) return;
 
-      if (label === "목록으로") {
+      if (compactLabel === "목록으로") {
         e.preventDefault();
         peHideView(peCtx.returnView);
-      } else if (label === "링크 복사") {
+        return;
+      }
+
+      const { camp, prod } = peGetTarget();
+      if (!camp || !prod) {
+        if (compactLabel === "행사변경") {
+          e.preventDefault();
+          peToast("행사 정보를 불러오는 중입니다. 잠시 후 다시 눌러주세요.");
+        }
+        return;
+      }
+
+      if (compactLabel === "링크복사") {
         e.preventDefault();
         peCopy(`${window.location.origin}/?campaign=${camp.id}&product=${prod.id}`, "상품 링크가 복사되었습니다.");
-      } else if (label === "공유") {
+      } else if (compactLabel === "공유") {
         e.preventDefault();
         const shareUrl = `${window.location.origin}/?campaign=${camp.id}&product=${prod.id}`;
         if (navigator.share) {
@@ -3669,7 +3680,7 @@
           } catch (_) {}
         }
         peCopy(shareUrl, "공유 링크가 복사되었습니다.");
-      } else if (label === "품절") {
+      } else if (compactLabel === "품절") {
         e.preventDefault();
         const willSoldOut = !prod.soldOut;
         peOpenConfirmModal({
@@ -3691,7 +3702,7 @@
             peToast(willSoldOut ? "품절 처리되었습니다." : "품절이 해제되었습니다.");
           }
         });
-      } else if (label === "숨김/노출" || label === "숨기기" || label === "노출하기") {
+      } else if (compactLabel === "숨김/노출" || compactLabel === "숨기기" || compactLabel === "노출하기") {
         e.preventDefault();
         const willHide = !prod.hidden;
         peOpenConfirmModal({
@@ -3705,7 +3716,7 @@
             peToast(willHide ? "상품이 숨김 처리되었습니다." : "상품이 노출 처리되었습니다.");
           }
         });
-      } else if (label === "삭제") {
+      } else if (compactLabel === "삭제") {
         e.preventDefault();
         peOpenConfirmModal({
           title: "상품 삭제",
@@ -3720,7 +3731,7 @@
             peHideView(peCtx.returnView);
           }
         });
-      } else if (label === "행사 변경") {
+      } else if (compactLabel === "행사변경") {
         e.preventDefault();
         peOpenCampChangeModal();
       }
@@ -3732,11 +3743,38 @@
     peRenderPalette();
     peBindToolbarActions();
 
+    const editView = peEl("camp-prod-edit-view");
+    const bindIfUnbound = (el, prop, handler) => {
+      if (!el || typeof el[prop] === "function") return;
+      el[prop] = handler;
+    };
+    const findButtonByLabel = (labels) => {
+      const root = editView || document;
+      return Array.from(root.querySelectorAll("button")).find((btn) => {
+        const clean = (btn.textContent || "").replace(/\s+/g, "").trim();
+        return labels.includes(clean);
+      });
+    };
+
     peBind("btn-prod-edit-back", "onclick", () => peHideView(peCtx.returnView));
     peBind("btn-pe-save", "onclick", peSaveEdit);
     peBind("pe-save-top", "onclick", peSaveEdit);
     peBind("btn-pe-download-img", "onclick", peDownloadImage);
     peBind("btn-pe-open-pitch-modal", "onclick", peOpenPitchModal);
+
+    bindIfUnbound(findButtonByLabel(["판매문구"]), "onclick", (e) => {
+      e.preventDefault();
+      peOpenPitchModal();
+    });
+    bindIfUnbound(findButtonByLabel(["이미지변경"]), "onclick", (e) => {
+      e.preventDefault();
+      const fileInput = peEl("pe-image-file") || (editView && editView.querySelector('input[type="file"]'));
+      if (fileInput) fileInput.click();
+    });
+    bindIfUnbound(findButtonByLabel(["이미지다운로드"]), "onclick", (e) => {
+      e.preventDefault();
+      peDownloadImage();
+    });
 
     peBind("btn-pe-schedule-save", "onclick", async () => {
       const { camp, prod } = peGetTarget();
@@ -3754,7 +3792,7 @@
       peToast("오픈 시간 예약이 저장되었습니다.");
     });
 
-    peBind("pe-image-file", "onchange", (e) => {
+    const handleImageFileChange = (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
       const reader = new FileReader();
@@ -3780,18 +3818,26 @@
           canvas.getContext("2d").drawImage(img, 0, 0, width, height);
           const compressed = canvas.toDataURL("image/jpeg", 0.8);
           peCtx.draft.image = compressed;
-          if (peEl("pe-image-preview")) peEl("pe-image-preview").src = compressed;
+          const preview = peEl("pe-image-preview") || (editView && editView.querySelector("img"));
+          if (preview) preview.src = compressed;
           peToast("상품 이미지가 변경되었습니다.");
         };
         img.onerror = () => {
           peCtx.draft.image = rawUrl;
-          if (peEl("pe-image-preview")) peEl("pe-image-preview").src = rawUrl;
+          const preview = peEl("pe-image-preview") || (editView && editView.querySelector("img"));
+          if (preview) preview.src = rawUrl;
           peToast("상품 이미지가 변경되었습니다.");
         };
         img.src = rawUrl;
       };
       reader.readAsDataURL(file);
-    });
+    };
+
+    peBind("pe-image-file", "onchange", handleImageFileChange);
+    if (!peEl("pe-image-file") && editView) {
+      const fallbackFileInput = editView.querySelector('input[type="file"]:not(#pe-ed-img-file)');
+      bindIfUnbound(fallbackFileInput, "onchange", handleImageFileChange);
+    }
 
     peBind("pe-unlimited-stock", "onchange", peSyncStockUI);
     peBind("pe-stock", "oninput", peSyncStockUI);
@@ -3889,14 +3935,17 @@
       reader.readAsDataURL(file);
     });
 
-    document.addEventListener("click", (e) => {
-      if (!e.target.closest("#btn-pe-ed-color") && !e.target.closest("#pe-color-palette")) {
-        if (peEl("pe-color-palette")) peEl("pe-color-palette").style.display = "none";
-      }
-      if (!e.target.closest("#btn-pe-ed-align") && !e.target.closest("#pe-align-menu")) {
-        if (peEl("pe-align-menu")) peEl("pe-align-menu").style.display = "none";
-      }
-    });
+    if (!document.body.dataset.peEditorOutsideBound) {
+      document.body.dataset.peEditorOutsideBound = "1";
+      document.addEventListener("click", (e) => {
+        if (!e.target.closest("#btn-pe-ed-color") && !e.target.closest("#pe-color-palette")) {
+          if (peEl("pe-color-palette")) peEl("pe-color-palette").style.display = "none";
+        }
+        if (!e.target.closest("#btn-pe-ed-align") && !e.target.closest("#pe-align-menu")) {
+          if (peEl("pe-align-menu")) peEl("pe-align-menu").style.display = "none";
+        }
+      });
+    }
   }
 
   peBindEvents();
