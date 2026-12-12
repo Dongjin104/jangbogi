@@ -1262,6 +1262,11 @@ async function submitEventPrizeChoice() {
 
 async function openSearchModal() {
   const keptY = typeof captureScrollPos === "function" ? captureScrollPos() : 0;
+  const latestRealtimeDoc =
+    typeof window !== "undefined" && window.__latestActiveDonkasReservation
+      ? window.__latestActiveDonkasReservation
+      : null;
+
   const activeAuth =
     (typeof window !== "undefined" && window.KakaoAuthManager) ||
     (typeof KakaoAuthManager !== "undefined" ? KakaoAuthManager : null);
@@ -1269,6 +1274,7 @@ async function openSearchModal() {
   const effClientId =
     typeof getEffectiveClientId === "function" ? getEffectiveClientId(sess) : "";
   const nick = String(
+    (latestRealtimeDoc && (latestRealtimeDoc.nickname || latestRealtimeDoc.customerName)) ||
     sess.identifier ||
     sess.kakaoNickname ||
     document.getElementById("nickname")?.value ||
@@ -1276,17 +1282,26 @@ async function openSearchModal() {
     ""
   ).trim();
 
-  if (!nick && !effClientId && !sess.kakaoId) {
+  if (!nick && !effClientId && !sess.kakaoId && !latestRealtimeDoc) {
     if (typeof showCustomAlert === "function") {
       showCustomAlert("알림", "회원 정보를 먼저 확인해 주세요.");
     }
     return;
   }
 
-  if (typeof currentRenderedStatus !== "undefined" && currentRenderedStatus === "확인") {
-    if (typeof showModal === "function") showModal("lockedModal");
-    if (typeof preserveScrollPos === "function") preserveScrollPos(keptY);
-    return;
+  const realtimeStatus = latestRealtimeDoc
+    ? String(latestRealtimeDoc.status || latestRealtimeDoc.confirmStatus || "미확인").trim()
+    : "";
+
+  if (realtimeStatus !== "미확인") {
+    if (
+      realtimeStatus === "확인" ||
+      (typeof currentRenderedStatus !== "undefined" && currentRenderedStatus === "확인")
+    ) {
+      if (typeof showModal === "function") showModal("lockedModal");
+      if (typeof preserveScrollPos === "function") preserveScrollPos(keptY);
+      return;
+    }
   }
 
   if (typeof showModal === "function") showModal("searchModal");
@@ -1309,8 +1324,12 @@ async function openSearchModal() {
     let matchedDoc = null;
 
     const candidates = [];
-    if (typeof currentReservationDocId !== "undefined" && currentReservationDocId) {
-      candidates.push({ field: "__docId__", val: currentReservationDocId });
+    const targetDocId =
+      (latestRealtimeDoc && latestRealtimeDoc.id) ||
+      (typeof currentReservationDocId !== "undefined" && currentReservationDocId) ||
+      "";
+    if (targetDocId) {
+      candidates.push({ field: "__docId__", val: targetDocId });
     }
     if (effClientId) {
       candidates.push({ field: "clientId", val: effClientId });
@@ -1327,7 +1346,7 @@ async function openSearchModal() {
         const snap = await getDoc(doc(db, DONKAS_COLS.RESERVATIONS, String(c.val)));
         if (snap.exists()) {
           const d = snap.data() || {};
-          const st = String(d.status || "미확인").trim();
+          const st = String(d.status || d.confirmStatus || "미확인").trim();
           if (activeStatuses.has(st)) {
             matchedDoc = snap;
             break;
@@ -1335,21 +1354,22 @@ async function openSearchModal() {
         }
       } else {
         const qSnap = await getDocs(query(resCol, where(c.field, "==", c.val)));
-        let latest = null;
+        let foundUnconfirmed = null;
+        let foundAnyActive = null;
+
         qSnap.forEach((dSnap) => {
           const d = dSnap.data() || {};
-          const st = String(d.status || "미확인").trim();
-          if (activeStatuses.has(st)) {
-            const t = String(d.updatedAt || d.createdAt || "");
-            if (!latest || t >= String((latest.data() || {}).updatedAt || (latest.data() || {}).createdAt || "")) {
-              latest = dSnap;
-            }
+          const st = String(d.status || d.confirmStatus || "미확인").trim();
+          if (!activeStatuses.has(st)) return;
+
+          if (!foundAnyActive) foundAnyActive = dSnap;
+          if (st === "미확인" && !foundUnconfirmed) {
+            foundUnconfirmed = dSnap;
           }
         });
-        if (latest) {
-          matchedDoc = latest;
-          break;
-        }
+
+        matchedDoc = foundUnconfirmed || foundAnyActive;
+        if (matchedDoc) break;
       }
     }
 
@@ -1378,7 +1398,12 @@ async function openSearchModal() {
       rowIndex: matchedDoc.id
     });
 
-    if (String(data.status || "").trim() === "확인") {
+    const currentDocStatus = String(data.status || data.confirmStatus || "미확인").trim();
+    if (typeof currentRenderedStatus !== "undefined") {
+      currentRenderedStatus = currentDocStatus;
+    }
+
+    if (currentDocStatus === "확인") {
       if (typeof hideModal === "function") hideModal("searchModal");
       if (typeof renderActiveReservationNotice === "function") renderActiveReservationNotice(data);
       if (typeof showModal === "function") showModal("lockedModal");
@@ -1386,6 +1411,7 @@ async function openSearchModal() {
       return;
     }
 
+    if (typeof hideModal === "function") hideModal("lockedModal");
     if (typeof currentReservationDocId !== "undefined") currentReservationDocId = matchedDoc.id;
     if (typeof currentFoundRowIndex !== "undefined") currentFoundRowIndex = matchedDoc.id;
     if (typeof editAlreadyReserved !== "undefined") editAlreadyReserved = true;
