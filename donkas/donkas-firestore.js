@@ -3954,49 +3954,213 @@ function ensurePreOpenCountdownOverlay() {
     z-index: 99990;
     display: none;
     overflow-y: auto;
-    background: radial-gradient(circle at top, #241d17 0%, #12100e 68%);
-    color: #f5efe6;
+    background: linear-gradient(180deg, #faf6f0 0%, #f3ede4 100%);
+    color: #1c1917;
     font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
-    padding: 24px 16px;
+    padding: 20px 16px;
   `;
 
   overlay.innerHTML = `
     <style>
-      #donkasPreOpenCountdownOverlay * { box-sizing: border-box; margin: 0; padding: 0; }
+      #donkasPreOpenCountdownOverlay * { box-sizing: border-box; margin: 0; padding: 0; word-break: keep-all; }
       #donkasPreOpenCountdownOverlay .po-center { min-height: 100%; display: flex; align-items: center; justify-content: center; }
-      #donkasPreOpenCountdownOverlay .po-wrap { width: 100%; max-width: 460px; }
-      #donkasPreOpenCountdownOverlay .po-panel { background: linear-gradient(180deg, rgba(33, 27, 22, 0.96) 0%, rgba(22, 19, 16, 0.98) 100%); border: 1px solid rgba(212, 175, 110, 0.24); border-radius: 24px; padding: 34px 24px 28px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); text-align: center; }
-      #donkasPreOpenCountdownOverlay .po-eyebrow { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; background: rgba(216, 178, 110, 0.14); border: 1px solid rgba(216, 178, 110, 0.35); color: #d8b26e; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; margin-bottom: 16px; }
-      #donkasPreOpenCountdownOverlay .po-brand { font-size: 13px; color: #b8aea0; letter-spacing: 0.12em; margin-bottom: 8px; }
-      #donkasPreOpenCountdownOverlay .po-title { font-size: 24px; font-weight: 700; line-height: 1.35; letter-spacing: -0.02em; margin-bottom: 10px; color: #f5efe6; }
-      #donkasPreOpenCountdownOverlay .po-desc { font-size: 14px; line-height: 1.65; color: #b8aea0; margin-bottom: 24px; }
-      #donkasPreOpenCountdownOverlay .po-badge { display: inline-block; font-size: 15px; font-weight: 700; color: #12100e; background: linear-gradient(135deg, #e5c485 0%, #c69b53 100%); padding: 6px 16px; border-radius: 999px; margin-bottom: 14px; letter-spacing: 0.04em; }
-      #donkasPreOpenCountdownOverlay .po-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 18px; }
-      #donkasPreOpenCountdownOverlay .po-box { background: rgba(15, 12, 10, 0.72); border: 1px solid rgba(216, 178, 110, 0.18); border-radius: 14px; padding: 14px 6px; }
-      #donkasPreOpenCountdownOverlay .po-num { font-size: 23px; font-weight: 700; color: #f5efe6; font-variant-numeric: tabular-nums; line-height: 1.2; }
-      #donkasPreOpenCountdownOverlay .po-unit { font-size: 11px; color: #d8b26e; margin-top: 4px; font-weight: 600; }
-      #donkasPreOpenCountdownOverlay .po-schedule { font-size: 12.5px; color: #b8aea0; background: rgba(255, 255, 255, 0.02); border-radius: 12px; padding: 11px 14px; border: 1px solid rgba(255, 255, 255, 0.05); margin-bottom: 22px; }
-      #donkasPreOpenCountdownOverlay .po-schedule strong { color: #d8b26e; font-weight: 600; }
-      #donkasPreOpenCountdownOverlay .po-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
-      #donkasPreOpenCountdownOverlay .po-btn { appearance: none; border: 1px solid rgba(216, 178, 110, 0.28); background: #25201b; color: #f5efe6; border-radius: 14px; padding: 14px 12px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.2s ease; display: flex; flex-direction: column; align-items: center; gap: 4px; }
-      #donkasPreOpenCountdownOverlay .po-btn:hover { background: #2f2822; border-color: #d8b26e; transform: translateY(-1px); }
-      #donkasPreOpenCountdownOverlay .po-btn span.po-sub { font-size: 11px; font-weight: 400; color: #b8aea0; }
-      #donkasPreOpenCountdownOverlay .po-hours { font-size: 12px; color: #857b6f; line-height: 1.6; }
-      #donkasPreOpenCountdownOverlay .po-modal-bg { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); display: none; align-items: center; justify-content: center; padding: 20px; z-index: 99995; }
+      #donkasPreOpenCountdownOverlay .po-wrap { width: 100%; max-width: 440px; }
+      #donkasPreOpenCountdownOverlay .po-panel {
+        background: #ffffff;
+        border: 1.5px solid #e7dfd3;
+        border-radius: 22px;
+        padding: 28px 20px 24px;
+        box-shadow: 0 12px 32px rgba(28, 25, 23, 0.08);
+        text-align: center;
+      }
+      #donkasPreOpenCountdownOverlay .po-eyebrow {
+        display: inline-block;
+        padding: 5px 12px;
+        border-radius: 999px;
+        background: #fff7ed;
+        border: 1px solid #fed7aa;
+        color: #c2410c;
+        font-size: 12px;
+        font-weight: 800;
+        margin-bottom: 10px;
+      }
+      #donkasPreOpenCountdownOverlay .po-brand {
+        font-size: 13px;
+        font-weight: 700;
+        color: #78716c;
+        margin-bottom: 6px;
+      }
+      #donkasPreOpenCountdownOverlay .po-title {
+        font-size: 22px;
+        font-weight: 800;
+        line-height: 1.38;
+        letter-spacing: -0.02em;
+        color: #1c1917;
+        margin-bottom: 10px;
+      }
+      #donkasPreOpenCountdownOverlay .po-desc {
+        font-size: 14px;
+        line-height: 1.6;
+        color: #57534e;
+        margin-bottom: 20px;
+      }
+      #donkasPreOpenCountdownOverlay .po-badge {
+        display: inline-block;
+        font-size: 14px;
+        font-weight: 800;
+        color: #ffffff;
+        background: #ea580c;
+        padding: 6px 16px;
+        border-radius: 999px;
+        margin-bottom: 12px;
+        box-shadow: 0 4px 12px rgba(234, 88, 12, 0.24);
+      }
+      #donkasPreOpenCountdownOverlay .po-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 8px;
+        margin-bottom: 16px;
+      }
+      #donkasPreOpenCountdownOverlay .po-box {
+        background: #fafaf9;
+        border: 1.5px solid #e7e5e4;
+        border-radius: 14px;
+        padding: 12px 4px;
+      }
+      #donkasPreOpenCountdownOverlay .po-num {
+        font-size: 22px;
+        font-weight: 800;
+        color: #1c1917;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.2;
+      }
+      #donkasPreOpenCountdownOverlay .po-unit {
+        font-size: 12px;
+        font-weight: 700;
+        color: #ea580c;
+        margin-top: 3px;
+      }
+      #donkasPreOpenCountdownOverlay .po-schedule {
+        font-size: 13px;
+        color: #44403c;
+        background: #fff7ed;
+        border: 1px solid #ffedd5;
+        border-radius: 12px;
+        padding: 11px 12px;
+        line-height: 1.5;
+        margin-bottom: 18px;
+      }
+      #donkasPreOpenCountdownOverlay .po-schedule strong {
+        color: #c2410c;
+        font-weight: 800;
+      }
+      #donkasPreOpenCountdownOverlay .po-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-bottom: 14px;
+      }
+      #donkasPreOpenCountdownOverlay .po-btn {
+        appearance: none;
+        border: 1.5px solid #d6d3d1;
+        background: #ffffff;
+        color: #1c1917;
+        border-radius: 14px;
+        padding: 13px 10px;
+        font-size: 14px;
+        font-weight: 800;
+        cursor: pointer;
+        transition: all 0.15s ease;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 3px;
+      }
+      #donkasPreOpenCountdownOverlay .po-btn.primary {
+        background: #ea580c;
+        border-color: #ea580c;
+        color: #ffffff;
+        box-shadow: 0 4px 12px rgba(234, 88, 12, 0.22);
+      }
+      #donkasPreOpenCountdownOverlay .po-btn.primary span.po-sub {
+        color: #ffedd5;
+      }
+      #donkasPreOpenCountdownOverlay .po-btn:active {
+        transform: scale(0.98);
+      }
+      #donkasPreOpenCountdownOverlay .po-btn span.po-sub {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: #78716c;
+      }
+      #donkasPreOpenCountdownOverlay .po-hours {
+        font-size: 12.5px;
+        color: #78716c;
+        line-height: 1.55;
+      }
+      #donkasPreOpenCountdownOverlay .po-modal-bg {
+        position: fixed;
+        inset: 0;
+        background: rgba(28, 25, 23, 0.55);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        z-index: 99995;
+      }
       #donkasPreOpenCountdownOverlay .po-modal-bg.open { display: flex; }
-      #donkasPreOpenCountdownOverlay .po-modal-card { width: 100%; max-width: 400px; background: #1d1814; border: 1px solid rgba(212, 175, 110, 0.24); border-radius: 20px; padding: 24px 20px; text-align: left; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65); }
-      #donkasPreOpenCountdownOverlay .po-modal-title { font-size: 17px; font-weight: 700; color: #d8b26e; margin-bottom: 12px; }
-      #donkasPreOpenCountdownOverlay .po-modal-list { list-style: none; display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; font-size: 13.5px; line-height: 1.55; color: #f5efe6; }
-      #donkasPreOpenCountdownOverlay .po-modal-list li { padding-left: 12px; border-left: 2px solid rgba(216, 178, 110, 0.45); color: #b8aea0; }
-      #donkasPreOpenCountdownOverlay .po-modal-close { width: 100%; border: none; border-radius: 12px; padding: 12px; background: linear-gradient(135deg, #e5c485 0%, #c69b53 100%); color: #15120f; font-size: 14px; font-weight: 700; cursor: pointer; }
+      #donkasPreOpenCountdownOverlay .po-modal-card {
+        width: 100%;
+        max-width: 390px;
+        background: #ffffff;
+        border: 1px solid #e7e5e4;
+        border-radius: 20px;
+        padding: 22px 18px;
+        text-align: left;
+        box-shadow: 0 18px 40px rgba(28, 25, 23, 0.2);
+      }
+      #donkasPreOpenCountdownOverlay .po-modal-title {
+        font-size: 17px;
+        font-weight: 800;
+        color: #c2410c;
+        margin-bottom: 12px;
+      }
+      #donkasPreOpenCountdownOverlay .po-modal-list {
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-bottom: 18px;
+        font-size: 13.5px;
+        line-height: 1.55;
+        color: #44403c;
+      }
+      #donkasPreOpenCountdownOverlay .po-modal-list li {
+        padding-left: 10px;
+        border-left: 3px solid #ea580c;
+      }
+      #donkasPreOpenCountdownOverlay .po-modal-close {
+        width: 100%;
+        height: 44px;
+        border: none;
+        border-radius: 12px;
+        background: #ea580c;
+        color: #ffffff;
+        font-size: 14px;
+        font-weight: 800;
+        cursor: pointer;
+      }
     </style>
     <div class="po-center">
       <div class="po-wrap">
         <section class="po-panel">
-          <div class="po-eyebrow">JANGNAL DONGCHEON · PRE-OPEN</div>
-          <div class="po-brand">장날동천 수제 돈가스</div>
-          <h1 class="po-title">잠시 숨을 고르고<br>더 단단한 맛으로 찾아옵니다</h1>
-          <p class="po-desc">중요한 일정으로 잠시 돈가스 튀김을 쉬어가는 동안입니다.<br>새로고침 없이도 오픈 순간까지 남은 시간이 실시간으로 흐릅니다.</p>
+          <div class="po-eyebrow">오픈 예정 안내</div>
+          <div class="po-brand">장날동천 · 장보기좋은날 동천점</div>
+          <h1 class="po-title">잠시 정비 후<br>더 맛있게 찾아옵니다</h1>
+          <p class="po-desc">
+            지금은 오픈 준비 중인 시간이에요.<br>
+            오픈 시각까지 남은 시간이 실시간으로 흐릅니다.
+          </p>
           <div class="po-badge" id="poDdayBadge">D-DAY</div>
           <div class="po-grid">
             <div class="po-box"><div class="po-num" id="poCdDays">00</div><div class="po-unit">일</div></div>
@@ -4004,10 +4168,16 @@ function ensurePreOpenCountdownOverlay() {
             <div class="po-box"><div class="po-num" id="poCdMins">00</div><div class="po-unit">분</div></div>
             <div class="po-box"><div class="po-num" id="poCdSecs">00</div><div class="po-unit">초</div></div>
           </div>
-          <div class="po-schedule">오픈 예정 시각 · <strong id="poOpenLabel">-</strong></div>
+          <div class="po-schedule">오픈 예정<br><strong id="poOpenLabel">-</strong></div>
           <div class="po-actions">
-            <button type="button" class="po-btn" id="poBtnSamchon">삼촌 1:1 문의<span class="po-sub">일정 및 예약 안내</span></button>
-            <button type="button" class="po-btn" id="poBtnRegularTip">단골 팁<span class="po-sub">오픈 직후 이용 요령</span></button>
+            <button type="button" class="po-btn primary" id="poBtnSamchon">
+              삼촌 1:1 문의
+              <span class="po-sub">카카오톡 오픈채팅 이동</span>
+            </button>
+            <button type="button" class="po-btn" id="poBtnRegularTip">
+              단골 팁
+              <span class="po-sub">오픈 직후 이용 요령</span>
+            </button>
           </div>
           <p class="po-hours" id="poHoursNote"></p>
         </section>
@@ -4015,7 +4185,7 @@ function ensurePreOpenCountdownOverlay() {
     </div>
     <div class="po-modal-bg" id="poInfoModal">
       <div class="po-modal-card">
-        <div class="po-modal-title" id="poModalTitle">안내</div>
+        <div class="po-modal-title" id="poModalTitle">단골 팁</div>
         <ul class="po-modal-list" id="poModalBodyList"></ul>
         <button type="button" class="po-modal-close" id="poModalCloseBtn">확인했습니다</button>
       </div>
@@ -4037,16 +4207,14 @@ function ensurePreOpenCountdownOverlay() {
   }
 
   overlay.querySelector("#poBtnSamchon")?.addEventListener("click", () => {
-    openPoModal("삼촌 1:1 문의 안내", [
-      "오픈 전 휴무 및 특별 일정에 대한 개별 문의는 카카오 채널 또는 삼촌 1:1 메시지로 편하게 남겨주세요.",
-      "오픈 시각이 도래하면 설정된 예약 운영시간에 맞춰 순차적으로 예약을 도와드립니다."
-    ]);
+    window.open("https://open.kakao.com/o/s5cl8IRi", "_blank", "noopener,noreferrer");
   });
 
   overlay.querySelector("#poBtnRegularTip")?.addEventListener("click", () => {
-    openPoModal("장날동천 단골 팁", [
-      "오픈 시각이 지나면 설정된 예약 시작·마감 시간 기준으로 바로 예약이 열립니다.",
-      "원하는 픽업 시간대와 조리방식(튀김 / 비튀김), 추가소스를 미리 정해두시면 오픈 직후 빠르고 여유롭게 주문하실 수 있습니다."
+    openPoModal("오픈 직후 이용 팁", [
+      "오픈 시각이 되면 설정된 예약 시간 기준으로 바로 주문이 열립니다.",
+      "원하시는 픽업 시간대와 조리방식(튀김 / 비튀김), 추가소스를 미리 생각해 두시면 더 빠르게 예약할 수 있어요.",
+      "급한 일정이나 문의가 있을 때는 [삼촌 1:1 문의]를 눌러 편하게 말씀해 주세요."
     ]);
   });
 
@@ -4071,7 +4239,6 @@ function applyPreOpenCountdownFromSettings(settingsObj) {
     window.__donkasPreOpenTimer = null;
   }
 
-  // 비어있거나 잘못된 날짜이거나 현재 시각보다 과거/현재면 카운트다운 숨기고 평시 예약 진행
   if (!Number.isFinite(targetMs) || targetMs <= nowMs) {
     overlay.style.display = "none";
     return false;
@@ -4096,7 +4263,7 @@ function applyPreOpenCountdownFromSettings(settingsObj) {
     });
   }
   if (hoursNoteEl) {
-    hoursNoteEl.textContent = `오픈 이후 예약 운영시간 ${openTimeTxt} ~ ${closeTimeTxt} (픽업 ${pickupStartTxt} ~ ${pickupCloseTxt})가 적용됩니다.`;
+    hoursNoteEl.innerHTML = `오픈 후 예약시간 ${openTimeTxt} ~ ${closeTimeTxt}<br>픽업시간 ${pickupStartTxt} ~ ${pickupCloseTxt}`;
   }
 
   const elBadge = overlay.querySelector("#poDdayBadge");
@@ -4109,7 +4276,7 @@ function applyPreOpenCountdownFromSettings(settingsObj) {
   function tickCountdown() {
     const diff = targetMs - Date.now();
     if (diff <= 0) {
-      if (elBadge) elBadge.textContent = "D-DAY · OPEN";
+      if (elBadge) elBadge.textContent = "D-DAY · 오픈!";
       if (elD) elD.textContent = "00";
       if (elH) elH.textContent = "00";
       if (elM) elM.textContent = "00";
