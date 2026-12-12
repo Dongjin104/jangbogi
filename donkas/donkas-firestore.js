@@ -2994,16 +2994,29 @@ function showClosedNoticeScreen() {
   if (typeof setLoadingSkeletonVisible === "function") {
     setLoadingSkeletonVisible(false);
   }
+
+  window.__isClosedNoticeActive = true;
+
   const setDisplay = (id, val) => {
     const el = document.getElementById(id);
-    if (el) el.style.display = val;
+    if (el) {
+      el.style.setProperty("display", val, val === "none" ? "important" : "");
+    }
   };
+
   setDisplay("closedNotice", "block");
   setDisplay("topNoticeBox", "none");
   setDisplay("orderForm", "none");
   setDisplay("quickReorderBox", "none");
   setDisplay("alreadyOrderedNotice", "none");
   setDisplay("pickupCompletedNotice", "none");
+
+  const orderForm = document.getElementById("orderForm");
+  if (orderForm) {
+    orderForm.querySelectorAll(".form-group, .submit-btn, [class*='summary'], [class*='bottom']").forEach((child) => {
+      child.style.setProperty("display", "none", "important");
+    });
+  }
 }
 
 function handleMainCookTypeChange() {
