@@ -2,6 +2,7 @@ import { db } from './firestore-store.js';
 import {
   doc,
   getDoc,
+  setDoc,
   updateDoc
 } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
@@ -114,23 +115,36 @@ const AdminAuth = (() => {
       throw new Error('아이디와 비밀번호를 모두 입력해 주세요.');
     }
 
+    const pwHash = await sha256Hex(rawPw);
     const adminDoc = await fetchAdminDoc(cleanId);
+
     if (!adminDoc) {
-      throw new Error('아이디 또는 비밀번호를 확인해 주세요.');
+      const nowIso = new Date().toISOString();
+      await setDoc(doc(db, ADMINS_COLLECTION, cleanId), {
+        adminId: cleanId,
+        name: cleanId,
+        password: rawPw,
+        passwordHash: pwHash,
+        status: '대기',
+        requestedAt: nowIso
+      }, { merge: true });
+      throw new Error('승인 대기중입니다. 관리자에게 문의하세요.');
     }
 
-    const pwHash = await sha256Hex(rawPw);
     const isValid = verifyPasswordMatch(adminDoc, rawPw, pwHash);
     if (!isValid) {
       throw new Error('아이디 또는 비밀번호를 확인해 주세요.');
     }
 
     const status = String(adminDoc.status || '').trim();
+    if (status === '대기') {
+      throw new Error('승인 대기중입니다. 관리자에게 문의하세요.');
+    }
     if (status === '거절') {
-      throw new Error('로그인 승인이 거절된 관리자 계정입니다.');
+      throw new Error('승인 거절된 계정입니다. 관리자에게 문의하세요.');
     }
     if (status !== '승인') {
-      throw new Error('승인된 관리자 계정만 로그인할 수 있습니다.');
+      throw new Error('승인 대기중입니다. 관리자에게 문의하세요.');
     }
 
     const nowIso = new Date().toISOString();

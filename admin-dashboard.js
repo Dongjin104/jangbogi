@@ -1,7 +1,16 @@
 import {
   fetchAllOrders,
-  updateOrderTransaction
+  updateOrderTransaction,
+  db
 } from './firestore-store.js';
+import {
+  collection,
+  doc,
+  getDocs,
+  setDoc,
+  updateDoc,
+  deleteDoc
+} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
 window.AdminDashboard = (() => {
   const STORE_TITLE = '장보기좋은날 동천점';
@@ -3250,6 +3259,379 @@ window.AdminDashboard = (() => {
     if (document.readyState !== 'loading') setTimeout(() => init(), 0);
     else document.addEventListener('DOMContentLoaded', () => init(), { once: true });
   }
+
+  // =========================================================================
+  // 메인 설정 탭 시스템 (향후 탭 확장 가능 · 1번 탭: 계정 승인)
+  // =========================================================================
+  const SETTINGS_TABS = [
+    { id: 'accounts', label: '계정 승인' }
+    // 나중에 탭 추가 시 예: { id: 'store', label: '매장 기본' }
+  ];
+
+  let activeSettingsTab = 'accounts';
+  let adminAccountsCache = [];
+  let isLoadingAdminAccounts = false;
+
+  async function hashPasswordSha256(plainText) {
+    const input = String(plainText || '');
+    if (!window.crypto || !window.crypto.subtle) return input;
+    const enc = new TextEncoder();
+    const buf = await window.crypto.subtle.digest('SHA-256', enc.encode(input));
+    return Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('')
+      .toLowerCase();
+  }
+
+  function getCurrentAdminSessionId() {
+    try {
+      const raw = sessionStorage.getItem('gonggu_admin_session_v1');
+      if (!raw) return '';
+      const parsed = JSON.parse(raw);
+      return String((parsed && parsed.adminId) || '').trim();
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function renderAccountStatusBadge(status) {
+    const st = String(status || '대기').trim();
+    if (st === '승인') {
+      return `<span style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;background:#dcfce7;color:#166534;">승인</span>`;
+    }
+    if (st === '거절') {
+      return `<span style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;background:#fee2e2;color:#991b1b;">거절</span>`;
+    }
+    return `<span style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;background:#fef3c7;color:#92400e;">대기</span>`;
+  }
+
+  async function loadAdminAccountsList() {
+    if (!db || isLoadingAdminAccounts) return;
+    isLoadingAdminAccounts = true;
+    const host = document.getElementById('settingsAccountListBox');
+    if (host) {
+      host.innerHTML = `<div style="padding:20px;text-align:center;color:#665c53;font-size:13px;">계정 목록을 불러오는 중...</div>`;
+    }
+    try {
+      const snap = await getDocs(collection(db, 'admins'));
+      const list = [];
+      snap.forEach((d) => {
+        const data = d.data() || {};
+        list.push({
+          docId: d.id,
+          adminId: String(data.adminId || d.id || '').trim(),
+          name: String(data.name || '').trim(),
+          status: String(data.status || '대기').trim(),
+          requestedAt: String(data.requestedAt || '').trim(),
+          lastLoginAt: String(data.lastLoginAt || '').trim()
+        });
+      });
+
+      const orderWeight = { '대기': 0, '승인': 1, '거절': 2 };
+      list.sort((a, b) => {
+        const wa = Object.prototype.hasOwnProperty.call(orderWeight, a.status) ? orderWeight[a.status] : 9;
+        const wb = Object.prototype.hasOwnProperty.call(orderWeight, b.status) ? orderWeight[b.status] : 9;
+        if (wa !== wb) return wa - wb;
+        return a.adminId.localeCompare(b.adminId, 'ko');
+      });
+
+      adminAccountsCache = list;
+      renderAdminAccountsListHtml();
+    } catch (err) {
+      console.error('[loadAdminAccountsList error]', err);
+      if (host) {
+        host.innerHTML = `<div style="padding:16px;text-align:center;color:#b91c1c;font-size:13px;font-weight:700;">계정 목록을 불러오지 못했습니다.</div>`;
+      }
+    } finally {
+      isLoadingAdminAccounts = false;
+    }
+  }
+
+  function renderAdminAccountsListHtml() {
+    const host = document.getElementById('settingsAccountListBox');
+    if (!host) return;
+
+    const myId = getCurrentAdminSessionId();
+
+    if (!adminAccountsCache.length) {
+      host.innerHTML = `
+        <div style="padding:24px 12px;text-align:center;color:#665c53;font-size:13px;background:#f7f3eb;border-radius:12px;border:1px solid rgba(24,20,18,0.08);">
+          등록되거나 승인 요청된 관리자 계정이 없습니다.
+        </div>
+      `;
+      return;
+    }
+
+    host.innerHTML = adminAccountsCache.map((acc) => {
+      const isMe = Boolean(myId && acc.adminId === myId);
+      const st = acc.status || '대기';
+      const timeLabel = acc.lastLoginAt
+        ? `최근접속 ${toShortDotDate(acc.lastLoginAt)}`
+        : (acc.requestedAt ? `요청 ${toShortDotDate(acc.requestedAt)}` : '');
+
+      return `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px;border:1px solid rgba(24,20,18,0.1);border-radius:12px;background:#ffffff;flex-wrap:wrap;">
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px;">
+              <strong style="font-size:14px;color:#181412;">${escapeHtml(acc.adminId)}</strong>
+              ${renderAccountStatusBadge(st)}
+              ${isMe ? `<span style="font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;background:#ece5d8;color:#4a4139;">현재 로그인</span>` : ''}
+            </div>
+            <div style="font-size:11.5px;color:#665c53;">
+              ${acc.name ? `${escapeHtml(acc.name)} · ` : ''}${escapeHtml(timeLabel || '상태 관리 가능')}
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            <button
+              type="button"
+              data-acc-act="approve"
+              data-acc-id="${escapeHtml(acc.docId)}"
+              ${st === '승인' ? 'disabled' : ''}
+              style="height:30px;padding:0 10px;border-radius:8px;border:1px solid #2e7d5b;background:${st === '승인' ? '#f1f5f9' : '#e8f5ee'};color:${st === '승인' ? '#94a3b8' : '#1b5e40'};font-size:12px;font-weight:700;cursor:${st === '승인' ? 'default' : 'pointer'};"
+            >승인</button>
+            <button
+              type="button"
+              data-acc-act="reject"
+              data-acc-id="${escapeHtml(acc.docId)}"
+              ${st === '거절' || isMe ? 'disabled' : ''}
+              style="height:30px;padding:0 10px;border-radius:8px;border:1px solid #d97706;background:${st === '거절' || isMe ? '#f1f5f9' : '#fef3c7'};color:${st === '거절' || isMe ? '#94a3b8' : '#92400e'};font-size:12px;font-weight:700;cursor:${st === '거절' || isMe ? 'default' : 'pointer'};"
+            >거절</button>
+            <button
+              type="button"
+              data-acc-act="delete"
+              data-acc-id="${escapeHtml(acc.docId)}"
+              ${isMe ? 'disabled' : ''}
+              style="height:30px;padding:0 10px;border-radius:8px;border:1px solid #c94a4a;background:${isMe ? '#f1f5f9' : '#fdf0ef'};color:${isMe ? '#94a3b8' : '#9e2a2b'};font-size:12px;font-weight:700;cursor:${isMe ? 'default' : 'pointer'};"
+            >삭제</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function ensureSettingsViewContainer() {
+    let sec = document.getElementById('view-settings');
+    const host = findContentHost();
+    if (!sec) {
+      sec = document.createElement('section');
+      sec.id = 'view-settings';
+      sec.className = 'admin-view-section';
+      if (host) host.appendChild(sec);
+    } else if (host && sec.parentElement !== host) {
+      host.appendChild(sec);
+    }
+    return sec;
+  }
+
+  function renderSettingsView() {
+    const sec = ensureSettingsViewContainer();
+    if (!sec) return;
+
+    if (!SETTINGS_TABS.some((t) => t.id === activeSettingsTab)) {
+      activeSettingsTab = SETTINGS_TABS[0].id;
+    }
+
+    const tabButtonsHtml = SETTINGS_TABS.map((t) => {
+      const isAct = t.id === activeSettingsTab;
+      return `
+        <button
+          type="button"
+          data-settings-tab="${escapeHtml(t.id)}"
+          style="height:34px;padding:0 14px;border:none;border-radius:9px;font-size:12.5px;font-weight:800;cursor:pointer;background:${isAct ? '#fcfaf6' : 'transparent'};color:${isAct ? '#181412' : '#665c53'};box-shadow:${isAct ? '0 2px 8px rgba(24,20,18,0.08)' : 'none'};"
+        >${escapeHtml(t.label)}</button>
+      `;
+    }).join('');
+
+    const accountTabBodyHtml = `
+      <div class="d2-panel">
+        <div class="d2-panel-head">
+          <h3 class="d2-panel-title">관리자 계정 직접 추가</h3>
+        </div>
+        <form id="settingsAddAdminForm" style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:center;">
+          <input
+            type="text"
+            id="newAdminIdInput"
+            placeholder="아이디"
+            style="height:38px;padding:0 11px;border-radius:10px;border:1px solid rgba(24,20,18,0.16);background:#fff;font-size:13px;"
+          />
+          <input
+            type="password"
+            id="newAdminPwInput"
+            placeholder="비밀번호"
+            style="height:38px;padding:0 11px;border-radius:10px;border:1px solid rgba(24,20,18,0.16);background:#fff;font-size:13px;"
+          />
+          <button
+            type="submit"
+            style="height:38px;padding:0 14px;border-radius:10px;border:none;background:#181412;color:#fbf8f3;font-size:12.5px;font-weight:800;cursor:pointer;white-space:nowrap;"
+          >승인 추가</button>
+        </form>
+      </div>
+
+      <div class="d2-panel">
+        <div class="d2-panel-head">
+          <h3 class="d2-panel-title">로그인 승인 요청 및 계정 관리</h3>
+          <button type="button" id="btnRefreshAdminAccounts" class="d2-link-btn">새로고침</button>
+        </div>
+        <div id="settingsAccountListBox" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+    `;
+
+    sec.innerHTML = `
+      <div class="d2-shell">
+        <div class="d2-panel" style="padding:12px 14px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+            <h2 class="d2-panel-title" style="font-size:15px;">설정</h2>
+            <button type="button" data-dash-nav="dashboard" class="d2-link-btn">← 대시보드로</button>
+          </div>
+          <div style="display:flex;gap:6px;background:#ece5d8;padding:4px;border-radius:12px;overflow-x:auto;">
+            ${tabButtonsHtml}
+          </div>
+        </div>
+
+        <div data-settings-pane="accounts" style="display:${activeSettingsTab === 'accounts' ? 'flex' : 'none'};flex-direction:column;gap:12px;">
+          ${accountTabBodyHtml}
+        </div>
+      </div>
+    `;
+
+    sec.querySelector('[data-dash-nav="dashboard"]')?.addEventListener('click', () => {
+      const navFn = typeof window.switchMenu === 'function' ? window.switchMenu : null;
+      if (navFn) navFn('dashboard');
+    });
+
+    sec.querySelectorAll('[data-settings-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeSettingsTab = btn.dataset.settingsTab || 'accounts';
+        renderSettingsView();
+      });
+    });
+
+    sec.querySelector('#btnRefreshAdminAccounts')?.addEventListener('click', () => {
+      loadAdminAccountsList();
+    });
+
+    sec.querySelector('#settingsAddAdminForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const idEl = sec.querySelector('#newAdminIdInput');
+      const pwEl = sec.querySelector('#newAdminPwInput');
+      const cleanId = String(idEl ? idEl.value : '').trim();
+      const rawPw = String(pwEl ? pwEl.value : '');
+
+      if (!cleanId || !rawPw) {
+        if (window.UI && typeof UI.toast === 'function') UI.toast('아이디와 비밀번호를 모두 입력해 주세요.', 'error');
+        return;
+      }
+
+      try {
+        const pwHash = await hashPasswordSha256(rawPw);
+        await setDoc(doc(db, 'admins', cleanId), {
+          adminId: cleanId,
+          name: cleanId,
+          password: rawPw,
+          passwordHash: pwHash,
+          status: '승인',
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+
+        if (idEl) idEl.value = '';
+        if (pwEl) pwEl.value = '';
+        if (window.UI && typeof UI.toast === 'function') UI.toast(`"${cleanId}" 계정을 승인 상태로 추가했습니다.`, 'success');
+        await loadAdminAccountsList();
+      } catch (err) {
+        console.error('[addAdminAccount error]', err);
+        if (window.UI && typeof UI.toast === 'function') UI.toast('계정 추가에 실패했습니다.', 'error');
+      }
+    });
+
+    sec.querySelector('#settingsAccountListBox')?.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-acc-act]');
+      if (!btn) return;
+      const act = btn.dataset.accAct;
+      const docId = btn.dataset.accId;
+      if (!act || !docId) return;
+
+      const myId = getCurrentAdminSessionId();
+      if ((act === 'reject' || act === 'delete') && myId && docId === myId) {
+        if (window.UI && typeof UI.toast === 'function') UI.toast('현재 로그인된 계정은 거절하거나 삭제할 수 없습니다.', 'error');
+        return;
+      }
+
+      if (act === 'delete') {
+        const ok = window.confirm(`"${docId}" 계정을 완전히 삭제할까요?`);
+        if (!ok) return;
+      }
+
+      btn.disabled = true;
+      try {
+        if (act === 'approve') {
+          await updateDoc(doc(db, 'admins', docId), {
+            status: '승인',
+            approvedAt: new Date().toISOString()
+          });
+          if (window.UI && typeof UI.toast === 'function') UI.toast(`"${docId}" 계정을 승인했습니다.`, 'success');
+        } else if (act === 'reject') {
+          await updateDoc(doc(db, 'admins', docId), {
+            status: '거절',
+            rejectedAt: new Date().toISOString()
+          });
+          if (window.UI && typeof UI.toast === 'function') UI.toast(`"${docId}" 계정을 거절했습니다.`, 'success');
+        } else if (act === 'delete') {
+          await deleteDoc(doc(db, 'admins', docId));
+          if (window.UI && typeof UI.toast === 'function') UI.toast(`"${docId}" 계정을 삭제했습니다.`, 'success');
+        }
+        await loadAdminAccountsList();
+      } catch (err) {
+        console.error('[account action error]', err);
+        if (window.UI && typeof UI.toast === 'function') UI.toast('처리 중 오류가 발생했습니다.', 'error');
+        btn.disabled = false;
+      }
+    });
+
+    if (activeSettingsTab === 'accounts') {
+      loadAdminAccountsList();
+    }
+  }
+
+  function hookSettingsMenuNavigation() {
+    if (window.__dkSettingsMenuHooked) return;
+    window.__dkSettingsMenuHooked = true;
+
+    const origSwitch = typeof window.switchMenu === 'function' ? window.switchMenu : null;
+    window.switchMenu = function (menuKey, ...rest) {
+      const key = String(menuKey || '').trim();
+      const dashEl = document.getElementById('view-dashboard');
+      const settingsEl = ensureSettingsViewContainer();
+
+      if (key === 'settings') {
+        document.querySelectorAll('.admin-view-section').forEach((s) => {
+          s.style.display = 'none';
+          s.classList.remove('dash-active');
+        });
+        if (settingsEl) {
+          settingsEl.style.setProperty('display', 'block', 'important');
+          settingsEl.classList.remove('hidden');
+          renderSettingsView();
+        }
+        return;
+      }
+
+      if (settingsEl) {
+        settingsEl.style.display = 'none';
+      }
+      if (typeof origSwitch === 'function') {
+        return origSwitch.call(this, menuKey, ...rest);
+      }
+      if (key === 'dashboard' && dashEl) {
+        dashEl.style.setProperty('display', 'block', 'important');
+        render();
+      }
+    };
+  }
+
+  setTimeout(() => {
+    hookSettingsMenuNavigation();
+  }, 0);
 
   return { init, setOrders, render, openLookupModal };
 })();
