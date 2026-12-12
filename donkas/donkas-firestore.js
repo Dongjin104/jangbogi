@@ -2426,6 +2426,91 @@ function openImageModal(imageUrl) {
   });
 })();
 
+(function initImageModalScrollLock() {
+  if (window.__dkImageModalLockBound) return;
+  window.__dkImageModalLockBound = true;
+
+  let savedScrollY = 0;
+  let isLocked = false;
+  let touchStartX = 0;
+  let touchStartY = 0;
+
+  window.dkLockImageModalScroll = function () {
+    if (isLocked) return;
+    savedScrollY =
+      window.scrollY ||
+      window.pageYOffset ||
+      document.documentElement.scrollTop ||
+      0;
+
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.position = "fixed";
+    document.body.style.top = `-${savedScrollY}px`;
+    document.body.style.left = "0";
+    document.body.style.right = "0";
+    document.body.style.width = "100%";
+    document.body.style.overflow = "hidden";
+    isLocked = true;
+  };
+
+  window.dkUnlockImageModalScroll = function () {
+    if (!isLocked) return;
+    const restoreY = savedScrollY;
+
+    document.documentElement.style.overflow = "";
+    document.body.style.position = "";
+    document.body.style.top = "";
+    document.body.style.left = "";
+    document.body.style.right = "";
+    document.body.style.width = "";
+    document.body.style.overflow = "";
+    isLocked = false;
+
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: restoreY, left: 0, behavior: "instant" });
+    });
+  };
+
+  document.addEventListener("touchstart", (e) => {
+    if (!isLocked || !e.touches || !e.touches.length) return;
+    touchStartX = e.touches[0].clientX;
+    touchStartY = e.touches[0].clientY;
+  }, { passive: true, capture: true });
+
+  document.addEventListener("touchmove", (e) => {
+    if (!isLocked || !e.touches || !e.touches.length) return;
+    const modal = document.getElementById("imageModal");
+    if (!modal) return;
+
+    const dx = Math.abs(e.touches[0].clientX - touchStartX);
+    const dy = Math.abs(e.touches[0].clientY - touchStartY);
+
+    // 모달 밖을 터치하거나 세로로 끌 때만 뒷배경 스크롤을 막고, 모달 안 가로 스와이프는 살려둠
+    if (!modal.contains(e.target) || dy > dx) {
+      e.preventDefault();
+    }
+  }, { passive: false, capture: true });
+
+  document.addEventListener("wheel", (e) => {
+    if (!isLocked) return;
+    const modal = document.getElementById("imageModal");
+    if (!modal || !modal.contains(e.target)) {
+      e.preventDefault();
+    }
+  }, { passive: false, capture: true });
+})();
+
+const __origOpenImageModal = typeof openImageModal === "function" ? openImageModal : null;
+
+window.openImageModal = function (listOrArg, ...rest) {
+  if (typeof window.dkLockImageModalScroll === "function") {
+    window.dkLockImageModalScroll();
+  }
+  if (typeof __origOpenImageModal === "function") {
+    return __origOpenImageModal.call(this, listOrArg, ...rest);
+  }
+};
+
 window.openMenuImageModal = function (menuTitle) {
   const rawKey = String(menuTitle || "").trim();
   const mapObj = (window.donkasMenuImages && typeof window.donkasMenuImages === "object")
@@ -2444,13 +2529,27 @@ window.openMenuImageModal = function (menuTitle) {
   }
 
   const cleanList = list.filter(Boolean);
-  if (cleanList.length > 0 && typeof openImageModal === "function") {
-    openImageModal(cleanList);
+  if (cleanList.length > 0 && typeof window.openImageModal === "function") {
+    if (typeof window.dkLockImageModalScroll === "function") {
+      window.dkLockImageModalScroll();
+    }
+    window.openImageModal(cleanList);
   }
 };
 
 function closeImageModal() {
-  hideModal("imageModal");
+  if (typeof hideModal === "function") {
+    hideModal("imageModal");
+  } else {
+    const modal = document.getElementById("imageModal");
+    if (modal) {
+      modal.classList.remove("active");
+      modal.style.display = "none";
+    }
+  }
+  if (typeof window.dkUnlockImageModalScroll === "function") {
+    window.dkUnlockImageModalScroll();
+  }
 }
 
 function loadPreviousToForm() {
