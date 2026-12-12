@@ -9,7 +9,8 @@ import {
   getDocs,
   setDoc,
   updateDoc,
-  deleteDoc
+  deleteDoc,
+  onSnapshot
 } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
 window.AdminDashboard = (() => {
@@ -3654,6 +3655,47 @@ function syncSettingsIfVisible() {
     }
   }
 
+  function forceLogoutBlockedAdmin(reasonMsg) {
+    try {
+      sessionStorage.removeItem('gonggu_admin_session_v1');
+    } catch (e) {}
+
+    if (window.UI && typeof UI.toast === 'function') {
+      UI.toast(reasonMsg || '관리자 권한이 해제되어 로그인 화면으로 이동합니다.', 'error');
+    }
+
+    setTimeout(() => {
+      location.replace('admin-login.html');
+    }, 300);
+  }
+
+  function watchCurrentAdminSession() {
+    if (!db || window.__dkAdminSessionWatcherBound) return;
+    const myId = getCurrentAdminSessionId();
+    if (!myId) return;
+
+    window.__dkAdminSessionWatcherBound = true;
+    const ref = doc(db, 'admins', myId);
+
+    onSnapshot(ref, (snap) => {
+      if (!snap.exists()) {
+        forceLogoutBlockedAdmin('관리자 계정이 삭제되어 로그아웃됩니다.');
+        return;
+      }
+      const data = snap.data() || {};
+      const st = String(data.status || '').trim();
+      if (st !== '승인') {
+        forceLogoutBlockedAdmin(
+          st === '거절'
+            ? '관리자 승인이 거절되어 로그아웃됩니다.'
+            : '승인 대기 상태가 되어 로그아웃됩니다.'
+        );
+      }
+    }, (err) => {
+      console.warn('[watchCurrentAdminSession]', err);
+    });
+  }
+
   function hookSettingsMenuNavigation() {
     if (window.__dkSettingsMenuHooked) return;
     window.__dkSettingsMenuHooked = true;
@@ -3671,6 +3713,7 @@ function syncSettingsIfVisible() {
 
     observeSettings();
     syncSettingsIfVisible();
+    watchCurrentAdminSession();
   }
 
   hookSettingsMenuNavigation();
