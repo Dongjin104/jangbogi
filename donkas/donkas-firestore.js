@@ -4318,6 +4318,35 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
   let isActiveReservationLocked = false;
   let lockObserver = null;
 
+  function forceShowCompleteNotice(notice) {
+    if (!notice) return;
+
+    const hiddenClasses = ["hidden", "hide", "d-none", "is-hidden", "closed", "off"];
+    hiddenClasses.forEach((cls) => notice.classList.remove(cls));
+
+    notice.hidden = false;
+    notice.removeAttribute("hidden");
+    notice.style.setProperty("display", "block", "important");
+    notice.style.setProperty("visibility", "visible", "important");
+    notice.style.setProperty("opacity", "1", "important");
+
+    let parent = notice.parentElement;
+    while (parent && parent !== document.body && parent !== document.documentElement) {
+      hiddenClasses.forEach((cls) => parent.classList.remove(cls));
+      if (parent.hidden) {
+        parent.hidden = false;
+        parent.removeAttribute("hidden");
+      }
+      if (getComputedStyle(parent).display === "none") {
+        parent.style.setProperty("display", "block", "important");
+      }
+      if (getComputedStyle(parent).visibility === "hidden") {
+        parent.style.setProperty("visibility", "visible", "important");
+      }
+      parent = parent.parentElement;
+    }
+  }
+
   function enforceDomLockState() {
     const orderForm = document.getElementById("orderForm");
     const notice = document.getElementById("pickupCompleteNotice");
@@ -4326,8 +4355,8 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
       if (orderForm && orderForm.style.display !== "none") {
         orderForm.style.setProperty("display", "none", "important");
       }
-      if (notice && notice.style.display !== "block") {
-        notice.style.setProperty("display", "block", "important");
+      if (notice) {
+        forceShowCompleteNotice(notice);
       }
     } else {
       if (orderForm && orderForm.dataset.lockedByActiveGuard === "1") {
@@ -4336,6 +4365,8 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
       }
       if (notice && notice.dataset.shownByActiveGuard === "1") {
         notice.style.removeProperty("display");
+        notice.style.removeProperty("visibility");
+        notice.style.removeProperty("opacity");
         delete notice.dataset.shownByActiveGuard;
       }
     }
@@ -4352,7 +4383,7 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     if (target) {
       lockObserver.observe(target, {
         attributes: true,
-        attributeFilter: ["style", "class"],
+        attributeFilter: ["style", "class", "hidden"],
         subtree: true
       });
     }
