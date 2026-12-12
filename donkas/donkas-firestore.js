@@ -662,65 +662,22 @@ function startLiveCustomerSync() {
   const activeStatuses = new Set(["미확인", "확인", "대기", "접수", "조리중", "준비완료"]);
 
   const handleReservationDocsSnapshot = (candidateMap) => {
-    if (document.hidden || isSubmitting || isQuickSubmitting || isUpdatingReservation) return;
-    if (!isPageSkeletonLoadingActive() && Date.now() < localOptimisticLockUntil) return;
+  if (document.hidden || isSubmitting || isQuickSubmitting || isUpdatingReservation) return;
+  if (isPageSkeletonLoadingActive() && Date.now() < localOptimisticLockUntil) return;
 
-    const list = Array.from(candidateMap.values()).sort(
-      (a, b) => (Date.parse(b.updatedAt || b.createdAt || 0) || 0) - (Date.parse(a.updatedAt || a.createdAt || 0) || 0)
-    );
+  const activeStatuses = new Set(["미확인", "확인"]);
 
-    const activeDoc = list.find((r) => activeStatuses.has(String(r.status || "미확인").trim()));
-    const chosen = activeDoc || (currentReservationDocId ? list.find((r) => r.id === currentReservationDocId) : null);
+  const list = Array.from(candidateMap.values()).sort(
+    (a, b) => (Date.parse(b.updatedAt || b.createdAt || 0) || 0) - (Date.parse(a.updatedAt || a.createdAt || 0) || 0)
+  );
 
-    if (!chosen) {
-      const completedDoc = list.find((r) => String(r.status || "").trim() === "완료");
-      if (completedDoc) {
-        currentReservationDocId = completedDoc.id;
-        clearReservedSessionLock();
-        const dismissed = userDismissedCompletedNotice || sessionStorage.getItem("donkatsu_dismissed_completed_v1") === "true";
-        if (!dismissed && !isOrderFormEditingActive()) {
-          saveCustomerStateCache({ type: "completed" });
-          const pickupEl = document.getElementById("pickupCompletedNotice");
-          const alreadyEl = document.getElementById("alreadyOrderedNotice");
-          const topEl = document.getElementById("topNoticeBox");
-          const orderFrm = document.getElementById("orderForm");
-          const closedEl = document.getElementById("closedNotice");
-          if (pickupEl) pickupEl.style.display = "block";
-          if (alreadyEl) alreadyEl.style.display = "none";
-          if (topEl) topEl.style.display = "none";
-          if (orderFrm) orderFrm.style.display = "none";
-          if (closedEl) closedEl.style.display = "none";
-        }
-        return;
-      }
+  const activeDoc = list.find((r) => activeStatuses.has(String(r.status || r.confirmStatus || "미확인").trim()));
+  const chosen = activeDoc || (currentReservationDocId ? list.find((r) => r.id === currentReservationDocId) : null);
 
-      clearReservedSessionLock();
-      try { localStorage.removeItem("donkatsu_cached_customer_state_v2_kst"); } catch (e) { }
-      if (!isOrderFormEditingActive() && !window.isEditingReservation) {
-        const alreadyEl = document.getElementById("alreadyOrderedNotice");
-        const pickupEl = document.getElementById("pickupCompletedNotice");
-        const closedEl = document.getElementById("closedNotice");
-        const topNoticeEl = document.getElementById("topNoticeBox");
-        const orderFormEl = document.getElementById("orderForm");
-        if (alreadyEl) alreadyEl.style.display = "none";
-        if (pickupEl) pickupEl.style.display = "none";
-        if (closedEl) closedEl.style.display = "none";
-        if (topNoticeEl) topNoticeEl.style.display = "block";
-        saveCustomerStateCache({ type: "new" });
-        if (orderFormEl) {
-          orderFormEl.style.display = "block";
-          if (typeof renderMenuAndSauceCards === "function") renderMenuAndSauceCards();
-          if (typeof populateTimeSelect === "function") populateTimeSelect("pickupTime", "", false);
-          if (typeof handleMainCookTypeChange === "function") handleMainCookTypeChange();
-        }
-      }
-      return;
-    }
-
-    currentReservationDocId = chosen.id;
-    const st = String(chosen.status || "미확인").trim();
-
-    if (st === "완료") {
+  if (!chosen) {
+    const completedDoc = list.find((r) => String(r.status || r.confirmStatus || "").trim() === "완료");
+    if (completedDoc) {
+      currentReservationDocId = completedDoc.id;
       clearReservedSessionLock();
       const dismissed = userDismissedCompletedNotice || sessionStorage.getItem("donkatsu_dismissed_completed_v1") === "true";
       if (!dismissed && !isOrderFormEditingActive()) {
@@ -739,34 +696,94 @@ function startLiveCustomerSync() {
       return;
     }
 
-    const resObj = {
-      result: "found",
-      docId: chosen.id,
-      rowIndex: chosen.rowIndex || chosen.id,
-      nickname: chosen.nickname || (sess && sess.identifier) || "",
-      cookType: chosen.cookType || "🍗 튀겨서 포장",
-      menu: chosen.menu || "",
-      sauce: chosen.sauce || "없음",
-      pickupTime: chosen.pickupTime || "",
-      totalPrice: chosen.totalPrice || "0원",
-      status: st,
-      eventPrize: chosen.eventPrize || ""
-    };
-
-    setReservedSessionLock({
-      nickname: resObj.nickname,
-      pickupTime: resObj.pickupTime,
-      menu: resObj.menu
-    });
-    saveCustomerStateCache({ type: "active_order", reservation: resObj });
-
-    if (st === "확인" && document.getElementById("searchModal")?.classList.contains("active")) {
-      closeSearchModal();
-      showModal("lockedModal");
+    clearReservedSessionLock();
+    try { localStorage.removeItem("donkatsu_cached_customer_state_v2_kst"); } catch (e) { }
+    if (!isOrderFormEditingActive() && !window.isEditingReservation) {
+      const alreadyEl = document.getElementById("alreadyOrderedNotice");
+      const pickupEl = document.getElementById("pickupCompletedNotice");
+      const closedEl = document.getElementById("closedNotice");
+      const topNoticeEl = document.getElementById("topNoticeBox");
+      const orderFormEl = document.getElementById("orderForm");
+      if (alreadyEl) alreadyEl.style.display = "none";
+      if (pickupEl) pickupEl.style.display = "none";
+      if (closedEl) closedEl.style.display = "none";
+      if (topNoticeEl) topNoticeEl.style.display = "block";
+      saveCustomerStateCache({ type: "new" });
+      if (orderFormEl) {
+        orderFormEl.style.display = "block";
+        if (typeof renderMenuAndSauceCards === "function") renderMenuAndSauceCards();
+        if (typeof populateTimeSelect === "function") populateTimeSelect("pickupTime", "", false);
+        if (typeof handleMainCookTypeChange === "function") handleMainCookTypeChange();
+      }
     }
+    return;
+  }
 
-    renderActiveReservationNotice(resObj);
+  currentReservationDocId = chosen.id;
+  const st = String(chosen.status || chosen.confirmStatus || "미확인").trim();
+
+  if (st === "완료") {
+    clearReservedSessionLock();
+    const dismissed = userDismissedCompletedNotice || sessionStorage.getItem("donkatsu_dismissed_completed_v1") === "true";
+    if (!dismissed && !isOrderFormEditingActive()) {
+      saveCustomerStateCache({ type: "completed" });
+      const pickupEl = document.getElementById("pickupCompletedNotice");
+      const alreadyEl = document.getElementById("alreadyOrderedNotice");
+      const topEl = document.getElementById("topNoticeBox");
+      const orderFrm = document.getElementById("orderForm");
+      const closedEl = document.getElementById("closedNotice");
+      if (pickupEl) pickupEl.style.display = "block";
+      if (alreadyEl) alreadyEl.style.display = "none";
+      if (topEl) topEl.style.display = "none";
+      if (orderFrm) orderFrm.style.display = "none";
+      if (closedEl) closedEl.style.display = "none";
+    }
+    return;
+  }
+
+  if (st === "취소") {
+    currentReservationDocId = null;
+    clearReservedSessionLock();
+    try { localStorage.removeItem("donkatsu_cached_customer_state_v2_kst"); } catch (e) { }
+    if (!isOrderFormEditingActive() && !window.isEditingReservation) {
+      const alreadyEl = document.getElementById("alreadyOrderedNotice");
+      const pickupEl = document.getElementById("pickupCompletedNotice");
+      const closedEl = document.getElementById("closedNotice");
+      const topNoticeEl = document.getElementById("topNoticeBox");
+      const orderFormEl = document.getElementById("orderForm");
+      if (alreadyEl) alreadyEl.style.display = "none";
+      if (pickupEl) pickupEl.style.display = "none";
+      if (closedEl) closedEl.style.display = "none";
+      if (topNoticeEl) topNoticeEl.style.display = "block";
+      saveCustomerStateCache({ type: "new" });
+      if (orderFormEl) {
+        orderFormEl.style.display = "block";
+        if (typeof renderMenuAndSauceCards === "function") renderMenuAndSauceCards();
+        if (typeof populateTimeSelect === "function") populateTimeSelect("pickupTime", "", false);
+        if (typeof handleMainCookTypeChange === "function") handleMainCookTypeChange();
+      }
+    }
+    return;
+  }
+
+  const resObj = {
+    result: "found",
+    docId: chosen.id,
+    rowIndex: chosen.rowIndex || chosen.id,
+    nickname: chosen.nickname || (sess && sess.identifier) || "",
+    cookType: chosen.cookType || "튀겨서 포장",
+    menu: chosen.menu || "",
+    sauce: chosen.sauce || "없음",
+    pickupTime: chosen.pickupTime || "",
+    totalPrice: chosen.totalPrice || "0원",
+    status: st,
+    eventPrize: chosen.eventPrize || ""
   };
+
+  if (typeof applyReservationLookupResult === "function") {
+    applyReservationLookupResult(resObj);
+  }
+};
 
   try {
     const resCol = collection(db, DONKAS_COLS.RESERVATIONS);
