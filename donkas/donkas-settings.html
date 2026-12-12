@@ -1361,7 +1361,7 @@
         $("saveBtn").textContent = "설정 저장하기";
       }
     }
-    
+
     async function fetchCollectionRows(colName) {
       const snap = await getDocs(collection(db, colName));
       const rows = [];
@@ -1691,6 +1691,57 @@
       return "warn";
     }
 
+    function getDeleteConfirmMessage(tabKey, labelText) {
+      const target = labelText ? `'${labelText}'` : "이 항목";
+      if (tabKey === "members") {
+        return `${target} 회원을 회원관리 DB에서 완전히 삭제할까요?`;
+      }
+      if (tabKey === "access") {
+        return `${target} 항목을 접속제한관리 DB에서 삭제할까요?`;
+      }
+      if (tabKey === "history") {
+        return `${target} 기록을 누적DB에서 완전히 삭제할까요? 삭제 후에는 복구할 수 없습니다.`;
+      }
+      if (tabKey === "regulars") {
+        return `${target} 항목을 단골장부 DB에서 삭제할까요?`;
+      }
+      return `${target} 항목을 DB에서 완전히 삭제할까요?`;
+    }
+
+    async function deleteTabDocItem(tabKey, docId, labelText = "", triggerBtn = null) {
+      const colName = TAB_COLS && TAB_COLS[tabKey];
+      if (!colName || !docId) {
+        showToast("삭제할 대상 정보를 찾지 못했습니다.");
+        return;
+      }
+
+      const ok = confirm(getDeleteConfirmMessage(tabKey, labelText));
+      if (!ok) return;
+
+      if (triggerBtn) triggerBtn.disabled = true;
+      try {
+        await deleteDoc(doc(db, colName, String(docId)));
+        showToast("DB에서 삭제가 완료되었습니다.");
+        await renderTab(tabKey);
+      } catch (err) {
+        console.error(`[${tabKey}] 문서 삭제 실패:`, err);
+        showToast("삭제 중 오류가 발생했습니다.");
+        if (triggerBtn) triggerBtn.disabled = false;
+      }
+    }
+
+    function bindGenericTabDeleteButtons(tabKey) {
+      document.querySelectorAll(`[data-tab-delete="${tabKey}"]`).forEach((btn) => {
+        btn.addEventListener("click", async (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const docId = btn.getAttribute("data-doc-id") || "";
+          const labelText = btn.getAttribute("data-doc-label") || "";
+          await deleteTabDocItem(tabKey, docId, labelText, btn);
+        });
+      });
+    }
+
     async function renderRealtimeTab() {
       const rows = await fetchCollectionRows(TAB_COLS.realtime);
       const html = rows.length === 0
@@ -1809,17 +1860,30 @@
       const rows = await fetchCollectionRows(TAB_COLS.members);
       const html = rows.length === 0
         ? '<div class="empty-box">등록된 회원이 없습니다. [기본값 이관]을 눌러보세요.</div>'
-        : rows.map((r) => `
-          <div class="sub-card">
-            <div class="sub-card-top">
-              <span class="sub-card-title">${escapeHtml(r.nickname || r.kakaoNickname || r._id)}</span>
-              <span class="badge-tag">뒷자리 ${escapeHtml(r.phone4 || r.phoneSuffix || "-")}</span>
+        : rows.map((r) => {
+          const label = r.nickname || r.kakaoNickname || r._id;
+          return `
+            <div class="sub-card">
+              <div class="sub-card-top">
+                <span class="sub-card-title">${escapeHtml(label)}</span>
+                <div style="display:flex; align-items:center; gap:6px;">
+                  <span class="badge-tag">뒷자리 ${escapeHtml(r.phone4 || r.phoneSuffix || "-")}</span>
+                  <button
+                    type="button"
+                    class="btn-sm-danger"
+                    data-tab-delete="members"
+                    data-doc-id="${escapeHtml(r._id)}"
+                    data-doc-label="${escapeHtml(label)}"
+                    style="height:30px; padding:0 10px; font-size:12px;"
+                  >삭제</button>
+                </div>
+              </div>
+              <div style="font-size:12.5px; color:#475569;">
+                고객고유값: ${escapeHtml(r.customerKey || r._id)} · 최근예약: ${escapeHtml(r.lastReservationAt || "-")}
+              </div>
             </div>
-            <div style="font-size:12.5px; color:#475569;">
-              고객고유값: ${escapeHtml(r.customerKey || r._id)} · 최근예약: ${escapeHtml(r.lastReservationAt || "-")}
-            </div>
-          </div>
-        `).join("");
+          `;
+        }).join("");
 
       $("dynamicTabView").innerHTML = `
         <section class="card tab-panel">
@@ -1835,28 +1899,42 @@
       `;
       $("seedMembersBtn")?.addEventListener("click", () => seedTabCollectionToFirestore("members"));
       $("refreshTabBtn")?.addEventListener("click", () => renderTab("members"));
+      bindGenericTabDeleteButtons("members");
     }
 
     async function renderAccessTab() {
       const rows = await fetchCollectionRows(TAB_COLS.access);
       const html = rows.length === 0
         ? '<div class="empty-box">접속제한관리 데이터가 없습니다. [기본값 이관]을 눌러보세요.</div>'
-        : rows.map((r) => `
-          <div class="sub-card">
-            <div class="sub-card-top">
-              <span class="sub-card-title">${escapeHtml(r.nickname || r._id)}</span>
-              <span class="badge-tag ${r.exceptionApproved ? "ok" : ""}">${escapeHtml(r.accessStatus || "정상")}</span>
+        : rows.map((r) => {
+          const label = r.nickname || r._id;
+          return `
+            <div class="sub-card">
+              <div class="sub-card-top">
+                <span class="sub-card-title">${escapeHtml(label)}</span>
+                <div style="display:flex; align-items:center; gap:6px;">
+                  <span class="badge-tag ${r.exceptionApproved ? "ok" : ""}">${escapeHtml(r.accessStatus || "정상")}</span>
+                  <button
+                    type="button"
+                    class="btn-sm-danger"
+                    data-tab-delete="access"
+                    data-doc-id="${escapeHtml(r._id)}"
+                    data-doc-label="${escapeHtml(label)}"
+                    style="height:30px; padding:0 10px; font-size:12px;"
+                  >삭제</button>
+                </div>
+              </div>
+              <div class="mini-checks">
+                <label><input type="checkbox" class="acc-exc-chk" data-id="${escapeHtml(r._id)}" ${r.exceptionApproved ? "checked" : ""} /> 사장님 예외 승인</label>
+              </div>
+              <div class="field-box">
+                <label class="field-label">사장님 메모</label>
+                <input type="text" class="acc-memo-inp" data-id="${escapeHtml(r._id)}" value="${escapeHtml(r.ownerMemo || r.memo || "")}" placeholder="메모 입력" />
+              </div>
+              <button type="button" class="btn-sm-primary" data-save-acc="${escapeHtml(r._id)}">메모·승인 저장</button>
             </div>
-            <div class="mini-checks">
-              <label><input type="checkbox" class="acc-exc-chk" data-id="${escapeHtml(r._id)}" ${r.exceptionApproved ? "checked" : ""} /> 사장님 예외 승인</label>
-            </div>
-            <div class="field-box">
-              <label class="field-label">사장님 메모</label>
-              <input type="text" class="acc-memo-inp" data-id="${escapeHtml(r._id)}" value="${escapeHtml(r.ownerMemo || r.memo || "")}" placeholder="메모 입력" />
-            </div>
-            <button type="button" class="btn-sm-primary" data-save-acc="${escapeHtml(r._id)}">메모·승인 저장</button>
-          </div>
-        `).join("");
+          `;
+        }).join("");
 
       $("dynamicTabView").innerHTML = `
         <section class="card tab-panel">
@@ -1873,6 +1951,8 @@
 
       $("seedAccessBtn")?.addEventListener("click", () => seedTabCollectionToFirestore("access"));
       $("refreshTabBtn")?.addEventListener("click", () => renderTab("access"));
+      bindGenericTabDeleteButtons("access");
+
       document.querySelectorAll("[data-save-acc]").forEach((btn) => {
         btn.addEventListener("click", async () => {
           const id = btn.getAttribute("data-save-acc");
@@ -1897,18 +1977,31 @@
       const rows = await fetchCollectionRows(TAB_COLS.history);
       const html = rows.length === 0
         ? '<div class="empty-box">누적DB 기록이 없습니다. [기본값 이관]을 눌러보세요.</div>'
-        : rows.map((r) => `
-          <div class="sub-card">
-            <div class="sub-card-top">
-              <span class="sub-card-title">${escapeHtml(r.nickname || r._id)}</span>
-              <span class="badge-tag">${escapeHtml(r.status || "완료")}</span>
+        : rows.map((r) => {
+          const label = `${r.nickname || r._id} (${r.pickupTime || r.closedAt || ""})`;
+          return `
+            <div class="sub-card">
+              <div class="sub-card-top">
+                <span class="sub-card-title">${escapeHtml(r.nickname || r._id)}</span>
+                <div style="display:flex; align-items:center; gap:6px;">
+                  <span class="badge-tag">${escapeHtml(r.status || "완료")}</span>
+                  <button
+                    type="button"
+                    class="btn-sm-danger"
+                    data-tab-delete="history"
+                    data-doc-id="${escapeHtml(r._id)}"
+                    data-doc-label="${escapeHtml(label)}"
+                    style="height:30px; padding:0 10px; font-size:12px;"
+                  >삭제</button>
+                </div>
+              </div>
+              <div style="font-size:12.5px; color:#475569;">
+                픽업: ${escapeHtml(r.pickupTime || "-")} · 금액: ${Number(r.totalPrice || 0).toLocaleString()}원 · 마감: ${escapeHtml(r.closedAt || r.updatedAt || "-")}
+              </div>
+              <div style="font-size:12.5px; color:#334155;">메뉴: ${escapeHtml(r.menu || "-")} / 소스: ${escapeHtml(r.sauce || "없음")}</div>
             </div>
-            <div style="font-size:12.5px; color:#475569;">
-              픽업: ${escapeHtml(r.pickupTime || "-")} · 금액: ${Number(r.totalPrice || 0).toLocaleString()}원 · 마감: ${escapeHtml(r.closedAt || r.updatedAt || "-")}
-            </div>
-            <div style="font-size:12.5px; color:#334155;">메뉴: ${escapeHtml(r.menu || "-")} / 소스: ${escapeHtml(r.sauce || "없음")}</div>
-          </div>
-        `).join("");
+          `;
+        }).join("");
 
       $("dynamicTabView").innerHTML = `
         <section class="card tab-panel">
@@ -1924,28 +2017,42 @@
       `;
       $("seedHistoryBtn")?.addEventListener("click", () => seedTabCollectionToFirestore("history"));
       $("refreshTabBtn")?.addEventListener("click", () => renderTab("history"));
+      bindGenericTabDeleteButtons("history");
     }
 
     async function renderRegularsTab() {
       const rows = await fetchCollectionRows(TAB_COLS.regulars);
       const html = rows.length === 0
         ? '<div class="empty-box">단골장부 데이터가 없습니다. [기본값 이관]을 눌러보세요.</div>'
-        : rows.map((r) => `
-          <div class="sub-card">
-            <div class="sub-card-top">
-              <span class="sub-card-title">${escapeHtml(r.customerKey || r.nickname || r._id)}</span>
-              <span class="badge-tag hot">${escapeHtml(r.grade || "단골")}</span>
+        : rows.map((r) => {
+          const label = r.customerKey || r.nickname || r._id;
+          return `
+            <div class="sub-card">
+              <div class="sub-card-top">
+                <span class="sub-card-title">${escapeHtml(label)}</span>
+                <div style="display:flex; align-items:center; gap:6px;">
+                  <span class="badge-tag hot">${escapeHtml(r.grade || "단골")}</span>
+                  <button
+                    type="button"
+                    class="btn-sm-danger"
+                    data-tab-delete="regulars"
+                    data-doc-id="${escapeHtml(r._id)}"
+                    data-doc-label="${escapeHtml(label)}"
+                    style="height:30px; padding:0 10px; font-size:12px;"
+                  >삭제</button>
+                </div>
+              </div>
+              <div style="font-size:12.5px; color:#334155;">
+                방문 <b>${Number(r.visitCount || 0)}회</b> · 누적 <b>${Number(r.totalSpent || 0).toLocaleString()}원</b> · 평균 <b>${Number(r.avgOrderAmount || 0).toLocaleString()}원</b>
+              </div>
+              <div class="field-box">
+                <label class="field-label">메모/비고</label>
+                <input type="text" class="reg-memo-inp" data-id="${escapeHtml(r._id)}" value="${escapeHtml(r.memo || "")}" placeholder="단골 메모" />
+              </div>
+              <button type="button" class="btn-sm-primary" data-save-reg="${escapeHtml(r._id)}">메모 저장</button>
             </div>
-            <div style="font-size:12.5px; color:#334155;">
-              방문 <b>${Number(r.visitCount || 0)}회</b> · 누적 <b>${Number(r.totalSpent || 0).toLocaleString()}원</b> · 평균 <b>${Number(r.avgOrderAmount || 0).toLocaleString()}원</b>
-            </div>
-            <div class="field-box">
-              <label class="field-label">메모/비고</label>
-              <input type="text" class="reg-memo-inp" data-id="${escapeHtml(r._id)}" value="${escapeHtml(r.memo || "")}" placeholder="단골 메모" />
-            </div>
-            <button type="button" class="btn-sm-primary" data-save-reg="${escapeHtml(r._id)}">메모 저장</button>
-          </div>
-        `).join("");
+          `;
+        }).join("");
 
       $("dynamicTabView").innerHTML = `
         <section class="card tab-panel">
@@ -1962,6 +2069,8 @@
 
       $("seedRegularsBtn")?.addEventListener("click", () => seedTabCollectionToFirestore("regulars"));
       $("refreshTabBtn")?.addEventListener("click", () => renderTab("regulars"));
+      bindGenericTabDeleteButtons("regulars");
+
       document.querySelectorAll("[data-save-reg]").forEach((btn) => {
         btn.addEventListener("click", async () => {
           const id = btn.getAttribute("data-save-reg");
