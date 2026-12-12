@@ -2791,8 +2791,20 @@ function applyPrepDelayToPickupSelect(selectEl) {
   const el = selectEl || document.getElementById("pickupTime");
   if (!el) return;
 
-  const prepMin = Math.max(0, Number(globalPrepMinutes) || 0);
-  if (prepMin <= 0) return;
+  const isRawCook = !!(document.getElementById("cook2") && document.getElementById("cook2").checked);
+  const rawPrepMin = Math.max(0, Number(typeof globalPrepMinutes !== "undefined" ? globalPrepMinutes : 0) || 0);
+  const prepMin = isRawCook ? 0 : rawPrepMin;
+
+  if (prepMin <= 0) {
+    Array.from(el.options).forEach((opt) => {
+      if (!opt.value) return;
+      opt.disabled = false;
+      opt.hidden = false;
+      opt.style.display = "";
+      opt.textContent = String(opt.textContent || "").replace(/\s*\(준비중\)\s*/g, "").trim();
+    });
+    return;
+  }
 
   const now = new Date();
   const minAllowedMinutes = now.getHours() * 60 + now.getMinutes() + prepMin;
@@ -2807,12 +2819,18 @@ function applyPrepDelayToPickupSelect(selectEl) {
     if (/오전|am/i.test(opt.textContent || opt.value) && h === 12) h = 0;
 
     const slotMinutes = h * 60 + m;
+    const baseText = String(opt.textContent || opt.value).replace(/\s*\(준비중\)\s*/g, "").trim();
+
     if (slotMinutes < minAllowedMinutes) {
       opt.disabled = true;
-      opt.hidden = true;
+      opt.hidden = false;
+      opt.style.display = "";
+      opt.textContent = `${baseText} (준비중)`;
     } else {
       opt.disabled = false;
       opt.hidden = false;
+      opt.style.display = "";
+      opt.textContent = baseText;
     }
   });
 
