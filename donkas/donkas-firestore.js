@@ -4329,97 +4329,99 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     }
   }
 
-  function findActiveReservationFromStorage(myNick, myKakaoId, myClientKey) {
-    const keys = [
-      "donkas_last_reservation",
-      "donkas_active_reservation",
-      "lastDonkasReservation",
-      "donkasReservation"
-    ];
-    for (const k of keys) {
+  function extractCustomerIdentifiers() {
+    const urlIds = getUrlIdentityParams();
+    const ids = new Set();
+
+    [urlIds.ggId, urlIds.ggNick, urlIds.ggIdent].forEach((v) => {
+      const s = String(v || "").trim();
+      if (s) ids.add(s);
+    });
+
+    const storages = [];
+    try { storages.push(sessionStorage); } catch (e) {}
+    try { storages.push(localStorage); } catch (e) {}
+
+    storages.forEach((st) => {
       try {
-        const raw = sessionStorage.getItem(k) || localStorage.getItem(k);
-        if (!raw) continue;
-        const d = JSON.parse(raw);
-        if (!d || typeof d !== "object") continue;
-        const st = String(d.status || d.confirmStatus || "미확인").trim();
-        if (st !== "미확인" && st !== "확인") continue;
+        for (let i = 0; i < st.length; i++) {
+          const k = String(st.key(i) || "");
+          const val = String(st.getItem(k) || "").trim();
 
-        const rowNick = String(d.nickname || d.customerName || "").trim();
-        const rowKakao = String(d.kakaoId || "").trim();
-        const rowClient = String(d.clientId || d.deviceId || d.customerKey || "").trim();
-        const hasIdentity = Boolean(myKakaoId || myNick || myClientKey);
+          if (k.startsWith("gg_id_")) {
+            const rawId = k.replace(/^gg_id_/, "").split("_gg_nick_")[0].trim();
+            if (rawId) ids.add(rawId);
+            const nickPart = k.includes("_gg_nick_") ? k.split("_gg_nick_")[1].trim() : "";
+            if (nickPart) ids.add(nickPart);
+          }
 
-        const matched =
-          !hasIdentity ||
-          (myKakaoId && (rowKakao === myKakaoId || rowNick === myKakaoId)) ||
-          (myNick && (rowNick === myNick || rowClient === myNick)) ||
-          (myClientKey && (rowClient === myClientKey || rowNick === myClientKey));
-
-        if (matched) {
-          return { ...d, status: st };
+          if (
+            /nick|kakao|ident|user|customer|member/i.test(k) &&
+            val &&
+            val.length <= 60 &&
+            !val.startsWith("{") &&
+            !val.startsWith("[")
+          ) {
+            ids.add(val);
+          }
         }
       } catch (e) {}
-    }
-    return null;
+    });
+
+    return Array.from(ids);
   }
 
-  async function findActiveReservationFromFirestore(myNick, myKakaoId, myClientKey) {
+  async function findActiveReservationFromFirestore(idList) {
     try {
       const dbInstance = window.db || (typeof db !== "undefined" ? db : null);
       if (!dbInstance) return null;
 
+      let snap = null;
       if (window.firestore && window.firestore.collection && window.firestore.getDocs) {
-        const snap = await window.firestore.getDocs(
+        snap = await window.firestore.getDocs(
           window.firestore.collection(dbInstance, "donkas_reservations")
         );
-        let found = null;
-        snap.forEach((docSnap) => {
-          if (found) return;
-          const d = docSnap.data() || {};
-          const st = String(d.status || d.confirmStatus || "미확인").trim();
-          if (st !== "미확인" && st !== "확인") return;
-
-          const rowNick = String(d.nickname || d.customerName || "").trim();
-          const rowKakao = String(d.kakaoId || "").trim();
-          const rowClient = String(d.clientId || d.deviceId || d.customerKey || "").trim();
-
-          const matched =
-            (myKakaoId && (rowKakao === myKakaoId || rowNick === myKakaoId)) ||
-            (myNick && (rowNick === myNick || rowClient === myNick)) ||
-            (myClientKey && (rowClient === myClientKey || rowNick === myClientKey));
-
-          if (matched) {
-            found = { id: docSnap.id, ...d, status: st };
-          }
-        });
-        return found;
+      } else {
+        const mod = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+        snap = await mod.getDocs(mod.collection(dbInstance, "donkas_reservations"));
       }
 
-      const mod = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
-      const snap = await mod.getDocs(mod.collection(dbInstance, "donkas_reservations"));
+      if (!snap || snap.empty) return null;
+
+      const idSet = new Set(idList.map((x) => String(x || "").trim()).filter(Boolean));
       let found = null;
+
       snap.forEach((docSnap) => {
         if (found) return;
         const d = docSnap.data() || {};
         const st = String(d.status || d.confirmStatus || "미확인").trim();
         if (st !== "미확인" && st !== "확인") return;
 
-        const rowNick = String(d.nickname || d.customerName || "").trim();
-        const rowKakao = String(d.kakaoId || "").trim();
-        const rowClient = String(d.clientId || d.deviceId || d.customerKey || "").trim();
+        const candidates = [
+          d.nickname,
+          d.customerName,
+          d.userName,
+          d.name,
+          d.kakaoId,
+          d.kakaoNickname,
+          d.clientId,
+          d.deviceId,
+          d.customerKey,
+          d.ident,
+          d.userId
+        ]
+          .map((x) => String(x || "").trim())
+          .filter(Boolean);
 
-        const matched =
-          (myKakaoId && (rowKakao === myKakaoId || rowNick === myKakaoId)) ||
-          (myNick && (rowNick === myNick || rowClient === myNick)) ||
-          (myClientKey && (rowClient === myClientKey || rowNick === myClientKey));
-
+        const matched = candidates.some((c) => idSet.has(c));
         if (matched) {
           found = { id: docSnap.id, ...d, status: st };
         }
       });
+
       return found;
     } catch (e) {
+      console.error("Firestore 활성 예약 조회 오류:", e);
       return null;
     }
   }
@@ -4431,34 +4433,10 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
       })();
       if (isAdminTest) return;
 
-      const urlIds = getUrlIdentityParams();
-      const myNick = String(
-        urlIds.ggNick ||
-        urlIds.ggIdent ||
-        sessionStorage.getItem("donkas_nickname") ||
-        sessionStorage.getItem("kakaoNickname") ||
-        localStorage.getItem("donkas_nickname") ||
-        ""
-      ).trim();
-
-      const myKakaoId = String(
-        urlIds.ggId ||
-        sessionStorage.getItem("kakaoId") ||
-        localStorage.getItem("kakaoId") ||
-        ""
-      ).trim();
-
-      const myClientKey = String(
-        urlIds.ggIdent ||
-        localStorage.getItem("donkas_device_id") ||
-        localStorage.getItem("clientId") ||
-        ""
-      ).trim();
-
-      let activeDoc = await findActiveReservationFromFirestore(myNick, myKakaoId, myClientKey);
-      if (!activeDoc) {
-        activeDoc = findActiveReservationFromStorage(myNick, myKakaoId, myClientKey);
-      }
+      const idList = extractCustomerIdentifiers();
+      const activeDoc = idList.length > 0
+        ? await findActiveReservationFromFirestore(idList)
+        : null;
 
       const orderForm = document.getElementById("orderForm");
       const existingBox = document.getElementById("donkasActiveReservationLockView");
