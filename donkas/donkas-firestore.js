@@ -4315,7 +4315,27 @@ function applyPreOpenCountdownFromSettings(settingsObj) {
 window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
 
 (function initSingleActiveReservationLock() {
-  let isCheckingActiveReservation = false;
+  let unsubscribeActiveWatcher = null;
+  let firestoreModulePromise = null;
+
+  function getFirestoreMod() {
+    if (!firestoreModulePromise) {
+      firestoreModulePromise = import(
+        "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js"
+      );
+    }
+    return firestoreModulePromise;
+  }
+
+  async function resolveFirestoreDb() {
+    if (window.db) return window.db;
+    if (typeof db !== "undefined" && db) return db;
+    try {
+      const storeMod = await import("../firestore-store.js");
+      if (storeMod && storeMod.db) return storeMod.db;
+    } catch (e) {}
+    return null;
+  }
 
   function getUrlIdentityParams() {
     try {
@@ -4373,59 +4393,40 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     return Array.from(ids);
   }
 
-  async function resolveFirestoreDb() {
-    if (window.db) return window.db;
-    if (typeof db !== "undefined" && db) return db;
-    try {
-      const storeMod = await import("../firestore-store.js");
-      if (storeMod && storeMod.db) return storeMod.db;
-    } catch (e) {}
-    return null;
-  }
+  function pickActiveReservationFromSnapshot(snap, idList) {
+    if (!snap || snap.empty || !idList || idList.length === 0) return null;
 
-  async function findActiveReservationInFirestore(idList) {
-    try {
-      const dbInstance = await resolveFirestoreDb();
-      if (!dbInstance || !idList || idList.length === 0) return null;
+    const idSet = new Set(idList.map((x) => String(x || "").trim()).filter(Boolean));
+    let found = null;
 
-      const fsMod = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
-      const snap = await fsMod.getDocs(fsMod.collection(dbInstance, "donkas_reservations"));
-      if (!snap || snap.empty) return null;
+    snap.forEach((docSnap) => {
+      if (found) return;
+      const d = docSnap.data() || {};
+      const st = String(d.status || d.confirmStatus || "미확인").trim();
+      if (st !== "미확인" && st !== "확인") return;
 
-      const idSet = new Set(idList.map((x) => String(x || "").trim()).filter(Boolean));
-      let found = null;
+      const candidates = [
+        d.nickname,
+        d.customerName,
+        d.userName,
+        d.name,
+        d.kakaoId,
+        d.kakaoNickname,
+        d.clientId,
+        d.deviceId,
+        d.customerKey,
+        d.ident,
+        d.userId
+      ]
+        .map((x) => String(x || "").trim())
+        .filter(Boolean);
 
-      snap.forEach((docSnap) => {
-        if (found) return;
-        const d = docSnap.data() || {};
-        const st = String(d.status || d.confirmStatus || "미확인").trim();
-        if (st !== "미확인" && st !== "확인") return;
+      if (candidates.some((c) => idSet.has(c))) {
+        found = { id: docSnap.id, ...d, status: st };
+      }
+    });
 
-        const candidates = [
-          d.nickname,
-          d.customerName,
-          d.userName,
-          d.name,
-          d.kakaoId,
-          d.kakaoNickname,
-          d.clientId,
-          d.deviceId,
-          d.customerKey,
-          d.ident,
-          d.userId
-        ]
-          .map((x) => String(x || "").trim())
-          .filter(Boolean);
-
-        if (candidates.some((c) => idSet.has(c))) {
-          found = { id: docSnap.id, ...d, status: st };
-        }
-      });
-
-      return found;
-    } catch (e) {
-      return null;
-    }
+    return found;
   }
 
   function fillAlreadyOrderedNotice(activeDoc) {
@@ -4469,15 +4470,15 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
       badgeBox.style.wordBreak = "keep-all";
       badgeBox.style.whiteSpace = "normal";
       if (st === "확인") {
-        badgeBox.innerHTML = "✅ 삼촌이 예약을 확인했어요!<br>픽업 시간에 맞춰 방문해 주세요.";
+        badgeBox.innerHTML = "삼촌이 확인 완료했어요!<br>조리 시작 전이라 수정은 어려워요.";
+        badgeBox.style.background = "#FEF2F2";
+        badgeBox.style.color = "#B91C1C";
+        badgeBox.style.border = "1px solid #FECACA";
+      } else {
+        badgeBox.innerHTML = "⏳ 삼촌이 확인 전이에요.<br>지금은 예약 수정이 가능해요.";
         badgeBox.style.background = "#ECFDF5";
         badgeBox.style.color = "#065F46";
         badgeBox.style.border = "1px solid #A7F3D0";
-      } else {
-        badgeBox.innerHTML = "⏳ 삼촌이 확인 전이에요.<br>지금은 예약 수정이 가능해요.";
-        badgeBox.style.background = "#FFFBEB";
-        badgeBox.style.color = "#92400E";
-        badgeBox.style.border = "1px solid #FDE68A";
       }
     }
   }
@@ -4498,37 +4499,63 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     }
   }
 
-  async function checkAndRenderActiveReservationLock() {
-    if (isCheckingActiveReservation) return;
-    isCheckingActiveReservation = true;
-    try {
-      const isAdminTest = (() => {
-        try { return sessionStorage.getItem("isAdminTestMode") === "true"; } catch (e) { return false; }
-      })();
-      if (isAdminTest) {
-        applyReservationViewState(null);
-        return;
-      }
+  async function startRealtimeActiveReservationWatcher() {
+    const isAdminTest = (() => {
+      try { return sessionStorage.getItem("isAdminTestMode") === "true"; } catch (e) { return false; }
+    })();
+    if (isAdminTest) {
+      applyReservationViewState(null);
+      return;
+    }
 
-      const idList = extractCustomerIdentifiers();
-      const activeDoc = await findActiveReservationInFirestore(idList);
+    const dbInstance = await resolveFirestoreDb();
+    const idList = extractCustomerIdentifiers();
+    if (!dbInstance || idList.length === 0) {
+      applyReservationViewState(null);
+      return;
+    }
+
+    const fsMod = await getFirestoreMod();
+    const colRef = fsMod.collection(dbInstance, "donkas_reservations");
+
+    if (typeof unsubscribeActiveWatcher === "function") {
+      try { unsubscribeActiveWatcher(); } catch (e) {}
+      unsubscribeActiveWatcher = null;
+    }
+
+    try {
+      unsubscribeActiveWatcher = fsMod.onSnapshot(
+        colRef,
+        (snap) => {
+          const activeDoc = pickActiveReservationFromSnapshot(snap, idList);
+          applyReservationViewState(activeDoc);
+        },
+        async () => {
+          try {
+            const snap = await fsMod.getDocs(colRef);
+            const activeDoc = pickActiveReservationFromSnapshot(snap, idList);
+            applyReservationViewState(activeDoc);
+          } catch (e) {}
+        }
+      );
+    } catch (e) {
+      const snap = await fsMod.getDocs(colRef);
+      const activeDoc = pickActiveReservationFromSnapshot(snap, idList);
       applyReservationViewState(activeDoc);
-    } finally {
-      isCheckingActiveReservation = false;
     }
   }
 
-  window.checkAndRenderActiveReservationLock = checkAndRenderActiveReservationLock;
+  window.checkAndRenderActiveReservationLock = startRealtimeActiveReservationWatcher;
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => {
-      setTimeout(checkAndRenderActiveReservationLock, 400);
+      setTimeout(startRealtimeActiveReservationWatcher, 300);
     });
   } else {
-    setTimeout(checkAndRenderActiveReservationLock, 400);
+    setTimeout(startRealtimeActiveReservationWatcher, 300);
   }
   window.addEventListener("pageshow", () => {
-    setTimeout(checkAndRenderActiveReservationLock, 250);
+    setTimeout(startRealtimeActiveReservationWatcher, 200);
   });
 })();
 
