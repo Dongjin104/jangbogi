@@ -2478,21 +2478,20 @@ function openImageModal(imageUrl) {
   }, { passive: true, capture: true });
 
   document.addEventListener("touchmove", (e) => {
-    if (!isLocked || !e.touches || !e.touches.length) return;
+    if (!isLocked || !e.cancelable || !e.touches || !e.touches.length) return;
     const modal = document.getElementById("imageModal");
     if (!modal) return;
 
     const dx = Math.abs(e.touches[0].clientX - touchStartX);
     const dy = Math.abs(e.touches[0].clientY - touchStartY);
 
-    // 모달 밖을 터치하거나 세로로 끌 때만 뒷배경 스크롤을 막고, 모달 안 가로 스와이프는 살려둠
     if (!modal.contains(e.target) || dy > dx) {
       e.preventDefault();
     }
   }, { passive: false, capture: true });
 
   document.addEventListener("wheel", (e) => {
-    if (!isLocked) return;
+    if (!isLocked || !e.cancelable) return;
     const modal = document.getElementById("imageModal");
     if (!modal || !modal.contains(e.target)) {
       e.preventDefault();
