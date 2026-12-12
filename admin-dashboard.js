@@ -3341,12 +3341,12 @@ window.AdminDashboard = (() => {
   function renderAccountStatusBadge(status) {
     const st = String(status || '대기').trim();
     if (st === '승인') {
-      return `<span style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;background:#dcfce7;color:#166534;">승인</span>`;
+      return `<span style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;background:#dcfce7;color:#166534;white-space:nowrap;">승인</span>`;
     }
     if (st === '거절') {
-      return `<span style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;background:#fee2e2;color:#991b1b;">거절</span>`;
+      return `<span style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;background:#fee2e2;color:#991b1b;white-space:nowrap;">거절</span>`;
     }
-    return `<span style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;background:#fef3c7;color:#92400e;">대기</span>`;
+    return `<span style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;background:#fef3c7;color:#92400e;white-space:nowrap;">대기</span>`;
   }
 
   async function loadAdminAccountsList() {
@@ -3451,14 +3451,15 @@ window.AdminDashboard = (() => {
               </div>
             </div>
 
-            <label style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:10px;background:#faf7f2;border:1px solid rgba(24,20,18,0.09);cursor:pointer;font-size:11.5px;font-weight:700;color:#2e2722;user-select:none;white-space:nowrap;flex-shrink:0;">
+            <label style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:10px;background:${isMe ? '#f3efe6' : '#faf7f2'};border:1px solid rgba(24,20,18,0.09);cursor:${isMe ? 'default' : 'pointer'};font-size:11.5px;font-weight:700;color:${isMe ? '#7c7065' : '#2e2722'};user-select:none;white-space:nowrap;flex-shrink:0;">
               <input
                 type="checkbox"
                 data-master-check="${escapeHtml(acc.docId)}"
                 ${isMasterAcc ? 'checked' : ''}
-                style="width:14px;height:14px;margin:0;accent-color:#b8833a;cursor:pointer;flex-shrink:0;"
+                ${isMe ? 'disabled' : ''}
+                style="width:14px;height:14px;margin:0;accent-color:#b8833a;cursor:${isMe ? 'default' : 'pointer'};flex-shrink:0;"
               />
-              <span style="white-space:nowrap;">마스터 권한</span>
+              <span style="white-space:nowrap;">${isMe ? '내 마스터 고정' : '마스터 권한'}</span>
             </label>
           </div>
 
@@ -3508,6 +3509,60 @@ window.AdminDashboard = (() => {
       host.appendChild(sec);
     }
     return sec;
+  }
+
+  function openMasterUncheckConfirm(docId) {
+    const existing = document.getElementById('dkMasterUncheckModal');
+    if (existing) existing.remove();
+
+    return new Promise((resolve) => {
+      const backdrop = document.createElement('div');
+      backdrop.id = 'dkMasterUncheckModal';
+      backdrop.className = 'ql-confirm-backdrop';
+      backdrop.style.zIndex = '10075';
+
+      backdrop.innerHTML = `
+        <div class="ql-confirm-box" role="dialog" aria-modal="true" aria-label="마스터 권한 해제 확인">
+          <div class="ql-confirm-head">
+            <span>마스터 권한 해제</span>
+            <button type="button" data-mc-close aria-label="닫기">&times;</button>
+          </div>
+          <div class="ql-confirm-body" style="white-space:normal;word-break:break-word;text-overflow:clip;overflow:visible;">
+            <div style="font-size:11px;font-weight:800;letter-spacing:0.06em;color:#b8833a;margin-bottom:4px;">MASTER PRIVILEGE</div>
+            <div><strong>"${escapeHtml(docId)}"</strong> 계정의 마스터 권한을 해제하시겠습니까?<br/>해제되면 계정 승인 메뉴에 접근할 수 없습니다.</div>
+          </div>
+          <div class="ql-confirm-btns">
+            <button type="button" data-mc-cancel>취소</button>
+            <button type="button" data-mc-ok>권한 해제</button>
+          </div>
+        </div>
+      `;
+
+      document.body.appendChild(backdrop);
+
+      const finish = (result) => {
+        document.removeEventListener('keydown', onKeyDown);
+        backdrop.remove();
+        resolve(result);
+      };
+
+      const onKeyDown = (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          finish(false);
+        }
+      };
+
+      document.addEventListener('keydown', onKeyDown);
+
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop || e.target.closest('[data-mc-close]') || e.target.closest('[data-mc-cancel]')) {
+          finish(false);
+        } else if (e.target.closest('[data-mc-ok]')) {
+          finish(true);
+        }
+      });
+    });
   }
 
   function openEditAccountModal(acc) {
@@ -3883,6 +3938,20 @@ window.AdminDashboard = (() => {
       const docId = chk.dataset.masterCheck;
       const nextMaster = Boolean(chk.checked);
       if (!docId) return;
+
+      if (docId === getCurrentAdminSessionId() && !nextMaster) {
+        chk.checked = true;
+        if (window.UI && typeof UI.toast === 'function') UI.toast('현재 로그인된 계정의 마스터 권한은 직접 해제할 수 없습니다.', 'error');
+        return;
+      }
+
+      if (!nextMaster) {
+        const ok = await openMasterUncheckConfirm(docId);
+        if (!ok) {
+          chk.checked = true;
+          return;
+        }
+      }
 
       chk.disabled = true;
       try {
