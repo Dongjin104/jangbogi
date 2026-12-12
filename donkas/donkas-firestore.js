@@ -4429,16 +4429,6 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     return found;
   }
 
-  function hideBlockedChangeModalsIfEditable(activeDoc) {
-    if (!activeDoc || activeDoc.status !== "미확인") return;
-    document.querySelectorAll(".modal, [id*='modal' i], [id*='Modal' i], [class*='popup' i], [class*='Popup' i]").forEach((el) => {
-      const txt = String(el.textContent || "");
-      if (txt.includes("예약 변경 불가") || txt.includes("예약 확인을 완료처리")) {
-        el.style.display = "none";
-      }
-    });
-  }
-
   function fillAlreadyOrderedNotice(activeDoc) {
     if (!activeDoc) return;
 
@@ -4489,7 +4479,6 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
         badgeBox.style.background = "#ECFDF5";
         badgeBox.style.color = "#065F46";
         badgeBox.style.border = "1px solid #A7F3D0";
-        hideBlockedChangeModalsIfEditable(activeDoc);
       }
     }
   }
@@ -4511,6 +4500,42 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     }
   }
 
+  function findEditModalElement() {
+    const candidateIds = [
+      "orderEditingModal",
+      "editReservationModal",
+      "orderEditModal",
+      "modifyReservationModal",
+      "reservationEditModal"
+    ];
+    for (const id of candidateIds) {
+      const el = document.getElementById(id);
+      if (el) return el;
+    }
+    const allModals = Array.from(document.querySelectorAll(".modal, [id*='modal' i], [id*='Modal' i]"));
+    return allModals.find((el) => {
+      const txt = String(el.textContent || "");
+      return !txt.includes("예약 변경 불가") && (txt.includes("예약 수정") || txt.includes("수정하기") || txt.includes("픽업 시간"));
+    }) || null;
+  }
+
+  function ensureEditModalOpensWhenEditable() {
+    const latest = window.__latestActiveDonkasReservation;
+    if (!latest || latest.status !== "미확인") return;
+
+    document.querySelectorAll(".modal, [id*='modal' i], [id*='Modal' i]").forEach((el) => {
+      const txt = String(el.textContent || "");
+      if (txt.includes("예약 변경 불가") || txt.includes("예약 확인을 완료처리")) {
+        el.style.display = "none";
+      }
+    });
+
+    const editModal = findEditModalElement();
+    if (editModal) {
+      editModal.style.display = "block";
+    }
+  }
+
   function bindEditButtonGuard() {
     const editBtn = document.getElementById("editReservationMainBtn");
     if (!editBtn || editBtn.dataset.realtimeStatusGuardBound === "1") return;
@@ -4519,10 +4544,10 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     editBtn.addEventListener("click", () => {
       const latest = window.__latestActiveDonkasReservation;
       if (latest && latest.status === "미확인") {
-        setTimeout(() => hideBlockedChangeModalsIfEditable(latest), 30);
-        setTimeout(() => hideBlockedChangeModalsIfEditable(latest), 150);
+        requestAnimationFrame(() => ensureEditModalOpensWhenEditable());
+        setTimeout(() => ensureEditModalOpensWhenEditable(), 60);
       }
-    }, true);
+    }, false);
   }
 
   async function startRealtimeActiveReservationWatcher() {
