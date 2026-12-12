@@ -4577,6 +4577,498 @@
     list.splice(0, list.length, ...indexed.map((x) => x.item));
   }
 
+  function peGetActiveCampaignForToolbar(el) {
+    const list = Array.isArray(window.campaigns)
+      ? window.campaigns
+      : (Array.isArray(window.state?.campaigns) ? window.state.campaigns : []);
+    const wrap = el?.closest("[data-camp-id], [data-campaign-id]");
+    const campId = wrap?.dataset?.campId || wrap?.dataset?.campaignId || peCtx?.campId || window.currentCampaignId || window.editingCampaignId;
+    if (campId) {
+      const found = list.find((c) => String(c.id) === String(campId));
+      if (found) return found;
+    }
+    return list[0] || { id: "default", name: "행사", pickupDate: new Date().toISOString().slice(0, 10), products: [] };
+  }
+
+  function peCollectCampaignOrderData(camp) {
+    const rawOrders = Array.isArray(window.orders)
+      ? window.orders
+      : (Array.isArray(window.state?.orders)
+          ? window.state.orders
+          : (Array.isArray(camp?.orders) ? camp.orders : []));
+
+    const campOrders = rawOrders.filter((ord) => {
+      if (!ord) return false;
+      if (camp?.id && ord.campaignId && String(ord.campaignId) !== String(camp.id)) return false;
+      return true;
+    });
+
+    const products = Array.isArray(camp?.products) ? camp.products : [];
+    const byProduct = new Map();
+    products.forEach((p) => {
+      byProduct.set(String(p.id || p.name), {
+        prod: p,
+        name: p.name || "상품",
+        soldQty: Number(p.soldCount || p.sold || 0),
+        customers: []
+      });
+    });
+
+    const customerMap = new Map();
+
+    campOrders.forEach((ord) => {
+      const phoneDigits = String(ord.phone || ord.customerPhone || ord.tel || "").replace(/\D/g, "");
+      const last4 = ord.phoneLast4 || ord.last4 || (phoneDigits.length >= 4 ? phoneDigits.slice(-4) : "-");
+      const custName = ord.customerName || ord.name || ord.buyerName || ord.nickname || "고객";
+      const custKey = `${custName}__${last4}`;
+
+      if (!customerMap.has(custKey)) {
+        customerMap.set(custKey, {
+          customerName: custName,
+          last4,
+          items: [],
+          totalQty: 0
+        });
+      }
+      const custEntry = customerMap.get(custKey);
+
+      const items = Array.isArray(ord.items) ? ord.items : (Array.isArray(ord.products) ? ord.products : []);
+      if (items.length) {
+        items.forEach((it) => {
+          const qty = Number(it.qty || it.quantity || it.count || 1);
+          const itemName = String(it.name || it.productName || "상품").trim();
+          custEntry.items.push({ name: itemName, qty });
+          custEntry.totalQty += qty;
+
+          const matchedEntry = Array.from(byProduct.values()).find(
+            (entry) =>
+              (it.productId && entry.prod?.id && String(it.productId) === String(entry.prod.id)) ||
+              String(entry.name).trim() === itemName
+          );
+          if (matchedEntry) {
+            matchedEntry.customers.push({ customerName: custName, last4, qty });
+            if (!items.some((x) => x._countedSold)) {
+              matchedEntry.soldQty += qty;
+            }
+          }
+        });
+      } else {
+        const qty = Number(ord.qty || ord.quantity || 1);
+        const summaryName = String(ord.summary || ord.itemSummary || ord.productName || "주문 상품").trim();
+        custEntry.items.push({ name: summaryName, qty });
+        custEntry.totalQty += qty;
+      }
+    });
+
+    return {
+      byProduct: Array.from(byProduct.values()),
+      customers: Array.from(customerMap.values())
+    };
+  }
+
+  function pePrintStyledHtml(title, bodyHtml) {
+    const printWin = window.open("", "_blank", "width=820,height=940");
+    if (!printWin) {
+      peToast("팝업 차단을 해제한 뒤 다시 눌러주세요.");
+      return;
+    }
+    printWin.document.write(`
+      <!DOCTYPE html>
+      <html lang="ko">
+      <head>
+        <meta charset="UTF-8" />
+        <title>${title}</title>
+        <style>
+          * { box-sizing: border-box; }
+          body {
+            font-family: 'Pretendard', 'Malgun Gothic', Arial, sans-serif;
+            margin: 0;
+            padding: 28px 32px;
+            color: #0f172a;
+            background: #ffffff;
+          }
+          .doc-topbar {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+            color: #64748b;
+            margin-bottom: 18px;
+          }
+          .doc-header {
+            border-bottom: 2px solid #0f172a;
+            padding-bottom: 14px;
+            margin-bottom: 18px;
+          }
+          .doc-badge {
+            display: inline-block;
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.12em;
+            color: #0f766e;
+            background: #f0fdfa;
+            border: 1px solid #99f6e4;
+            padding: 3px 8px;
+            border-radius: 6px;
+            margin-bottom: 6px;
+          }
+          .doc-title {
+            font-size: 22px;
+            font-weight: 800;
+            margin: 0 0 10px;
+            color: #0f172a;
+          }
+          .meta-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 10px 14px;
+            font-size: 12px;
+          }
+          .meta-label { color: #64748b; font-weight: 600; }
+          .meta-val { color: #0f172a; font-weight: 700; margin-left: 4px; }
+          .section-card {
+            border: 1px solid #cbd5e1;
+            border-radius: 12px;
+            overflow: hidden;
+            margin-bottom: 16px;
+            break-inside: avoid;
+          }
+          .section-head {
+            background: #0f172a;
+            color: #ffffff;
+            padding: 9px 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 13px;
+            font-weight: 700;
+          }
+          table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12.5px;
+          }
+          th {
+            background: #f8fafc;
+            color: #334155;
+            font-weight: 700;
+            padding: 9px 10px;
+            border-bottom: 1px solid #cbd5e1;
+            text-align: center;
+          }
+          td {
+            padding: 8px 10px;
+            border-bottom: 1px solid #e2e8f0;
+            color: #0f172a;
+            text-align: center;
+            vertical-align: middle;
+          }
+          td.left, th.left { text-align: left; }
+          tr.total-row td {
+            background: #f0fdfa;
+            font-weight: 800;
+            color: #0f766e;
+            border-top: 1.5px solid #0f766e;
+          }
+          .grid-3col {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+          }
+          .mini-card {
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            padding: 10px 12px;
+            background: #ffffff;
+            break-inside: avoid;
+          }
+          .mini-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px dashed #cbd5e1;
+            padding-bottom: 6px;
+            margin-bottom: 6px;
+            font-size: 12.5px;
+            font-weight: 800;
+          }
+          .mini-item {
+            font-size: 11.5px;
+            color: #334155;
+            padding: 3px 0;
+            display: flex;
+            justify-content: space-between;
+            gap: 6px;
+          }
+          .check-box {
+            display: inline-block;
+            width: 14px;
+            height: 14px;
+            border: 1.5px solid #475569;
+            border-radius: 3px;
+          }
+          @media print {
+            body { padding: 10px 14px; }
+          }
+        </style>
+      </head>
+      <body>
+        <div class="doc-topbar">
+          <span>${new Date().toLocaleString("ko-KR")}</span>
+          <span>${title}</span>
+        </div>
+        ${bodyHtml}
+        <script>window.onload = () => { window.print(); };<\/script>
+      </body>
+      </html>
+    `);
+    printWin.document.close();
+  }
+
+  function peRunPickupFormat(camp, formatType) {
+    const data = peCollectCampaignOrderData(camp);
+    const campName = camp?.name || "행사";
+    const pickupDate = camp?.pickupDate || camp?.date || "-";
+    const headerHtml = `
+      <div class="doc-header">
+        <div class="doc-badge">JANGBOGI DONGCHEON · PICKUP SHEET</div>
+        <h1 class="doc-title">${campName}</h1>
+        <div class="meta-grid">
+          <div><span class="meta-label">업체명</span><span class="meta-val">장보기좋은날 동천점</span></div>
+          <div><span class="meta-label">수령일</span><span class="meta-val">${pickupDate}</span></div>
+          <div><span class="meta-label">양식</span><span class="meta-val">${formatType}</span></div>
+        </div>
+      </div>
+    `;
+
+    if (formatType === "상품별 픽업리스트") {
+      const blocks = data.byProduct.length
+        ? data.byProduct
+            .map((pEntry) => {
+              const rowsHtml = pEntry.customers.length
+                ? pEntry.customers
+                    .map(
+                      (c) => `
+                    <tr>
+                      <td>${c.customerName}</td>
+                      <td>${c.last4}</td>
+                      <td><strong>${c.qty}</strong></td>
+                      <td><span class="check-box"></span></td>
+                    </tr>
+                  `
+                    )
+                    .join("")
+                : `<tr><td colspan="4" style="color:#64748b; padding:14px;">주문 고객 내역이 없습니다.</td></tr>`;
+
+              return `
+                <div class="section-card">
+                  <div class="section-head">
+                    <span>${pEntry.name}</span>
+                    <span>판매 ${pEntry.soldQty}개 · 고객 ${pEntry.customers.length}명</span>
+                  </div>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>고객명</th>
+                        <th>뒷번호</th>
+                        <th>주문수량</th>
+                        <th>확인</th>
+                      </tr>
+                    </thead>
+                    <tbody>${rowsHtml}</tbody>
+                  </table>
+                </div>
+              `;
+            })
+            .join("")
+        : `<div style="padding:24px; text-align:center; color:#64748b;">등록된 상품이 없습니다.</div>`;
+
+      pePrintStyledHtml(`${campName} - 상품별 픽업리스트`, headerHtml + blocks);
+      return;
+    }
+
+    if (formatType === "고객별 픽업리스트(3열)") {
+      const cardsHtml = data.customers.length
+        ? data.customers
+            .map((cust) => {
+              const lines = cust.items
+                .map((it) => `<div class="mini-item"><span>${it.name}</span><strong>${it.qty}개</strong></div>`)
+                .join("");
+              return `
+                <div class="mini-card">
+                  <div class="mini-head">
+                    <span>${cust.customerName} <small style="color:#64748b;">(${cust.last4})</small></span>
+                    <span class="check-box"></span>
+                  </div>
+                  ${lines}
+                </div>
+              `;
+            })
+            .join("")
+        : `<div style="padding:24px; text-align:center; color:#64748b;">고객 주문 내역이 없습니다.</div>`;
+
+      pePrintStyledHtml(`${campName} - 고객별 픽업리스트(3열)`, headerHtml + `<div class="grid-3col">${cardsHtml}</div>`);
+      return;
+    }
+
+    // 기본: 고객별 픽업리스트
+    const custRowsHtml = data.customers.length
+      ? data.customers
+          .map((cust) => {
+            const summary = cust.items.map((it) => `${it.name} (${it.qty}개)`).join(", ");
+            return `
+              <tr>
+                <td><strong>${cust.customerName}</strong></td>
+                <td>${cust.last4}</td>
+                <td class="left">${summary}</td>
+                <td><strong>${cust.totalQty}</strong></td>
+                <td><span class="check-box"></span></td>
+              </tr>
+            `;
+          })
+          .join("")
+      : `<tr><td colspan="5" style="color:#64748b; padding:18px;">고객 주문 내역이 없습니다.</td></tr>`;
+
+    pePrintStyledHtml(
+      `${campName} - 고객별 픽업리스트`,
+      headerHtml +
+        `
+        <div class="section-card">
+          <table>
+            <thead>
+              <tr>
+                <th>고객명</th>
+                <th>뒷번호</th>
+                <th class="left">주문내역</th>
+                <th>총수량</th>
+                <th>확인</th>
+              </tr>
+            </thead>
+            <tbody>${custRowsHtml}</tbody>
+          </table>
+        </div>
+      `
+    );
+  }
+
+  function peOpenPickupFormatModal(camp) {
+    let modal = peEl("pe-pickup-format-modal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "pe-pickup-format-modal";
+      modal.className = "pe-modal-backdrop";
+      modal.style.alignItems = "flex-end";
+      modal.innerHTML = `
+        <div class="pe-modal-box" style="max-width:440px; border-radius:22px 22px 0 0; padding:22px 20px 26px;">
+          <div style="width:42px; height:4px; border-radius:999px; background:#cbd5e1; margin:0 auto 14px;"></div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <strong style="font-size:17px; font-weight:800; color:#0f172a;">픽업리스트 양식 선택</strong>
+            <button type="button" id="pe-pf-close-x" style="border:none; background:#f1f5f9; width:32px; height:32px; border-radius:999px; font-size:16px; color:#334155; cursor:pointer;">✕</button>
+          </div>
+          <div id="pe-pf-camp-sub" style="font-size:12px; color:#64748b; margin-bottom:16px;"></div>
+          <div style="display:flex; flex-direction:column; gap:10px;">
+            <button type="button" data-pf-type="상품별 픽업리스트" style="width:100%; padding:13px 16px; border:1.5px solid #cbd5e1; border-radius:14px; background:#ffffff; color:#0f172a; font-size:14px; font-weight:700; cursor:pointer; transition:all 0.15s ease;">
+              상품별 픽업리스트
+            </button>
+            <button type="button" data-pf-type="고객별 픽업리스트" style="width:100%; padding:13px 16px; border:1.5px solid #cbd5e1; border-radius:14px; background:#ffffff; color:#0f172a; font-size:14px; font-weight:700; cursor:pointer; transition:all 0.15s ease;">
+              고객별 픽업리스트
+            </button>
+            <button type="button" data-pf-type="고객별 픽업리스트(3열)" style="width:100%; padding:13px 16px; border:1.5px solid #0f766e; border-radius:14px; background:#f0fdfa; color:#0f766e; font-size:14px; font-weight:800; cursor:pointer; transition:all 0.15s ease;">
+              고객별 픽업리스트(3열)
+            </button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+    }
+
+    const subEl = peEl("pe-pf-camp-sub");
+    if (subEl) {
+      subEl.textContent = `${camp?.name || "행사"} · 장보기좋은날 동천점`;
+    }
+
+    const closeModal = () => {
+      modal.classList.remove("open");
+      modal.style.display = "none";
+    };
+
+    if (peEl("pe-pf-close-x")) peEl("pe-pf-close-x").onclick = closeModal;
+    modal.onclick = (e) => {
+      if (e.target === modal) closeModal();
+    };
+
+    modal.querySelectorAll("button[data-pf-type]").forEach((btn) => {
+      btn.onclick = () => {
+        const typeName = btn.dataset.pfType;
+        closeModal();
+        peRunPickupFormat(camp, typeName);
+      };
+    });
+
+    modal.classList.add("open");
+    modal.style.display = "flex";
+    modal.style.zIndex = "100000";
+  }
+
+  function pePrintSalesSlip(camp) {
+    const data = peCollectCampaignOrderData(camp);
+    const campName = camp?.name || "행사";
+    const pickupDate = camp?.pickupDate || camp?.date || "-";
+    const totalSold = data.byProduct.reduce((sum, item) => sum + Number(item.soldQty || 0), 0);
+
+    const rowsHtml = data.byProduct.length
+      ? data.byProduct
+          .map(
+            (item) => `
+          <tr>
+            <td class="left">${item.name}</td>
+            <td style="text-align:right; font-weight:700;">${Number(item.soldQty || 0)}</td>
+          </tr>
+        `
+          )
+          .join("")
+      : `<tr><td colspan="2" style="color:#64748b; padding:16px;">등록된 메뉴가 없습니다.</td></tr>`;
+
+    const slipHtml = `
+      <div style="max-width:620px; margin:0 auto;">
+        <div class="doc-header" style="text-align:center; border-bottom:2px solid #0f172a;">
+          <div class="doc-badge">SALES SLIP · 판매전표</div>
+          <h1 class="doc-title" style="margin-bottom:4px;">장보기좋은날 동천점 판매전표</h1>
+          <div style="font-size:12px; color:#64748b;">행사 정산 및 현장 준비 확인용 전표</div>
+        </div>
+
+        <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px; padding:14px 16px; margin-bottom:18px; font-size:13px; line-height:1.7;">
+          <div><strong style="color:#475569; display:inline-block; width:72px;">업체명:</strong> <strong>장보기좋은날 동천점</strong></div>
+          <div><strong style="color:#475569; display:inline-block; width:72px;">행사명:</strong> <strong>${campName}</strong></div>
+          <div><strong style="color:#475569; display:inline-block; width:72px;">수령일:</strong> <strong>${pickupDate}</strong></div>
+        </div>
+
+        <div class="section-card">
+          <table>
+            <thead>
+              <tr>
+                <th class="left">메뉴명</th>
+                <th style="text-align:right; width:110px;">판매수량</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rowsHtml}
+              <tr class="total-row">
+                <td class="left">합계</td>
+                <td style="text-align:right; font-size:14px;">${totalSold}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    pePrintStyledHtml(`${campName} - 판매전표`, slipHtml);
+  }
+
   function peFindProductContextFromElement(el) {
     const list = Array.isArray(window.campaigns)
       ? window.campaigns
@@ -4784,11 +5276,6 @@
 
     if (peEl("pe-pickup-modal-print")) {
       peEl("pe-pickup-modal-print").onclick = () => {
-        const printWin = window.open("", "_blank", "width=760,height=900");
-        if (!printWin) {
-          peToast("팝업 차단을 해제한 뒤 인쇄를 눌러주세요.");
-          return;
-        }
         const tableRowsHtml = rows.length
           ? rows
               .map(
@@ -4797,58 +5284,40 @@
                 <td>${String(r.customerName)}</td>
                 <td>${String(r.last4)}</td>
                 <td>${Number(r.qty)}</td>
-                <td></td>
+                <td><span class="check-box"></span></td>
               </tr>
             `
               )
               .join("")
           : `<tr><td colspan="4" style="padding:24px; color:#64748b;">주문 내역이 없습니다.</td></tr>`;
 
-        printWin.document.write(`
-          <!DOCTYPE html>
-          <html lang="ko">
-          <head>
-            <meta charset="UTF-8" />
-            <title>픽업 리스트 - ${prod.name || "상품"}</title>
-            <style>
-              body { font-family: 'Malgun Gothic', Arial, sans-serif; padding: 28px; color: #0f172a; }
-              .top-meta { display:flex; justify-content:space-between; font-size:12px; color:#475569; margin-bottom:14px; }
-              h1 { text-align:center; font-size:20px; margin:6px 0 4px; }
-              h2 { text-align:center; font-size:15px; font-weight:600; color:#334155; margin:0 0 18px; }
-              .info-row { display:flex; justify-content:space-between; font-size:13px; font-weight:700; margin-bottom:8px; }
-              table { width:100%; border-collapse:collapse; }
-              th, td { border:1px solid #334155; padding:9px 8px; text-align:center; font-size:13px; }
-              th { background:#f8fafc; }
-              @media print { body { padding: 12px; } }
-            </style>
-          </head>
-          <body>
-            <div class="top-meta">
-              <span>${new Date().toLocaleString("ko-KR")}</span>
-              <span>픽업 리스트 - ${prod.name || "상품"}</span>
+        pePrintStyledHtml(
+          `픽업 리스트 - ${prod.name || "상품"}`,
+          `
+            <div class="doc-header">
+              <div class="doc-badge">PICKUP LIST</div>
+              <h1 class="doc-title">${prod.name || "상품"}</h1>
+              <div class="meta-grid">
+                <div><span class="meta-label">업체명</span><span class="meta-val">장보기좋은날 동천점</span></div>
+                <div><span class="meta-label">행사일</span><span class="meta-val">${campDate}</span></div>
+                <div><span class="meta-label">현황</span><span class="meta-val">${rows.length}명 / ${totalQty}개</span></div>
+              </div>
             </div>
-            <h1>${prod.name || "상품"}</h1>
-            <h2>픽업 리스트 (${rows.length}명 / 총 ${totalQty}개)</h2>
-            <div class="info-row">
-              <span>장보기좋은날 동천점</span>
-              <span>행사일 : ${campDate}</span>
+            <div class="section-card">
+              <table>
+                <thead>
+                  <tr>
+                    <th>고객명</th>
+                    <th>뒷번호</th>
+                    <th>주문수량</th>
+                    <th>확인</th>
+                  </tr>
+                </thead>
+                <tbody>${tableRowsHtml}</tbody>
+              </table>
             </div>
-            <table>
-              <thead>
-                <tr>
-                  <th>고객명</th>
-                  <th>뒷번호</th>
-                  <th>주문수량</th>
-                  <th>확인</th>
-                </tr>
-              </thead>
-              <tbody>${tableRowsHtml}</tbody>
-            </table>
-            <script>window.onload = () => { window.print(); };<\/script>
-          </body>
-          </html>
-        `);
-        printWin.document.close();
+          `
+        );
       };
     }
 
@@ -5179,6 +5648,22 @@
         const isInsideProdCard = !!actionBtn.closest(
           "[data-prod-id], [data-product-id], .camp-prod-card, .prod-item, .product-card, .campaign-product-item, .card"
         );
+
+        if (label === "판매전표출력") {
+          e.preventDefault();
+          e.stopPropagation();
+          const camp = peGetActiveCampaignForToolbar(actionBtn);
+          pePrintSalesSlip(camp);
+          return;
+        }
+
+        if (label === "픽업리스트" && !isInsideProdCard) {
+          e.preventDefault();
+          e.stopPropagation();
+          const camp = peGetActiveCampaignForToolbar(actionBtn);
+          peOpenPickupFormatModal(camp);
+          return;
+        }
 
         if (label === "픽업리스트" && isInsideProdCard) {
           e.preventDefault();
