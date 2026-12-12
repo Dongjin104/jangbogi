@@ -3793,6 +3793,11 @@
     const editView = peEl("camp-prod-edit-view");
     if (!editView) return;
 
+    if (!peCtx.draft) peCtx.draft = {};
+    if (!Array.isArray(peCtx.draft.promos)) peCtx.draft.promos = [""];
+    if (!Array.isArray(peCtx.draft.discounts)) peCtx.draft.discounts = [{ minQty: 2, unitPrice: "" }];
+    if (!Array.isArray(peCtx.draft.options)) peCtx.draft.options = [{ label: "", priceAdj: "-", stock: "" }];
+
     const mountAfterLabel = (chkId, panelId, buildHtml) => {
       const chk = peEl(chkId);
       if (!chk) return null;
@@ -3811,14 +3816,14 @@
       return panel;
     };
 
-    // 재고 제한 없이 주문받기 안내문구
+    // 1. 재고 제한 없이 주문받기 안내 문구
     mountAfterLabel("pe-unlimited-stock", "pe-panel-unlimited-note", () => `
-      <div class="pe-helper-note" style="margin:2px 0 4px 28px;">
+      <div class="pe-helper-note" style="margin:4px 0 6px 28px;">
         재고 수량을 입력하지 않고 주문을 받습니다. 주문을 중단하려면 '품절'로 변경해 주세요.
       </div>
     `);
 
-    // 1. 행사상품 오픈 시간 예약
+    // 2. 행사상품 오픈 시간 예약
     mountAfterLabel("pe-open-schedule", "pe-panel-schedule", () => `
       <div style="display:flex; flex-direction:column; gap:10px;">
         <div style="font-size:12px; color:#64748b; line-height:1.45;">
@@ -3839,67 +3844,37 @@
       </div>
     `);
 
-    // 2. 상품 홍보 문구 노출
+    // 3. 상품 홍보 문구 노출 (다중 추가 지원)
     mountAfterLabel("pe-use-pitch", "pe-panel-pitch", () => `
       <div style="display:flex; flex-direction:column; gap:10px;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <span style="font-size:12px; font-weight:600; color:#334155;">홍보 문구 설정</span>
           <button type="button" id="btn-pe-promo-add" style="padding:6px 12px; border:1px solid #2563eb; background:#eff6ff; color:#2563eb; font-size:12px; cursor:pointer;">추가</button>
         </div>
-        <div id="pe-promo-body" style="display:flex; flex-direction:column; gap:8px;">
-          <input type="text" id="pe-promo-input-0" placeholder="상품 문구 입력 또는 아래에서 추천 문구 선택" style="width:100%; padding:9px 12px;" />
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-            <button type="button" id="btn-pe-promo-suggest" style="padding:8px 10px; border:1px solid #2563eb; background:#ffffff; color:#2563eb; font-size:12px; cursor:pointer;">추천 문구 ▾</button>
-            <button type="button" id="btn-pe-promo-manage" style="padding:8px 10px; border:1px solid #cbd5e1; background:#ffffff; color:#475569; font-size:12px; cursor:pointer;">문구 관리</button>
-          </div>
-        </div>
+        <div id="pe-promo-body" style="display:flex; flex-direction:column; gap:10px;"></div>
       </div>
     `);
 
-    // 3. 수량 할인 적용
+    // 4. 수량 할인 적용 (다중 추가 지원)
     mountAfterLabel("pe-use-qty-discount", "pe-panel-discount", () => `
       <div style="display:flex; flex-direction:column; gap:10px;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <span id="pe-qty-discount-summary" style="font-size:12px; font-weight:600; color:#64748b;">(2개 이상 0원)</span>
           <button type="button" id="btn-pe-discount-add" style="padding:6px 12px; border:1px solid #2563eb; background:#eff6ff; color:#2563eb; font-size:12px; cursor:pointer;">추가</button>
         </div>
-        <div id="pe-discount-body" style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-          <div>
-            <label style="display:block; font-size:11px; color:#64748b; margin-bottom:3px;">수량기준 <span style="color:#ef4444;">*</span></label>
-            <input type="number" id="pe-discount-qty-0" min="2" value="2" style="width:100%; padding:9px 12px;" />
-          </div>
-          <div>
-            <label style="display:block; font-size:11px; color:#64748b; margin-bottom:3px;">개당 판매가 <span style="color:#ef4444;">*</span></label>
-            <input type="number" id="pe-discount-price-0" min="0" placeholder="개당 판매가" style="width:100%; padding:9px 12px;" />
-          </div>
-        </div>
+        <div id="pe-discount-body" style="display:flex; flex-direction:column; gap:10px;"></div>
       </div>
     `);
 
-    // 4. 상품 옵션 사용
+    // 5. 상품 옵션 사용 (다중 추가 지원)
     mountAfterLabel("pe-use-options", "pe-panel-options", () => `
       <div style="display:flex; flex-direction:column; gap:10px;">
-        <div id="pe-option-body" style="display:flex; flex-direction:column; gap:8px;">
-          <div>
-            <label style="display:block; font-size:11px; color:#64748b; margin-bottom:3px;">옵션값1 <span style="color:#ef4444;">*</span></label>
-            <input type="text" id="pe-option-name-0" maxlength="15" placeholder="15자 이내" style="width:100%; padding:9px 12px;" />
-          </div>
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-            <div>
-              <label style="display:block; font-size:11px; color:#64748b; margin-bottom:3px;">옵션가</label>
-              <input type="number" id="pe-option-price-0" placeholder="0" style="width:100%; padding:9px 12px;" />
-            </div>
-            <div>
-              <label style="display:block; font-size:11px; color:#64748b; margin-bottom:3px;">판매재고 <span style="color:#ef4444;">*</span></label>
-              <input type="number" id="pe-option-stock-0" placeholder="∞" style="width:100%; padding:9px 12px;" />
-            </div>
-          </div>
-        </div>
+        <div id="pe-option-body" style="display:flex; flex-direction:column; gap:10px;"></div>
         <button type="button" id="btn-pe-option-add" style="width:100%; padding:9px 12px; border:1px solid #cbd5e1; background:#ffffff; color:#0f172a; font-size:13px; cursor:pointer;">+ 옵션 추가</button>
       </div>
     `);
 
-    // 5. 최대 주문가능 수량 적용
+    // 6. 최대 주문가능 수량 적용
     mountAfterLabel("pe-use-max-qty", "pe-panel-max-qty", () => `
       <div style="display:flex; flex-direction:column; gap:6px;">
         <label for="pe-max-qty" style="font-size:12px; font-weight:600; color:#334155;">최대 주문가능 수량</label>
@@ -3907,7 +3882,7 @@
       </div>
     `);
 
-    // 6. 상품 메모(내부용)
+    // 7. 상품 메모(내부용)
     mountAfterLabel("pe-use-memo", "pe-panel-memo", () => `
       <div style="display:flex; flex-direction:column; gap:6px;">
         <textarea id="pe-memo" rows="2" placeholder="상품관리를 위한 메모를 입력해주세요. (발주, 단가 등)" style="width:100%; padding:9px 12px; resize:vertical;"></textarea>
@@ -3915,14 +3890,227 @@
     `);
   }
 
+  function peRenderMultiPromos() {
+    const body = peEl("pe-promo-body");
+    if (!body) return;
+    if (!Array.isArray(peCtx.draft.promos) || peCtx.draft.promos.length === 0) {
+      peCtx.draft.promos = [""];
+    }
+
+    const suggestions = [
+      "🔥 오늘 수령 픽업 한정! 조기 마감될 수 있어요.",
+      "✨ 매장에서 직접 준비한 신선한 상품입니다.",
+      "💛 넉넉한 양과 합리적인 가격으로 만나보세요."
+    ];
+
+    body.innerHTML = peCtx.draft.promos.map((txt, idx) => `
+      <div style="display:flex; flex-direction:column; gap:8px; padding:10px; border:1px solid #e2e8f0; border-radius:10px; background:#f8fafc;">
+        <div style="display:flex; gap:8px; align-items:center;">
+          <input type="text" data-promo-idx="${idx}" value="${String(txt || "").replace(/"/g, "&quot;")}" placeholder="상품 문구 입력 또는 아래에서 추천 문구 선택" style="flex:1; padding:9px 12px;" />
+          ${peCtx.draft.promos.length > 1 ? `<button type="button" data-promo-del="${idx}" style="padding:6px 10px; border:none; background:transparent; color:#ef4444; font-size:14px; cursor:pointer;">✕</button>` : ""}
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <button type="button" data-promo-suggest="${idx}" style="padding:8px 10px; border:1px solid #2563eb; background:#ffffff; color:#2563eb; font-size:12px; cursor:pointer;">추천 문구 ▾</button>
+          <button type="button" data-promo-manage="${idx}" style="padding:8px 10px; border:1px solid #cbd5e1; background:#ffffff; color:#475569; font-size:12px; cursor:pointer;">문구 관리</button>
+        </div>
+      </div>
+    `).join("");
+
+    body.querySelectorAll("input[data-promo-idx]").forEach((inp) => {
+      inp.oninput = (e) => {
+        const i = Number(e.target.dataset.promoIdx);
+        peCtx.draft.promos[i] = e.target.value;
+      };
+    });
+
+    body.querySelectorAll("button[data-promo-del]").forEach((btn) => {
+      btn.onclick = () => {
+        const i = Number(btn.dataset.promoDel);
+        peCtx.draft.promos.splice(i, 1);
+        if (!peCtx.draft.promos.length) peCtx.draft.promos = [""];
+        peRenderMultiPromos();
+      };
+    });
+
+    body.querySelectorAll("button[data-promo-suggest]").forEach((btn) => {
+      btn.onclick = () => {
+        const i = Number(btn.dataset.promoSuggest);
+        const cur = peCtx.draft.promos[i] || "";
+        const nextIdx = (suggestions.indexOf(cur) + 1) % suggestions.length;
+        peCtx.draft.promos[i] = suggestions[nextIdx];
+        peRenderMultiPromos();
+        peToast("추천 문구가 적용되었습니다.");
+      };
+    });
+
+    body.querySelectorAll("button[data-promo-manage]").forEach((btn) => {
+      btn.onclick = () => {
+        if (typeof peOpenPitchModal === "function") {
+          peOpenPitchModal();
+        } else {
+          peToast("판매문구 창에서 문구를 관리할 수 있습니다.");
+        }
+      };
+    });
+  }
+
+  function peRenderMultiDiscounts() {
+    const body = peEl("pe-discount-body");
+    const summary = peEl("pe-qty-discount-summary");
+    if (!body) return;
+    if (!Array.isArray(peCtx.draft.discounts) || peCtx.draft.discounts.length === 0) {
+      peCtx.draft.discounts = [{ minQty: 2, unitPrice: "" }];
+    }
+
+    const first = peCtx.draft.discounts[0] || { minQty: 2, unitPrice: 0 };
+    if (summary) {
+      summary.textContent = `(${Number(first.minQty || 2)}개 이상 ${Number(first.unitPrice || 0).toLocaleString()}원)`;
+    }
+
+    body.innerHTML = peCtx.draft.discounts.map((row, idx) => `
+      <div style="display:flex; gap:8px; align-items:flex-end; padding:10px; border:1px solid #e2e8f0; border-radius:10px; background:#f8fafc;">
+        <div style="flex:1;">
+          <label style="display:block; font-size:11px; color:#64748b; margin-bottom:3px;">수량기준 <span style="color:#ef4444;">*</span></label>
+          <input type="number" min="2" data-disc-qty="${idx}" value="${row.minQty ?? 2}" style="width:100%; padding:9px 12px;" />
+        </div>
+        <div style="flex:1;">
+          <label style="display:block; font-size:11px; color:#64748b; margin-bottom:3px;">개당 판매가 <span style="color:#ef4444;">*</span></label>
+          <input type="number" min="0" data-disc-price="${idx}" value="${row.unitPrice ?? ""}" placeholder="개당 판매가" style="width:100%; padding:9px 12px;" />
+        </div>
+        ${peCtx.draft.discounts.length > 1 ? `<button type="button" data-disc-del="${idx}" style="padding:8px 10px; border:none; background:transparent; color:#ef4444; font-size:14px; cursor:pointer;">✕</button>` : ""}
+      </div>
+    `).join("");
+
+    body.querySelectorAll("input[data-disc-qty]").forEach((inp) => {
+      inp.oninput = (e) => {
+        const i = Number(e.target.dataset.discQty);
+        peCtx.draft.discounts[i].minQty = Number(e.target.value || 2);
+        const f = peCtx.draft.discounts[0];
+        if (summary && f) {
+          summary.textContent = `(${Number(f.minQty || 2)}개 이상 ${Number(f.unitPrice || 0).toLocaleString()}원)`;
+        }
+      };
+    });
+
+    body.querySelectorAll("input[data-disc-price]").forEach((inp) => {
+      inp.oninput = (e) => {
+        const i = Number(e.target.dataset.discPrice);
+        peCtx.draft.discounts[i].unitPrice = e.target.value === "" ? "" : Number(e.target.value);
+        const f = peCtx.draft.discounts[0];
+        if (summary && f) {
+          summary.textContent = `(${Number(f.minQty || 2)}개 이상 ${Number(f.unitPrice || 0).toLocaleString()}원)`;
+        }
+      };
+    });
+
+    body.querySelectorAll("button[data-disc-del]").forEach((btn) => {
+      btn.onclick = () => {
+        const i = Number(btn.dataset.discDel);
+        peCtx.draft.discounts.splice(i, 1);
+        if (!peCtx.draft.discounts.length) peCtx.draft.discounts = [{ minQty: 2, unitPrice: "" }];
+        peRenderMultiDiscounts();
+      };
+    });
+  }
+
+  function peRenderMultiOptions() {
+    const body = peEl("pe-option-body");
+    if (!body) return;
+    if (!Array.isArray(peCtx.draft.options) || peCtx.draft.options.length === 0) {
+      peCtx.draft.options = [{ label: "", priceAdj: "-", stock: "" }];
+    }
+
+    body.innerHTML = peCtx.draft.options.map((opt, idx) => `
+      <div style="display:flex; flex-direction:column; gap:8px; padding:10px; border:1px solid #e2e8f0; border-radius:10px; background:#f8fafc;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <label style="font-size:11px; color:#64748b;">옵션값${idx + 1} <span style="color:#ef4444;">*</span></label>
+          ${peCtx.draft.options.length > 1 ? `<button type="button" data-opt-del="${idx}" style="padding:2px 6px; border:none; background:transparent; color:#ef4444; font-size:12px; cursor:pointer;">삭제</button>` : ""}
+        </div>
+        <input type="text" maxlength="15" data-opt-label="${idx}" value="${String(opt.label || "").replace(/"/g, "&quot;")}" placeholder="15자 이내" style="width:100%; padding:9px 12px;" />
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <div>
+            <label style="display:block; font-size:11px; color:#64748b; margin-bottom:3px;">옵션가</label>
+            <input type="text" data-opt-price="${idx}" value="${String(opt.priceAdj ?? "-")}" placeholder="-" style="width:100%; padding:9px 12px;" />
+          </div>
+          <div>
+            <label style="display:block; font-size:11px; color:#64748b; margin-bottom:3px;">판매재고 <span style="color:#ef4444;">*</span></label>
+            <input type="text" data-opt-stock="${idx}" value="${String(opt.stock ?? "")}" placeholder="∞" style="width:100%; padding:9px 12px;" />
+          </div>
+        </div>
+      </div>
+    `).join("");
+
+    body.querySelectorAll("input[data-opt-label]").forEach((inp) => {
+      inp.oninput = (e) => {
+        const i = Number(e.target.dataset.optLabel);
+        peCtx.draft.options[i].label = e.target.value;
+      };
+    });
+
+    body.querySelectorAll("input[data-opt-price]").forEach((inp) => {
+      inp.oninput = (e) => {
+        const i = Number(e.target.dataset.optPrice);
+        peCtx.draft.options[i].priceAdj = e.target.value;
+      };
+    });
+
+    body.querySelectorAll("input[data-opt-stock]").forEach((inp) => {
+      inp.oninput = (e) => {
+        const i = Number(e.target.dataset.optStock);
+        peCtx.draft.options[i].stock = e.target.value;
+      };
+    });
+
+    body.querySelectorAll("button[data-opt-del]").forEach((btn) => {
+      btn.onclick = () => {
+        const i = Number(btn.dataset.optDel);
+        peCtx.draft.options.splice(i, 1);
+        if (!peCtx.draft.options.length) peCtx.draft.options = [{ label: "", priceAdj: "-", stock: "" }];
+        peRenderMultiOptions();
+      };
+    });
+  }
+
+  function peSyncUnlimitedStockUI() {
+    peEnsureFeaturePanels();
+    const chk = peEl("pe-unlimited-stock");
+    const notePanel = peEl("pe-panel-unlimited-note");
+    const stockInput = peEl("pe-stock");
+    const isUnlimited = !!chk?.checked;
+
+    if (notePanel) notePanel.style.display = isUnlimited ? "block" : "none";
+    if (stockInput) {
+      stockInput.disabled = isUnlimited;
+      if (isUnlimited) {
+        if (!stockInput.dataset.prevStock && stockInput.value !== "") {
+          stockInput.dataset.prevStock = stockInput.value;
+        }
+        stockInput.value = "";
+        stockInput.placeholder = "재고 제한 없음";
+      } else {
+        if (stockInput.dataset.prevStock !== undefined && stockInput.value === "") {
+          stockInput.value = stockInput.dataset.prevStock;
+        }
+        stockInput.placeholder = "판매재고";
+      }
+    }
+    if (peCtx && peCtx.draft) {
+      peCtx.draft.unlimitedStock = isUnlimited;
+    }
+    if (typeof peSyncStockUI === "function") {
+      try { peSyncStockUI(); } catch (_) {}
+    }
+  }
+
   function peSyncFeaturePanels() {
     peEnsureFeaturePanels();
+    peSyncUnlimitedStockUI();
 
     const map = [
       ["pe-open-schedule", "pe-panel-schedule", null],
-      ["pe-use-pitch", "pe-panel-pitch", typeof peRenderPromos === "function" ? peRenderPromos : null],
-      ["pe-use-qty-discount", "pe-panel-discount", typeof peRenderDiscounts === "function" ? peRenderDiscounts : null],
-      ["pe-use-options", "pe-panel-options", typeof peRenderOptions === "function" ? peRenderOptions : null],
+      ["pe-use-pitch", "pe-panel-pitch", peRenderMultiPromos],
+      ["pe-use-qty-discount", "pe-panel-discount", peRenderMultiDiscounts],
+      ["pe-use-options", "pe-panel-options", peRenderMultiOptions],
       ["pe-use-max-qty", "pe-panel-max-qty", null],
       ["pe-use-memo", "pe-panel-memo", null]
     ];
@@ -3937,6 +4125,35 @@
         renderFn();
       }
     });
+
+    const promoAdd = peEl("btn-pe-promo-add");
+    if (promoAdd) {
+      promoAdd.onclick = () => {
+        if (!Array.isArray(peCtx.draft.promos)) peCtx.draft.promos = [];
+        peCtx.draft.promos.push("");
+        peRenderMultiPromos();
+      };
+    }
+
+    const discAdd = peEl("btn-pe-discount-add");
+    if (discAdd) {
+      discAdd.onclick = () => {
+        if (!Array.isArray(peCtx.draft.discounts)) peCtx.draft.discounts = [];
+        const last = peCtx.draft.discounts[peCtx.draft.discounts.length - 1];
+        const nextQty = last ? (Number(last.minQty) || 2) + 1 : 2;
+        peCtx.draft.discounts.push({ minQty: nextQty, unitPrice: "" });
+        peRenderMultiDiscounts();
+      };
+    }
+
+    const optAdd = peEl("btn-pe-option-add");
+    if (optAdd) {
+      optAdd.onclick = () => {
+        if (!Array.isArray(peCtx.draft.options)) peCtx.draft.options = [];
+        peCtx.draft.options.push({ label: "", priceAdj: "-", stock: "" });
+        peRenderMultiOptions();
+      };
+    }
   }
 
   function peBindEvents() {
