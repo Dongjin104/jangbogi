@@ -4577,6 +4577,536 @@
     list.splice(0, list.length, ...indexed.map((x) => x.item));
   }
 
+  function peFindProductContextFromElement(el) {
+    const list = Array.isArray(window.campaigns)
+      ? window.campaigns
+      : (Array.isArray(window.state?.campaigns) ? window.state.campaigns : []);
+
+    const card = el.closest(
+      "[data-prod-id], [data-product-id], .camp-prod-card, .prod-item, .product-card, .campaign-product-item, li, .card, tr"
+    );
+
+    let prodId =
+      el.dataset.prodId ||
+      el.dataset.productId ||
+      el.dataset.id ||
+      card?.dataset?.prodId ||
+      card?.dataset?.productId ||
+      card?.dataset?.id ||
+      peCtx?.prodId;
+
+    let campId =
+      el.dataset.campId ||
+      el.dataset.campaignId ||
+      card?.dataset?.campId ||
+      card?.dataset?.campaignId ||
+      peCtx?.campId;
+
+    let foundCamp = null;
+    let foundProd = null;
+
+    if (campId) {
+      foundCamp = list.find((c) => String(c.id) === String(campId)) || null;
+    }
+    if (foundCamp && prodId) {
+      foundProd = (foundCamp.products || []).find((p) => String(p.id) === String(prodId)) || null;
+    }
+
+    if (!foundProd && prodId) {
+      for (const c of list) {
+        const p = (c.products || []).find((item) => String(item.id) === String(prodId));
+        if (p) {
+          foundCamp = c;
+          foundProd = p;
+          break;
+        }
+      }
+    }
+
+    if (!foundProd && card) {
+      const cardText = card.textContent || "";
+      for (const c of list) {
+        for (const p of c.products || []) {
+          const pName = String(p.name || "").trim();
+          if (pName && cardText.includes(pName)) {
+            foundCamp = c;
+            foundProd = p;
+            break;
+          }
+        }
+        if (foundProd) break;
+      }
+    }
+
+    if (!foundCamp && list.length) {
+      foundCamp = list[0];
+    }
+    if (!foundProd && foundCamp && Array.isArray(foundCamp.products) && foundCamp.products.length) {
+      foundProd = foundCamp.products[0];
+    }
+
+    return { camp: foundCamp, prod: foundProd };
+  }
+
+  function peExtractProductOrders(camp, prod) {
+    const rawOrders = Array.isArray(window.orders)
+      ? window.orders
+      : (Array.isArray(window.state?.orders)
+          ? window.state.orders
+          : (Array.isArray(camp?.orders) ? camp.orders : []));
+
+    const rows = [];
+    rawOrders.forEach((ord) => {
+      if (!ord) return;
+      if (camp?.id && ord.campaignId && String(ord.campaignId) !== String(camp.id)) return;
+      const items = Array.isArray(ord.items) ? ord.items : (Array.isArray(ord.products) ? ord.products : []);
+      const matched = items.filter(
+        (it) =>
+          (prod?.id && String(it.productId || it.prodId || it.id) === String(prod.id)) ||
+          (prod?.name && String(it.name || it.productName || "").trim() === String(prod.name).trim())
+      );
+
+      if (matched.length) {
+        const qty = matched.reduce((sum, it) => sum + Number(it.qty || it.quantity || it.count || 1), 0);
+        const phoneDigits = String(ord.phone || ord.customerPhone || ord.tel || "").replace(/\D/g, "");
+        const last4 = ord.phoneLast4 || ord.last4 || (phoneDigits.length >= 4 ? phoneDigits.slice(-4) : "-");
+        rows.push({
+          customerName: ord.customerName || ord.name || ord.buyerName || ord.nickname || "고객",
+          last4,
+          qty
+        });
+      } else if (
+        prod?.name &&
+        String(ord.summary || ord.itemSummary || ord.productName || "").includes(String(prod.name).trim())
+      ) {
+        const phoneDigits = String(ord.phone || ord.customerPhone || "").replace(/\D/g, "");
+        const last4 = ord.phoneLast4 || (phoneDigits.length >= 4 ? phoneDigits.slice(-4) : "-");
+        rows.push({
+          customerName: ord.customerName || ord.name || ord.buyerName || "고객",
+          last4,
+          qty: Number(ord.qty || ord.quantity || 1)
+        });
+      }
+    });
+    return rows;
+  }
+
+  function peOpenProductPickupModal(camp, prod) {
+    if (!prod) {
+      peToast("상품 정보를 찾지 못했습니다.");
+      return;
+    }
+
+    const rows = peExtractProductOrders(camp, prod);
+    const totalQty = rows.reduce((sum, r) => sum + Number(r.qty || 0), 0);
+    const campDate = camp?.pickupDate || camp?.date || new Date().toISOString().slice(0, 10);
+    const titleText = `${camp?.name ? `${camp.name} · ` : ""}${prod.name || "상품"}`;
+
+    let modal = peEl("pe-prod-pickup-modal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "pe-prod-pickup-modal";
+      modal.className = "pe-modal-backdrop";
+      modal.innerHTML = `
+        <div class="pe-modal-box" style="max-width:540px; max-height:86vh; display:flex; flex-direction:column; gap:14px; padding:20px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; border-bottom:1px solid #e2e8f0; padding-bottom:12px;">
+            <div>
+              <div style="font-size:11px; font-weight:700; letter-spacing:0.06em; color:#0f766e;">PICKUP CUSTOMER LIST</div>
+              <div id="pe-pickup-modal-title" style="font-size:17px; font-weight:800; color:#0f172a; margin-top:2px;"></div>
+              <div id="pe-pickup-modal-meta" style="font-size:12px; color:#64748b; margin-top:4px;"></div>
+            </div>
+            <button type="button" id="pe-pickup-modal-x" style="border:none; background:#f1f5f9; width:34px; height:34px; border-radius:999px; font-size:16px; color:#334155; cursor:pointer;">✕</button>
+          </div>
+          <div id="pe-pickup-table-wrap" style="overflow-y:auto; border:1px solid #e2e8f0; border-radius:12px; background:#ffffff;"></div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; padding-top:4px;">
+            <button type="button" id="pe-pickup-modal-close" style="padding:11px; border:1px solid #cbd5e1; border-radius:12px; background:#f8fafc; color:#334155; font-size:13px; font-weight:700; cursor:pointer;">닫기</button>
+            <button type="button" id="pe-pickup-modal-print" style="padding:11px; border:none; border-radius:12px; background:linear-gradient(135deg,#0f766e 0%,#0d9488 100%); color:#ffffff; font-size:13px; font-weight:700; cursor:pointer; box-shadow:0 4px 12px rgba(13,148,136,0.22);">픽업리스트 인쇄</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+    }
+
+    const titleEl = peEl("pe-pickup-modal-title");
+    const metaEl = peEl("pe-pickup-modal-meta");
+    const wrapEl = peEl("pe-pickup-table-wrap");
+
+    if (titleEl) titleEl.textContent = titleText;
+    if (metaEl) metaEl.textContent = `장보기좋은날 동천점 · 행사일 ${campDate} · 총 ${rows.length}명 / ${totalQty}개`;
+
+    if (wrapEl) {
+      if (!rows.length) {
+        wrapEl.innerHTML = `
+          <div style="padding:36px 16px; text-align:center; color:#64748b; font-size:13px;">
+            해당 상품을 주문한 고객 내역이 아직 없습니다.
+          </div>
+        `;
+      } else {
+        wrapEl.innerHTML = `
+          <table style="width:100%; border-collapse:collapse; font-size:13px; text-align:center;">
+            <thead>
+              <tr style="background:#f8fafc; color:#334155; border-bottom:1px solid #e2e8f0;">
+                <th style="padding:10px 8px; font-weight:700;">고객명</th>
+                <th style="padding:10px 8px; font-weight:700;">뒷번호</th>
+                <th style="padding:10px 8px; font-weight:700;">주문수량</th>
+                <th style="padding:10px 8px; font-weight:700;">확인</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows
+                .map(
+                  (r) => `
+                <tr style="border-bottom:1px solid #f1f5f9;">
+                  <td style="padding:10px 8px; font-weight:600; color:#0f172a;">${String(r.customerName)}</td>
+                  <td style="padding:10px 8px; color:#475569; font-variant-numeric:tabular-nums;">${String(r.last4)}</td>
+                  <td style="padding:10px 8px; font-weight:700; color:#0f766e;">${Number(r.qty)}</td>
+                  <td style="padding:10px 8px;"><input type="checkbox" style="width:16px; height:16px; accent-color:#0f766e; cursor:pointer;" /></td>
+                </tr>
+              `
+                )
+                .join("")}
+            </tbody>
+          </table>
+        `;
+      }
+    }
+
+    const close = () => {
+      modal.classList.remove("open");
+      modal.style.display = "none";
+    };
+
+    if (peEl("pe-pickup-modal-x")) peEl("pe-pickup-modal-x").onclick = close;
+    if (peEl("pe-pickup-modal-close")) peEl("pe-pickup-modal-close").onclick = close;
+    modal.onclick = (e) => {
+      if (e.target === modal) close();
+    };
+
+    if (peEl("pe-pickup-modal-print")) {
+      peEl("pe-pickup-modal-print").onclick = () => {
+        const printWin = window.open("", "_blank", "width=760,height=900");
+        if (!printWin) {
+          peToast("팝업 차단을 해제한 뒤 인쇄를 눌러주세요.");
+          return;
+        }
+        const tableRowsHtml = rows.length
+          ? rows
+              .map(
+                (r) => `
+              <tr>
+                <td>${String(r.customerName)}</td>
+                <td>${String(r.last4)}</td>
+                <td>${Number(r.qty)}</td>
+                <td></td>
+              </tr>
+            `
+              )
+              .join("")
+          : `<tr><td colspan="4" style="padding:24px; color:#64748b;">주문 내역이 없습니다.</td></tr>`;
+
+        printWin.document.write(`
+          <!DOCTYPE html>
+          <html lang="ko">
+          <head>
+            <meta charset="UTF-8" />
+            <title>픽업 리스트 - ${prod.name || "상품"}</title>
+            <style>
+              body { font-family: 'Malgun Gothic', Arial, sans-serif; padding: 28px; color: #0f172a; }
+              .top-meta { display:flex; justify-content:space-between; font-size:12px; color:#475569; margin-bottom:14px; }
+              h1 { text-align:center; font-size:20px; margin:6px 0 4px; }
+              h2 { text-align:center; font-size:15px; font-weight:600; color:#334155; margin:0 0 18px; }
+              .info-row { display:flex; justify-content:space-between; font-size:13px; font-weight:700; margin-bottom:8px; }
+              table { width:100%; border-collapse:collapse; }
+              th, td { border:1px solid #334155; padding:9px 8px; text-align:center; font-size:13px; }
+              th { background:#f8fafc; }
+              @media print { body { padding: 12px; } }
+            </style>
+          </head>
+          <body>
+            <div class="top-meta">
+              <span>${new Date().toLocaleString("ko-KR")}</span>
+              <span>픽업 리스트 - ${prod.name || "상품"}</span>
+            </div>
+            <h1>${prod.name || "상품"}</h1>
+            <h2>픽업 리스트 (${rows.length}명 / 총 ${totalQty}개)</h2>
+            <div class="info-row">
+              <span>장보기좋은날 동천점</span>
+              <span>행사일 : ${campDate}</span>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>고객명</th>
+                  <th>뒷번호</th>
+                  <th>주문수량</th>
+                  <th>확인</th>
+                </tr>
+              </thead>
+              <tbody>${tableRowsHtml}</tbody>
+            </table>
+            <script>window.onload = () => { window.print(); };<\/script>
+          </body>
+          </html>
+        `);
+        printWin.document.close();
+      };
+    }
+
+    modal.classList.add("open");
+    modal.style.display = "flex";
+    modal.style.zIndex = "100000";
+  }
+
+  function peOpenQuickEditSheet(camp, prod) {
+    if (!camp || !prod) {
+      peToast("상품 정보를 찾지 못했습니다.");
+      return;
+    }
+
+    let sheet = peEl("pe-quick-edit-backdrop");
+    if (!sheet) {
+      sheet = document.createElement("div");
+      sheet.id = "pe-quick-edit-backdrop";
+      sheet.className = "pe-modal-backdrop";
+      sheet.style.alignItems = "flex-end";
+      sheet.innerHTML = `
+        <div class="pe-modal-box" style="max-width:480px; border-radius:20px 20px 0 0; padding:18px 20px 24px; max-height:90vh; overflow-y:auto;">
+          <div style="width:42px; height:4px; border-radius:999px; background:#cbd5e1; margin:0 auto 14px;"></div>
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:14px;">
+            <div style="display:flex; gap:12px; align-items:center; min-width:0;">
+              <img id="pe-qe-thumb" src="" alt="" style="width:52px; height:52px; border-radius:12px; object-fit:cover; border:1px solid #e2e8f0; background:#f8fafc; flex-shrink:0;" />
+              <div style="min-width:0;">
+                <div id="pe-qe-title" style="font-size:15px; font-weight:800; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
+                <div id="pe-qe-sub" style="font-size:12px; color:#64748b; margin-top:2px;"></div>
+              </div>
+            </div>
+            <button type="button" id="pe-qe-close-x" style="border:none; background:#f1f5f9; width:32px; height:32px; border-radius:999px; font-size:16px; color:#334155; cursor:pointer; flex-shrink:0;">✕</button>
+          </div>
+
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:14px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" id="pe-qe-copy-link" style="padding:7px 12px; border:none; border-radius:9px; background:#facc15; color:#1e293b; font-size:12px; font-weight:700; cursor:pointer;">상품링크 복사</button>
+              <button type="button" id="pe-qe-copy-pitch" style="padding:7px 12px; border:none; border-radius:9px; background:#2563eb; color:#ffffff; font-size:12px; font-weight:700; cursor:pointer;">판매문구 복사</button>
+            </div>
+            <button type="button" id="pe-qe-full-edit" style="border:none; background:transparent; color:#2563eb; font-size:12px; font-weight:700; cursor:pointer; padding:4px 2px;">전체 수정 &gt;</button>
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;">
+            <button type="button" id="pe-qe-btn-hide" style="padding:11px 10px; border:1.5px solid #e2e8f0; border-radius:12px; background:#ffffff; cursor:pointer; text-align:center;">
+              <div id="pe-qe-hide-label" style="font-size:13px; font-weight:800; color:#d97706;">숨기기</div>
+              <div style="font-size:11px; color:#64748b; margin-top:2px;">고객에게 안 보이게</div>
+            </button>
+            <button type="button" id="pe-qe-btn-soldout" style="padding:11px 10px; border:1.5px solid #e2e8f0; border-radius:12px; background:#ffffff; cursor:pointer; text-align:center;">
+              <div id="pe-qe-soldout-label" style="font-size:13px; font-weight:800; color:#e11d48;">품절 중</div>
+              <div style="font-size:11px; color:#64748b; margin-top:2px;">재고를 늘리면 판매 재개</div>
+            </button>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:11px; margin-bottom:16px;">
+            <div>
+              <label style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">가격</label>
+              <input type="number" id="pe-qe-price" style="width:100%; padding:10px 12px; border:1px solid #cbd5e1; border-radius:10px; background:#f8fafc; font-size:14px; font-weight:700;" />
+            </div>
+
+            <div>
+              <label style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">판매재고</label>
+              <div style="display:grid; grid-template-columns:46px 1fr 46px; gap:8px; align-items:center;">
+                <button type="button" id="pe-qe-stock-minus" style="height:42px; border:1px solid #cbd5e1; border-radius:10px; background:#ffffff; font-size:18px; font-weight:700; color:#334155; cursor:pointer;">-</button>
+                <input type="number" id="pe-qe-stock" style="width:100%; height:42px; text-align:center; border:1px solid #cbd5e1; border-radius:10px; background:#f8fafc; font-size:15px; font-weight:800;" />
+                <button type="button" id="pe-qe-stock-plus" style="height:42px; border:1px solid #cbd5e1; border-radius:10px; background:#ffffff; font-size:18px; font-weight:700; color:#334155; cursor:pointer;">+</button>
+              </div>
+              <div id="pe-qe-stock-meta" style="font-size:11px; color:#64748b; margin-top:4px;"></div>
+            </div>
+
+            <div>
+              <label style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">상품명</label>
+              <input type="text" id="pe-qe-name" style="width:100%; padding:10px 12px; border:1px solid #cbd5e1; border-radius:10px; background:#f8fafc; font-size:14px; font-weight:600;" />
+            </div>
+
+            <div>
+              <label style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">카테고리</label>
+              <select id="pe-qe-category" style="width:100%; padding:10px 12px; border:1px solid #cbd5e1; border-radius:10px; background:#f8fafc; font-size:14px; font-weight:600;">
+                <option value="오늘공구">오늘공구</option>
+                <option value="신선식품">신선식품</option>
+                <option value="정육/반찬">정육/반찬</option>
+                <option value="베이커리/간식">베이커리/간식</option>
+                <option value="기타">기타</option>
+              </select>
+            </div>
+          </div>
+
+          <button type="button" id="pe-qe-save-btn" style="width:100%; padding:12px; border:none; border-radius:12px; background:linear-gradient(135deg,#0f766e 0%,#0d9488 100%); color:#ffffff; font-size:14px; font-weight:800; cursor:pointer; box-shadow:0 6px 16px rgba(13,148,136,0.24);">저장</button>
+          <div style="text-align:center; font-size:11px; color:#94a3b8; margin-top:8px;">숨기기·품절처리는 누르면 바로 반영돼요</div>
+        </div>
+      `;
+      document.body.appendChild(sheet);
+    }
+
+    const stateDraft = {
+      hidden: !!prod.hidden,
+      soldOut: !!prod.soldOut
+    };
+
+    const thumbEl = peEl("pe-qe-thumb");
+    const titleEl = peEl("pe-qe-title");
+    const subEl = peEl("pe-qe-sub");
+    const priceEl = peEl("pe-qe-price");
+    const stockEl = peEl("pe-qe-stock");
+    const stockMetaEl = peEl("pe-qe-stock-meta");
+    const nameEl = peEl("pe-qe-name");
+    const catEl = peEl("pe-qe-category");
+    const hideBtn = peEl("pe-qe-btn-hide");
+    const hideLabel = peEl("pe-qe-hide-label");
+    const soldoutBtn = peEl("pe-qe-btn-soldout");
+    const soldoutLabel = peEl("pe-qe-soldout-label");
+
+    if (thumbEl) {
+      thumbEl.src = prod.image || prod.img || "";
+      thumbEl.style.display = thumbEl.src ? "block" : "none";
+    }
+    if (titleEl) titleEl.textContent = prod.name || "상품명 없음";
+    if (subEl) subEl.textContent = `${prod.category || "오늘공구"} · ${Number(prod.price || 0).toLocaleString()}원`;
+    if (priceEl) priceEl.value = prod.price ?? 0;
+    if (stockEl) stockEl.value = prod.stock ?? 0;
+    if (nameEl) nameEl.value = prod.name || "";
+    if (catEl) {
+      const curCat = prod.category || "오늘공구";
+      if (!Array.from(catEl.options).some((o) => o.value === curCat)) {
+        const opt = document.createElement("option");
+        opt.value = curCat;
+        opt.textContent = curCat;
+        catEl.appendChild(opt);
+      }
+      catEl.value = curCat;
+    }
+
+    const syncStatusButtonsAndStock = () => {
+      const soldCnt = Number(prod.soldCount || prod.sold || 0);
+      const curStock = Number(stockEl?.value || 0);
+      if (stockMetaEl) {
+        stockMetaEl.textContent = `판매 ${soldCnt}개 · 남은 재고 ${Math.max(0, curStock)}개`;
+      }
+      if (hideBtn && hideLabel) {
+        hideLabel.textContent = stateDraft.hidden ? "노출 중 (숨김해제)" : "숨기기";
+        hideBtn.style.borderColor = stateDraft.hidden ? "#d97706" : "#e2e8f0";
+        hideBtn.style.background = stateDraft.hidden ? "#fef3c7" : "#ffffff";
+      }
+      if (soldoutBtn && soldoutLabel) {
+        soldoutLabel.textContent = stateDraft.soldOut ? "품절 중 (재개하기)" : "품절 중";
+        soldoutBtn.style.borderColor = stateDraft.soldOut ? "#e11d48" : "#e2e8f0";
+        soldoutBtn.style.background = stateDraft.soldOut ? "#ffe4e6" : "#ffffff";
+      }
+    };
+
+    syncStatusButtonsAndStock();
+
+    const closeSheet = () => {
+      sheet.classList.remove("open");
+      sheet.style.display = "none";
+    };
+
+    if (peEl("pe-qe-close-x")) peEl("pe-qe-close-x").onclick = closeSheet;
+    sheet.onclick = (e) => {
+      if (e.target === sheet) closeSheet();
+    };
+
+    if (peEl("pe-qe-stock-minus")) {
+      peEl("pe-qe-stock-minus").onclick = () => {
+        const next = Math.max(0, Number(stockEl?.value || 0) - 1);
+        if (stockEl) stockEl.value = String(next);
+        syncStatusButtonsAndStock();
+      };
+    }
+
+    if (peEl("pe-qe-stock-plus")) {
+      peEl("pe-qe-stock-plus").onclick = () => {
+        const next = Number(stockEl?.value || 0) + 1;
+        if (stockEl) stockEl.value = String(next);
+        if (next > 0 && stateDraft.soldOut) {
+          stateDraft.soldOut = false;
+        }
+        syncStatusButtonsAndStock();
+      };
+    }
+
+    if (stockEl) {
+      stockEl.oninput = syncStatusButtonsAndStock;
+    }
+
+    if (hideBtn) {
+      hideBtn.onclick = async () => {
+        stateDraft.hidden = !stateDraft.hidden;
+        prod.hidden = stateDraft.hidden;
+        syncStatusButtonsAndStock();
+        if (typeof peSaveProd === "function") {
+          try { await peSaveProd(camp.id, prod); } catch (_) {}
+        }
+        peToast(stateDraft.hidden ? "상품이 숨김 처리되었습니다." : "상품이 노출 상태로 변경되었습니다.");
+      };
+    }
+
+    if (soldoutBtn) {
+      soldoutBtn.onclick = async () => {
+        stateDraft.soldOut = !stateDraft.soldOut;
+        prod.soldOut = stateDraft.soldOut;
+        syncStatusButtonsAndStock();
+        if (typeof peSaveProd === "function") {
+          try { await peSaveProd(camp.id, prod); } catch (_) {}
+        }
+        peToast(stateDraft.soldOut ? "품절 상태로 변경되었습니다." : "판매가 재개되었습니다.");
+      };
+    }
+
+    if (peEl("pe-qe-copy-link")) {
+      peEl("pe-qe-copy-link").onclick = async () => {
+        const linkText = `${window.location.origin}/?camp=${encodeURIComponent(camp.id)}&prod=${encodeURIComponent(prod.id)}`;
+        try { await navigator.clipboard.writeText(linkText); } catch (_) {}
+        peToast("상품링크가 복사되었습니다.");
+      };
+    }
+
+    if (peEl("pe-qe-copy-pitch")) {
+      peEl("pe-qe-copy-pitch").onclick = async () => {
+        const pitchText = `[${prod.name}] ${Number(priceEl?.value ?? prod.price ?? 0).toLocaleString()}원`;
+        try { await navigator.clipboard.writeText(pitchText); } catch (_) {}
+        peToast("판매문구가 복사되었습니다.");
+      };
+    }
+
+    if (peEl("pe-qe-full-edit")) {
+      peEl("pe-qe-full-edit").onclick = () => {
+        closeSheet();
+        window.openCampaignProductEdit(camp.id, prod.id, { returnView: "form" });
+      };
+    }
+
+    if (peEl("pe-qe-save-btn")) {
+      peEl("pe-qe-save-btn").onclick = async () => {
+        prod.price = Number(priceEl?.value ?? prod.price ?? 0);
+        prod.stock = Number(stockEl?.value ?? prod.stock ?? 0);
+        prod.name = String(nameEl?.value ?? prod.name ?? "").trim() || prod.name;
+        prod.category = String(catEl?.value ?? prod.category ?? "오늘공구");
+        prod.hidden = stateDraft.hidden;
+        prod.soldOut = stateDraft.soldOut;
+
+        if (typeof peSaveProd === "function") {
+          try { await peSaveProd(camp.id, prod); } catch (_) {}
+        }
+        [window.renderCampaigns, window.renderCampaignList, window.campRenderList].forEach((fn) => {
+          if (typeof fn === "function") {
+            try { fn(); } catch (_) {}
+          }
+        });
+        closeSheet();
+        peToast("상품 정보가 저장되었습니다.");
+      };
+    }
+
+    sheet.classList.add("open");
+    sheet.style.display = "flex";
+    sheet.style.zIndex = "100000";
+  }
+
   if (!document.body.dataset.peSafetyDelegationBound) {
     document.body.dataset.peSafetyDelegationBound = "1";
 
@@ -4608,6 +5138,30 @@
         e.preventDefault();
         peOpenCampChangeModal();
         return;
+      }
+
+      const actionBtn = e.target.closest("button, a, [role='button']");
+      if (actionBtn) {
+        const label = (actionBtn.textContent || "").replace(/\s+/g, "").trim();
+        const isInsideProdCard = !!actionBtn.closest(
+          "[data-prod-id], [data-product-id], .camp-prod-card, .prod-item, .product-card, .campaign-product-item, .card"
+        );
+
+        if (label === "픽업리스트" && isInsideProdCard) {
+          e.preventDefault();
+          e.stopPropagation();
+          const { camp, prod } = peFindProductContextFromElement(actionBtn);
+          peOpenProductPickupModal(camp, prod);
+          return;
+        }
+
+        if (label === "빠른수정" && isInsideProdCard) {
+          e.preventDefault();
+          e.stopPropagation();
+          const { camp, prod } = peFindProductContextFromElement(actionBtn);
+          peOpenQuickEditSheet(camp, prod);
+          return;
+        }
       }
 
       const isInsideProdEdit = e.target.closest("#camp-prod-edit-view");
