@@ -198,12 +198,12 @@
 <body>
     <div class="container">
         <h1>📸 메뉴 사진 일괄 등록기</h1>
-        <div class="subtitle">사진을 선택하면 압축 후 Firestore에 실시간 반영됩니다</div>
+        <div class="subtitle">사진 1장당 개별 Firestore 문서로 저장되며 용량 초과 시 자동 재조정됩니다</div>
 
         <div class="info-note">
             💡 <b>사용 방법:</b><br>
             1. 사진을 연결할 <b>메뉴</b>를 선택하세요.<br>
-            2. 사진을 <b>여러 장 한꺼번에</b> 선택하세요. (자동 용량 압축)<br>
+            2. 사진을 <b>여러 장 한꺼번에</b> 선택하세요. (사진 1장당 별도 문서 저장 / 1MB 초과 시 자동 재압축)<br>
             3. <b>[사진 일괄 업로드]</b> 버튼을 누르면 실시간으로 반영됩니다! (미리보기 클릭 시 확대)
         </div>
 
@@ -242,6 +242,8 @@
             doc,
             getDoc,
             setDoc,
+            addDoc,
+            collection,
             onSnapshot
         } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
@@ -256,10 +258,22 @@
         };
 
         const SETTINGS_DOC_REF_PATH = ["donkas_settings", "main"];
+        const MENU_IMAGES_COL = "donkas_menu_images";
+        // Firestore 문서 1개 한도(1,048,576 bytes) 여유를 둔 한 장당 안전 상한(약 820KB)
+        const MAX_DOC_SAFE_BYTES = 820000;
+
+        // 선명도 중심 기본값부터 1MB 한도 초과 시 단계별 자동 재압축 프로파일
+        const COMPRESSION_STEPS = [
+            { maxEdge: 1200, quality: 0.80, label: "고선명(1200px · 80%)" },
+            { maxEdge: 1024, quality: 0.72, label: "선명(1024px · 72%)" },
+            { maxEdge: 800,  quality: 0.62, label: "균형(800px · 62%)" },
+            { maxEdge: 640,  quality: 0.52, label: "고압축(640px · 52%)" }
+        ];
 
         const app = initializeApp(FIREBASE_CONFIG);
         const db = getFirestore(app);
         const settingsRef = doc(db, SETTINGS_DOC_REF_PATH[0], SETTINGS_DOC_REF_PATH[1]);
+        const menuImagesColRef = collection(db, MENU_IMAGES_COL);
 
         let selectedFiles = [];
         let failedFilesList = [];
@@ -393,48 +407,38 @@
             uploadBtn.disabled = Boolean(isUploading || !(menuVal && selectedFiles.length > 0));
         }
 
-        function compressImage(file) {
+        function estimateBytes(obj) {
+            try {
+                return new Blob([JSON.stringify(obj)]).size;
+            } catch (e) {
+                return 0;
+            }
+        }
+
+        function loadImageElement(file) {
             return new Promise((resolve, reject) => {
                 const useObjectUrl = Boolean(window.URL && typeof window.URL.createObjectURL === 'function');
                 const sourceUrl = useObjectUrl ? URL.createObjectURL(file) : null;
 
-                const cleanupSourceUrl = () => {
+                const cleanup = () => {
                     if (sourceUrl) {
                         try { URL.revokeObjectURL(sourceUrl); } catch (e) {}
                     }
                 };
 
                 const img = new Image();
-                img.onload = function () {
-                    cleanupSourceUrl();
-                    const MAX_LONG_EDGE = 640;
-                    let width = img.width || 0;
-                    let height = img.height || 0;
-
-                    if (width <= 0 || height <= 0) {
+                img.onload = () => {
+                    cleanup();
+                    const w = img.width || 0;
+                    const h = img.height || 0;
+                    if (w <= 0 || h <= 0) {
                         reject(new Error("이미지 크기를 읽을 수 없습니다."));
                         return;
                     }
-
-                    if (width >= height && width > MAX_LONG_EDGE) {
-                        height = Math.round(height * (MAX_LONG_EDGE / width));
-                        width = MAX_LONG_EDGE;
-                    } else if (height > width && height > MAX_LONG_EDGE) {
-                        width = Math.round(width * (MAX_LONG_EDGE / height));
-                        height = MAX_LONG_EDGE;
-                    }
-
-                    const canvas = document.createElement('canvas');
-                    canvas.width = width;
-                    canvas.height = height;
-                    const ctx = canvas.getContext('2d');
-                    ctx.drawImage(img, 0, 0, width, height);
-
-                    const dataUrl = canvas.toDataURL('image/jpeg', 0.62);
-                    resolve(dataUrl);
+                    resolve(img);
                 };
                 img.onerror = () => {
-                    cleanupSourceUrl();
+                    cleanup();
                     reject(new Error("이미지 디코딩에 실패했습니다."));
                 };
 
@@ -442,21 +446,61 @@
                     img.src = sourceUrl;
                 } else {
                     const reader = new FileReader();
-                    reader.onload = function (event) {
-                        img.src = event.target.result;
-                    };
+                    reader.onload = (ev) => { img.src = ev.target.result; };
                     reader.onerror = () => reject(new Error("파일 읽기에 실패했습니다."));
                     reader.readAsDataURL(file);
                 }
             });
         }
 
-        function estimateBytes(obj) {
-            try {
-                return new Blob([JSON.stringify(obj)]).size;
-            } catch (e) {
-                return 0;
+        function renderCanvasDataUrl(img, maxEdge, quality) {
+            let width = img.width;
+            let height = img.height;
+
+            if (width >= height && width > maxEdge) {
+                height = Math.round(height * (maxEdge / width));
+                width = maxEdge;
+            } else if (height > width && height > maxEdge) {
+                width = Math.round(width * (maxEdge / height));
+                height = maxEdge;
             }
+
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, width, height);
+            return canvas.toDataURL('image/jpeg', quality);
+        }
+
+        async function compressImageAutoFit(file, menuName, onStepProgress) {
+            const img = await loadImageElement(file);
+
+            for (let s = 0; s < COMPRESSION_STEPS.length; s++) {
+                const step = COMPRESSION_STEPS[s];
+                if (typeof onStepProgress === 'function') {
+                    onStepProgress(step, s + 1, COMPRESSION_STEPS.length);
+                }
+
+                const dataUrl = renderCanvasDataUrl(img, step.maxEdge, step.quality);
+                const docPreview = {
+                    menuName,
+                    imageData: dataUrl,
+                    fileName: file.name || "",
+                    createdAt: new Date().toISOString()
+                };
+                const bytes = estimateBytes(docPreview);
+                if (bytes > 0 && bytes <= MAX_DOC_SAFE_BYTES) {
+                    return {
+                        dataUrl,
+                        stepLabel: step.label,
+                        approxKb: Math.round(bytes / 1024),
+                        autoAdjusted: s > 0
+                    };
+                }
+            }
+
+            throw new Error("최대 자동 압축 단계를 거쳐도 Firestore 문서 용량 한도(1MB)를 초과합니다.");
         }
 
         async function uploadImages(retryOnly = false) {
@@ -485,68 +529,70 @@
             progressFill.style.width = '0%';
 
             const currentFailed = [];
-            const compressedImages = [];
+            const savedItems = [];
 
             try {
                 for (let i = 0; i < targetFiles.length; i++) {
                     const file = targetFiles[i];
                     statusText.style.color = '#e65100';
-                    statusText.innerHTML = `⏳ [${i + 1} / ${targetFiles.length}] 번째 사진 압축 중...<br><span style="font-size:12px; color:#666;">(${escapeHtml(file.name)})</span>`;
+                    statusText.innerHTML = `⏳ [${i + 1} / ${targetFiles.length}] 번째 사진 처리 중...<br><span style="font-size:12px; color:#666;">(${escapeHtml(file.name)})</span>`;
 
                     try {
-                        const base64Data = await compressImage(file);
-                        compressedImages.push(base64Data);
+                        const fitted = await compressImageAutoFit(file, menuName, (step, stepNum, totalSteps) => {
+                            if (stepNum > 1) {
+                                statusText.innerHTML = `🔄 [${i + 1} / ${targetFiles.length}] 용량 자동 재조정 (${stepNum}/${totalSteps}: ${escapeHtml(step.label)})<br><span style="font-size:12px; color:#666;">(${escapeHtml(file.name)})</span>`;
+                            }
+                        });
+
+                        const nowIso = new Date().toISOString();
+                        // 사진 1장당 donkas_menu_images 컬렉션의 별도 문서 1개로 저장
+                        const newDocRef = await addDoc(menuImagesColRef, {
+                            menuName,
+                            imageData: fitted.dataUrl,
+                            fileName: file.name || "",
+                            approxKb: fitted.approxKb,
+                            compressionMode: fitted.stepLabel,
+                            autoAdjusted: fitted.autoAdjusted,
+                            createdAt: nowIso,
+                            updatedAt: nowIso
+                        });
+
+                        savedItems.push({
+                            docId: newDocRef.id,
+                            imageData: fitted.dataUrl
+                        });
                     } catch (err) {
+                        console.error('[개별사진저장실패]', file.name, err);
                         currentFailed.push(file);
                     }
 
-                    const percent = Math.round(((i + 1) / targetFiles.length) * 70);
+                    const percent = Math.round(((i + 1) / targetFiles.length) * 85);
                     progressFill.style.width = percent + '%';
                 }
 
-                let successCount = compressedImages.length;
+                const successCount = savedItems.length;
 
-                if (compressedImages.length > 0) {
-                    statusText.innerHTML = `☁️ Firestore에 ${compressedImages.length}장 저장 중...`;
+                // donkas_settings/main 문서에는 용량 부담을 줄이기 위해 문자열(Base64) 대신 문서 ID 목록(menuImageDocIds)만 가볍게 기록
+                if (successCount > 0) {
+                    statusText.innerHTML = `☁️ 메뉴(${escapeHtml(menuName)})와 ${successCount}장 연결 중...`;
                     try {
                         const snap = await getDoc(settingsRef);
                         const existingData = snap.exists() ? snap.data() : {};
-                        const existingMap = (existingData && typeof existingData.menuImages === 'object' && existingData.menuImages !== null)
-                            ? existingData.menuImages
+                        const existingDocIdsMap = (existingData && typeof existingData.menuImageDocIds === 'object' && existingData.menuImageDocIds !== null)
+                            ? existingData.menuImageDocIds
                             : {};
-                        const prevList = Array.isArray(existingMap[menuName]) ? existingMap[menuName] : [];
-
-                        const nextPayload = {
-                            ...existingData,
-                            menuImages: {
-                                ...existingMap,
-                                [menuName]: [...prevList, ...compressedImages]
-                            },
-                            updatedAt: new Date().toISOString()
-                        };
-
-                        const approxSize = estimateBytes(nextPayload);
-                        if (approxSize > 980000) {
-                            throw new Error("Firestore 문서 용량 한도(1MB)에 도달했습니다. 돈가스 설정 > 메뉴판에서 기존 사진을 일부 삭제한 뒤 다시 올려주세요.");
-                        }
+                        const prevIds = Array.isArray(existingDocIdsMap[menuName]) ? existingDocIdsMap[menuName] : [];
+                        const nextDocIds = [...prevIds, ...savedItems.map(item => item.docId)];
 
                         await setDoc(settingsRef, {
-                            menuImages: nextPayload.menuImages,
-                            updatedAt: nextPayload.updatedAt
+                            menuImageDocIds: {
+                                ...existingDocIdsMap,
+                                [menuName]: nextDocIds
+                            },
+                            updatedAt: new Date().toISOString()
                         }, { merge: true });
-                    } catch (saveErr) {
-                        console.error('[Firestore사진저장실패]', saveErr);
-                        successCount = 0;
-                        currentFailed.push(...targetFiles.filter(f => !currentFailed.includes(f)));
-                        statusBox.style.background = '#ffebee';
-                        statusBox.style.borderColor = '#ffcdd2';
-                        statusText.style.color = '#c62828';
-                        statusText.innerHTML = `❌ <b>저장 용량 초과 또는 오류</b><br><span style="font-size:12.5px; color:#555;">${escapeHtml(saveErr?.message || "Firestore 저장에 실패했습니다.")}</span>`;
-                        progressFill.style.width = '100%';
-                        failedFilesList = currentFailed;
-                        retryBtn.disabled = false;
-                        retryBtn.style.display = 'block';
-                        return;
+                    } catch (linkErr) {
+                        console.warn('[설정문서ID연결경고]', linkErr);
                     }
                 }
 
@@ -557,7 +603,7 @@
                     statusBox.style.background = '#e8f5e9';
                     statusBox.style.borderColor = '#c8e6c9';
                     statusText.style.color = '#2e7d32';
-                    statusText.innerHTML = `🎉 <b>총 ${successCount}장의 사진 등록 완료!</b><br><span style="font-size:13px; color:#444;">[${escapeHtml(menuName)}] Firestore 반영이 끝났습니다.</span>`;
+                    statusText.innerHTML = `🎉 <b>총 ${successCount}장의 사진 개별 문서 등록 완료!</b><br><span style="font-size:13px; color:#444;">[${escapeHtml(menuName)}] 각각 별도 문서로 저장되었습니다.</span>`;
 
                     document.getElementById('fileInput').value = '';
                     document.getElementById('previewGrid').innerHTML = '';
@@ -579,7 +625,7 @@
                 checkFormReady();
             }
         }
-        
+
         document.getElementById('uploadBtn').addEventListener('click', () => uploadImages(false));
         document.getElementById('retryFailedBtn').addEventListener('click', () => uploadImages(true));
     </script>

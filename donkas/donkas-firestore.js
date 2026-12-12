@@ -617,8 +617,76 @@ function stopLiveCustomerSync() {
   stopFirestoreListeners();
 }
 
+let unsubscribeMenuImagesDocs = null;
+let latestSettingsMenuImagesMap = {};
+let latestMenuImageDocEntriesByMenu = {};
+
+function rebuildMergedDonkasMenuImages() {
+  const merged = {};
+  const allMenuKeys = new Set([
+    ...Object.keys(latestSettingsMenuImagesMap || {}),
+    ...Object.keys(latestMenuImageDocEntriesByMenu || {})
+  ]);
+
+  allMenuKeys.forEach((mKey) => {
+    const cleanKey = String(mKey || "").trim();
+    if (!cleanKey) return;
+    const docItems = Array.isArray(latestMenuImageDocEntriesByMenu[cleanKey])
+      ? latestMenuImageDocEntriesByMenu[cleanKey]
+          .slice()
+          .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")))
+          .map((x) => x.src)
+          .filter(Boolean)
+      : [];
+    const legacyItems = Array.isArray(latestSettingsMenuImagesMap[cleanKey])
+      ? latestSettingsMenuImagesMap[cleanKey].filter(Boolean)
+      : [];
+    merged[cleanKey] = [...docItems, ...legacyItems];
+  });
+
+  window.donkasMenuImages = merged;
+}
+
+function startMenuImagesCollectionSync() {
+  if (typeof unsubscribeMenuImagesDocs === "function") {
+    try { unsubscribeMenuImagesDocs(); } catch (e) {}
+    unsubscribeMenuImagesDocs = null;
+  }
+
+  try {
+    const colRef = collection(db, "donkas_menu_images");
+    unsubscribeMenuImagesDocs = onSnapshot(colRef, (snap) => {
+      if (document.hidden || isSubmitting || isQuickSubmitting || isUpdatingReservation) return;
+      const grouped = {};
+      snap.forEach((dSnap) => {
+        const d = dSnap.data() || {};
+        const mName = String(d.menuName || "").trim();
+        const src = String(d.imageData || d.url || "").trim();
+        if (!mName || !src) return;
+        if (!grouped[mName]) grouped[mName] = [];
+        grouped[mName].push({
+          docId: dSnap.id,
+          src,
+          createdAt: d.createdAt || ""
+        });
+      });
+
+      latestMenuImageDocEntriesByMenu = grouped;
+      rebuildMergedDonkasMenuImages();
+
+      if (typeof renderMenuAndSauceCards === "function") {
+        renderMenuAndSauceCards();
+      }
+      if (typeof renderEditMenuAndSauceCards === "function") {
+        renderEditMenuAndSauceCards();
+      }
+    }, () => {});
+  } catch (e) {}
+}
+
 function startLiveCustomerSync() {
   stopFirestoreListeners();
+  startMenuImagesCollectionSync();
 
   const isAdminTest = () => {
     try { return sessionStorage.getItem("isAdminTestMode") === "true"; } catch (e) { return false; }
@@ -630,9 +698,10 @@ function startLiveCustomerSync() {
       if (document.hidden || isSubmitting || isQuickSubmitting || isUpdatingReservation) return;
       if (!snap.exists()) return;
       const settingsData = snap.data() || {};
-      window.donkasMenuImages = (settingsData && typeof settingsData.menuImages === "object" && settingsData.menuImages !== null)
+      latestSettingsMenuImagesMap = (settingsData && typeof settingsData.menuImages === "object" && settingsData.menuImages !== null)
         ? settingsData.menuImages
         : {};
+      rebuildMergedDonkasMenuImages();
       saveSettingsCache(settingsData);
       applySettingsObject(settingsData);
 
