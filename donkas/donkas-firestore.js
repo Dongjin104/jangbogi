@@ -4437,8 +4437,17 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
       ? `${nickStr} (${p4Str})`
       : (nickStr || p4Str || "-");
 
-    const amtNum = Number(activeDoc.totalPrice ?? activeDoc.price ?? activeDoc.amount ?? 0);
-    const amtStr = `${Number.isFinite(amtNum) ? amtNum.toLocaleString("ko-KR") : "0"}원`;
+    const rawPrice =
+      activeDoc.totalPrice ??
+      activeDoc.price ??
+      activeDoc.amount ??
+      activeDoc.totalAmount ??
+      activeDoc.menuPrice ??
+      0;
+    const numericPrice = Number(String(rawPrice).replace(/[^0-9.-]/g, ""));
+    const amtStr = Number.isFinite(numericPrice) && numericPrice > 0
+      ? `${numericPrice.toLocaleString("ko-KR")}원`
+      : (String(rawPrice || "").trim() || "0원");
 
     const textMap = {
       displayNick: nickAndPhone,
@@ -4456,7 +4465,20 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
 
     const badgeBox = document.getElementById("statusBadgeBox");
     if (badgeBox) {
+      const st = String(activeDoc.status || activeDoc.confirmStatus || "미확인").trim();
       badgeBox.style.wordBreak = "keep-all";
+      badgeBox.style.whiteSpace = "normal";
+      if (st === "확인") {
+        badgeBox.innerHTML = "✅ 삼촌이 예약을 확인했어요!<br>픽업 시간에 맞춰 방문해 주세요.";
+        badgeBox.style.background = "#ECFDF5";
+        badgeBox.style.color = "#065F46";
+        badgeBox.style.border = "1px solid #A7F3D0";
+      } else {
+        badgeBox.innerHTML = "⏳ 삼촌이 확인 전이에요.<br>지금은 예약 수정이 가능해요.";
+        badgeBox.style.background = "#FFFBEB";
+        badgeBox.style.color = "#92400E";
+        badgeBox.style.border = "1px solid #FDE68A";
+      }
     }
   }
 
