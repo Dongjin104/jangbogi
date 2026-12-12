@@ -2960,8 +2960,12 @@ function renderMenuAndSauceCards() {
   const sauceContainer = document.getElementById("sauceCardContainer");
   if (!menuContainer || !sauceContainer) return;
 
-  const currentMenus = Array.isArray(menuList) ? menuList : (Array.isArray(window.menuList) ? window.menuList : []);
-  const currentSauces = Array.isArray(sauceList) ? sauceList : (Array.isArray(window.sauceList) ? window.sauceList : []);
+  const currentMenus = Array.isArray(window.menuList) && window.menuList.length > 0
+  ? window.menuList
+  : (typeof menuList !== "undefined" && Array.isArray(menuList) ? menuList : []);
+const currentSauces = Array.isArray(window.sauceList) && window.sauceList.length > 0
+  ? window.sauceList
+  : (typeof sauceList !== "undefined" && Array.isArray(sauceList) ? sauceList : []);
 
   let mHtml = "";
   currentMenus.forEach((item) => {
