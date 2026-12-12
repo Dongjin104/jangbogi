@@ -4566,11 +4566,21 @@
       const isProdEditTrigger = e.target.closest(
         "[id*='prod-edit'], [data-action*='prod-edit'], .btn-edit-prod, .btn-prod-edit"
       );
+
+      // 상단 '장보기좋은날 동천점' 로고/타이틀/브랜드 클릭 또는 일반 네비게이션 클릭 시 상품수정 뷰 숨김
+      const isHeaderBrand = e.target.closest(
+        "header .brand, header .logo, .admin-topbar .brand, .admin-topbar .logo, .header-title, .brand-title, [data-go='dashboard'], [data-view='dashboard']"
+      ) || (
+        e.target.closest("header, .admin-topbar") &&
+        !e.target.closest("#btn-open-chat, .open-chat-btn, button.drawer-toggle, #btn-drawer") &&
+        (e.target.textContent || "").includes("장보기좋은날")
+      );
+
       const isNavOrOtherView = e.target.closest(
         "button, a, [role='button'], .nav-item, .menu-item, .drawer-item, [data-view], #btn-new-campaign, .btn-edit-campaign, #btn-prod-edit-back"
       );
 
-      if (!isInsideProdEdit && !isProdEditTrigger && isNavOrOtherView) {
+      if (!isInsideProdEdit && !isProdEditTrigger && (isHeaderBrand || isNavOrOtherView)) {
         hideProdEditView();
       }
     }, true);
