@@ -3022,64 +3022,96 @@
     const pName = (peEl("pe-name")?.value || prod?.name || "행사상품").trim();
     const pPrice = Number(peEl("pe-price")?.value || prod?.price || 0);
     const cName = camp?.name || "공동구매 행사";
-    const currentPitch = peCtx.draft.pitch || (Array.isArray(peCtx.draft.promos) && peCtx.draft.promos[0]) || "";
+    const currentPitch =
+      (peCtx && peCtx.draft && (peCtx.draft.pitch || (Array.isArray(peCtx.draft.promos) && peCtx.draft.promos[0]))) ||
+      prod?.pitch ||
+      "";
 
     const modal = peEl("pe-pitch-modal");
-    peEl("pe-pitch-prod-name").textContent = pName;
-    peEl("pe-pitch-textarea").value = currentPitch;
-    peEl("pe-pitch-tpl-select").value = "BASIC";
+    if (!modal) {
+      peToast("판매문구 창을 찾을 수 없습니다.");
+      return;
+    }
 
-    const close = () => { modal.classList.remove("open"); };
-    peEl("pe-pitch-x").onclick = close;
-    peEl("pe-pitch-close").onclick = close;
-    modal.onclick = (e) => { if (e.target === modal) close(); };
+    if (peEl("pe-pitch-prod-name")) peEl("pe-pitch-prod-name").textContent = pName;
+    if (peEl("pe-pitch-textarea")) peEl("pe-pitch-textarea").value = currentPitch;
+    if (peEl("pe-pitch-tpl-select")) peEl("pe-pitch-tpl-select").value = "BASIC";
 
-    peEl("pe-pitch-copy").onclick = () => {
-      peCopy(peEl("pe-pitch-textarea").value.trim(), "판매문구가 복사되었습니다.");
+    const openModal = () => {
+      modal.classList.add("open");
+      modal.style.display = "flex";
+      modal.style.zIndex = "9999";
     };
 
-    peEl("pe-pitch-new-tpl").onclick = () => {
-      const customTpl = `[${cName}] ${pName} (${pPrice.toLocaleString()}원)\n• 구성: \n• 수령안내: `;
-      peEl("pe-pitch-textarea").value = customTpl;
-      peToast("새 서식 초안이 입력되었습니다. 편하게 수정해 보세요.");
+    const close = () => {
+      modal.classList.remove("open");
+      modal.style.display = "none";
     };
 
-    peEl("pe-pitch-generate").onclick = () => {
-      const tpl = peEl("pe-pitch-tpl-select").value;
-      if (tpl === "PICKUP_LIMITED") {
-        peEl("pe-pitch-textarea").value =
-          `🔥 [${cName}] 수령일 픽업 한정!\n${pName}\n판매가: ${pPrice.toLocaleString()}원\n준비된 수량 소진 시 조기 마감됩니다. 서둘러 예약해 주세요!`;
-      } else if (tpl === "KAKAO_SHORT") {
-        peEl("pe-pitch-textarea").value =
-          `[${cName}] ${pName} · ${pPrice.toLocaleString()}원\n주문서에서 수량 확인 후 신청해 주세요!`;
-      } else {
-        peEl("pe-pitch-textarea").value =
-          `✨ [${cName}] ${pName}\n가격: ${pPrice.toLocaleString()}원\n정성껏 준비한 상품으로 만나보세요. 주문 및 픽업 안내는 행사 안내를 확인해 주세요!`;
-      }
-      peToast("판매문구가 생성되었습니다.");
+    if (peEl("pe-pitch-x")) peEl("pe-pitch-x").onclick = close;
+    if (peEl("pe-pitch-close")) peEl("pe-pitch-close").onclick = close;
+    modal.onclick = (e) => {
+      if (e.target === modal) close();
     };
 
-    peEl("pe-pitch-save").onclick = async () => {
-      const text = peEl("pe-pitch-textarea").value.trim();
-      peCtx.draft.pitch = text;
-      if (prod) {
-        prod.pitch = text;
-        if (Array.isArray(prod.promos) && prod.promos.length > 0) {
-          prod.promos[0] = text;
+    if (peEl("pe-pitch-copy")) {
+      peEl("pe-pitch-copy").onclick = () => {
+        const txt = (peEl("pe-pitch-textarea")?.value || "").trim();
+        peCopy(txt, "판매문구가 복사되었습니다.");
+      };
+    }
+
+    if (peEl("pe-pitch-new-tpl")) {
+      peEl("pe-pitch-new-tpl").onclick = () => {
+        const customTpl = `[${cName}] ${pName} (${pPrice.toLocaleString()}원)\n• 구성: \n• 수령안내: `;
+        if (peEl("pe-pitch-textarea")) peEl("pe-pitch-textarea").value = customTpl;
+        peToast("새 서식 초안이 입력되었습니다. 편하게 수정해 보세요.");
+      };
+    }
+
+    if (peEl("pe-pitch-generate")) {
+      peEl("pe-pitch-generate").onclick = () => {
+        const tpl = peEl("pe-pitch-tpl-select")?.value || "BASIC";
+        const nextText =
+          tpl === "PICKUP_LIMITED"
+            ? `🔥 [${cName}] 수령일 픽업 한정!\n${pName}\n판매가: ${pPrice.toLocaleString()}원\n준비된 수량 소진 시 조기 마감됩니다. 서둘러 예약해 주세요!`
+            : tpl === "KAKAO_SHORT"
+              ? `[${cName}] ${pName} · ${pPrice.toLocaleString()}원\n주문서에서 수량 확인 후 신청해 주세요!`
+              : `✨ [${cName}] ${pName}\n가격: ${pPrice.toLocaleString()}원\n정성껏 준비한 상품으로 만나보세요. 주문 및 픽업 안내는 행사 안내를 확인해 주세요!`;
+        if (peEl("pe-pitch-textarea")) peEl("pe-pitch-textarea").value = nextText;
+        peToast("판매문구가 생성되었습니다.");
+      };
+    }
+
+    if (peEl("pe-pitch-save")) {
+      peEl("pe-pitch-save").onclick = async () => {
+        const text = (peEl("pe-pitch-textarea")?.value || "").trim();
+        if (peCtx && peCtx.draft) peCtx.draft.pitch = text;
+        if (prod) {
+          prod.pitch = text;
+          if (Array.isArray(prod.promos) && prod.promos.length > 0) {
+            prod.promos[0] = text;
+          }
+          if (camp && camp.id) {
+            await peSaveProd(camp.id, prod);
+          }
         }
-        await peSaveProd(camp.id, prod);
-      }
-      close();
-      peToast("판매문구가 저장되었습니다.");
-    };
+        close();
+        peToast("판매문구가 저장되었습니다.");
+      };
+    }
 
-    modal.classList.add("open");
+    openModal();
   }
 
   function peOpenCampChangeModal() {
     peEnsureModals();
     const { camp, prod } = peGetTarget();
-    if (!camp || !prod) return;
+    if (!camp || !prod) {
+      peToast("상품 정보를 찾지 못했습니다. 다시 열어주세요.");
+      return;
+    }
+
     const list = Array.isArray(window.campaigns) ? window.campaigns : [];
     const others = list.filter((c) => String(c.id) !== String(camp.id));
     if (!others.length) {
@@ -3089,34 +3121,53 @@
 
     const modal = peEl("pe-camp-change-modal");
     const sel = peEl("pe-camp-change-select");
+    if (!modal || !sel) {
+      peToast("행사 변경 창을 찾을 수 없습니다.");
+      return;
+    }
+
     sel.innerHTML = others.map((c) => {
       const dateStr = c.pickupDate ? `(${String(c.pickupDate).slice(2)}) ` : "";
       return `<option value="${c.id}">${dateStr}${c.name}</option>`;
     }).join("");
 
-    const close = () => { modal.classList.remove("open"); };
-    peEl("pe-camp-change-x").onclick = close;
-    peEl("pe-camp-change-cancel").onclick = close;
-    modal.onclick = (e) => { if (e.target === modal) close(); };
-
-    peEl("pe-camp-change-ok").onclick = async () => {
-      const targetCampId = sel.value;
-      const nextCamp = list.find((c) => String(c.id) === String(targetCampId));
-      if (!nextCamp) return;
-
-      camp.products = (camp.products || []).filter((p) => String(p.id) !== String(prod.id));
-      prod.campaignId = nextCamp.id;
-      nextCamp.products = nextCamp.products || [];
-      nextCamp.products.unshift(prod);
-
-      await peSaveProd(nextCamp.id, prod);
-      peCtx.campId = nextCamp.id;
-      peFillForm(nextCamp, prod);
-      close();
-      peToast(`'${nextCamp.name}' 행사로 이동되었습니다.`);
+    const openModal = () => {
+      modal.classList.add("open");
+      modal.style.display = "flex";
+      modal.style.zIndex = "9999";
     };
 
-    modal.classList.add("open");
+    const close = () => {
+      modal.classList.remove("open");
+      modal.style.display = "none";
+    };
+
+    if (peEl("pe-camp-change-x")) peEl("pe-camp-change-x").onclick = close;
+    if (peEl("pe-camp-change-cancel")) peEl("pe-camp-change-cancel").onclick = close;
+    modal.onclick = (e) => {
+      if (e.target === modal) close();
+    };
+
+    if (peEl("pe-camp-change-ok")) {
+      peEl("pe-camp-change-ok").onclick = async () => {
+        const targetCampId = sel.value;
+        const nextCamp = list.find((c) => String(c.id) === String(targetCampId));
+        if (!nextCamp) return;
+
+        camp.products = (camp.products || []).filter((p) => String(p.id) !== String(prod.id));
+        prod.campaignId = nextCamp.id;
+        nextCamp.products = nextCamp.products || [];
+        nextCamp.products.unshift(prod);
+
+        await peSaveProd(nextCamp.id, prod);
+        peCtx.campId = nextCamp.id;
+        if (typeof peFillForm === "function") peFillForm(nextCamp, prod);
+        close();
+        peToast(`'${nextCamp.name}' 행사로 이동되었습니다.`);
+      };
+    }
+
+    openModal();
   }
 
   function peGetTarget() {
