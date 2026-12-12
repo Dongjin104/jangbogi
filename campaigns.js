@@ -4542,6 +4542,36 @@
     peShowView();
   };
 
+  function peSortCampaignsNewestFirst() {
+    const list = Array.isArray(window.campaigns)
+      ? window.campaigns
+      : (Array.isArray(window.state?.campaigns) ? window.state.campaigns : []);
+    if (!Array.isArray(list) || list.length < 2) return;
+
+    const getTimeVal = (c, idx) => {
+      const raw = c.createdAt || c.updatedAt || c.created_at || c.timestamp;
+      if (typeof raw === "number") return raw;
+      if (raw) {
+        const parsed = Date.parse(raw);
+        if (!Number.isNaN(parsed)) return parsed;
+      }
+      const numId = Number(String(c.id || "").replace(/\D/g, ""));
+      if (!Number.isNaN(numId) && numId > 1000000) return numId;
+      return idx;
+    };
+
+    const indexed = list.map((item, idx) => ({ item, idx, t: getTimeVal(item, idx) }));
+    const hasExplicitOrder = indexed.some((x) => typeof x.item.sortOrder === "number" || typeof x.item.order === "number");
+    if (hasExplicitOrder) return;
+
+    indexed.sort((a, b) => {
+      if (b.t !== a.t) return b.t - a.t;
+      return b.idx - a.idx;
+    });
+
+    list.splice(0, list.length, ...indexed.map((x) => x.item));
+  }
+
   if (!document.body.dataset.peSafetyDelegationBound) {
     document.body.dataset.peSafetyDelegationBound = "1";
 
@@ -4552,6 +4582,19 @@
       editView.classList.remove("is-active", "active", "open");
       editView.style.setProperty("display", "none", "important");
       editView.style.setProperty("visibility", "hidden", "important");
+    };
+
+    const refreshCampaignListIfVisible = () => {
+      peSortCampaignsNewestFirst();
+      const renderFns = [
+        window.renderCampaigns,
+        window.renderCampaignList,
+        window.campRenderList,
+        typeof renderCampaigns === "function" ? renderCampaigns : null
+      ].filter((fn) => typeof fn === "function");
+      renderFns.forEach((fn) => {
+        try { fn(); } catch (_) {}
+      });
     };
 
     document.addEventListener("click", (e) => {
@@ -4567,7 +4610,6 @@
         "[id*='prod-edit'], [data-action*='prod-edit'], .btn-edit-prod, .btn-prod-edit"
       );
 
-      // 상단 '장보기좋은날 동천점' 로고/타이틀/브랜드 클릭 또는 일반 네비게이션 클릭 시 상품수정 뷰 숨김
       const isHeaderBrand = e.target.closest(
         "header .brand, header .logo, .admin-topbar .brand, .admin-topbar .logo, .header-title, .brand-title, [data-go='dashboard'], [data-view='dashboard']"
       ) || (
@@ -4583,6 +4625,14 @@
       if (!isInsideProdEdit && !isProdEditTrigger && (isHeaderBrand || isNavOrOtherView)) {
         hideProdEditView();
       }
+
+      const saveOrNavBtn = e.target.closest("button, a");
+      if (saveOrNavBtn) {
+        const txt = (saveOrNavBtn.textContent || "").trim();
+        if (txt.includes("저장") || txt.includes("등록") || txt.includes("행사") || saveOrNavBtn.id === "btn-new-campaign") {
+          setTimeout(refreshCampaignListIfVisible, 120);
+        }
+      }
     }, true);
 
     document.addEventListener("change", (e) => {
@@ -4590,5 +4640,7 @@
         peSyncUnlimitedStockUI();
       }
     });
+
+    setTimeout(refreshCampaignListIfVisible, 200);
   }
 })();
