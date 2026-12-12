@@ -595,7 +595,14 @@
   <div id="loadingMask" class="loading-mask">설정 불러오는 중...</div>
 
   <header class="topbar">
-    <div class="topbar-title">🍖 돈가스 예약 설정</div>
+    <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+      <button
+        type="button"
+        id="backToDashboardBtn"
+        style="height:34px; padding:0 10px; border-radius:10px; border:1.5px solid #cbd5e1; background:#f8fafc; color:#18181b; font-size:13px; font-weight:800; cursor:pointer; white-space:nowrap; flex-shrink:0;"
+      >← 대시보드</button>
+      <div class="topbar-title" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">🍖 돈가스 예약 설정</div>
+    </div>
     <span id="liveStatusPill" class="status-pill">정상 운영중</span>
   </header>
 
@@ -1797,7 +1804,7 @@
         });
       });
     }
-    
+
     async function renderMembersTab() {
       const rows = await fetchCollectionRows(TAB_COLS.members);
       const html = rows.length === 0
