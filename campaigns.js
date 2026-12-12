@@ -3104,6 +3104,46 @@
     openModal();
   }
 
+  function peShowCustomPopup(title, message) {
+    let pop = peEl("pe-custom-notice-modal");
+    if (!pop) {
+      pop = document.createElement("div");
+      pop.id = "pe-custom-notice-modal";
+      pop.className = "pe-modal-backdrop";
+      pop.innerHTML = `
+        <div class="pe-modal-box" style="max-width:360px; text-align:center;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <strong id="pe-notice-title" style="font-size:16px; color:#0f172a;">안내</strong>
+            <button type="button" id="pe-notice-x" style="border:none; background:transparent; font-size:18px; color:#64748b; cursor:pointer;">✕</button>
+          </div>
+          <div id="pe-notice-msg" style="font-size:14px; color:#334155; line-height:1.5; margin-bottom:18px;"></div>
+          <button type="button" id="pe-notice-ok" style="width:100%; padding:10px; border:none; border-radius:10px; background:#0f766e; color:#ffffff; font-size:14px; font-weight:600; cursor:pointer;">확인</button>
+        </div>
+      `;
+      document.body.appendChild(pop);
+    }
+
+    const titleEl = peEl("pe-notice-title");
+    const msgEl = peEl("pe-notice-msg");
+    if (titleEl) titleEl.textContent = title || "안내";
+    if (msgEl) msgEl.textContent = message || "";
+
+    const close = () => {
+      pop.classList.remove("open");
+      pop.style.display = "none";
+    };
+
+    if (peEl("pe-notice-x")) peEl("pe-notice-x").onclick = close;
+    if (peEl("pe-notice-ok")) peEl("pe-notice-ok").onclick = close;
+    pop.onclick = (e) => {
+      if (e.target === pop) close();
+    };
+
+    pop.classList.add("open");
+    pop.style.display = "flex";
+    pop.style.zIndex = "100001";
+  }
+
   function peOpenCampChangeModal() {
     if (typeof peEnsureModals === "function") {
       try { peEnsureModals(); } catch (_) {}
@@ -3124,13 +3164,13 @@
     }
 
     if (!camp || !prod) {
-      alert("상품 정보를 찾지 못했습니다. 상품을 다시 선택한 뒤 눌러주세요.");
+      peShowCustomPopup("행사 변경", "상품 정보를 찾지 못했습니다. 상품을 다시 선택한 뒤 눌러주세요.");
       return;
     }
 
     const others = list.filter((c) => String(c.id) !== String(camp.id));
     if (!others.length) {
-      alert("이동할 수 있는 다른 행사가 없습니다.");
+      peShowCustomPopup("행사 변경", "이동할 수 있는 다른 행사가 없습니다.");
       return;
     }
 
@@ -3192,9 +3232,7 @@
         if (peCtx) peCtx.campId = nextCamp.id;
         if (typeof peFillForm === "function") peFillForm(nextCamp, prod);
         close();
-        if (typeof peToast === "function") {
-          peToast(`'${nextCamp.name}' 행사로 이동되었습니다.`);
-        }
+        peShowCustomPopup("행사 변경 완료", `'${nextCamp.name}' 행사로 이동되었습니다.`);
       };
     }
 
@@ -4488,6 +4526,14 @@
       peToast("상품 정보를 찾을 수 없습니다.");
       return;
     }
+
+    const editView = document.getElementById("camp-prod-edit-view");
+    if (editView) {
+      editView.classList.remove("hidden");
+      editView.style.removeProperty("display");
+      editView.style.removeProperty("visibility");
+    }
+
     peCtx.campId = camp.id;
     peCtx.prodId = prod.id;
     peCtx.returnView = options.returnView || "form";
@@ -4498,13 +4544,37 @@
 
   if (!document.body.dataset.peSafetyDelegationBound) {
     document.body.dataset.peSafetyDelegationBound = "1";
+
+    const hideProdEditView = () => {
+      const editView = document.getElementById("camp-prod-edit-view");
+      if (!editView) return;
+      editView.classList.add("hidden");
+      editView.classList.remove("is-active", "active", "open");
+      editView.style.setProperty("display", "none", "important");
+      editView.style.setProperty("visibility", "hidden", "important");
+    };
+
     document.addEventListener("click", (e) => {
       const campBtn = e.target.closest("#btn-prod-change-camp");
       if (campBtn) {
         e.preventDefault();
         peOpenCampChangeModal();
+        return;
       }
-    });
+
+      const isInsideProdEdit = e.target.closest("#camp-prod-edit-view");
+      const isProdEditTrigger = e.target.closest(
+        "[id*='prod-edit'], [data-action*='prod-edit'], .btn-edit-prod, .btn-prod-edit"
+      );
+      const isNavOrOtherView = e.target.closest(
+        "button, a, [role='button'], .nav-item, .menu-item, .drawer-item, [data-view], #btn-new-campaign, .btn-edit-campaign, #btn-prod-edit-back"
+      );
+
+      if (!isInsideProdEdit && !isProdEditTrigger && isNavOrOtherView) {
+        hideProdEditView();
+      }
+    }, true);
+
     document.addEventListener("change", (e) => {
       if (e.target && e.target.id === "pe-unlimited-stock") {
         peSyncUnlimitedStockUI();
