@@ -2230,6 +2230,12 @@
     $("saveBtn").addEventListener("click", saveSettings);
 
     loadSettings();
+
+    $("backToDashboardBtn")?.addEventListener("click", () => {
+      const btn = $("backToDashboardBtn");
+      if (btn) btn.disabled = true;
+      window.location.href = "../admin.html";
+    });
   </script>
 </body>
 
