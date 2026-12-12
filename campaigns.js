@@ -4537,6 +4537,18 @@
     peCtx.campId = camp.id;
     peCtx.prodId = prod.id;
     peCtx.returnView = options.returnView || "form";
+
+    try {
+      const nextState = {
+        ...(window.history.state || {}),
+        peProdEditOpen: true,
+        campId: camp.id,
+        prodId: prod.id,
+        returnView: peCtx.returnView
+      };
+      window.history.pushState(nextState, "", window.location.href);
+    } catch (_) {}
+
     peFillForm(camp, prod);
     if (typeof peSyncFeaturePanels === "function") peSyncFeaturePanels();
     peShowView();
@@ -5621,6 +5633,45 @@
       editView.style.setProperty("visibility", "hidden", "important");
     };
 
+    const handleBackToCampaignForm = () => {
+      const editView = document.getElementById("camp-prod-edit-view");
+      const isEditVisible =
+        !!editView &&
+        editView.style.display !== "none" &&
+        !editView.classList.contains("hidden");
+
+      const hadProdEditState = !!(
+        isEditVisible ||
+        window.history.state?.peProdEditOpen ||
+        (typeof peCtx !== "undefined" && peCtx?.prodId)
+      );
+
+      hideProdEditView();
+
+      if (!hadProdEditState) return;
+
+      const targetView = (typeof peCtx !== "undefined" && peCtx?.returnView) || "form";
+      const targetCampId = typeof peCtx !== "undefined" ? peCtx?.campId : null;
+
+      if (typeof peCtx !== "undefined") {
+        peCtx.prodId = null;
+      }
+
+      const restoreFns = [
+        () => typeof window.openCampaignForm === "function" && targetCampId && window.openCampaignForm(targetCampId),
+        () => typeof window.editCampaign === "function" && targetCampId && window.editCampaign(targetCampId),
+        () => typeof window.openCampaignDetail === "function" && targetCampId && window.openCampaignDetail(targetCampId),
+        () => typeof window.switchAdminView === "function" && window.switchAdminView(targetView),
+        () => typeof window.showView === "function" && window.showView(targetView)
+      ];
+
+      for (const fn of restoreFns) {
+        try {
+          if (fn()) break;
+        } catch (_) {}
+      }
+    };
+
     const refreshCampaignListIfVisible = () => {
       peSortCampaignsNewestFirst();
       const renderFns = [
@@ -5718,7 +5769,7 @@
       }
     });
 
-    window.addEventListener("popstate", hideProdEditView);
+    window.addEventListener("popstate", handleBackToCampaignForm);
     window.addEventListener("hashchange", hideProdEditView);
     window.addEventListener("pageshow", hideProdEditView);
 
