@@ -4315,48 +4315,7 @@ function applyPreOpenCountdownFromSettings(settingsObj) {
 window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
 
 (function initSingleActiveReservationLock() {
-  let isActiveReservationLocked = false;
-  let currentActiveDoc = null;
-  let lockObserver = null;
-
-  function showElementAndChildren(rootEl) {
-    if (!rootEl) return;
-    const hiddenClasses = ["hidden", "hide", "d-none", "is-hidden", "closed", "off"];
-
-    const unhideNode = (el) => {
-      if (!el || el.nodeType !== 1) return;
-      hiddenClasses.forEach((cls) => el.classList.remove(cls));
-      if (el.hidden) {
-        el.hidden = false;
-        el.removeAttribute("hidden");
-      }
-      if (el.style && el.style.display === "none") {
-        el.style.removeProperty("display");
-      }
-      if (el.style && el.style.visibility === "hidden") {
-        el.style.setProperty("visibility", "visible", "important");
-      }
-      if (el.style && el.style.opacity === "0") {
-        el.style.setProperty("opacity", "1", "important");
-      }
-    };
-
-    unhideNode(rootEl);
-    rootEl.style.setProperty("display", "block", "important");
-    rootEl.style.setProperty("visibility", "visible", "important");
-    rootEl.style.setProperty("opacity", "1", "important");
-
-    rootEl.querySelectorAll("*").forEach(unhideNode);
-
-    let parent = rootEl.parentElement;
-    while (parent && parent !== document.body && parent !== document.documentElement) {
-      unhideNode(parent);
-      if (getComputedStyle(parent).display === "none") {
-        parent.style.setProperty("display", "block", "important");
-      }
-      parent = parent.parentElement;
-    }
-  }
+  let isCheckingActiveReservation = false;
 
   function getUrlIdentityParams() {
     try {
@@ -4369,89 +4328,6 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
       };
     } catch (e) {
       return { ggId: "", ggNick: "", ggIdent: "", ggP4: "" };
-    }
-  }
-
-  function fillAlreadyOrderedNotice(activeDoc) {
-    if (!activeDoc) return;
-
-    const nickStr = String(activeDoc.nickname || activeDoc.customerName || "-").trim();
-    const p4Str = String(activeDoc.phone4 || activeDoc.phoneSuffix || getUrlIdentityParams().ggP4 || "").trim();
-    const nickAndPhone = nickStr && p4Str && !nickStr.endsWith(p4Str)
-      ? `${nickStr} (${p4Str})`
-      : (nickStr || p4Str || "-");
-
-    const amtNum = Number(activeDoc.totalPrice ?? activeDoc.price ?? activeDoc.amount ?? 0);
-    const amtStr = `${Number.isFinite(amtNum) ? amtNum.toLocaleString("ko-KR") : "0"}원`;
-
-    const textMap = {
-      displayNick: nickAndPhone,
-      displayCookType: activeDoc.cookType || "-",
-      displayMenu: activeDoc.menu || "-",
-      displaySauce: activeDoc.sauce || "없음",
-      displayPickupTime: activeDoc.pickupTime || "-",
-      displayTotalPrice: amtStr
-    };
-
-    Object.entries(textMap).forEach(([id, val]) => {
-      const el = document.getElementById(id);
-      if (el) el.textContent = String(val);
-    });
-
-    const badgeBox = document.getElementById("statusBadgeBox");
-    if (badgeBox) {
-      const isConfirmed = activeDoc.status === "확인";
-      badgeBox.textContent = isConfirmed
-        ? "✅ 삼촌이 예약을 확인했어요! 픽업 시간에 맞춰 방문해 주세요."
-        : "⏳ 삼촌이 확인 전이에요. 지금은 예약 수정이 가능해요.";
-      badgeBox.style.background = isConfirmed ? "#ECFDF5" : "#FFFBEB";
-      badgeBox.style.color = isConfirmed ? "#065F46" : "#92400E";
-      badgeBox.style.border = isConfirmed ? "1px solid #A7F3D0" : "1px solid #FDE68A";
-    }
-  }
-
-  function enforceDomLockState() {
-    const orderForm = document.getElementById("orderForm");
-    const notice = document.getElementById("alreadyOrderedNotice");
-
-    if (isActiveReservationLocked) {
-      if (orderForm && orderForm.style.display !== "none") {
-        orderForm.style.setProperty("display", "none", "important");
-      }
-      if (notice) {
-        if (currentActiveDoc) {
-          fillAlreadyOrderedNotice(currentActiveDoc);
-        }
-        showElementAndChildren(notice);
-      }
-    } else {
-      if (orderForm && orderForm.dataset.lockedByActiveGuard === "1") {
-        orderForm.style.removeProperty("display");
-        delete orderForm.dataset.lockedByActiveGuard;
-      }
-      if (notice && notice.dataset.shownByActiveGuard === "1") {
-        notice.style.setProperty("display", "none", "important");
-        notice.style.removeProperty("visibility");
-        notice.style.removeProperty("opacity");
-        delete notice.dataset.shownByActiveGuard;
-      }
-    }
-  }
-
-  function startLockObserver() {
-    if (lockObserver || typeof MutationObserver === "undefined") return;
-    lockObserver = new MutationObserver(() => {
-      if (isActiveReservationLocked) {
-        enforceDomLockState();
-      }
-    });
-    const target = document.body || document.documentElement;
-    if (target) {
-      lockObserver.observe(target, {
-        attributes: true,
-        attributeFilter: ["style", "class", "hidden"],
-        subtree: true
-      });
     }
   }
 
@@ -4499,21 +4375,11 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
 
   async function findActiveReservationInFirestore(idList) {
     try {
-      const dbInstance = window.db || (typeof db !== "undefined" ? db : null);
-      if (!dbInstance) return null;
+      const dbInstance = window.db;
+      if (!dbInstance || !idList || idList.length === 0) return null;
 
-      let snap = null;
-      if (typeof getDocs === "function" && typeof collection === "function") {
-        snap = await getDocs(collection(dbInstance, "donkas_reservations"));
-      } else if (window.firestore && window.firestore.collection && window.firestore.getDocs) {
-        snap = await window.firestore.getDocs(
-          window.firestore.collection(dbInstance, "donkas_reservations")
-        );
-      } else {
-        const mod = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
-        snap = await mod.getDocs(mod.collection(dbInstance, "donkas_reservations"));
-      }
-
+      const mod = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+      const snap = await mod.getDocs(mod.collection(dbInstance, "donkas_reservations"));
       if (!snap || snap.empty) return null;
 
       const idSet = new Set(idList.map((x) => String(x || "").trim()).filter(Boolean));
@@ -4552,68 +4418,92 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     }
   }
 
-  function activateCompleteView(activeDoc) {
-    currentActiveDoc = activeDoc;
-    isActiveReservationLocked = true;
-    startLockObserver();
+  function fillAlreadyOrderedNotice(activeDoc) {
+    if (!activeDoc) return;
 
-    const orderForm = document.getElementById("orderForm");
-    if (orderForm) {
-      orderForm.dataset.lockedByActiveGuard = "1";
+    const nickStr = String(activeDoc.nickname || activeDoc.customerName || "-").trim();
+    const p4Str = String(activeDoc.phone4 || activeDoc.phoneSuffix || getUrlIdentityParams().ggP4 || "").trim();
+    const nickAndPhone = nickStr && p4Str && !nickStr.endsWith(p4Str)
+      ? `${nickStr} (${p4Str})`
+      : (nickStr || p4Str || "-");
+
+    const amtNum = Number(activeDoc.totalPrice ?? activeDoc.price ?? activeDoc.amount ?? 0);
+    const amtStr = `${Number.isFinite(amtNum) ? amtNum.toLocaleString("ko-KR") : "0"}원`;
+
+    const textMap = {
+      displayNick: nickAndPhone,
+      displayCookType: activeDoc.cookType || "-",
+      displayMenu: activeDoc.menu || "-",
+      displaySauce: activeDoc.sauce || "없음",
+      displayPickupTime: activeDoc.pickupTime || "-",
+      displayTotalPrice: amtStr
+    };
+
+    Object.entries(textMap).forEach(([id, val]) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(val);
+    });
+
+    const badgeBox = document.getElementById("statusBadgeBox");
+    if (badgeBox) {
+      const isConfirmed = activeDoc.status === "확인";
+      badgeBox.textContent = isConfirmed
+        ? "✅ 삼촌이 예약을 확인했어요! 픽업 시간에 맞춰 방문해 주세요."
+        : "⏳ 삼촌이 확인 전이에요. 지금은 예약 수정이 가능해요.";
+      badgeBox.style.background = isConfirmed ? "#ECFDF5" : "#FFFBEB";
+      badgeBox.style.color = isConfirmed ? "#065F46" : "#92400E";
+      badgeBox.style.border = isConfirmed ? "1px solid #A7F3D0" : "1px solid #FDE68A";
     }
-
-    const notice = document.getElementById("alreadyOrderedNotice");
-    if (notice) {
-      notice.dataset.shownByActiveGuard = "1";
-      fillAlreadyOrderedNotice(activeDoc);
-    }
-
-    enforceDomLockState();
   }
 
-  function deactivateCompleteView() {
-    currentActiveDoc = null;
-    isActiveReservationLocked = false;
-    enforceDomLockState();
+  function applyReservationViewState(activeDoc) {
+    const orderForm = document.getElementById("orderForm");
+    const notice = document.getElementById("alreadyOrderedNotice");
+
+    if (activeDoc) {
+      if (orderForm) orderForm.style.display = "none";
+      if (notice) {
+        fillAlreadyOrderedNotice(activeDoc);
+        notice.style.display = "block";
+      }
+    } else {
+      if (notice) notice.style.display = "none";
+      if (orderForm) orderForm.style.display = "block";
+    }
   }
 
   async function checkAndRenderActiveReservationLock() {
+    if (isCheckingActiveReservation) return;
+    isCheckingActiveReservation = true;
     try {
       const isAdminTest = (() => {
         try { return sessionStorage.getItem("isAdminTestMode") === "true"; } catch (e) { return false; }
       })();
       if (isAdminTest) {
-        deactivateCompleteView();
+        applyReservationViewState(null);
         return;
       }
 
       const idList = extractCustomerIdentifiers();
-      const activeDoc = idList.length > 0
-        ? await findActiveReservationInFirestore(idList)
-        : null;
-
-      if (!activeDoc) {
-        deactivateCompleteView();
-        return;
-      }
-
-      activateCompleteView(activeDoc);
-    } catch (e) {}
+      const activeDoc = await findActiveReservationInFirestore(idList);
+      applyReservationViewState(activeDoc);
+    } finally {
+      isCheckingActiveReservation = false;
+    }
   }
 
   window.checkAndRenderActiveReservationLock = checkAndRenderActiveReservationLock;
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => {
-      setTimeout(checkAndRenderActiveReservationLock, 300);
+      setTimeout(checkAndRenderActiveReservationLock, 400);
     });
   } else {
-    setTimeout(checkAndRenderActiveReservationLock, 300);
+    setTimeout(checkAndRenderActiveReservationLock, 400);
   }
   window.addEventListener("pageshow", () => {
-    setTimeout(checkAndRenderActiveReservationLock, 200);
+    setTimeout(checkAndRenderActiveReservationLock, 250);
   });
-  setInterval(checkAndRenderActiveReservationLock, 4000);
 })();
 
 Object.assign(window, {
