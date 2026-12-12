@@ -3425,7 +3425,64 @@ window.AdminDashboard = (() => {
     return sec;
   }
 
-function syncSettingsIfVisible() {
+function openDeleteAccountConfirm(docId) {
+    const existing = document.getElementById('dkDeleteAccountModal');
+    if (existing) existing.remove();
+
+    return new Promise((resolve) => {
+      const backdrop = document.createElement('div');
+      backdrop.id = 'dkDeleteAccountModal';
+      backdrop.className = 'ql-confirm-backdrop';
+      backdrop.style.zIndex = '10070';
+
+      backdrop.innerHTML = `
+        <div class="ql-confirm-box" role="dialog" aria-modal="true" aria-label="계정 삭제 확인">
+          <div class="ql-confirm-head">
+            <span>관리자 계정 삭제</span>
+            <button type="button" data-del-close aria-label="닫기">&times;</button>
+          </div>
+          <div class="ql-confirm-body" style="white-space:normal;word-break:break-word;text-overflow:clip;overflow:visible;">
+            <div style="font-size:11px;font-weight:800;letter-spacing:0.06em;color:#b8833a;margin-bottom:4px;">ACCOUNT REMOVAL</div>
+            <div><strong>"${escapeHtml(docId)}"</strong> 계정을 완전히 삭제하시겠습니까?<br/>삭제된 계정은 다시 로그인할 수 없습니다.</div>
+          </div>
+          <div class="ql-confirm-btns">
+            <button type="button" data-del-cancel>취소</button>
+            <button type="button" data-del-ok>삭제하기</button>
+          </div>
+        </div>
+      `;
+
+      document.body.appendChild(backdrop);
+
+      const finish = (result) => {
+        document.removeEventListener('keydown', onKeyDown);
+        backdrop.remove();
+        resolve(result);
+      };
+
+      const onKeyDown = (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          finish(false);
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          finish(true);
+        }
+      };
+
+      document.addEventListener('keydown', onKeyDown);
+
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop || e.target.closest('[data-del-close]') || e.target.closest('[data-del-cancel]')) {
+          finish(false);
+        } else if (e.target.closest('[data-del-ok]')) {
+          finish(true);
+        }
+      });
+    });
+  }
+
+  function syncSettingsIfVisible() {
     const sec = document.getElementById('view-settings');
     if (!sec) return;
     const isHidden =
@@ -3440,7 +3497,6 @@ function syncSettingsIfVisible() {
     const sec = document.getElementById('view-settings') || ensureSettingsViewContainer();
     if (!sec) return;
 
-    // 상단 중복 "설정" 헤딩은 숨기고 탭 + 컨텐츠만 깔끔하게 표시
     sec.querySelectorAll('.page-heading-row').forEach((el) => {
       el.style.display = 'none';
     });
@@ -3620,7 +3676,7 @@ function syncSettingsIfVisible() {
       }
 
       if (act === 'delete') {
-        const ok = window.confirm(`"${docId}" 계정을 완전히 삭제할까요?`);
+        const ok = await openDeleteAccountConfirm(docId);
         if (!ok) return;
       }
 
