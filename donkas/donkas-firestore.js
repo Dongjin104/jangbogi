@@ -3829,6 +3829,8 @@ window.renderEditMenuAndSauceCards = renderEditMenuAndSauceCards;
 window.populateTimeSelect = populateTimeSelect;
 
 Object.assign(window, {
+  renderMenuAndSauceCards,
+  renderEditMenuAndSauceCards,
   toggleUncleFeedbackCard,
   closeUncleFeedbackCard,
   updateUncleFeedbackCounter,
