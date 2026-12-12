@@ -588,6 +588,117 @@
       color: #334155;
       z-index: 50;
     }
+
+    .custom-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(15, 23, 42, 0.56);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      opacity: 0;
+      transition: opacity 0.18s ease;
+    }
+
+    .custom-modal-backdrop.open {
+      display: flex;
+      opacity: 1;
+    }
+
+    .custom-modal-card {
+      width: 100%;
+      max-width: 376px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 22px;
+      padding: 22px 20px 20px;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+      transform: translateY(10px) scale(0.98);
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+      word-break: keep-all;
+    }
+
+    .custom-modal-backdrop.open .custom-modal-card {
+      transform: translateY(0) scale(1);
+    }
+
+    .custom-modal-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 800;
+      margin-bottom: 10px;
+      background: var(--primary-soft);
+      color: var(--primary-dark);
+      border: 1px solid #fed7aa;
+    }
+
+    .custom-modal-badge.danger {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border-color: #fecaca;
+    }
+
+    .custom-modal-title {
+      font-size: 18px;
+      font-weight: 800;
+      color: #0f172a;
+      letter-spacing: -0.02em;
+      margin: 0 0 8px;
+      line-height: 1.35;
+    }
+
+    .custom-modal-message {
+      font-size: 14px;
+      color: #475569;
+      line-height: 1.58;
+      margin: 0 0 20px;
+      white-space: pre-line;
+    }
+
+    .custom-modal-actions {
+      display: flex;
+      gap: 10px;
+    }
+
+    .custom-modal-btn {
+      flex: 1;
+      height: 46px;
+      border-radius: 13px;
+      font-size: 14.5px;
+      font-weight: 800;
+      cursor: pointer;
+      border: none;
+      transition: transform 0.12s ease, background-color 0.15s ease;
+    }
+
+    .custom-modal-btn:active {
+      transform: scale(0.98);
+    }
+
+    .custom-modal-btn.cancel {
+      background: #f1f5f9;
+      color: #334155;
+      border: 1.5px solid #cbd5e1;
+    }
+
+    .custom-modal-btn.confirm {
+      background: var(--primary);
+      color: #ffffff;
+      box-shadow: 0 6px 16px rgba(234, 88, 12, 0.24);
+    }
+
+    .custom-modal-btn.confirm.danger {
+      background: var(--danger);
+      box-shadow: 0 6px 16px rgba(220, 38, 38, 0.24);
+    }
   </style>
 </head>
 
@@ -755,6 +866,18 @@
 
   <div id="toast" class="toast">저장되었습니다.</div>
 
+  <div id="customConfirmModal" class="custom-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="customModalTitle">
+    <div class="custom-modal-card">
+      <div id="customModalBadge" class="custom-modal-badge">확인 안내</div>
+      <h3 id="customModalTitle" class="custom-modal-title">확인</h3>
+      <p id="customModalMessage" class="custom-modal-message"></p>
+      <div id="customModalActions" class="custom-modal-actions">
+        <button type="button" id="customModalCancelBtn" class="custom-modal-btn cancel">취소</button>
+        <button type="button" id="customModalConfirmBtn" class="custom-modal-btn confirm">확인</button>
+      </div>
+    </div>
+  </div>
+
   <script type="module">
     import { db } from "../firestore-store.js";
     import {
@@ -882,6 +1005,116 @@
     let menuEditorList = [];
     let sauceEditorList = [];
 
+    const $ = (id) => document.getElementById(id);
+
+    function showCustomModal({
+      title = "확인",
+      message = "",
+      badge = "안내",
+      confirmText = "확인",
+      cancelText = "취소",
+      danger = false,
+      showCancel = true
+    } = {}) {
+      return new Promise((resolve) => {
+        const backdrop = $("customConfirmModal");
+        const badgeEl = $("customModalBadge");
+        const titleEl = $("customModalTitle");
+        const msgEl = $("customModalMessage");
+        const cancelBtn = $("customModalCancelBtn");
+        const confirmBtn = $("customModalConfirmBtn");
+
+        if (!backdrop || !titleEl || !msgEl || !cancelBtn || !confirmBtn) {
+          resolve(false);
+          return;
+        }
+
+        badgeEl.textContent = badge;
+        badgeEl.className = "custom-modal-badge" + (danger ? " danger" : "");
+
+        titleEl.textContent = title;
+        msgEl.textContent = message;
+
+        cancelBtn.textContent = cancelText;
+        cancelBtn.style.display = showCancel ? "block" : "none";
+
+        confirmBtn.textContent = confirmText;
+        confirmBtn.className = "custom-modal-btn confirm" + (danger ? " danger" : "");
+
+        let settled = false;
+        const finish = (result) => {
+          if (settled) return;
+          settled = true;
+          backdrop.classList.remove("open");
+          document.removeEventListener("keydown", onKeyDown);
+          setTimeout(() => {
+            if (!backdrop.classList.contains("open")) {
+              backdrop.style.display = "none";
+            }
+          }, 180);
+          resolve(result);
+        };
+
+        const onKeyDown = (e) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            finish(false);
+          } else if (e.key === "Enter" && !showCancel) {
+            e.preventDefault();
+            finish(true);
+          }
+        };
+
+        cancelBtn.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          finish(false);
+        };
+
+        confirmBtn.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          finish(true);
+        };
+
+        backdrop.onclick = (e) => {
+          if (e.target === backdrop && showCancel) {
+            finish(false);
+          }
+        };
+
+        document.addEventListener("keydown", onKeyDown);
+        backdrop.style.display = "flex";
+        requestAnimationFrame(() => {
+          backdrop.classList.add("open");
+          confirmBtn.focus({ preventScroll: true });
+        });
+      });
+    }
+
+    async function showCustomConfirm(message, options = {}) {
+      return showCustomModal({
+        title: options.title || "삭제 확인",
+        message,
+        badge: options.badge || "주의 · DB 반영",
+        confirmText: options.confirmText || "삭제하기",
+        cancelText: options.cancelText || "취소",
+        danger: options.danger !== undefined ? options.danger : true,
+        showCancel: true
+      });
+    }
+
+    async function showCustomAlert(message, options = {}) {
+      await showCustomModal({
+        title: options.title || "안내",
+        message,
+        badge: options.badge || "시스템 안내",
+        confirmText: options.confirmText || "확인",
+        danger: Boolean(options.danger),
+        showCancel: false
+      });
+    }
+
     function checkAdminSession() {
       const adminKeys = [
         "gonggu_admin_session_v1",
@@ -917,11 +1150,14 @@
     }
 
     if (!checkAdminSession()) {
-      alert("관리자 로그인이 필요합니다.");
-      window.location.replace("../admin-login.html");
+      (async () => {
+        await showCustomAlert("관리자 로그인이 필요합니다.", {
+          title: "접근 권한 안내",
+          badge: "인증 필요"
+        });
+        window.location.replace("../admin-login.html");
+      })();
     }
-
-    const $ = (id) => document.getElementById(id);
 
     function showToast(msg) {
       const el = $("toast");
@@ -1300,7 +1536,16 @@
     async function saveSettings() {
       const blockedOn = $("isBlockedInput").checked;
       if (blockedOn) {
-        const ok = confirm("긴급점검을 ON으로 저장하면 일반 고객 예약 페이지 접속이 즉시 차단됩니다. 저장할까요?");
+        const ok = await showCustomConfirm(
+          "긴급점검을 ON으로 저장하면 일반 고객 예약 페이지 접속이 즉시 차단됩니다. 저장할까요?",
+          {
+            title: "긴급점검 모드 활성화",
+            badge: "운영 상태 변경",
+            confirmText: "점검 모드 저장",
+            cancelText: "취소",
+            danger: true
+          }
+        );
         if (!ok) return;
       }
 
@@ -1715,7 +1960,13 @@
         return;
       }
 
-      const ok = confirm(getDeleteConfirmMessage(tabKey, labelText));
+      const ok = await showCustomConfirm(getDeleteConfirmMessage(tabKey, labelText), {
+        title: "항목 삭제 확인",
+        badge: "삭제 · DB 반영",
+        confirmText: "삭제하기",
+        cancelText: "취소",
+        danger: true
+      });
       if (!ok) return;
 
       if (triggerBtn) triggerBtn.disabled = true;
@@ -1839,7 +2090,16 @@
         btn.addEventListener("click", async () => {
           const id = btn.getAttribute("data-rt-delete");
           if (!id) return;
-          const ok = confirm("이 예약건을 완전히 삭제할까요? 삭제 시 고객 재예약이 가능해지며 누적DB에도 남지 않습니다.");
+          const ok = await showCustomConfirm(
+            "이 예약건을 완전히 삭제할까요? 삭제 시 고객 재예약이 가능해지며 누적DB에도 남지 않습니다.",
+            {
+              title: "예약 삭제 확인",
+              badge: "삭제 · DB 반영",
+              confirmText: "삭제하기",
+              cancelText: "취소",
+              danger: true
+            }
+          );
           if (!ok) return;
 
           btn.disabled = true;
