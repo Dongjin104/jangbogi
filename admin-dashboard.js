@@ -3414,7 +3414,7 @@ window.AdminDashboard = (() => {
 
     if (!adminAccountsCache.length) {
       host.innerHTML = `
-        <div style="padding:24px 12px;text-align:center;color:#665c53;font-size:13px;background:#f7f3eb;border-radius:12px;border:1px solid rgba(24,20,18,0.08);">
+        <div style="padding:24px 12px;text-align:center;color:#665c53;font-size:13px;background:#f7f3eb;border-radius:14px;border:1px solid rgba(24,20,18,0.08);">
           등록되거나 승인 요청된 관리자 계정이 없습니다.
         </div>
       `;
@@ -3429,57 +3429,66 @@ window.AdminDashboard = (() => {
         ? `최근접속 ${toShortDotDate(acc.lastLoginAt)}`
         : (acc.requestedAt ? `요청 ${toShortDotDate(acc.requestedAt)}` : '');
 
+      const subParts = [];
+      if (acc.name && acc.name !== acc.adminId) subParts.push(escapeHtml(acc.name));
+      if (timeLabel) subParts.push(`<span style="white-space:nowrap;">${escapeHtml(timeLabel)}</span>`);
+      const subTextHtml = subParts.length
+        ? subParts.join(' <span style="opacity:0.45;">·</span> ')
+        : '계정 상태 및 권한 관리 가능';
+
       return `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px;border:1px solid rgba(24,20,18,0.1);border-radius:12px;background:#ffffff;flex-wrap:wrap;">
-          <div style="min-width:0;flex:1;">
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px;">
-              <strong style="font-size:14px;color:#181412;">${escapeHtml(acc.adminId)}</strong>
-              ${renderAccountStatusBadge(st)}
-              ${isMasterAcc ? `<span style="font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;background:rgba(184,131,58,0.18);color:#9d6c29;">마스터</span>` : ''}
-              ${isMe ? `<span style="font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;background:#ece5d8;color:#4a4139;">현재 로그인</span>` : ''}
-            </div>
-            <div style="font-size:11.5px;color:#665c53;">
-              ${acc.name ? `${escapeHtml(acc.name)} · ` : ''}${escapeHtml(timeLabel || '상태 관리 가능')}
+        <div style="display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid rgba(24,20,18,0.1);border-radius:15px;background:#ffffff;box-shadow:0 6px 18px -14px rgba(24,20,18,0.22);box-sizing:border-box;">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;">
+            <div style="min-width:0;flex:1;">
+              <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:4px;">
+                <strong style="font-size:14.5px;font-weight:800;color:#181412;letter-spacing:-0.01em;word-break:break-all;">${escapeHtml(acc.adminId)}</strong>
+                ${renderAccountStatusBadge(st)}
+                ${isMasterAcc ? `<span style="display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:800;background:rgba(184,131,58,0.16);color:#9d6c29;white-space:nowrap;">마스터</span>` : ''}
+                ${isMe ? `<span style="display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:#f3efe6;color:#5c5249;white-space:nowrap;">현재 로그인</span>` : ''}
+              </div>
+              <div style="font-size:11.5px;color:#73675c;line-height:1.45;">
+                ${subTextHtml}
+              </div>
             </div>
 
-            <label style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;cursor:pointer;font-size:12px;font-weight:700;color:#3d352e;user-select:none;">
+            <label style="display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:10px;background:#faf7f2;border:1px solid rgba(24,20,18,0.09);cursor:pointer;font-size:11.5px;font-weight:700;color:#2e2722;user-select:none;white-space:nowrap;flex-shrink:0;">
               <input
                 type="checkbox"
                 data-master-check="${escapeHtml(acc.docId)}"
                 ${isMasterAcc ? 'checked' : ''}
-                style="width:15px;height:15px;accent-color:#b8833a;cursor:pointer;"
+                style="width:14px;height:14px;margin:0;accent-color:#b8833a;cursor:pointer;flex-shrink:0;"
               />
-              <span>마스터 권한 부여</span>
+              <span style="white-space:nowrap;">마스터 권한</span>
             </label>
           </div>
 
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex-shrink:0;">
+          <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding-top:10px;border-top:1px solid rgba(24,20,18,0.07);">
             <button
               type="button"
               data-acc-act="edit"
               data-acc-id="${escapeHtml(acc.docId)}"
-              style="height:30px;padding:0 10px;border-radius:8px;border:1px solid rgba(184,131,58,0.55);background:#fbf6ee;color:#9d6c29;font-size:12px;font-weight:700;cursor:pointer;"
+              style="height:32px;padding:0 6px;border-radius:9px;border:1px solid rgba(184,131,58,0.45);background:#fbf6ee;color:#9d6c29;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap;"
             >수정</button>
             <button
               type="button"
               data-acc-act="approve"
               data-acc-id="${escapeHtml(acc.docId)}"
               ${st === '승인' ? 'disabled' : ''}
-              style="height:30px;padding:0 10px;border-radius:8px;border:1px solid #2e7d5b;background:${st === '승인' ? '#f1f5f9' : '#e8f5ee'};color:${st === '승인' ? '#94a3b8' : '#1b5e40'};font-size:12px;font-weight:700;cursor:${st === '승인' ? 'default' : 'pointer'};"
+              style="height:32px;padding:0 6px;border-radius:9px;border:1px solid ${st === '승인' ? 'rgba(24,20,18,0.1)' : 'rgba(46,125,91,0.4)'};background:${st === '승인' ? '#f5f3ef' : '#edf8f2'};color:${st === '승인' ? '#a3998e' : '#1b5e40'};font-size:12px;font-weight:800;cursor:${st === '승인' ? 'default' : 'pointer'};white-space:nowrap;"
             >승인</button>
             <button
               type="button"
               data-acc-act="reject"
               data-acc-id="${escapeHtml(acc.docId)}"
               ${st === '거절' || isMe ? 'disabled' : ''}
-              style="height:30px;padding:0 10px;border-radius:8px;border:1px solid #d97706;background:${st === '거절' || isMe ? '#f1f5f9' : '#fef3c7'};color:${st === '거절' || isMe ? '#94a3b8' : '#92400e'};font-size:12px;font-weight:700;cursor:${st === '거절' || isMe ? 'default' : 'pointer'};"
+              style="height:32px;padding:0 6px;border-radius:9px;border:1px solid ${st === '거절' || isMe ? 'rgba(24,20,18,0.1)' : 'rgba(217,119,6,0.4)'};background:${st === '거절' || isMe ? '#f5f3ef' : '#fef7e6'};color:${st === '거절' || isMe ? '#a3998e' : '#92400e'};font-size:12px;font-weight:800;cursor:${st === '거절' || isMe ? 'default' : 'pointer'};white-space:nowrap;"
             >거절</button>
             <button
               type="button"
               data-acc-act="delete"
               data-acc-id="${escapeHtml(acc.docId)}"
               ${isMe ? 'disabled' : ''}
-              style="height:30px;padding:0 10px;border-radius:8px;border:1px solid #c94a4a;background:${isMe ? '#f1f5f9' : '#fdf0ef'};color:${isMe ? '#94a3b8' : '#9e2a2b'};font-size:12px;font-weight:700;cursor:${isMe ? 'default' : 'pointer'};"
+              style="height:32px;padding:0 6px;border-radius:9px;border:1px solid ${isMe ? 'rgba(24,20,18,0.1)' : 'rgba(201,74,74,0.4)'};background:${isMe ? '#f5f3ef' : '#fdf2f2'};color:${isMe ? '#a3998e' : '#9e2a2b'};font-size:12px;font-weight:800;cursor:${isMe ? 'default' : 'pointer'};white-space:nowrap;"
             >삭제</button>
           </div>
         </div>
