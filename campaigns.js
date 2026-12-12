@@ -3789,22 +3789,152 @@
     });
   }
 
+  function peEnsureFeaturePanels() {
+    const editView = peEl("camp-prod-edit-view");
+    if (!editView) return;
+
+    const mountAfterLabel = (chkId, panelId, buildHtml) => {
+      const chk = peEl(chkId);
+      if (!chk) return null;
+      let panel = peEl(panelId);
+      if (!panel) {
+        panel = document.createElement("div");
+        panel.id = panelId;
+        panel.className = "pe-feature-panel";
+        panel.style.cssText =
+          "display:none; margin:8px 0 12px 24px; padding:12px; border:1px solid #e2e8f0; border-radius:10px; background:#f8fafc;";
+        panel.innerHTML = buildHtml();
+        const anchor = chk.closest("label") || chk.parentElement;
+        if (anchor && anchor.parentNode) {
+          anchor.insertAdjacentElement("afterend", panel);
+        }
+      }
+      return panel;
+    };
+
+    // 1. 행사상품 오픈 시간 예약
+    mountAfterLabel("pe-open-schedule", "pe-panel-schedule", () => `
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <label style="font-size:12px; font-weight:600; color:#334155;">예약 시각</label>
+        <input type="datetime-local" id="pe-schedule-at" style="padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; font-size:13px;" />
+        <label style="font-size:12px; font-weight:600; color:#334155;">예약 동작</label>
+        <select id="pe-schedule-action" style="padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; font-size:13px;">
+          <option value="SHOW">선택 시각에 상품 노출</option>
+          <option value="HIDE">선택 시각에 상품 숨김</option>
+        </select>
+        <button type="button" id="btn-pe-schedule-save" style="align-self:flex-start; padding:7px 14px; border:none; border-radius:8px; background:#1e293b; color:#fff; font-size:12px; font-weight:600; cursor:pointer;">예약 저장</button>
+      </div>
+    `);
+
+    // 2. 상품 홍보 문구 노출
+    mountAfterLabel("pe-use-pitch", "pe-panel-pitch", () => `
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:12px; font-weight:600; color:#334155;">홍보 문구 목록</span>
+          <button type="button" id="btn-pe-promo-add" style="padding:5px 10px; border:1px solid #2563eb; border-radius:7px; background:#eff6ff; color:#1d4ed8; font-size:12px; font-weight:600; cursor:pointer;">+ 추가</button>
+        </div>
+        <div id="pe-promo-body" style="display:flex; flex-direction:column; gap:8px;"></div>
+      </div>
+    `);
+
+    // 3. 수량 할인 적용
+    mountAfterLabel("pe-use-qty-discount", "pe-panel-discount", () => `
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span id="pe-qty-discount-summary" style="font-size:12px; font-weight:600; color:#334155;">수량별 단가 설정</span>
+          <button type="button" id="btn-pe-discount-add" style="padding:5px 10px; border:1px solid #2563eb; border-radius:7px; background:#eff6ff; color:#1d4ed8; font-size:12px; font-weight:600; cursor:pointer;">+ 추가</button>
+        </div>
+        <div id="pe-discount-body" style="display:flex; flex-direction:column; gap:8px;"></div>
+      </div>
+    `);
+
+    // 4. 상품 옵션 사용
+    mountAfterLabel("pe-use-options", "pe-panel-options", () => `
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:12px; font-weight:600; color:#334155;">옵션 목록</span>
+          <button type="button" id="btn-pe-option-add" style="padding:5px 10px; border:1px solid #2563eb; border-radius:7px; background:#eff6ff; color:#1d4ed8; font-size:12px; font-weight:600; cursor:pointer;">+ 옵션 추가</button>
+        </div>
+        <div id="pe-option-body" style="display:flex; flex-direction:column; gap:8px;"></div>
+      </div>
+    `);
+
+    // 5. 최대 주문가능 수량 적용
+    mountAfterLabel("pe-use-max-qty", "pe-panel-max-qty", () => `
+      <div style="display:flex; flex-direction:column; gap:6px;">
+        <label for="pe-max-qty" style="font-size:12px; font-weight:600; color:#334155;">최대 주문가능 수량</label>
+        <input type="number" id="pe-max-qty" min="1" placeholder="예: 5" style="padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; font-size:13px;" />
+      </div>
+    `);
+
+    // 6. 상품 메모(내부용)
+    mountAfterLabel("pe-use-memo", "pe-panel-memo", () => `
+      <div style="display:flex; flex-direction:column; gap:6px;">
+        <label for="pe-memo" style="font-size:12px; font-weight:600; color:#334155;">상품 메모(내부용)</label>
+        <textarea id="pe-memo" rows="2" placeholder="발주, 원가, 픽업 주의사항 등 내부 메모" style="padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; font-size:13px; resize:vertical;"></textarea>
+      </div>
+    `);
+  }
+
+  function peSyncFeaturePanels() {
+    peEnsureFeaturePanels();
+
+    const map = [
+      ["pe-open-schedule", "pe-panel-schedule", null],
+      ["pe-use-pitch", "pe-panel-pitch", typeof peRenderPromos === "function" ? peRenderPromos : null],
+      ["pe-use-qty-discount", "pe-panel-discount", typeof peRenderDiscounts === "function" ? peRenderDiscounts : null],
+      ["pe-use-options", "pe-panel-options", typeof peRenderOptions === "function" ? peRenderOptions : null],
+      ["pe-use-max-qty", "pe-panel-max-qty", null],
+      ["pe-use-memo", "pe-panel-memo", null]
+    ];
+
+    map.forEach(([chkId, panelId, renderFn]) => {
+      const chk = peEl(chkId);
+      const panel = peEl(panelId);
+      if (!chk || !panel) return;
+      const on = !!chk.checked;
+      panel.style.display = on ? "block" : "none";
+      if (on && typeof renderFn === "function") {
+        renderFn();
+      }
+    });
+  }
+
   function peBindEvents() {
     peEnsureModals();
     peRenderPalette();
+    peEnsureFeaturePanels();
     peBindToolbarActions();
 
-    const editView = peEl("camp-prod-edit-view");
-    const bindIfUnbound = (el, prop, handler) => {
-      if (!el || typeof el[prop] === "function") return;
-      el[prop] = handler;
+    const getChk = (...ids) => {
+      for (const id of ids) {
+        const el = peEl(id);
+        if (el) return el;
+      }
+      return null;
     };
-    const findButtonByLabel = (labels) => {
-      const root = editView || document;
-      return Array.from(root.querySelectorAll("button")).find((btn) => {
-        const clean = (btn.textContent || "").replace(/\s+/g, "").trim();
-        return labels.includes(clean);
-      });
+
+    const bindCheckToggle = (chkEl, bodyIds, addBtnId, summaryId, renderFn) => {
+      if (!chkEl) return;
+      const apply = () => {
+        const on = !!chkEl.checked;
+        bodyIds.forEach((bId) => {
+          const bEl = peEl(bId);
+          if (bEl) bEl.style.display = on ? "block" : "none";
+        });
+        if (addBtnId && peEl(addBtnId)) {
+          peEl(addBtnId).style.display = on ? "inline-flex" : "none";
+        }
+        if (summaryId && peEl(summaryId)) {
+          peEl(summaryId).style.display = on ? "inline" : "none";
+        }
+        peSyncFeaturePanels();
+        if (on && typeof renderFn === "function") {
+          renderFn();
+        }
+      };
+      chkEl.onchange = apply;
+      apply();
     };
 
     peBind("btn-prod-edit-back", "onclick", () => peHideView(peCtx.returnView));
@@ -3812,25 +3942,16 @@
     peBind("pe-save-top", "onclick", peSaveEdit);
     peBind("btn-pe-download-img", "onclick", peDownloadImage);
     peBind("btn-pe-open-pitch-modal", "onclick", peOpenPitchModal);
-
-    bindIfUnbound(findButtonByLabel(["판매문구"]), "onclick", (e) => {
+    peBind("btn-prod-change-camp", "onclick", (e) => {
       e.preventDefault();
-      peOpenPitchModal();
-    });
-    bindIfUnbound(findButtonByLabel(["이미지변경"]), "onclick", (e) => {
-      e.preventDefault();
-      const fileInput = peEl("pe-image-file") || (editView && editView.querySelector('input[type="file"]'));
-      if (fileInput) fileInput.click();
-    });
-    bindIfUnbound(findButtonByLabel(["이미지다운로드"]), "onclick", (e) => {
-      e.preventDefault();
-      peDownloadImage();
+      peOpenCampChangeModal();
     });
 
     peBind("btn-pe-schedule-save", "onclick", async () => {
       const { camp, prod } = peGetTarget();
       if (!camp || !prod) return;
-      const enabled = !!peEl("pe-schedule-enabled")?.checked;
+      const schedChk = getChk("pe-open-schedule", "pe-schedule-enabled");
+      const enabled = !!schedChk?.checked;
       const scheduleAt = (peEl("pe-schedule-at")?.value || "").trim();
       const scheduleAction = peEl("pe-schedule-action")?.value || "SHOW";
       if (enabled && !scheduleAt) {
@@ -3843,7 +3964,7 @@
       peToast("오픈 시간 예약이 저장되었습니다.");
     });
 
-    const handleImageFileChange = (e) => {
+    peBind("pe-image-file", "onchange", (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
       const reader = new FileReader();
@@ -3869,83 +3990,86 @@
           canvas.getContext("2d").drawImage(img, 0, 0, width, height);
           const compressed = canvas.toDataURL("image/jpeg", 0.8);
           peCtx.draft.image = compressed;
-          const preview = peEl("pe-image-preview") || (editView && editView.querySelector("img"));
-          if (preview) preview.src = compressed;
+          if (peEl("pe-image-preview")) peEl("pe-image-preview").src = compressed;
           peToast("상품 이미지가 변경되었습니다.");
         };
         img.onerror = () => {
           peCtx.draft.image = rawUrl;
-          const preview = peEl("pe-image-preview") || (editView && editView.querySelector("img"));
-          if (preview) preview.src = rawUrl;
+          if (peEl("pe-image-preview")) peEl("pe-image-preview").src = rawUrl;
           peToast("상품 이미지가 변경되었습니다.");
         };
         img.src = rawUrl;
       };
       reader.readAsDataURL(file);
-    };
-
-    peBind("pe-image-file", "onchange", handleImageFileChange);
-    if (!peEl("pe-image-file") && editView) {
-      const fallbackFileInput = editView.querySelector('input[type="file"]:not(#pe-ed-img-file)');
-      bindIfUnbound(fallbackFileInput, "onchange", handleImageFileChange);
-    }
+    });
 
     peBind("pe-unlimited-stock", "onchange", peSyncStockUI);
     peBind("pe-stock", "oninput", peSyncStockUI);
 
-    peBind("pe-promo-enabled", "onchange", () => {
-      const on = !!peEl("pe-promo-enabled")?.checked;
-      if (peEl("btn-pe-promo-add")) peEl("btn-pe-promo-add").style.display = on ? "inline-flex" : "none";
-      if (peEl("pe-promo-body")) peEl("pe-promo-body").style.display = on ? "block" : "none";
-      if (on) peRenderPromos();
-    });
+    bindCheckToggle(
+      getChk("pe-use-pitch", "pe-promo-enabled"),
+      ["pe-promo-body", "pe-pitch-body"],
+      "btn-pe-promo-add",
+      null,
+      typeof peRenderPromos === "function" ? peRenderPromos : null
+    );
     peBind("btn-pe-promo-add", "onclick", () => {
+      if (!peCtx.draft.promos) peCtx.draft.promos = [];
       peCtx.draft.promos.push("");
-      peRenderPromos();
+      if (typeof peRenderPromos === "function") peRenderPromos();
     });
 
-    peBind("pe-qty-discount-enabled", "onchange", () => {
-      const on = !!peEl("pe-qty-discount-enabled")?.checked;
-      if (peEl("btn-pe-discount-add")) peEl("btn-pe-discount-add").style.display = on ? "inline-flex" : "none";
-      if (peEl("pe-qty-discount-summary")) peEl("pe-qty-discount-summary").style.display = on ? "inline" : "none";
-      if (peEl("pe-discount-body")) peEl("pe-discount-body").style.display = on ? "block" : "none";
-      if (on) peRenderDiscounts();
-    });
+    bindCheckToggle(
+      getChk("pe-use-qty-discount", "pe-qty-discount-enabled"),
+      ["pe-discount-body", "pe-qty-discount-body"],
+      "btn-pe-discount-add",
+      "pe-qty-discount-summary",
+      typeof peRenderDiscounts === "function" ? peRenderDiscounts : null
+    );
     peBind("btn-pe-discount-add", "onclick", () => {
+      if (!peCtx.draft.discounts) peCtx.draft.discounts = [];
       const last = peCtx.draft.discounts[peCtx.draft.discounts.length - 1];
       const nextQty = last ? (Number(last.minQty) || 2) + 1 : 2;
       peCtx.draft.discounts.push({ minQty: nextQty, unitPrice: "" });
-      peRenderDiscounts();
+      if (typeof peRenderDiscounts === "function") peRenderDiscounts();
     });
 
-    peBind("pe-option-enabled", "onchange", () => {
-      const on = !!peEl("pe-option-enabled")?.checked;
-      if (peEl("btn-pe-option-add")) peEl("btn-pe-option-add").style.display = on ? "inline-flex" : "none";
-      if (peEl("pe-option-body")) peEl("pe-option-body").style.display = on ? "block" : "none";
-      if (on) peRenderOptions();
-    });
+    bindCheckToggle(
+      getChk("pe-use-options", "pe-option-enabled"),
+      ["pe-option-body", "pe-options-body"],
+      "btn-pe-option-add",
+      null,
+      typeof peRenderOptions === "function" ? peRenderOptions : null
+    );
     peBind("btn-pe-option-add", "onclick", () => {
+      if (!peCtx.draft.options) peCtx.draft.options = [];
       peCtx.draft.options.push({ label: "", priceAdj: "-", stock: "" });
-      peRenderOptions();
+      if (typeof peRenderOptions === "function") peRenderOptions();
     });
 
-    peBind("pe-max-qty-enabled", "onchange", () => {
-      if (peEl("pe-max-qty-body")) {
-        peEl("pe-max-qty-body").style.display = peEl("pe-max-qty-enabled")?.checked ? "block" : "none";
-      }
-    });
+    bindCheckToggle(
+      getChk("pe-use-max-qty", "pe-max-qty-enabled"),
+      ["pe-max-qty-body"],
+      null,
+      null,
+      null
+    );
 
-    peBind("pe-memo-enabled", "onchange", () => {
-      if (peEl("pe-memo-body")) {
-        peEl("pe-memo-body").style.display = peEl("pe-memo-enabled")?.checked ? "block" : "none";
-      }
-    });
+    bindCheckToggle(
+      getChk("pe-use-memo", "pe-memo-enabled"),
+      ["pe-memo-body"],
+      null,
+      null,
+      null
+    );
 
-    peBind("pe-schedule-enabled", "onchange", () => {
-      if (peEl("pe-schedule-body")) {
-        peEl("pe-schedule-body").style.display = peEl("pe-schedule-enabled")?.checked ? "block" : "none";
-      }
-    });
+    bindCheckToggle(
+      getChk("pe-open-schedule", "pe-schedule-enabled"),
+      ["pe-schedule-body", "pe-open-schedule-body"],
+      null,
+      null,
+      null
+    );
 
     peBind("pe-ed-size", "onchange", () => {
       const px = peEl("pe-ed-size")?.value || "12px";
