@@ -4316,29 +4316,98 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
 
 (function initSingleActiveReservationLock() {
   let isActiveReservationLocked = false;
+  let currentActiveDoc = null;
   let lockObserver = null;
 
-  function forceShowCompleteNotice(notice) {
-    if (!notice) return;
+  function showElementAndChildren(rootEl) {
+    if (!rootEl) return;
     const hiddenClasses = ["hidden", "hide", "d-none", "is-hidden", "closed", "off"];
-    hiddenClasses.forEach((cls) => notice.classList.remove(cls));
-    notice.hidden = false;
-    notice.removeAttribute("hidden");
-    notice.style.setProperty("display", "block", "important");
-    notice.style.setProperty("visibility", "visible", "important");
-    notice.style.setProperty("opacity", "1", "important");
 
-    let parent = notice.parentElement;
-    while (parent && parent !== document.body && parent !== document.documentElement) {
-      hiddenClasses.forEach((cls) => parent.classList.remove(cls));
-      if (parent.hidden) {
-        parent.hidden = false;
-        parent.removeAttribute("hidden");
+    const unhideNode = (el) => {
+      if (!el || el.nodeType !== 1) return;
+      hiddenClasses.forEach((cls) => el.classList.remove(cls));
+      if (el.hidden) {
+        el.hidden = false;
+        el.removeAttribute("hidden");
       }
+      if (el.style && el.style.display === "none") {
+        el.style.setProperty("display", "block", "important");
+      }
+      if (el.style && el.style.visibility === "hidden") {
+        el.style.setProperty("visibility", "visible", "important");
+      }
+      if (el.style && el.style.opacity === "0") {
+        el.style.setProperty("opacity", "1", "important");
+      }
+    };
+
+    unhideNode(rootEl);
+    rootEl.style.setProperty("display", "block", "important");
+    rootEl.style.setProperty("visibility", "visible", "important");
+    rootEl.style.setProperty("opacity", "1", "important");
+
+    rootEl.querySelectorAll("*").forEach(unhideNode);
+
+    let parent = rootEl.parentElement;
+    while (parent && parent !== document.body && parent !== document.documentElement) {
+      unhideNode(parent);
       if (getComputedStyle(parent).display === "none") {
         parent.style.setProperty("display", "block", "important");
       }
       parent = parent.parentElement;
+    }
+  }
+
+  function fillOrRenderCompleteNotice(notice, activeDoc) {
+    if (!notice || !activeDoc) return;
+
+    const amtNum = Number(activeDoc.totalPrice ?? activeDoc.price ?? activeDoc.amount ?? 0);
+    const amtStr = `${Number.isFinite(amtNum) ? amtNum.toLocaleString("ko-KR") : "0"}원`;
+    const nickStr = String(activeDoc.nickname || activeDoc.customerName || "-").trim();
+    const p4Str = String(activeDoc.phone4 || activeDoc.phoneSuffix || getUrlIdentityParams().ggP4 || "").trim();
+    const nickAndPhone = nickStr && p4Str && !nickStr.endsWith(p4Str)
+      ? `${nickStr} (${p4Str})`
+      : (nickStr || p4Str || "-");
+
+    const fieldMap = {
+      completeNickname: nickAndPhone,
+      completeCustomer: nickAndPhone,
+      completeCookType: activeDoc.cookType || "-",
+      completeMenu: activeDoc.menu || "-",
+      completeSauce: activeDoc.sauce || "없음",
+      completePickupTime: activeDoc.pickupTime || "-",
+      completeTotalPrice: amtStr,
+      completeAmount: amtStr,
+      completeStatus: activeDoc.status || "미확인"
+    };
+
+    let anyUpdated = false;
+    Object.entries(fieldMap).forEach(([id, val]) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.textContent = String(val);
+        anyUpdated = true;
+      }
+    });
+
+    if (!anyUpdated) {
+      const isConfirmed = activeDoc.status === "확인";
+      notice.innerHTML = `
+        <div style="margin:14px 0; padding:18px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:16px; color:#1e3a8a;">
+          <div style="font-size:18px; font-weight:800; text-align:center; margin-bottom:12px;">예약이 완료되었습니다</div>
+          <div style="background:#ffffff; border-radius:12px; padding:12px; font-size:13.5px; display:flex; flex-direction:column; gap:6px; color:#1e293b;">
+            <div><b>닉네임/전화번호:</b> ${nickAndPhone}</div>
+            <div><b>조리방식:</b> ${String(activeDoc.cookType || "-")}</div>
+            <div><b>예약메뉴:</b> ${String(activeDoc.menu || "-")}</div>
+            <div><b>추가소스:</b> ${String(activeDoc.sauce || "없음")}</div>
+            <div><b>픽업시간:</b> ${String(activeDoc.pickupTime || "-")}</div>
+            <div><b>총 결제 금액:</b> <b>${amtStr}</b></div>
+          </div>
+          <div style="margin-top:12px; text-align:center; font-size:13px; font-weight:800; color:${isConfirmed ? "#15803d" : "#1d4ed8"};">
+            ${isConfirmed ? "삼촌이 예약을 확인했어요." : "삼촌이 확인 전이에요."}
+          </div>
+        </div>
+      `;
     }
   }
 
@@ -4351,7 +4420,10 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
         orderForm.style.setProperty("display", "none", "important");
       }
       if (notice) {
-        forceShowCompleteNotice(notice);
+        if (currentActiveDoc) {
+          fillOrRenderCompleteNotice(notice, currentActiveDoc);
+        }
+        showElementAndChildren(notice);
       }
     } else {
       if (orderForm && orderForm.dataset.lockedByActiveGuard === "1") {
@@ -4496,60 +4568,8 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     }
   }
 
-  function renderCompleteNoticeContent(notice, activeDoc) {
-    if (!notice || !activeDoc) return;
-
-    const amtNum = Number(activeDoc.totalPrice ?? activeDoc.price ?? activeDoc.amount ?? 0);
-    const amtStr = `${Number.isFinite(amtNum) ? amtNum.toLocaleString("ko-KR") : "0"}원`;
-    const nickStr = String(activeDoc.nickname || activeDoc.customerName || "-").trim();
-    const p4Str = String(activeDoc.phone4 || activeDoc.phoneSuffix || getUrlIdentityParams().ggP4 || "").trim();
-    const nickAndPhone = nickStr && p4Str && !nickStr.endsWith(p4Str)
-      ? `${nickStr} (${p4Str})`
-      : (nickStr || p4Str || "-");
-
-    const mapById = {
-      completeNickname: nickAndPhone,
-      completeCustomer: nickAndPhone,
-      completeCookType: activeDoc.cookType || "-",
-      completeMenu: activeDoc.menu || "-",
-      completeSauce: activeDoc.sauce || "없음",
-      completePickupTime: activeDoc.pickupTime || "-",
-      completeTotalPrice: amtStr,
-      completeAmount: amtStr,
-      completeStatus: activeDoc.status || "미확인"
-    };
-
-    let matchedAnyField = false;
-    Object.entries(mapById).forEach(([id, val]) => {
-      const el = document.getElementById(id);
-      if (el) {
-        el.textContent = String(val);
-        matchedAnyField = true;
-      }
-    });
-
-    if (!matchedAnyField || notice.children.length === 0) {
-      const isConfirmed = activeDoc.status === "확인";
-      notice.innerHTML = `
-        <div style="margin:14px 0; padding:18px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:16px; color:#1e3a8a;">
-          <div style="font-size:18px; font-weight:800; text-align:center; margin-bottom:12px;">예약이 완료되었습니다</div>
-          <div style="background:#ffffff; border-radius:12px; padding:12px; font-size:13.5px; display:flex; flex-direction:column; gap:6px; color:#1e293b;">
-            <div><b>닉네임/전화번호:</b> ${nickAndPhone}</div>
-            <div><b>조리방식:</b> ${String(activeDoc.cookType || "-")}</div>
-            <div><b>예약메뉴:</b> ${String(activeDoc.menu || "-")}</div>
-            <div><b>추가소스:</b> ${String(activeDoc.sauce || "없음")}</div>
-            <div><b>픽업시간:</b> ${String(activeDoc.pickupTime || "-")}</div>
-            <div><b>총 결제 금액:</b> <b>${amtStr}</b></div>
-          </div>
-          <div style="margin-top:12px; text-align:center; font-size:13px; font-weight:800; color:${isConfirmed ? "#15803d" : "#1d4ed8"};">
-            ${isConfirmed ? "삼촌이 예약을 확인했어요." : "삼촌이 확인 전이에요."}
-          </div>
-        </div>
-      `;
-    }
-  }
-
   function activateCompleteView(activeDoc) {
+    currentActiveDoc = activeDoc;
     isActiveReservationLocked = true;
     startLockObserver();
 
@@ -4561,13 +4581,14 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     const notice = document.getElementById("pickupCompleteNotice");
     if (notice) {
       notice.dataset.shownByActiveGuard = "1";
-      renderCompleteNoticeContent(notice, activeDoc);
+      fillOrRenderCompleteNotice(notice, activeDoc);
     }
 
     enforceDomLockState();
   }
 
   function deactivateCompleteView() {
+    currentActiveDoc = null;
     isActiveReservationLocked = false;
     enforceDomLockState();
   }
