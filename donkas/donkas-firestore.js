@@ -2837,6 +2837,16 @@ function applySettingsObject(s) {
 
   clearBlockedOverlay();
 
+  if (typeof applyPreOpenCountdownFromSettings === "function") {
+    const countdownActive = applyPreOpenCountdownFromSettings(s);
+    if (countdownActive && !isAdminTest) {
+      if (typeof setLoadingSkeletonVisible === "function") {
+        setLoadingSkeletonVisible(false);
+      }
+      return;
+    }
+  }
+
   const outsideHours = isOutsideReservationHoursNow();
   const closedNow = Boolean(s.isClosed)
     || outsideHours
@@ -3898,6 +3908,242 @@ window.showAlreadyOrderedPlaceholder = showAlreadyOrderedPlaceholder;
 window.renderEditMenuAndSauceCards = renderEditMenuAndSauceCards;
 
 window.populateTimeSelect = populateTimeSelect;
+
+function parseDonkasTargetTimestamp(rawVal) {
+  if (!rawVal) return NaN;
+  if (typeof rawVal === "number") return Number.isFinite(rawVal) ? rawVal : NaN;
+  if (rawVal && typeof rawVal.toDate === "function") {
+    const d = rawVal.toDate();
+    return d instanceof Date && !Number.isNaN(d.getTime()) ? d.getTime() : NaN;
+  }
+  const s = String(rawVal).trim();
+  if (!s) return NaN;
+
+  // "YYYY/MM/DD HH:mm" 또는 "YYYY-MM-DDTHH:mm" 또는 "YYYY-MM-DD HH:mm" 파싱
+  const m = s.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})(?:[T\s](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$/);
+  if (m) {
+    const year = Number(m[1]);
+    const month = Number(m[2]) - 1;
+    const day = Number(m[3]);
+    const hour = Number(m[4] || 0);
+    const min = Number(m[5] || 0);
+    const sec = Number(m[6] || 0);
+    const dt = new Date(year, month, day, hour, min, sec);
+    return Number.isNaN(dt.getTime()) ? NaN : dt.getTime();
+  }
+
+  const fallback = Date.parse(s);
+  return Number.isNaN(fallback) ? NaN : fallback;
+}
+
+function formatDonkasHhMm(h, m, fbH, fbM) {
+  const hh = h !== undefined && h !== null && h !== "" ? Number(h) : fbH;
+  const mm = m !== undefined && m !== null && m !== "" ? Number(m) : fbM;
+  return `${String(Number.isFinite(hh) ? hh : fbH).padStart(2, "0")}:${String(Number.isFinite(mm) ? mm : fbM).padStart(2, "0")}`;
+}
+
+function ensurePreOpenCountdownOverlay() {
+  let overlay = document.getElementById("donkasPreOpenCountdownOverlay");
+  if (overlay) return overlay;
+
+  overlay = document.createElement("div");
+  overlay.id = "donkasPreOpenCountdownOverlay";
+  overlay.style.cssText = `
+    position: fixed;
+    inset: 0;
+    z-index: 99990;
+    display: none;
+    overflow-y: auto;
+    background: radial-gradient(circle at top, #241d17 0%, #12100e 68%);
+    color: #f5efe6;
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+    padding: 24px 16px;
+  `;
+
+  overlay.innerHTML = `
+    <style>
+      #donkasPreOpenCountdownOverlay * { box-sizing: border-box; margin: 0; padding: 0; }
+      #donkasPreOpenCountdownOverlay .po-center { min-height: 100%; display: flex; align-items: center; justify-content: center; }
+      #donkasPreOpenCountdownOverlay .po-wrap { width: 100%; max-width: 460px; }
+      #donkasPreOpenCountdownOverlay .po-panel { background: linear-gradient(180deg, rgba(33, 27, 22, 0.96) 0%, rgba(22, 19, 16, 0.98) 100%); border: 1px solid rgba(212, 175, 110, 0.24); border-radius: 24px; padding: 34px 24px 28px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); text-align: center; }
+      #donkasPreOpenCountdownOverlay .po-eyebrow { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; background: rgba(216, 178, 110, 0.14); border: 1px solid rgba(216, 178, 110, 0.35); color: #d8b26e; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; margin-bottom: 16px; }
+      #donkasPreOpenCountdownOverlay .po-brand { font-size: 13px; color: #b8aea0; letter-spacing: 0.12em; margin-bottom: 8px; }
+      #donkasPreOpenCountdownOverlay .po-title { font-size: 24px; font-weight: 700; line-height: 1.35; letter-spacing: -0.02em; margin-bottom: 10px; color: #f5efe6; }
+      #donkasPreOpenCountdownOverlay .po-desc { font-size: 14px; line-height: 1.65; color: #b8aea0; margin-bottom: 24px; }
+      #donkasPreOpenCountdownOverlay .po-badge { display: inline-block; font-size: 15px; font-weight: 700; color: #12100e; background: linear-gradient(135deg, #e5c485 0%, #c69b53 100%); padding: 6px 16px; border-radius: 999px; margin-bottom: 14px; letter-spacing: 0.04em; }
+      #donkasPreOpenCountdownOverlay .po-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 18px; }
+      #donkasPreOpenCountdownOverlay .po-box { background: rgba(15, 12, 10, 0.72); border: 1px solid rgba(216, 178, 110, 0.18); border-radius: 14px; padding: 14px 6px; }
+      #donkasPreOpenCountdownOverlay .po-num { font-size: 23px; font-weight: 700; color: #f5efe6; font-variant-numeric: tabular-nums; line-height: 1.2; }
+      #donkasPreOpenCountdownOverlay .po-unit { font-size: 11px; color: #d8b26e; margin-top: 4px; font-weight: 600; }
+      #donkasPreOpenCountdownOverlay .po-schedule { font-size: 12.5px; color: #b8aea0; background: rgba(255, 255, 255, 0.02); border-radius: 12px; padding: 11px 14px; border: 1px solid rgba(255, 255, 255, 0.05); margin-bottom: 22px; }
+      #donkasPreOpenCountdownOverlay .po-schedule strong { color: #d8b26e; font-weight: 600; }
+      #donkasPreOpenCountdownOverlay .po-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+      #donkasPreOpenCountdownOverlay .po-btn { appearance: none; border: 1px solid rgba(216, 178, 110, 0.28); background: #25201b; color: #f5efe6; border-radius: 14px; padding: 14px 12px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.2s ease; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+      #donkasPreOpenCountdownOverlay .po-btn:hover { background: #2f2822; border-color: #d8b26e; transform: translateY(-1px); }
+      #donkasPreOpenCountdownOverlay .po-btn span.po-sub { font-size: 11px; font-weight: 400; color: #b8aea0; }
+      #donkasPreOpenCountdownOverlay .po-hours { font-size: 12px; color: #857b6f; line-height: 1.6; }
+      #donkasPreOpenCountdownOverlay .po-modal-bg { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); display: none; align-items: center; justify-content: center; padding: 20px; z-index: 99995; }
+      #donkasPreOpenCountdownOverlay .po-modal-bg.open { display: flex; }
+      #donkasPreOpenCountdownOverlay .po-modal-card { width: 100%; max-width: 400px; background: #1d1814; border: 1px solid rgba(212, 175, 110, 0.24); border-radius: 20px; padding: 24px 20px; text-align: left; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65); }
+      #donkasPreOpenCountdownOverlay .po-modal-title { font-size: 17px; font-weight: 700; color: #d8b26e; margin-bottom: 12px; }
+      #donkasPreOpenCountdownOverlay .po-modal-list { list-style: none; display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; font-size: 13.5px; line-height: 1.55; color: #f5efe6; }
+      #donkasPreOpenCountdownOverlay .po-modal-list li { padding-left: 12px; border-left: 2px solid rgba(216, 178, 110, 0.45); color: #b8aea0; }
+      #donkasPreOpenCountdownOverlay .po-modal-close { width: 100%; border: none; border-radius: 12px; padding: 12px; background: linear-gradient(135deg, #e5c485 0%, #c69b53 100%); color: #15120f; font-size: 14px; font-weight: 700; cursor: pointer; }
+    </style>
+    <div class="po-center">
+      <div class="po-wrap">
+        <section class="po-panel">
+          <div class="po-eyebrow">JANGNAL DONGCHEON · PRE-OPEN</div>
+          <div class="po-brand">장날동천 수제 돈가스</div>
+          <h1 class="po-title">잠시 숨을 고르고<br>더 단단한 맛으로 찾아옵니다</h1>
+          <p class="po-desc">중요한 일정으로 잠시 돈가스 튀김을 쉬어가는 동안입니다.<br>새로고침 없이도 오픈 순간까지 남은 시간이 실시간으로 흐릅니다.</p>
+          <div class="po-badge" id="poDdayBadge">D-DAY</div>
+          <div class="po-grid">
+            <div class="po-box"><div class="po-num" id="poCdDays">00</div><div class="po-unit">일</div></div>
+            <div class="po-box"><div class="po-num" id="poCdHours">00</div><div class="po-unit">시간</div></div>
+            <div class="po-box"><div class="po-num" id="poCdMins">00</div><div class="po-unit">분</div></div>
+            <div class="po-box"><div class="po-num" id="poCdSecs">00</div><div class="po-unit">초</div></div>
+          </div>
+          <div class="po-schedule">오픈 예정 시각 · <strong id="poOpenLabel">-</strong></div>
+          <div class="po-actions">
+            <button type="button" class="po-btn" id="poBtnSamchon">삼촌 1:1 문의<span class="po-sub">일정 및 예약 안내</span></button>
+            <button type="button" class="po-btn" id="poBtnRegularTip">단골 팁<span class="po-sub">오픈 직후 이용 요령</span></button>
+          </div>
+          <p class="po-hours" id="poHoursNote"></p>
+        </section>
+      </div>
+    </div>
+    <div class="po-modal-bg" id="poInfoModal">
+      <div class="po-modal-card">
+        <div class="po-modal-title" id="poModalTitle">안내</div>
+        <ul class="po-modal-list" id="poModalBodyList"></ul>
+        <button type="button" class="po-modal-close" id="poModalCloseBtn">확인했습니다</button>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(overlay);
+
+  const modal = overlay.querySelector("#poInfoModal");
+  const modalTitle = overlay.querySelector("#poModalTitle");
+  const modalList = overlay.querySelector("#poModalBodyList");
+  const closeBtn = overlay.querySelector("#poModalCloseBtn");
+
+  function openPoModal(title, items) {
+    if (!modal || !modalTitle || !modalList) return;
+    modalTitle.textContent = title;
+    modalList.innerHTML = items.map((t) => `<li>${t}</li>`).join("");
+    modal.classList.add("open");
+  }
+
+  overlay.querySelector("#poBtnSamchon")?.addEventListener("click", () => {
+    openPoModal("삼촌 1:1 문의 안내", [
+      "오픈 전 휴무 및 특별 일정에 대한 개별 문의는 카카오 채널 또는 삼촌 1:1 메시지로 편하게 남겨주세요.",
+      "오픈 시각이 도래하면 설정된 예약 운영시간에 맞춰 순차적으로 예약을 도와드립니다."
+    ]);
+  });
+
+  overlay.querySelector("#poBtnRegularTip")?.addEventListener("click", () => {
+    openPoModal("장날동천 단골 팁", [
+      "오픈 시각이 지나면 설정된 예약 시작·마감 시간 기준으로 바로 예약이 열립니다.",
+      "원하는 픽업 시간대와 조리방식(튀김 / 비튀김), 추가소스를 미리 정해두시면 오픈 직후 빠르고 여유롭게 주문하실 수 있습니다."
+    ]);
+  });
+
+  closeBtn?.addEventListener("click", () => modal?.classList.remove("open"));
+  modal?.addEventListener("click", (e) => {
+    if (e.target === modal) modal.classList.remove("open");
+  });
+
+  return overlay;
+}
+
+function applyPreOpenCountdownFromSettings(settingsObj) {
+  const s = settingsObj && typeof settingsObj === "object" ? settingsObj : {};
+  const rawDate = s.openDateTime || s.nextOpenDateTime || "";
+  const targetMs = parseDonkasTargetTimestamp(rawDate);
+  const nowMs = Date.now();
+
+  const overlay = ensurePreOpenCountdownOverlay();
+
+  if (window.__donkasPreOpenTimer) {
+    clearInterval(window.__donkasPreOpenTimer);
+    window.__donkasPreOpenTimer = null;
+  }
+
+  // 비어있거나 잘못된 날짜이거나 현재 시각보다 과거/현재면 카운트다운 숨기고 평시 예약 진행
+  if (!Number.isFinite(targetMs) || targetMs <= nowMs) {
+    overlay.style.display = "none";
+    return false;
+  }
+
+  const openTimeTxt = formatDonkasHhMm(s.openHour, s.openMin, 9, 0);
+  const closeTimeTxt = formatDonkasHhMm(s.closeHour, s.closeMin, 18, 30);
+  const pickupStartTxt = formatDonkasHhMm(s.pickupStartHour, s.pickupStartMin, 15, 0);
+  const pickupCloseTxt = formatDonkasHhMm(s.pickupCloseHour, s.pickupCloseMin, 20, 0);
+
+  const dt = new Date(targetMs);
+  const openLabelEl = overlay.querySelector("#poOpenLabel");
+  const hoursNoteEl = overlay.querySelector("#poHoursNote");
+  if (openLabelEl) {
+    openLabelEl.textContent = dt.toLocaleString("ko-KR", {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+      weekday: "short",
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+  }
+  if (hoursNoteEl) {
+    hoursNoteEl.textContent = `오픈 이후 예약 운영시간 ${openTimeTxt} ~ ${closeTimeTxt} (픽업 ${pickupStartTxt} ~ ${pickupCloseTxt})가 적용됩니다.`;
+  }
+
+  const elBadge = overlay.querySelector("#poDdayBadge");
+  const elD = overlay.querySelector("#poCdDays");
+  const elH = overlay.querySelector("#poCdHours");
+  const elM = overlay.querySelector("#poCdMins");
+  const elS = overlay.querySelector("#poCdSecs");
+  const pad2 = (n) => (n < 10 ? "0" + n : String(n));
+
+  function tickCountdown() {
+    const diff = targetMs - Date.now();
+    if (diff <= 0) {
+      if (elBadge) elBadge.textContent = "D-DAY · OPEN";
+      if (elD) elD.textContent = "00";
+      if (elH) elH.textContent = "00";
+      if (elM) elM.textContent = "00";
+      if (elS) elS.textContent = "00";
+      if (window.__donkasPreOpenTimer) {
+        clearInterval(window.__donkasPreOpenTimer);
+        window.__donkasPreOpenTimer = null;
+      }
+      overlay.style.display = "none";
+      if (typeof renderMenuAndSauceCards === "function") renderMenuAndSauceCards();
+      return;
+    }
+
+    const totalSec = Math.floor(diff / 1000);
+    const days = Math.floor(totalSec / 86400);
+    const hours = Math.floor((totalSec % 86400) / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+    const ddayCount = Math.max(1, Math.ceil(diff / 86400000));
+
+    if (elBadge) elBadge.textContent = `D-${ddayCount} · 오픈 카운트다운`;
+    if (elD) elD.textContent = pad2(days);
+    if (elH) elH.textContent = pad2(hours);
+    if (elM) elM.textContent = pad2(mins);
+    if (elS) elS.textContent = pad2(secs);
+  }
+
+  overlay.style.display = "block";
+  tickCountdown();
+  window.__donkasPreOpenTimer = setInterval(tickCountdown, 1000);
+  return true;
+}
+
+window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
 
 Object.assign(window, {
   renderMenuAndSauceCards,
