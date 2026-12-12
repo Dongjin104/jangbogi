@@ -3295,6 +3295,33 @@ window.AdminDashboard = (() => {
     }
   }
 
+  function syncCurrentSessionMasterFlag(isMasterVal) {
+    try {
+      const raw = sessionStorage.getItem('gonggu_admin_session_v1');
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !parsed.adminId) return;
+      parsed.isMaster = Boolean(isMasterVal);
+      sessionStorage.setItem('gonggu_admin_session_v1', JSON.stringify(parsed));
+    } catch (e) {}
+  }
+
+  function isCurrentAdminMaster() {
+    try {
+      const raw = sessionStorage.getItem('gonggu_admin_session_v1');
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.isMaster === 'boolean') {
+        return parsed.isMaster;
+      }
+      const myId = String((parsed && parsed.adminId) || '').trim();
+      const matched = adminAccountsCache.find((a) => a.adminId === myId);
+      return Boolean(matched && matched.isMaster);
+    } catch (e) {
+      return false;
+    }
+  }
+
   function renderAccountStatusBadge(status) {
     const st = String(status || '대기').trim();
     if (st === '승인') {
@@ -3318,11 +3345,13 @@ window.AdminDashboard = (() => {
       const list = [];
       snap.forEach((d) => {
         const data = d.data() || {};
+        const docId = String(d.id || data.adminId || '').trim();
         list.push({
-          docId: d.id,
-          adminId: String(data.adminId || d.id || '').trim(),
+          docId,
+          adminId: String(data.adminId || docId || '').trim(),
           name: String(data.name || '').trim(),
           status: String(data.status || '대기').trim(),
+          isMaster: Boolean(data.isMaster),
           requestedAt: String(data.requestedAt || '').trim(),
           lastLoginAt: String(data.lastLoginAt || '').trim()
         });
@@ -3337,6 +3366,15 @@ window.AdminDashboard = (() => {
       });
 
       adminAccountsCache = list;
+
+      const myId = getCurrentAdminSessionId();
+      if (myId) {
+        const me = list.find((item) => item.adminId === myId);
+        if (me) {
+          syncCurrentSessionMasterFlag(Boolean(me.isMaster));
+        }
+      }
+
       renderAdminAccountsListHtml();
     } catch (err) {
       console.error('[loadAdminAccountsList error]', err);
@@ -3365,6 +3403,7 @@ window.AdminDashboard = (() => {
 
     host.innerHTML = adminAccountsCache.map((acc) => {
       const isMe = Boolean(myId && acc.adminId === myId);
+      const isMasterAcc = Boolean(acc.isMaster);
       const st = acc.status || '대기';
       const timeLabel = acc.lastLoginAt
         ? `최근접속 ${toShortDotDate(acc.lastLoginAt)}`
@@ -3376,11 +3415,22 @@ window.AdminDashboard = (() => {
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px;">
               <strong style="font-size:14px;color:#181412;">${escapeHtml(acc.adminId)}</strong>
               ${renderAccountStatusBadge(st)}
+              ${isMasterAcc ? `<span style="font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;background:rgba(184,131,58,0.18);color:#9d6c29;">마스터</span>` : ''}
               ${isMe ? `<span style="font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;background:#ece5d8;color:#4a4139;">현재 로그인</span>` : ''}
             </div>
             <div style="font-size:11.5px;color:#665c53;">
               ${acc.name ? `${escapeHtml(acc.name)} · ` : ''}${escapeHtml(timeLabel || '상태 관리 가능')}
             </div>
+
+            <label style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;cursor:pointer;font-size:12px;font-weight:700;color:#3d352e;user-select:none;">
+              <input
+                type="checkbox"
+                data-master-check="${escapeHtml(acc.docId)}"
+                ${isMasterAcc ? 'checked' : ''}
+                style="width:15px;height:15px;accent-color:#b8833a;cursor:pointer;"
+              />
+              <span>마스터 권한 부여</span>
+            </label>
           </div>
 
           <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
@@ -3425,7 +3475,7 @@ window.AdminDashboard = (() => {
     return sec;
   }
 
-function openDeleteAccountConfirm(docId) {
+  function openDeleteAccountConfirm(docId) {
     const existing = document.getElementById('dkDeleteAccountModal');
     if (existing) existing.remove();
 
@@ -3501,13 +3551,21 @@ function openDeleteAccountConfirm(docId) {
       el.style.display = 'none';
     });
 
-    if (!SETTINGS_TABS.some((t) => t.id === activeSettingsTab)) {
-      activeSettingsTab = SETTINGS_TABS[0].id;
+    const canAccessAccountsTab = isCurrentAdminMaster();
+    const visibleTabs = SETTINGS_TABS.filter((t) => {
+      if (t.id === 'accounts') return canAccessAccountsTab;
+      return true;
+    });
+
+    if (!visibleTabs.some((t) => t.id === activeSettingsTab)) {
+      activeSettingsTab = visibleTabs.length > 0 ? visibleTabs[0].id : 'accounts';
     }
 
-    const pendingCount = adminAccountsCache.filter((a) => (a.status || '대기') === '대기').length;
+    const pendingCount = canAccessAccountsTab
+      ? adminAccountsCache.filter((a) => (a.status || '대기') === '대기').length
+      : 0;
 
-    const tabButtonsHtml = SETTINGS_TABS.map((t) => {
+    const tabButtonsHtml = visibleTabs.map((t) => {
       const isAct = t.id === activeSettingsTab;
       const badgeHtml =
         t.id === 'accounts' && pendingCount > 0
@@ -3522,7 +3580,8 @@ function openDeleteAccountConfirm(docId) {
       `;
     }).join('');
 
-    const accountTabBodyHtml = `
+    const accountTabBodyHtml = canAccessAccountsTab
+      ? `
       <div style="background:#fcfaf6;border:1px solid rgba(24,20,18,0.1);border-radius:18px;padding:16px;box-shadow:0 12px 30px -20px rgba(24,20,18,0.22);box-sizing:border-box;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">
           <div>
@@ -3569,6 +3628,13 @@ function openDeleteAccountConfirm(docId) {
         </div>
         <div id="settingsAccountListBox" style="display:flex;flex-direction:column;gap:8px;"></div>
       </div>
+    `
+      : `
+      <div style="background:#fcfaf6;border:1px solid rgba(24,20,18,0.1);border-radius:18px;padding:20px 16px;text-align:center;box-shadow:0 12px 30px -20px rgba(24,20,18,0.22);box-sizing:border-box;">
+        <div style="font-size:10.5px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#b8833a;margin-bottom:6px;">MASTER ONLY</div>
+        <div style="font-size:14px;font-weight:800;color:#181412;margin-bottom:4px;">마스터 계정 전용 화면입니다</div>
+        <div style="font-size:12.5px;color:#665c53;">계정 승인 및 권한 관리는 마스터로 지정된 계정만 이용할 수 있습니다.</div>
+      </div>
     `;
 
     let mountHost = sec.querySelector('#settingsTabMountHost');
@@ -3591,7 +3657,7 @@ function openDeleteAccountConfirm(docId) {
     mountHost.innerHTML = `
       <div style="display:flex;flex-direction:column;gap:12px;width:100%;max-width:680px;margin:0 auto;box-sizing:border-box;">
         <div style="background:linear-gradient(160deg,#161311 0%,#231c17 100%);color:#fbf8f3;border:1px solid rgba(251,248,243,0.12);border-radius:18px;padding:14px 16px;box-shadow:0 16px 34px -20px rgba(24,20,18,0.45);box-sizing:border-box;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:${tabButtonsHtml ? '10px' : '0'};">
             <div style="display:flex;align-items:center;gap:8px;">
               <span style="width:7px;height:7px;border-radius:999px;background:#e4b775;display:inline-block;"></span>
               <span style="font-size:15px;font-weight:800;letter-spacing:-0.02em;">운영 설정</span>
@@ -3602,9 +3668,7 @@ function openDeleteAccountConfirm(docId) {
               style="height:28px;padding:0 11px;border-radius:999px;border:1px solid rgba(251,248,243,0.18);background:rgba(251,248,243,0.08);color:#e6dbd0;font-size:11.5px;font-weight:700;cursor:pointer;"
             >대시보드</button>
           </div>
-          <div style="display:flex;gap:6px;background:#fcfaf6;padding:4px;border-radius:12px;overflow-x:auto;">
-            ${tabButtonsHtml}
-          </div>
+          ${tabButtonsHtml ? `<div style="display:flex;gap:6px;background:#fcfaf6;padding:4px;border-radius:12px;overflow-x:auto;">${tabButtonsHtml}</div>` : ''}
         </div>
 
         <div data-settings-pane="accounts" style="display:${activeSettingsTab === 'accounts' ? 'flex' : 'none'};flex-direction:column;gap:12px;">
@@ -3631,6 +3695,11 @@ function openDeleteAccountConfirm(docId) {
 
     mountHost.querySelector('#settingsAddAdminForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (!isCurrentAdminMaster()) {
+        if (window.UI && typeof UI.toast === 'function') UI.toast('마스터 계정만 계정을 추가할 수 있습니다.', 'error');
+        return;
+      }
+
       const idEl = mountHost.querySelector('#newAdminIdInput');
       const pwEl = mountHost.querySelector('#newAdminPwInput');
       const cleanId = String(idEl ? idEl.value : '').trim();
@@ -3649,6 +3718,7 @@ function openDeleteAccountConfirm(docId) {
           password: rawPw,
           passwordHash: pwHash,
           status: '승인',
+          isMaster: false,
           updatedAt: new Date().toISOString()
         }, { merge: true });
 
@@ -3662,9 +3732,50 @@ function openDeleteAccountConfirm(docId) {
       }
     });
 
-    mountHost.querySelector('#settingsAccountListBox')?.addEventListener('click', async (e) => {
+    const listBox = mountHost.querySelector('#settingsAccountListBox');
+    listBox?.addEventListener('change', async (e) => {
+      const chk = e.target.closest('[data-master-check]');
+      if (!chk) return;
+      if (!isCurrentAdminMaster()) {
+        chk.checked = !chk.checked;
+        if (window.UI && typeof UI.toast === 'function') UI.toast('마스터 계정만 권한을 변경할 수 있습니다.', 'error');
+        return;
+      }
+
+      const docId = chk.dataset.masterCheck;
+      const nextMaster = Boolean(chk.checked);
+      if (!docId) return;
+
+      chk.disabled = true;
+      try {
+        await updateDoc(doc(db, 'admins', docId), {
+          isMaster: nextMaster,
+          masterUpdatedAt: new Date().toISOString()
+        });
+        if (docId === getCurrentAdminSessionId()) {
+          syncCurrentSessionMasterFlag(nextMaster);
+        }
+        if (window.UI && typeof UI.toast === 'function') {
+          UI.toast(`"${docId}" 계정의 마스터 권한을 ${nextMaster ? '부여' : '해제'}했습니다.`, 'success');
+        }
+        await loadAdminAccountsList();
+      } catch (err) {
+        console.error('[master check error]', err);
+        chk.checked = !nextMaster;
+        if (window.UI && typeof UI.toast === 'function') UI.toast('마스터 권한 저장에 실패했습니다.', 'error');
+      } finally {
+        chk.disabled = false;
+      }
+    });
+
+    listBox?.addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-acc-act]');
       if (!btn) return;
+      if (!isCurrentAdminMaster()) {
+        if (window.UI && typeof UI.toast === 'function') UI.toast('마스터 계정만 계정을 관리할 수 있습니다.', 'error');
+        return;
+      }
+
       const act = btn.dataset.accAct;
       const docId = btn.dataset.accId;
       if (!act || !docId) return;
@@ -3706,7 +3817,7 @@ function openDeleteAccountConfirm(docId) {
       }
     });
 
-    if (activeSettingsTab === 'accounts') {
+    if (canAccessAccountsTab && activeSettingsTab === 'accounts') {
       loadAdminAccountsList();
     }
   }
@@ -3740,13 +3851,19 @@ function openDeleteAccountConfirm(docId) {
       }
       const data = snap.data() || {};
       const st = String(data.status || '').trim();
+      const nextMaster = Boolean(data.isMaster);
+      syncCurrentSessionMasterFlag(nextMaster);
+
       if (st !== '승인') {
         forceLogoutBlockedAdmin(
           st === '거절'
             ? '관리자 승인이 거절되어 로그아웃됩니다.'
             : '승인 대기 상태가 되어 로그아웃됩니다.'
         );
+        return;
       }
+
+      syncSettingsIfVisible();
     }, (err) => {
       console.warn('[watchCurrentAdminSession]', err);
     });
