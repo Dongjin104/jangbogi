@@ -3306,6 +3306,22 @@ window.AdminDashboard = (() => {
     } catch (e) {}
   }
 
+  function updateCurrentSessionAdminId(nextId) {
+    try {
+      const cleanNext = String(nextId || '').trim();
+      if (!cleanNext) return;
+      const raw = sessionStorage.getItem('gonggu_admin_session_v1');
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !parsed.adminId) return;
+      parsed.adminId = cleanNext;
+      if (parsed.name === undefined || !String(parsed.name || '').trim()) {
+        parsed.name = cleanNext;
+      }
+      sessionStorage.setItem('gonggu_admin_session_v1', JSON.stringify(parsed));
+    } catch (e) {}
+  }
+
   function isCurrentAdminMaster() {
     try {
       const raw = sessionStorage.getItem('gonggu_admin_session_v1');
@@ -3352,8 +3368,12 @@ window.AdminDashboard = (() => {
           name: String(data.name || '').trim(),
           status: String(data.status || '대기').trim(),
           isMaster: Boolean(data.isMaster),
+          password: data.password !== undefined ? String(data.password) : '',
+          passwordHash: data.passwordHash !== undefined ? String(data.passwordHash) : '',
           requestedAt: String(data.requestedAt || '').trim(),
-          lastLoginAt: String(data.lastLoginAt || '').trim()
+          lastLoginAt: String(data.lastLoginAt || '').trim(),
+          approvedAt: String(data.approvedAt || '').trim(),
+          rejectedAt: String(data.rejectedAt || '').trim()
         });
       });
 
@@ -3433,7 +3453,13 @@ window.AdminDashboard = (() => {
             </label>
           </div>
 
-          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex-shrink:0;">
+            <button
+              type="button"
+              data-acc-act="edit"
+              data-acc-id="${escapeHtml(acc.docId)}"
+              style="height:30px;padding:0 10px;border-radius:8px;border:1px solid rgba(184,131,58,0.55);background:#fbf6ee;color:#9d6c29;font-size:12px;font-weight:700;cursor:pointer;"
+            >수정</button>
             <button
               type="button"
               data-acc-act="approve"
@@ -3473,6 +3499,109 @@ window.AdminDashboard = (() => {
       host.appendChild(sec);
     }
     return sec;
+  }
+
+  function openEditAccountModal(acc) {
+    const existing = document.getElementById('dkEditAccountModal');
+    if (existing) existing.remove();
+
+    return new Promise((resolve) => {
+      const backdrop = document.createElement('div');
+      backdrop.id = 'dkEditAccountModal';
+      backdrop.className = 'ql-confirm-backdrop';
+      backdrop.style.zIndex = '10075';
+
+      backdrop.innerHTML = `
+        <div class="ql-confirm-box" role="dialog" aria-modal="true" aria-label="관리자 계정 수정" style="max-width:380px;width:92%;">
+          <div class="ql-confirm-head">
+            <span>계정 정보 수정</span>
+            <button type="button" data-edit-close aria-label="닫기">&times;</button>
+          </div>
+          <form id="dkEditAccountForm" class="ql-confirm-body" style="display:flex;flex-direction:column;gap:10px;white-space:normal;word-break:break-word;text-overflow:clip;overflow:visible;text-align:left;">
+            <div style="font-size:10.5px;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;color:#b8833a;">CREDENTIAL UPDATE</div>
+            <div>
+              <label for="dkEditAdminIdInput" style="display:block;font-size:12px;font-weight:700;color:#3d352e;margin-bottom:4px;">아이디</label>
+              <input
+                type="text"
+                id="dkEditAdminIdInput"
+                value="${escapeHtml(acc.adminId)}"
+                autocomplete="off"
+                style="width:100%;height:40px;padding:0 11px;border-radius:10px;border:1px solid rgba(24,20,18,0.16);background:#f7f3eb;color:#181412;font-size:13px;font-weight:600;box-sizing:border-box;"
+              />
+            </div>
+            <div>
+              <label for="dkEditAdminPwInput" style="display:block;font-size:12px;font-weight:700;color:#3d352e;margin-bottom:4px;">새 비밀번호 <span style="font-weight:500;color:#7c7065;">(비워두면 기존 유지)</span></label>
+              <input
+                type="password"
+                id="dkEditAdminPwInput"
+                placeholder="변경할 새 비밀번호 입력"
+                autocomplete="new-password"
+                style="width:100%;height:40px;padding:0 11px;border-radius:10px;border:1px solid rgba(24,20,18,0.16);background:#f7f3eb;color:#181412;font-size:13px;font-weight:600;box-sizing:border-box;"
+              />
+            </div>
+            <div id="dkEditAccountError" style="display:none;font-size:12px;font-weight:700;color:#b91c1c;"></div>
+            <div class="ql-confirm-btns" style="margin-top:4px;padding:0;justify-content:flex-end;gap:8px;">
+              <button type="button" data-edit-cancel>취소</button>
+              <button type="submit" data-edit-save>저장</button>
+            </div>
+          </form>
+        </div>
+      `;
+
+      document.body.appendChild(backdrop);
+
+      const idInput = backdrop.querySelector('#dkEditAdminIdInput');
+      const pwInput = backdrop.querySelector('#dkEditAdminPwInput');
+      const errBox = backdrop.querySelector('#dkEditAccountError');
+      const formEl = backdrop.querySelector('#dkEditAccountForm');
+
+      setTimeout(() => idInput?.focus(), 20);
+
+      const finish = (payload) => {
+        document.removeEventListener('keydown', onKeyDown);
+        backdrop.remove();
+        resolve(payload);
+      };
+
+      const onKeyDown = (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          finish(null);
+        }
+      };
+
+      document.addEventListener('keydown', onKeyDown);
+
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop || e.target.closest('[data-edit-close]') || e.target.closest('[data-edit-cancel]')) {
+          finish(null);
+        }
+      });
+
+      formEl?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const nextId = String(idInput ? idInput.value : '').trim();
+        const nextPw = String(pwInput ? pwInput.value : '');
+
+        if (!nextId) {
+          if (errBox) {
+            errBox.textContent = '아이디를 입력해 주세요.';
+            errBox.style.display = 'block';
+          }
+          return;
+        }
+
+        if (nextId === acc.adminId && !nextPw) {
+          if (errBox) {
+            errBox.textContent = '변경할 아이디 또는 새 비밀번호를 입력해 주세요.';
+            errBox.style.display = 'block';
+          }
+          return;
+        }
+
+        finish({ nextId, nextPw });
+      });
+    });
   }
 
   function openDeleteAccountConfirm(docId) {
@@ -3780,7 +3909,78 @@ window.AdminDashboard = (() => {
       const docId = btn.dataset.accId;
       if (!act || !docId) return;
 
+      const targetAcc = adminAccountsCache.find((a) => a.docId === docId || a.adminId === docId);
       const myId = getCurrentAdminSessionId();
+
+      if (act === 'edit') {
+        if (!targetAcc) return;
+        const editRes = await openEditAccountModal(targetAcc);
+        if (!editRes) return;
+
+        btn.disabled = true;
+        try {
+          const { nextId, nextPw } = editRes;
+          const idChanged = nextId !== targetAcc.adminId;
+          const pwChanged = Boolean(nextPw);
+          const nextPwHash = pwChanged ? await hashPasswordSha256(nextPw) : (targetAcc.passwordHash || '');
+          const nextPlainPw = pwChanged ? nextPw : (targetAcc.password || '');
+
+          if (idChanged) {
+            const existsConflict = adminAccountsCache.some(
+              (a) => a.docId !== targetAcc.docId && (a.adminId === nextId || a.docId === nextId)
+            );
+            if (existsConflict) {
+              if (window.UI && typeof UI.toast === 'function') {
+                UI.toast(`"${nextId}" 아이디가 이미 존재합니다.`, 'error');
+              }
+              btn.disabled = false;
+              return;
+            }
+
+            await setDoc(doc(db, 'admins', nextId), {
+              adminId: nextId,
+              name: targetAcc.name === targetAcc.adminId || !targetAcc.name ? nextId : targetAcc.name,
+              password: nextPlainPw,
+              passwordHash: nextPwHash,
+              status: targetAcc.status || '승인',
+              isMaster: Boolean(targetAcc.isMaster),
+              requestedAt: targetAcc.requestedAt || '',
+              lastLoginAt: targetAcc.lastLoginAt || '',
+              approvedAt: targetAcc.approvedAt || '',
+              rejectedAt: targetAcc.rejectedAt || '',
+              updatedAt: new Date().toISOString()
+            });
+            await deleteDoc(doc(db, 'admins', targetAcc.docId));
+
+            if (myId && targetAcc.adminId === myId) {
+              updateCurrentSessionAdminId(nextId);
+            }
+          } else {
+            const patch = {
+              updatedAt: new Date().toISOString()
+            };
+            if (pwChanged) {
+              patch.password = nextPlainPw;
+              patch.passwordHash = nextPwHash;
+            }
+            await updateDoc(doc(db, 'admins', targetAcc.docId), patch);
+          }
+
+          if (window.UI && typeof UI.toast === 'function') {
+            UI.toast(`"${nextId}" 계정 정보가 수정되었습니다.`, 'success');
+          }
+          await loadAdminAccountsList();
+        } catch (err) {
+          console.error('[editAdminAccount error]', err);
+          if (window.UI && typeof UI.toast === 'function') {
+            UI.toast('계정 정보 수정에 실패했습니다.', 'error');
+          }
+        } finally {
+          btn.disabled = false;
+        }
+        return;
+      }
+
       if ((act === 'reject' || act === 'delete') && myId && docId === myId) {
         if (window.UI && typeof UI.toast === 'function') UI.toast('현재 로그인된 계정은 거절하거나 삭제할 수 없습니다.', 'error');
         return;
