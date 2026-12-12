@@ -4548,24 +4548,29 @@
       : (Array.isArray(window.state?.campaigns) ? window.state.campaigns : []);
     if (!Array.isArray(list) || list.length < 2) return;
 
-    const getTimeVal = (c, idx) => {
-      const raw = c.createdAt || c.updatedAt || c.created_at || c.timestamp;
-      if (typeof raw === "number") return raw;
+    const getCreatedTime = (c) => {
+      const raw = c.createdAt || c.created_at || c.registeredAt || c.regDate || c.timestamp;
+      if (typeof raw === "number" && !Number.isNaN(raw)) return raw;
       if (raw) {
         const parsed = Date.parse(raw);
         if (!Number.isNaN(parsed)) return parsed;
       }
-      const numId = Number(String(c.id || "").replace(/\D/g, ""));
-      if (!Number.isNaN(numId) && numId > 1000000) return numId;
-      return idx;
+      const idStr = String(c.id || "");
+      const tsMatch = idStr.match(/1[6789]\d{11}/);
+      if (tsMatch) return Number(tsMatch[0]);
+      return null;
     };
 
-    const indexed = list.map((item, idx) => ({ item, idx, t: getTimeVal(item, idx) }));
-    const hasExplicitOrder = indexed.some((x) => typeof x.item.sortOrder === "number" || typeof x.item.order === "number");
-    if (hasExplicitOrder) return;
+    const indexed = list.map((item, idx) => {
+      const created = getCreatedTime(item);
+      if (!item._peCreatedSeq) {
+        item._peCreatedSeq = created !== null ? created : Date.now() - (list.length - idx) * 1000;
+      }
+      return { item, idx, seq: item._peCreatedSeq };
+    });
 
     indexed.sort((a, b) => {
-      if (b.t !== a.t) return b.t - a.t;
+      if (b.seq !== a.seq) return b.seq - a.seq;
       return b.idx - a.idx;
     });
 
@@ -4630,7 +4635,7 @@
       if (saveOrNavBtn) {
         const txt = (saveOrNavBtn.textContent || "").trim();
         if (txt.includes("저장") || txt.includes("등록") || txt.includes("행사") || saveOrNavBtn.id === "btn-new-campaign") {
-          setTimeout(refreshCampaignListIfVisible, 120);
+          setTimeout(refreshCampaignListIfVisible, 150);
         }
       }
     }, true);
@@ -4641,6 +4646,6 @@
       }
     });
 
-    setTimeout(refreshCampaignListIfVisible, 200);
+    setTimeout(refreshCampaignListIfVisible, 250);
   }
 })();
