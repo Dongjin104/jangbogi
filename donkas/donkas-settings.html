@@ -1635,7 +1635,7 @@
         }
       });
     }
-    
+
     async function seedTabCollectionToFirestore(tabKey) {
       const colName = TAB_COLS[tabKey];
       const items = INITIAL_SEED_DATA[tabKey] || [];
@@ -1666,26 +1666,68 @@
       await renderTab(tabKey);
     }
 
+    function parseWonAmount(raw) {
+      if (typeof raw === "number") {
+        return Number.isFinite(raw) ? raw : 0;
+      }
+      if (!raw) return 0;
+      const cleaned = String(raw).replace(/[^0-9.-]/g, "");
+      const num = Number(cleaned);
+      return Number.isFinite(num) ? num : 0;
+    }
+
+    function getStatusBadgeClass(status) {
+      const st = String(status || "미확인").trim();
+      if (st === "완료") return "ok";
+      if (st === "확인") return "hot";
+      if (st === "취소") return "warn";
+      return "warn";
+    }
+
     async function renderRealtimeTab() {
       const rows = await fetchCollectionRows(TAB_COLS.realtime);
       const html = rows.length === 0
         ? '<div class="empty-box">현재 접수된 실시간예약 건이 없습니다.</div>'
         : rows.map((r) => {
-          const st = String(r.status || r.confirmStatus || "미확인");
-          const isConf = st === "확인" || st === "완료";
+          const curStatus = String(r.status || r.confirmStatus || "미확인").trim();
+          const amountNum = parseWonAmount(
+            r.totalPrice ?? r.price ?? r.amount ?? r.finalPrice ?? r.orderTotal ?? 0
+          );
+          const badgeCls = getStatusBadgeClass(curStatus);
+          const safeId = escapeHtml(r._id);
+          const safeNick = escapeHtml(r.nickname || r.customerName || r._id);
+
           return `
             <div class="sub-card">
               <div class="sub-card-top">
-                <span class="sub-card-title">${escapeHtml(r.nickname || r.customerName || r._id)}</span>
-                <span class="badge-tag ${isConf ? "ok" : "warn"}">${escapeHtml(st)}</span>
+                <span class="sub-card-title">${safeNick}</span>
+                <span class="badge-tag ${badgeCls}">${escapeHtml(curStatus)}</span>
               </div>
               <div style="font-size:13px; color:#334155;">
-                픽업: <b>${escapeHtml(r.pickupTime || "-")}</b> · 조리: <b>${escapeHtml(r.cookType || "-")}</b> · 금액: <b>${Number(r.totalPrice || 0).toLocaleString()}원</b>
+                픽업: <b>${escapeHtml(r.pickupTime || "-")}</b> · 조리: <b>${escapeHtml(r.cookType || "-")}</b> · 금액: <b>${amountNum.toLocaleString("ko-KR")}원</b>
               </div>
-              <div style="font-size:12.5px; color:#475569;">메뉴: ${escapeHtml(r.menu || "-")} / 소스: ${escapeHtml(r.sauce || "없음")}</div>
-              <div style="display:flex; gap:8px; margin-top:4px;">
-                <button type="button" class="btn-sm-primary" data-rt-confirm="${escapeHtml(r._id)}" data-rt-next="${isConf ? "미확인" : "확인"}">
-                  ${isConf ? "미확인으로 변경" : "확인 완료 처리"}
+              <div style="font-size:12.5px; color:#475569;">
+                메뉴: ${escapeHtml(r.menu || "-")} / 소스: ${escapeHtml(r.sauce || "없음")}
+              </div>
+              <div style="display:flex; gap:8px; align-items:center; margin-top:6px;">
+                <select
+                  class="rt-status-select"
+                  data-rt-id="${safeId}"
+                  aria-label="확인상태 선택"
+                  style="flex:1; height:40px; font-size:14px; font-weight:800; padding:0 10px;"
+                >
+                  <option value="미확인" ${curStatus === "미확인" ? "selected" : ""}>미확인</option>
+                  <option value="확인" ${curStatus === "확인" ? "selected" : ""}>확인</option>
+                  <option value="취소" ${curStatus === "취소" ? "selected" : ""}>취소</option>
+                  <option value="완료" ${curStatus === "완료" ? "selected" : ""}>완료</option>
+                </select>
+                <button
+                  type="button"
+                  class="btn-sm-danger"
+                  data-rt-delete="${safeId}"
+                  style="height:40px; padding:0 14px; flex-shrink:0;"
+                >
+                  삭제
                 </button>
               </div>
             </div>
@@ -1703,25 +1745,59 @@
       `;
 
       $("refreshTabBtn")?.addEventListener("click", () => renderTab("realtime"));
-      document.querySelectorAll("[data-rt-confirm]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          const id = btn.getAttribute("data-rt-confirm");
-          const nextStatus = btn.getAttribute("data-rt-next");
+
+      document.querySelectorAll(".rt-status-select").forEach((sel) => {
+        sel.addEventListener("change", async () => {
+          const id = sel.getAttribute("data-rt-id");
+          const nextStatus = String(sel.value || "미확인").trim();
+          const nowIso = new Date().toISOString();
+          const updatePayload = {
+            status: nextStatus,
+            confirmStatus: nextStatus,
+            updatedAt: nowIso
+          };
+
+          if (nextStatus === "완료") {
+            updatePayload.completedAt = nowIso;
+            updatePayload.pickedUpAt = nowIso;
+          } else if (nextStatus === "취소") {
+            updatePayload.canceledAt = nowIso;
+          }
+
+          sel.disabled = true;
           try {
-            await updateDoc(doc(db, TAB_COLS.realtime, id), {
-              status: nextStatus,
-              updatedAt: new Date().toISOString()
-            });
-            showToast(`예약 상태가 '${nextStatus}'로 변경되었습니다.`);
+            await updateDoc(doc(db, TAB_COLS.realtime, id), updatePayload);
+            showToast(`'${nextStatus}' 상태로 변경되어 반영되었습니다.`);
             await renderTab("realtime");
           } catch (err) {
-            console.error(err);
+            console.error("예약 상태 변경 오류:", err);
             showToast("상태 변경에 실패했습니다.");
+            sel.disabled = false;
+          }
+        });
+      });
+
+      document.querySelectorAll("[data-rt-delete]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const id = btn.getAttribute("data-rt-delete");
+          if (!id) return;
+          const ok = confirm("이 예약건을 완전히 삭제할까요? 삭제 시 고객 재예약이 가능해지며 누적DB에도 남지 않습니다.");
+          if (!ok) return;
+
+          btn.disabled = true;
+          try {
+            await deleteDoc(doc(db, TAB_COLS.realtime, id));
+            showToast("예약건이 삭제되었습니다.");
+            await renderTab("realtime");
+          } catch (err) {
+            console.error("예약 삭제 오류:", err);
+            showToast("예약 삭제에 실패했습니다.");
+            btn.disabled = false;
           }
         });
       });
     }
-
+    
     async function renderMembersTab() {
       const rows = await fetchCollectionRows(TAB_COLS.members);
       const html = rows.length === 0
