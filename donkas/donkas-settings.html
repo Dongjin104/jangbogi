@@ -888,11 +888,13 @@
       deleteDoc,
       addDoc,
       collection,
-      getDocs
+      getDocs,
+      onSnapshot
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     const SETTINGS_COL = "donkas_settings";
     const SETTINGS_DOC_ID = "main";
+    const MENU_IMAGES_COL = "donkas_menu_images";
 
     const TAB_COLS = {
       realtime: "donkas_reservations",
@@ -1004,6 +1006,9 @@
     let settingsDocCache = {};
     let menuEditorList = [];
     let sauceEditorList = [];
+    let menuImageDocsByMenu = {};
+    let unsubscribeSettingsMenuImages = null;
+    let pendingLivePhotoRefresh = false;
 
     const $ = (id) => document.getElementById(id);
 
@@ -1616,23 +1621,7 @@
       return rows;
     }
 
-    function getMenuUploadedPhotos(menuObj) {
-      const menuName = String(menuObj?.name || menuObj?.menuName || menuObj?.shortName || "").trim();
-      const map = (settingsDocCache && typeof settingsDocCache.menuImages === "object" && settingsDocCache.menuImages !== null)
-        ? settingsDocCache.menuImages
-        : {};
-      const byName = menuName && Array.isArray(map[menuName]) ? map[menuName] : [];
-      if (byName.length > 0) return byName.slice();
-      if (Array.isArray(menuObj?.photos) && menuObj.photos.length > 0) return menuObj.photos.slice();
-      if (Array.isArray(menuObj?.images) && menuObj.images.length > 0) return menuObj.images.slice();
-      return [];
-    }
-
-    const MENU_IMAGES_COL = "donkas_menu_images";
-    let menuImageDocsByMenu = {}; // { [menuName]: [ { docId, src, createdAt } ] }
-
-    async function loadMenuImageDocsFromFirestore() {
-      const snap = await getDocs(collection(db, MENU_IMAGES_COL));
+    function applyMenuImageSnapshotToCache(snap) {
       const grouped = {};
       const rows = [];
       snap.forEach((dSnap) => {
@@ -1677,18 +1666,50 @@
       return grouped;
     }
 
+    async function loadMenuImageDocsFromFirestore() {
+      const snap = await getDocs(collection(db, MENU_IMAGES_COL));
+      return applyMenuImageSnapshotToCache(snap);
+    }
+
+    function getMenuCandidateKeys(menuObj) {
+      if (!menuObj || typeof menuObj !== "object") return [];
+      return Array.from(
+        new Set(
+          [menuObj.name, menuObj.menuName, menuObj.shortName]
+            .map((v) => String(v || "").trim())
+            .filter(Boolean)
+        )
+      );
+    }
+
     function getMenuUploadedPhotoEntries(menuObj) {
-      const menuName = String(menuObj?.name || menuObj?.menuName || menuObj?.shortName || "").trim();
-      const colList = menuName && Array.isArray(menuImageDocsByMenu[menuName])
-        ? menuImageDocsByMenu[menuName].map((x) => ({ docId: x.docId, src: x.src, isLegacy: false }))
-        : [];
+      const keys = getMenuCandidateKeys(menuObj);
+      if (keys.length === 0) return [];
+
+      const seenDocIds = new Set();
+      const colList = [];
+      keys.forEach((k) => {
+        const arr = Array.isArray(menuImageDocsByMenu[k]) ? menuImageDocsByMenu[k] : [];
+        arr.forEach((x) => {
+          if (x.docId && seenDocIds.has(x.docId)) return;
+          if (x.docId) seenDocIds.add(x.docId);
+          colList.push({ docId: x.docId, src: x.src, menuKey: k, isLegacy: false });
+        });
+      });
 
       const legacyMap = (settingsDocCache && typeof settingsDocCache.menuImages === "object" && settingsDocCache.menuImages !== null)
         ? settingsDocCache.menuImages
         : {};
-      const legacyArr = menuName && Array.isArray(legacyMap[menuName])
-        ? legacyMap[menuName].map((src, idx) => ({ docId: "", src, isLegacy: true, legacyIdx: idx }))
-        : [];
+      const seenLegacySrc = new Set();
+      const legacyArr = [];
+      keys.forEach((k) => {
+        const arr = Array.isArray(legacyMap[k]) ? legacyMap[k] : [];
+        arr.forEach((src, idx) => {
+          if (!src || seenLegacySrc.has(src)) return;
+          seenLegacySrc.add(src);
+          legacyArr.push({ docId: "", src, menuKey: k, isLegacy: true, legacyIdx: idx });
+        });
+      });
 
       return [...colList, ...legacyArr];
     }
@@ -1697,7 +1718,7 @@
       const entries = getMenuUploadedPhotoEntries(menuObj);
       if (entries.length === 0) {
         return `
-          <div style="margin-top:4px; padding:10px 12px; border-radius:10px; background:#f8fafc; border:1px dashed #cbd5e1; font-size:12px; color:#64748b;">
+          <div data-menu-photos-slot="${menuIdx}" style="margin-top:4px; padding:10px 12px; border-radius:10px; background:#f8fafc; border:1px dashed #cbd5e1; font-size:12px; color:#64748b;">
             일괄 등록기로 올린 사진이 없습니다.
           </div>
         `;
@@ -1721,7 +1742,7 @@
       `).join("");
 
       return `
-        <div style="margin-top:4px; padding:10px; border-radius:12px; background:#f8fafc; border:1px solid #e2e8f0;">
+        <div data-menu-photos-slot="${menuIdx}" style="margin-top:4px; padding:10px; border-radius:12px; background:#f8fafc; border:1px solid #e2e8f0;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
             <span style="font-size:12.5px; font-weight:800; color:#1e293b;">등록된 사진 (${entries.length}장)</span>
             <span style="font-size:11px; color:#64748b;">누르면 DB에서 즉시 삭제</span>
@@ -1732,6 +1753,59 @@
         </div>
       `;
     }
+
+    function refreshMenuPhotoBlocksInPlace() {
+      const tabView = $("dynamicTabView");
+      if (!tabView || currentActiveTab !== "menu") return;
+
+      const activeEl = document.activeElement;
+      const isTypingInMenuForm = Boolean(
+        activeEl &&
+        tabView.contains(activeEl) &&
+        (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA" || activeEl.tagName === "SELECT")
+      );
+      if (isTypingInMenuForm) {
+        pendingLivePhotoRefresh = true;
+        return;
+      }
+
+      pendingLivePhotoRefresh = false;
+
+      if (typeof collectMenuAndSauceFromInputs === "function") {
+        collectMenuAndSauceFromInputs();
+      }
+
+      document.querySelectorAll("[data-menu-photos-slot]").forEach((slot) => {
+        const mIdx = Number(slot.getAttribute("data-menu-photos-slot"));
+        const menuObj = menuEditorList[mIdx];
+        if (menuObj) {
+          slot.outerHTML = renderMenuPhotosBlockHtml(menuObj, mIdx);
+        }
+      });
+
+      bindMenuPhotoDeleteEvents();
+    }
+
+    function startLiveMenuImagesInSettings() {
+      if (typeof unsubscribeSettingsMenuImages === "function") {
+        try { unsubscribeSettingsMenuImages(); } catch (e) { }
+        unsubscribeSettingsMenuImages = null;
+      }
+
+      try {
+        unsubscribeSettingsMenuImages = onSnapshot(collection(db, MENU_IMAGES_COL), (snap) => {
+          applyMenuImageSnapshotToCache(snap);
+          if (currentActiveTab === "menu") {
+            refreshMenuPhotoBlocksInPlace();
+          }
+        }, (err) => {
+          console.error("[설정화면사진실시간구독오류]", err);
+        });
+      } catch (e) {
+        console.error("[설정화면사진실시간구독초기화오류]", e);
+      }
+    }
+
     function renderMenuTabHtml() {
       const menuCards = menuEditorList.map((m, i) => `
         <div class="sub-card">
@@ -1875,6 +1949,91 @@
       sauceEditorList = nextSauces;
     }
 
+    function bindMenuPhotoDeleteEvents() {
+      document.querySelectorAll("[data-del-menu-photo]").forEach((btn) => {
+        if (btn.dataset.photoDelBound === "1") return;
+        btn.dataset.photoDelBound = "1";
+        btn.addEventListener("click", async () => {
+          collectMenuAndSauceFromInputs();
+          const mIdx = Number(btn.getAttribute("data-del-menu-photo"));
+          const pIdx = Number(btn.getAttribute("data-photo-idx"));
+          const menuObj = menuEditorList[mIdx];
+          if (!menuObj) return;
+
+          const menuKey = String(menuObj.name || menuObj.menuName || menuObj.shortName || "").trim();
+          const entries = getMenuUploadedPhotoEntries(menuObj);
+          const target = entries[pIdx];
+          if (!target) return;
+
+          const ok = await showCustomConfirm(
+            `'${menuKey || `메뉴 #${mIdx + 1}`}'의 ${pIdx + 1}번째 사진을 DB에서 삭제할까요?`,
+            {
+              title: "등록 사진 삭제",
+              badge: "DB 즉시 반영",
+              confirmText: "삭제하기",
+              cancelText: "취소",
+              danger: true
+            }
+          );
+          if (!ok) return;
+
+          btn.disabled = true;
+          btn.textContent = "삭제중...";
+
+          try {
+            const targetMenuKey = target.menuKey || menuKey;
+            if (!target.isLegacy && target.docId) {
+              await deleteDoc(doc(db, MENU_IMAGES_COL, target.docId));
+
+              const currentDocIdsMap = (settingsDocCache && typeof settingsDocCache.menuImageDocIds === "object" && settingsDocCache.menuImageDocIds !== null)
+                ? { ...settingsDocCache.menuImageDocIds }
+                : {};
+              if (targetMenuKey && Array.isArray(currentDocIdsMap[targetMenuKey])) {
+                currentDocIdsMap[targetMenuKey] = currentDocIdsMap[targetMenuKey].filter((id) => id !== target.docId);
+                await setDoc(
+                  doc(db, SETTINGS_COL, SETTINGS_DOC_ID),
+                  {
+                    menuImageDocIds: currentDocIdsMap,
+                    updatedAt: new Date().toISOString()
+                  },
+                  { merge: true }
+                );
+                settingsDocCache.menuImageDocIds = currentDocIdsMap;
+              }
+            } else if (target.isLegacy && targetMenuKey) {
+              const currentMap = (settingsDocCache && typeof settingsDocCache.menuImages === "object" && settingsDocCache.menuImages !== null)
+                ? { ...settingsDocCache.menuImages }
+                : {};
+              const list = Array.isArray(currentMap[targetMenuKey]) ? currentMap[targetMenuKey].slice() : [];
+              if (target.legacyIdx >= 0 && target.legacyIdx < list.length) {
+                list.splice(target.legacyIdx, 1);
+                currentMap[targetMenuKey] = list;
+                await setDoc(
+                  doc(db, SETTINGS_COL, SETTINGS_DOC_ID),
+                  {
+                    menuImages: currentMap,
+                    updatedAt: new Date().toISOString()
+                  },
+                  { merge: true }
+                );
+                settingsDocCache.menuImages = currentMap;
+              }
+            }
+
+            await loadMenuImageDocsFromFirestore();
+            $("dynamicTabView").innerHTML = renderMenuTabHtml();
+            bindMenuTabEvents();
+            showToast("등록된 사진이 DB에서 삭제되었습니다.");
+          } catch (err) {
+            console.error("사진 DB 삭제 오류:", err);
+            showToast("사진 삭제 중 오류가 발생했습니다.");
+            btn.disabled = false;
+            btn.textContent = "DB 삭제";
+          }
+        });
+      });
+    }
+
     function bindMenuTabEvents() {
       $("addMenuRowBtn")?.addEventListener("click", () => {
         collectMenuAndSauceFromInputs();
@@ -1956,88 +2115,16 @@
         });
       });
 
-      document.querySelectorAll("[data-del-menu-photo]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          collectMenuAndSauceFromInputs();
-          const mIdx = Number(btn.getAttribute("data-del-menu-photo"));
-          const pIdx = Number(btn.getAttribute("data-photo-idx"));
-          const menuObj = menuEditorList[mIdx];
-          if (!menuObj) return;
+      bindMenuPhotoDeleteEvents();
 
-          const menuKey = String(menuObj.name || menuObj.menuName || menuObj.shortName || "").trim();
-          const entries = typeof getMenuUploadedPhotoEntries === "function"
-            ? getMenuUploadedPhotoEntries(menuObj)
-            : [];
-          const target = entries[pIdx];
-          if (!target) return;
-
-          const ok = await showCustomConfirm(
-            `'${menuKey || `메뉴 #${mIdx + 1}`}'의 ${pIdx + 1}번째 사진을 DB에서 삭제할까요?`,
-            {
-              title: "등록 사진 삭제",
-              badge: "DB 즉시 반영",
-              confirmText: "삭제하기",
-              cancelText: "취소",
-              danger: true
-            }
-          );
-          if (!ok) return;
-
-          btn.disabled = true;
-          btn.textContent = "삭제중...";
-
-          try {
-            if (!target.isLegacy && target.docId) {
-              await deleteDoc(doc(db, MENU_IMAGES_COL, target.docId));
-
-              const currentDocIdsMap = (settingsDocCache && typeof settingsDocCache.menuImageDocIds === "object" && settingsDocCache.menuImageDocIds !== null)
-                ? { ...settingsDocCache.menuImageDocIds }
-                : {};
-              if (menuKey && Array.isArray(currentDocIdsMap[menuKey])) {
-                currentDocIdsMap[menuKey] = currentDocIdsMap[menuKey].filter((id) => id !== target.docId);
-                await setDoc(
-                  doc(db, SETTINGS_COL, SETTINGS_DOC_ID),
-                  {
-                    menuImageDocIds: currentDocIdsMap,
-                    updatedAt: new Date().toISOString()
-                  },
-                  { merge: true }
-                );
-                settingsDocCache.menuImageDocIds = currentDocIdsMap;
-              }
-            } else if (target.isLegacy && menuKey) {
-              const currentMap = (settingsDocCache && typeof settingsDocCache.menuImages === "object" && settingsDocCache.menuImages !== null)
-                ? { ...settingsDocCache.menuImages }
-                : {};
-              const list = Array.isArray(currentMap[menuKey]) ? currentMap[menuKey].slice() : [];
-              if (target.legacyIdx >= 0 && target.legacyIdx < list.length) {
-                list.splice(target.legacyIdx, 1);
-                currentMap[menuKey] = list;
-                await setDoc(
-                  doc(db, SETTINGS_COL, SETTINGS_DOC_ID),
-                  {
-                    menuImages: currentMap,
-                    updatedAt: new Date().toISOString()
-                  },
-                  { merge: true }
-                );
-                settingsDocCache.menuImages = currentMap;
-              }
-            }
-
-            if (typeof loadMenuImageDocsFromFirestore === "function") {
-              await loadMenuImageDocsFromFirestore();
-            }
-            $("dynamicTabView").innerHTML = renderMenuTabHtml();
-            bindMenuTabEvents();
-            showToast("등록된 사진이 DB에서 삭제되었습니다.");
-          } catch (err) {
-            console.error("사진 DB 삭제 오류:", err);
-            showToast("사진 삭제 중 오류가 발생했습니다.");
-            btn.disabled = false;
-            btn.textContent = "DB 삭제";
-          }
-        });
+      $("dynamicTabView").addEventListener("focusout", (e) => {
+        if (!pendingLivePhotoRefresh || currentActiveTab !== "menu") return;
+        const target = e.target;
+        if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")) {
+          setTimeout(() => {
+            if (pendingLivePhotoRefresh) refreshMenuPhotoBlocksInPlace();
+          }, 80);
+        }
       });
 
       document.querySelectorAll("[data-del-sauce]").forEach((btn) => {
@@ -2088,7 +2175,7 @@
         }
       });
     }
-    
+
     async function seedTabCollectionToFirestore(tabKey) {
       const colName = TAB_COLS[tabKey];
       const items = INITIAL_SEED_DATA[tabKey] || [];
@@ -2732,10 +2819,11 @@
 
       try {
         if (tabKey === "menu") {
-          if (!Array.isArray(settingsDocCache.menuList) || !Array.isArray(settingsDocCache.sauceList)) {
-            const snap = await getDoc(doc(db, SETTINGS_COL, SETTINGS_DOC_ID));
-            settingsDocCache = snap.exists() ? (snap.data() || {}) : {};
+          const snap = await getDoc(doc(db, SETTINGS_COL, SETTINGS_DOC_ID));
+          if (snap.exists()) {
+            settingsDocCache = snap.data() || {};
           }
+          await loadMenuImageDocsFromFirestore();
           menuEditorList = Array.isArray(settingsDocCache.menuList) ? [...settingsDocCache.menuList] : [];
           sauceEditorList = Array.isArray(settingsDocCache.sauceList) ? [...settingsDocCache.sauceList] : [];
           $("dynamicTabView").innerHTML = renderMenuTabHtml();
@@ -2799,7 +2887,9 @@
 
     $("saveBtn").addEventListener("click", saveSettings);
 
-    loadSettings();
+    loadSettings().then(() => {
+      startLiveMenuImagesInSettings();
+    });
 
     $("backToDashboardBtn")?.addEventListener("click", () => {
       const btn = $("backToDashboardBtn");
