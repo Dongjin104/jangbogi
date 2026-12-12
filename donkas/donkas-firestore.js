@@ -3300,6 +3300,23 @@ function populateTimeSelect(selectId, selectedValue, isEditModal) {
     return [fallbackH, fallbackM];
   };
 
+  const resolveDelayMinutes = () => {
+    const candidates = [
+      settingsObj.prepMinutes,
+      settingsObj.delayMinutes,
+      typeof globalPrepMinutes !== "undefined" ? globalPrepMinutes : undefined
+    ];
+    for (const c of candidates) {
+      const n = Number(c);
+      if (Number.isFinite(n) && n > 0) return n;
+    }
+    for (const c of candidates) {
+      const n = Number(c);
+      if (Number.isFinite(n) && n >= 0) return n;
+    }
+    return 0;
+  };
+
   const nowMins =
     typeof getCurrentKoreanMinutes === "function"
       ? getCurrentKoreanMinutes()
@@ -3309,11 +3326,8 @@ function populateTimeSelect(selectId, selectedValue, isEditModal) {
     ? !!(document.getElementById("editCook2") && document.getElementById("editCook2").checked)
     : !!(document.getElementById("cook2") && document.getElementById("cook2").checked);
 
-  const rawPrepMins =
-    typeof globalPrepMinutes !== "undefined"
-      ? globalPrepMinutes
-      : settingsObj.prepMinutes ?? settingsObj.delayMinutes ?? 0;
-  const effectivePrepMins = isRawCook ? 0 : Number(rawPrepMins || 0);
+  const rawPrepMins = resolveDelayMinutes();
+  const effectivePrepMins = isRawCook ? 0 : rawPrepMins;
   const minAllowedMins = nowMins + effectivePrepMins;
 
   const [defStartH, defStartM] = parseHourMinFromSetting(
