@@ -3801,8 +3801,7 @@
         panel = document.createElement("div");
         panel.id = panelId;
         panel.className = "pe-feature-panel";
-        panel.style.cssText =
-          "display:none; margin:8px 0 12px 24px; padding:12px; border:1px solid #e2e8f0; border-radius:10px; background:#f8fafc;";
+        panel.style.display = "none";
         panel.innerHTML = buildHtml();
         const anchor = chk.closest("label") || chk.parentElement;
         if (anchor && anchor.parentNode) {
@@ -3812,50 +3811,91 @@
       return panel;
     };
 
+    // 재고 제한 없이 주문받기 안내문구
+    mountAfterLabel("pe-unlimited-stock", "pe-panel-unlimited-note", () => `
+      <div class="pe-helper-note" style="margin:2px 0 4px 28px;">
+        재고 수량을 입력하지 않고 주문을 받습니다. 주문을 중단하려면 '품절'로 변경해 주세요.
+      </div>
+    `);
+
     // 1. 행사상품 오픈 시간 예약
     mountAfterLabel("pe-open-schedule", "pe-panel-schedule", () => `
-      <div style="display:flex; flex-direction:column; gap:8px;">
-        <label style="font-size:12px; font-weight:600; color:#334155;">예약 시각</label>
-        <input type="datetime-local" id="pe-schedule-at" style="padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; font-size:13px;" />
-        <label style="font-size:12px; font-weight:600; color:#334155;">예약 동작</label>
-        <select id="pe-schedule-action" style="padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; font-size:13px;">
-          <option value="SHOW">선택 시각에 상품 노출</option>
-          <option value="HIDE">선택 시각에 상품 숨김</option>
-        </select>
-        <button type="button" id="btn-pe-schedule-save" style="align-self:flex-start; padding:7px 14px; border:none; border-radius:8px; background:#1e293b; color:#fff; font-size:12px; font-weight:600; cursor:pointer;">예약 저장</button>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <div style="font-size:12px; color:#64748b; line-height:1.45;">
+          지정한 시각에 자동으로 노출/숨김됩니다. (1회성, 매분 단위)
+        </div>
+        <div>
+          <label style="display:block; font-size:12px; font-weight:600; color:#334155; margin-bottom:4px;">예약 동작</label>
+          <select id="pe-schedule-action" style="width:100%; padding:9px 12px;">
+            <option value="SHOW">노출 예약 (지금 숨김 → 지정 시각 노출)</option>
+            <option value="HIDE">숨김 예약 (지정 시각에 상품 숨김)</option>
+          </select>
+        </div>
+        <div>
+          <label style="display:block; font-size:12px; font-weight:600; color:#334155; margin-bottom:4px;">예약 시각</label>
+          <input type="datetime-local" id="pe-schedule-at" style="width:100%; padding:9px 12px;" />
+        </div>
+        <button type="button" id="btn-pe-schedule-save" style="width:100%; padding:10px 14px; border:none; background:#2563eb; color:#ffffff; font-size:13px; cursor:pointer;">예약</button>
       </div>
     `);
 
     // 2. 상품 홍보 문구 노출
     mountAfterLabel("pe-use-pitch", "pe-panel-pitch", () => `
-      <div style="display:flex; flex-direction:column; gap:8px;">
+      <div style="display:flex; flex-direction:column; gap:10px;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-size:12px; font-weight:600; color:#334155;">홍보 문구 목록</span>
-          <button type="button" id="btn-pe-promo-add" style="padding:5px 10px; border:1px solid #2563eb; border-radius:7px; background:#eff6ff; color:#1d4ed8; font-size:12px; font-weight:600; cursor:pointer;">+ 추가</button>
+          <span style="font-size:12px; font-weight:600; color:#334155;">홍보 문구 설정</span>
+          <button type="button" id="btn-pe-promo-add" style="padding:6px 12px; border:1px solid #2563eb; background:#eff6ff; color:#2563eb; font-size:12px; cursor:pointer;">추가</button>
         </div>
-        <div id="pe-promo-body" style="display:flex; flex-direction:column; gap:8px;"></div>
+        <div id="pe-promo-body" style="display:flex; flex-direction:column; gap:8px;">
+          <input type="text" id="pe-promo-input-0" placeholder="상품 문구 입력 또는 아래에서 추천 문구 선택" style="width:100%; padding:9px 12px;" />
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <button type="button" id="btn-pe-promo-suggest" style="padding:8px 10px; border:1px solid #2563eb; background:#ffffff; color:#2563eb; font-size:12px; cursor:pointer;">추천 문구 ▾</button>
+            <button type="button" id="btn-pe-promo-manage" style="padding:8px 10px; border:1px solid #cbd5e1; background:#ffffff; color:#475569; font-size:12px; cursor:pointer;">문구 관리</button>
+          </div>
+        </div>
       </div>
     `);
 
     // 3. 수량 할인 적용
     mountAfterLabel("pe-use-qty-discount", "pe-panel-discount", () => `
-      <div style="display:flex; flex-direction:column; gap:8px;">
+      <div style="display:flex; flex-direction:column; gap:10px;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span id="pe-qty-discount-summary" style="font-size:12px; font-weight:600; color:#334155;">수량별 단가 설정</span>
-          <button type="button" id="btn-pe-discount-add" style="padding:5px 10px; border:1px solid #2563eb; border-radius:7px; background:#eff6ff; color:#1d4ed8; font-size:12px; font-weight:600; cursor:pointer;">+ 추가</button>
+          <span id="pe-qty-discount-summary" style="font-size:12px; font-weight:600; color:#64748b;">(2개 이상 0원)</span>
+          <button type="button" id="btn-pe-discount-add" style="padding:6px 12px; border:1px solid #2563eb; background:#eff6ff; color:#2563eb; font-size:12px; cursor:pointer;">추가</button>
         </div>
-        <div id="pe-discount-body" style="display:flex; flex-direction:column; gap:8px;"></div>
+        <div id="pe-discount-body" style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <div>
+            <label style="display:block; font-size:11px; color:#64748b; margin-bottom:3px;">수량기준 <span style="color:#ef4444;">*</span></label>
+            <input type="number" id="pe-discount-qty-0" min="2" value="2" style="width:100%; padding:9px 12px;" />
+          </div>
+          <div>
+            <label style="display:block; font-size:11px; color:#64748b; margin-bottom:3px;">개당 판매가 <span style="color:#ef4444;">*</span></label>
+            <input type="number" id="pe-discount-price-0" min="0" placeholder="개당 판매가" style="width:100%; padding:9px 12px;" />
+          </div>
+        </div>
       </div>
     `);
 
     // 4. 상품 옵션 사용
     mountAfterLabel("pe-use-options", "pe-panel-options", () => `
-      <div style="display:flex; flex-direction:column; gap:8px;">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-size:12px; font-weight:600; color:#334155;">옵션 목록</span>
-          <button type="button" id="btn-pe-option-add" style="padding:5px 10px; border:1px solid #2563eb; border-radius:7px; background:#eff6ff; color:#1d4ed8; font-size:12px; font-weight:600; cursor:pointer;">+ 옵션 추가</button>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <div id="pe-option-body" style="display:flex; flex-direction:column; gap:8px;">
+          <div>
+            <label style="display:block; font-size:11px; color:#64748b; margin-bottom:3px;">옵션값1 <span style="color:#ef4444;">*</span></label>
+            <input type="text" id="pe-option-name-0" maxlength="15" placeholder="15자 이내" style="width:100%; padding:9px 12px;" />
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <div>
+              <label style="display:block; font-size:11px; color:#64748b; margin-bottom:3px;">옵션가</label>
+              <input type="number" id="pe-option-price-0" placeholder="0" style="width:100%; padding:9px 12px;" />
+            </div>
+            <div>
+              <label style="display:block; font-size:11px; color:#64748b; margin-bottom:3px;">판매재고 <span style="color:#ef4444;">*</span></label>
+              <input type="number" id="pe-option-stock-0" placeholder="∞" style="width:100%; padding:9px 12px;" />
+            </div>
+          </div>
         </div>
-        <div id="pe-option-body" style="display:flex; flex-direction:column; gap:8px;"></div>
+        <button type="button" id="btn-pe-option-add" style="width:100%; padding:9px 12px; border:1px solid #cbd5e1; background:#ffffff; color:#0f172a; font-size:13px; cursor:pointer;">+ 옵션 추가</button>
       </div>
     `);
 
@@ -3863,15 +3903,14 @@
     mountAfterLabel("pe-use-max-qty", "pe-panel-max-qty", () => `
       <div style="display:flex; flex-direction:column; gap:6px;">
         <label for="pe-max-qty" style="font-size:12px; font-weight:600; color:#334155;">최대 주문가능 수량</label>
-        <input type="number" id="pe-max-qty" min="1" placeholder="예: 5" style="padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; font-size:13px;" />
+        <input type="number" id="pe-max-qty" min="1" placeholder="최대 주문가능 수량" style="width:100%; padding:9px 12px;" />
       </div>
     `);
 
     // 6. 상품 메모(내부용)
     mountAfterLabel("pe-use-memo", "pe-panel-memo", () => `
       <div style="display:flex; flex-direction:column; gap:6px;">
-        <label for="pe-memo" style="font-size:12px; font-weight:600; color:#334155;">상품 메모(내부용)</label>
-        <textarea id="pe-memo" rows="2" placeholder="발주, 원가, 픽업 주의사항 등 내부 메모" style="padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; font-size:13px; resize:vertical;"></textarea>
+        <textarea id="pe-memo" rows="2" placeholder="상품관리를 위한 메모를 입력해주세요. (발주, 단가 등)" style="width:100%; padding:9px 12px; resize:vertical;"></textarea>
       </div>
     `);
   }
