@@ -1519,15 +1519,43 @@
           isHot: false,
           hot: false
         });
+        const newIdx = menuEditorList.length - 1;
         $("dynamicTabView").innerHTML = renderMenuTabHtml();
         bindMenuTabEvents();
+
+        requestAnimationFrame(() => {
+          const targetInp = document.querySelector(`.menu-name-inp[data-idx="${newIdx}"]`);
+          const targetCard = targetInp?.closest(".sub-card") || targetInp;
+          if (targetCard) {
+            targetCard.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+          if (targetInp) {
+            setTimeout(() => {
+              targetInp.focus({ preventScroll: true });
+            }, 180);
+          }
+        });
       });
 
       $("addSauceRowBtn")?.addEventListener("click", () => {
         collectMenuAndSauceFromInputs();
         sauceEditorList.push({ name: "", price: 500 });
+        const newIdx = sauceEditorList.length - 1;
         $("dynamicTabView").innerHTML = renderMenuTabHtml();
         bindMenuTabEvents();
+
+        requestAnimationFrame(() => {
+          const targetInp = document.querySelector(`.sauce-name-inp[data-idx="${newIdx}"]`);
+          const targetCard = targetInp?.closest(".sub-card") || targetInp;
+          if (targetCard) {
+            targetCard.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+          if (targetInp) {
+            setTimeout(() => {
+              targetInp.focus({ preventScroll: true });
+            }, 180);
+          }
+        });
       });
 
       document.querySelectorAll("[data-move-menu]").forEach((btn) => {
@@ -1599,6 +1627,7 @@
         }
       });
     }
+    
     async function seedTabCollectionToFirestore(tabKey) {
       const colName = TAB_COLS[tabKey];
       const items = INITIAL_SEED_DATA[tabKey] || [];
