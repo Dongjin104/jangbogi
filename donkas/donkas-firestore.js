@@ -4429,6 +4429,16 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     return found;
   }
 
+  function hideBlockedChangeModalsIfEditable(activeDoc) {
+    if (!activeDoc || activeDoc.status !== "미확인") return;
+    document.querySelectorAll(".modal, [id*='modal' i], [id*='Modal' i], [class*='popup' i], [class*='Popup' i]").forEach((el) => {
+      const txt = String(el.textContent || "");
+      if (txt.includes("예약 변경 불가") || txt.includes("예약 확인을 완료처리")) {
+        el.style.display = "none";
+      }
+    });
+  }
+
   function fillAlreadyOrderedNotice(activeDoc) {
     if (!activeDoc) return;
 
@@ -4479,11 +4489,13 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
         badgeBox.style.background = "#ECFDF5";
         badgeBox.style.color = "#065F46";
         badgeBox.style.border = "1px solid #A7F3D0";
+        hideBlockedChangeModalsIfEditable(activeDoc);
       }
     }
   }
 
   function applyReservationViewState(activeDoc) {
+    window.__latestActiveDonkasReservation = activeDoc || null;
     const orderForm = document.getElementById("orderForm");
     const notice = document.getElementById("alreadyOrderedNotice");
 
@@ -4499,7 +4511,23 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     }
   }
 
+  function bindEditButtonGuard() {
+    const editBtn = document.getElementById("editReservationMainBtn");
+    if (!editBtn || editBtn.dataset.realtimeStatusGuardBound === "1") return;
+    editBtn.dataset.realtimeStatusGuardBound = "1";
+
+    editBtn.addEventListener("click", () => {
+      const latest = window.__latestActiveDonkasReservation;
+      if (latest && latest.status === "미확인") {
+        setTimeout(() => hideBlockedChangeModalsIfEditable(latest), 30);
+        setTimeout(() => hideBlockedChangeModalsIfEditable(latest), 150);
+      }
+    }, true);
+  }
+
   async function startRealtimeActiveReservationWatcher() {
+    bindEditButtonGuard();
+
     const isAdminTest = (() => {
       try { return sessionStorage.getItem("isAdminTestMode") === "true"; } catch (e) { return false; }
     })();
