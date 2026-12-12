@@ -4371,7 +4371,7 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     return Array.from(ids);
   }
 
-  async function findActiveReservationFromFirestore(idList) {
+  async function hasActiveReservationInFirestore(idList) {
     try {
       const dbInstance = window.db || (typeof db !== "undefined" ? db : null);
       if (!dbInstance) return null;
@@ -4413,8 +4413,7 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
           .map((x) => String(x || "").trim())
           .filter(Boolean);
 
-        const matched = candidates.some((c) => idSet.has(c));
-        if (matched) {
+        if (candidates.some((c) => idSet.has(c))) {
           found = { id: docSnap.id, ...d, status: st };
         }
       });
@@ -4426,6 +4425,52 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     }
   }
 
+  function showExistingCompleteView(activeDoc) {
+    const orderForm = document.getElementById("orderForm");
+    if (orderForm) {
+      orderForm.style.display = "none";
+      orderForm.dataset.lockedByActiveGuard = "1";
+    }
+
+    const completeSelectors = [
+      "#pickupCompleteNotice",
+      "#completeSection",
+      "#completeView",
+      "#reservationComplete",
+      "#orderComplete"
+    ];
+
+    let shown = false;
+    completeSelectors.forEach((sel) => {
+      document.querySelectorAll(sel).forEach((el) => {
+        el.style.display = "block";
+        el.dataset.shownByActiveGuard = "1";
+        shown = true;
+      });
+    });
+
+    if (activeDoc && typeof window.renderCompleteReservation === "function") {
+      try { window.renderCompleteReservation(activeDoc); } catch (e) {}
+    } else if (activeDoc && typeof window.showCompletePage === "function") {
+      try { window.showCompletePage(activeDoc); } catch (e) {}
+    }
+
+    return shown;
+  }
+
+  function restoreOrderFormView() {
+    const orderForm = document.getElementById("orderForm");
+    if (orderForm && orderForm.dataset.lockedByActiveGuard === "1") {
+      orderForm.style.display = "";
+      delete orderForm.dataset.lockedByActiveGuard;
+    }
+
+    document.querySelectorAll('[data-shown-by-active-guard="1"]').forEach((el) => {
+      el.style.display = "none";
+      delete el.dataset.shownByActiveGuard;
+    });
+  }
+
   async function checkAndRenderActiveReservationLock() {
     try {
       const isAdminTest = (() => {
@@ -4435,94 +4480,17 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
 
       const idList = extractCustomerIdentifiers();
       const activeDoc = idList.length > 0
-        ? await findActiveReservationFromFirestore(idList)
+        ? await hasActiveReservationInFirestore(idList)
         : null;
 
-      const orderForm = document.getElementById("orderForm");
-      const existingBox = document.getElementById("donkasActiveReservationLockView");
-
       if (!activeDoc) {
-        if (existingBox) existingBox.remove();
-        if (orderForm && orderForm.dataset.lockedByActiveGuard === "1") {
-          orderForm.style.display = "";
-          delete orderForm.dataset.lockedByActiveGuard;
-        }
+        restoreOrderFormView();
         return;
       }
 
-      if (orderForm) {
-        orderForm.style.display = "none";
-        orderForm.dataset.lockedByActiveGuard = "1";
-      }
-
-      const box = existingBox || document.createElement("section");
-      box.id = "donkasActiveReservationLockView";
-      if (!existingBox) {
-        if (orderForm && orderForm.parentNode) {
-          orderForm.parentNode.insertBefore(box, orderForm.nextSibling);
-        } else {
-          document.body.appendChild(box);
-        }
-      }
-
-      const isConfirmed = activeDoc.status === "확인";
-      const badgeText = isConfirmed ? "삼촌 확인 완료" : "삼촌 확인 대기중";
-      const badgeStyle = isConfirmed
-        ? "background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0;"
-        : "background:#fff7ed; color:#c2410c; border:1px solid #fed7aa;";
-      const amt = Number(activeDoc.totalPrice ?? activeDoc.price ?? activeDoc.amount ?? 0);
-      const amtText = Number.isFinite(amt) ? amt.toLocaleString("ko-KR") : "0";
-
-      box.style.cssText = `
-        max-width: 480px;
-        margin: 16px auto;
-        padding: 20px 18px;
-        background: #ffffff;
-        border: 1.5px solid #e7e2d8;
-        border-radius: 20px;
-        box-shadow: 0 10px 28px rgba(28, 25, 23, 0.08);
-        color: #1c1917;
-        font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
-        word-break: keep-all;
-      `;
-
-      box.innerHTML = `
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px;">
-          <span style="font-size:12px; font-weight:800; color:#78716c;">1기기 1예약 진행 중</span>
-          <span style="font-size:12px; font-weight:800; padding:4px 10px; border-radius:999px; ${badgeStyle}">${badgeText}</span>
-        </div>
-        <h2 style="margin:0 0 8px; font-size:20px; font-weight:800; line-height:1.35;">
-          ${isConfirmed ? "삼촌이 예약을 확인했어요" : "예약이 접수되어 삼촌 확인을 기다리고 있어요"}
-        </h2>
-        <p style="margin:0 0 16px; font-size:13.5px; color:#57534e; line-height:1.55;">
-          진행 중인 예약(<b>미확인·확인</b>)이 있을 때는 중복 예약을 막고 현재 예약 확인 상태만 보여드려요.
-        </p>
-        <div style="background:#fcfaf6; border:1px solid #e7e0ce; border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:7px; font-size:13.5px; margin-bottom:16px;">
-          <div><b>예약자:</b> ${String(activeDoc.nickname || activeDoc.customerName || "-")}</div>
-          <div><b>픽업시간:</b> ${String(activeDoc.pickupTime || "-")}</div>
-          <div><b>조리방식:</b> ${String(activeDoc.cookType || "-")}</div>
-          <div><b>메뉴/소스:</b> ${String(activeDoc.menu || "-")} / ${String(activeDoc.sauce || "없음")}</div>
-          <div><b>결제금액:</b> <b>${amtText}원</b></div>
-        </div>
-        <button
-          type="button"
-          id="refreshActiveReservationBtn"
-          style="width:100%; height:46px; border:none; border-radius:13px; background:#1f1b18; color:#ffffff; font-size:14.5px; font-weight:800; cursor:pointer;"
-        >
-          삼촌 확인 상태 새로고침
-        </button>
-      `;
-
-      const refreshBtn = document.getElementById("refreshActiveReservationBtn");
-      if (refreshBtn) {
-        refreshBtn.onclick = async () => {
-          refreshBtn.disabled = true;
-          refreshBtn.textContent = "확인 중...";
-          await checkAndRenderActiveReservationLock();
-        };
-      }
-    } catch (err) {
-      console.error("1기기 1예약 제한 체크 오류:", err);
+      showExistingCompleteView(activeDoc);
+    } catch (e) {
+      console.error("활성 예약 상태 확인 오류:", e);
     }
   }
 
