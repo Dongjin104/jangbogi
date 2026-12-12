@@ -172,7 +172,6 @@
     });
   }
 
-  // Firestore 전용 저장/삭제/조회 함수들
   async function deleteCampaignFromFirestore(campaignId) {
     if (!campaignId) return null;
     const cid = String(campaignId).trim();
@@ -466,29 +465,29 @@
   }
 
   function showView(viewKey) {
-  const views = [
-    ["list", "camp-list-view"],
-    ["reorder", "camp-reorder-view"],
-    ["form", "camp-form-view"],
-    ["stock", "camp-stock-view"],
-    ["prodRegister", "camp-prod-register-view"]
-  ];
+    const views = [
+      ["list", "camp-list-view"],
+      ["reorder", "camp-reorder-view"],
+      ["form", "camp-form-view"],
+      ["stock", "camp-stock-view"],
+      ["prodRegister", "camp-prod-register-view"]
+    ];
 
-  const host = document.getElementById("view-campaigns");
-  if (host) {
-    host.classList.remove("hidden");
-    host.style.setProperty("display", "block", "important");
-    host.style.setProperty("visibility", "visible", "important");
+    const host = document.getElementById("view-campaigns");
+    if (host) {
+      host.classList.remove("hidden");
+      host.style.setProperty("display", "block", "important");
+      host.style.setProperty("visibility", "visible", "important");
+    }
+
+    views.forEach(([key, id]) => {
+      const el = $(id) || document.getElementById(id);
+      if (!el) return;
+      const isMatch = viewKey === key;
+      el.classList.toggle("hidden", !isMatch);
+      el.style.setProperty("display", isMatch ? "block" : "none", "important");
+    });
   }
-
-  views.forEach(([key, id]) => {
-    const el = $(id) || document.getElementById(id);
-    if (!el) return;
-    const isMatch = viewKey === key;
-    el.classList.toggle("hidden", !isMatch);
-    el.style.setProperty("display", isMatch ? "block" : "none", "important");
-  });
-}
 
   let isHandlingPopState = false;
   let campViewHistoryDepth = 0;
@@ -876,6 +875,32 @@
     }
   }
 
+  function renderProductFeatureSummary(p) {
+    const chips = [];
+    if (Array.isArray(p.quantityDiscounts) && p.quantityDiscounts.length > 0) {
+      const d = p.quantityDiscounts[0];
+      chips.push(`수량할인 ${d.minQty}개↑ ${Number(d.unitPrice || 0).toLocaleString()}원`);
+    }
+    if (p.maxOrderQty !== null && p.maxOrderQty !== undefined && Number(p.maxOrderQty) > 0) {
+      chips.push(`최대 ${Number(p.maxOrderQty)}개`);
+    }
+    if (p.scheduleAt) {
+      chips.push(`오픈예약 ${String(p.scheduleAt).replace("T", " ")}`);
+    }
+    if (Array.isArray(p.promos) && p.promos.filter(Boolean).length > 0) {
+      chips.push(`홍보문구 ${p.promos.filter(Boolean).length}건`);
+    }
+    if (p.memo && String(p.memo).trim()) {
+      chips.push(`메모 있음`);
+    }
+    if (!chips.length) return "";
+    return `
+      <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">
+        ${chips.map((txt) => `<span style="display:inline-block;padding:2px 7px;border-radius:6px;background:#f4f1ea;color:#4b443b;font-size:11px;font-weight:600;">${txt}</span>`).join("")}
+      </div>
+    `;
+  }
+
   function renderCampaignProducts() {
     const c = getEditingCampaign();
     if (!c) return;
@@ -956,6 +981,7 @@
                 <span class="camp-meta-val">${(p.price || 0).toLocaleString()}원</span>
               </div>
               ${detailRows}
+              ${renderProductFeatureSummary(p)}
             </div>
           </div>
 
@@ -1289,6 +1315,11 @@
     if ($("cpr-memo-body")) $("cpr-memo-body").style.display = "none";
     if ($("cpr-memo")) $("cpr-memo").value = "";
 
+    if ($("cpr-schedule-enabled")) $("cpr-schedule-enabled").checked = false;
+    if ($("cpr-schedule-body")) $("cpr-schedule-body").style.display = "none";
+    if ($("cpr-schedule-at")) $("cpr-schedule-at").value = "";
+    if ($("cpr-schedule-action")) $("cpr-schedule-action").value = "SHOW";
+
     if ($("cpr-editor-body")) {
       $("cpr-editor-body").innerHTML = `<p><br /></p>`;
       $("cpr-editor-body").style.fontSize = "12px";
@@ -1355,6 +1386,11 @@
       ? ($("cpr-memo")?.value || "").trim()
       : "";
 
+    const scheduleAt = $("cpr-schedule-enabled")?.checked
+      ? ($("cpr-schedule-at")?.value || "").trim()
+      : "";
+    const scheduleAction = $("cpr-schedule-action")?.value || "SHOW";
+
     const detailHtml = $("cpr-editor-body")?.innerHTML || "";
 
     const newProduct = {
@@ -1378,6 +1414,8 @@
       taxType,
       pitch: cprDraft.pitch || promos[0] || "",
       memo,
+      scheduleAt,
+      scheduleAction,
       detailHtml
     };
 
@@ -2097,6 +2135,12 @@
       }
     });
 
+    on("cpr-schedule-enabled", "onchange", () => {
+      if ($("cpr-schedule-body")) {
+        $("cpr-schedule-body").style.display = $("cpr-schedule-enabled")?.checked ? "block" : "none";
+      }
+    });
+
     on("btn-cpr-submit", "onclick", submitNewProductRegister);
 
     on("btn-cpr-open-pitch-modal", "onclick", () => {
@@ -2447,66 +2491,66 @@
   }
 
   async function init() {
-  if (!$("campaigns-module")) return;
+    if (!$("campaigns-module")) return;
 
-  if (typeof openCreateForm === "function") {
-    window.openCreateForm = openCreateForm;
-  }
+    if (typeof openCreateForm === "function") {
+      window.openCreateForm = openCreateForm;
+    }
 
-  if (!window.__campDelegationBound) {
-    window.__campDelegationBound = true;
-    document.addEventListener("click", (e) => {
-      const target = e.target instanceof Element ? e.target : e.target?.parentElement;
-      if (!target) return;
+    if (!window.__campDelegationBound) {
+      window.__campDelegationBound = true;
+      document.addEventListener("click", (e) => {
+        const target = e.target instanceof Element ? e.target : e.target?.parentElement;
+        if (!target) return;
 
-      const createBtn = target.closest("#btn-open-create");
-      if (createBtn && createBtn.closest("#campaigns-module")) {
-        e.preventDefault();
-        e.stopPropagation();
+        const createBtn = target.closest("#btn-open-create");
+        if (createBtn && createBtn.closest("#campaigns-module")) {
+          e.preventDefault();
+          e.stopPropagation();
 
-        if (typeof openCreateForm === "function") {
-          openCreateForm();
-        } else if (window.CampaignsModule && typeof window.CampaignsModule.openCreateForm === "function") {
-          window.CampaignsModule.openCreateForm();
+          if (typeof openCreateForm === "function") {
+            openCreateForm();
+          } else if (window.CampaignsModule && typeof window.CampaignsModule.openCreateForm === "function") {
+            window.CampaignsModule.openCreateForm();
+          }
+
+          const host = document.getElementById("view-campaigns");
+          if (host) {
+            host.classList.remove("hidden");
+            host.style.setProperty("display", "block", "important");
+            host.style.setProperty("visibility", "visible", "important");
+            host.style.setProperty("opacity", "1", "important");
+          }
+
+          ["camp-list-view", "camp-reorder-view", "camp-stock-view", "camp-prod-register-view"].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) el.style.setProperty("display", "none", "important");
+          });
+
+          const formView = document.getElementById("camp-form-view");
+          if (formView) {
+            formView.classList.remove("hidden");
+            formView.style.setProperty("display", "block", "important");
+            formView.style.setProperty("visibility", "visible", "important");
+            formView.style.setProperty("opacity", "1", "important");
+          }
         }
+      }, true);
+    }
 
-        const host = document.getElementById("view-campaigns");
-        if (host) {
-          host.classList.remove("hidden");
-          host.style.setProperty("display", "block", "important");
-          host.style.setProperty("visibility", "visible", "important");
-          host.style.setProperty("opacity", "1", "important");
-        }
-
-        ["camp-list-view", "camp-reorder-view", "camp-stock-view", "camp-prod-register-view"].forEach((id) => {
-          const el = document.getElementById(id);
-          if (el) el.style.setProperty("display", "none", "important");
-        });
-
-        const formView = document.getElementById("camp-form-view");
-        if (formView) {
-          formView.classList.remove("hidden");
-          formView.style.setProperty("display", "block", "important");
-          formView.style.setProperty("visibility", "visible", "important");
-          formView.style.setProperty("opacity", "1", "important");
-        }
-      }
-    }, true);
+    if (!isInitialized) {
+      bindEvents();
+      isInitialized = true;
+    }
+    currentPage = 1;
+    showView("list");
+    isLoadingCampaigns = true;
+    renderCampaignList();
+    await fetchCampaignsFromFirestore();
+    window.campaigns = campaigns;
+    isLoadingCampaigns = false;
+    renderCampaignList();
   }
-
-  if (!isInitialized) {
-    bindEvents();
-    isInitialized = true;
-  }
-  currentPage = 1;
-  showView("list");
-  isLoadingCampaigns = true;
-  renderCampaignList();
-  await fetchCampaignsFromFirestore();
-  window.campaigns = campaigns;
-  isLoadingCampaigns = false;
-  renderCampaignList();
-}
 
   window.CampaignsModule = {
     init,
@@ -2876,7 +2920,6 @@
 
     const wrap = document.createElement("div");
     wrap.innerHTML = `
-      <!-- 확인 커스텀 모달 (품절 / 삭제 / 숨기기) -->
       <div id="pe-confirm-modal" class="pe-modal-backdrop" role="dialog" aria-modal="true">
         <div class="pe-modal-card">
           <div class="pe-modal-head">
@@ -2893,7 +2936,6 @@
         </div>
       </div>
 
-      <!-- 판매문구 커스텀 모달 -->
       <div id="pe-pitch-modal" class="pe-modal-backdrop" role="dialog" aria-modal="true">
         <div class="pe-modal-card">
           <div class="pe-modal-head">
@@ -2931,7 +2973,6 @@
         </div>
       </div>
 
-      <!-- 행사 변경 커스텀 모달 -->
       <div id="pe-camp-change-modal" class="pe-modal-backdrop" role="dialog" aria-modal="true">
         <div class="pe-modal-card">
           <div class="pe-modal-head">
@@ -3351,7 +3392,7 @@
 
     if (peEl("pe-tax-type")) peEl("pe-tax-type").value = prod.taxType || "TAXABLE";
 
-    const hasPromo = Array.isArray(prod.promos) && prod.promos.length > 0;
+    const hasPromo = Array.isArray(prod.promos) && prod.promos.filter(Boolean).length > 0;
     if (peEl("pe-promo-enabled")) peEl("pe-promo-enabled").checked = hasPromo;
     if (peEl("btn-pe-promo-add")) peEl("btn-pe-promo-add").style.display = hasPromo ? "inline-flex" : "none";
     if (peEl("pe-promo-body")) peEl("pe-promo-body").style.display = hasPromo ? "block" : "none";
