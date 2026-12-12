@@ -4456,13 +4456,7 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
 
     const badgeBox = document.getElementById("statusBadgeBox");
     if (badgeBox) {
-      const isConfirmed = activeDoc.status === "확인";
-      badgeBox.textContent = isConfirmed
-        ? "✅ 삼촌이 예약을 확인했어요! 픽업 시간에 맞춰 방문해 주세요."
-        : "⏳ 삼촌이 확인 전이에요. 지금은 예약 수정이 가능해요.";
-      badgeBox.style.background = isConfirmed ? "#ECFDF5" : "#FFFBEB";
-      badgeBox.style.color = isConfirmed ? "#065F46" : "#92400E";
-      badgeBox.style.border = isConfirmed ? "1px solid #A7F3D0" : "1px solid #FDE68A";
+      badgeBox.style.wordBreak = "keep-all";
     }
   }
 
