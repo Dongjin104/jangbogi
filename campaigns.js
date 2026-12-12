@@ -4857,6 +4857,44 @@
     modal.style.zIndex = "100000";
   }
 
+  function peGetRealCategories(prod) {
+    const names = [];
+    const pushName = (val) => {
+      const s = String(val || "").trim();
+      if (s && !names.includes(s)) names.push(s);
+    };
+
+    const catSources = [
+      window.categories,
+      window.state?.categories,
+      window.appState?.categories,
+      window.storeCategories
+    ];
+    catSources.forEach((src) => {
+      if (Array.isArray(src)) {
+        src.forEach((item) => {
+          if (typeof item === "string") pushName(item);
+          else if (item && typeof item === "object") {
+            pushName(item.name || item.title || item.label || item.category);
+          }
+        });
+      }
+    });
+
+    const editCatSelect = document.querySelector(
+      "#camp-prod-edit-view select[id*='cat'], #camp-prod-edit-view select[name*='cat'], #pe-category"
+    );
+    if (editCatSelect && editCatSelect.options) {
+      Array.from(editCatSelect.options).forEach((opt) => {
+        pushName(opt.value || opt.textContent);
+      });
+    }
+
+    pushName(prod?.category);
+    if (!names.length) pushName("오늘공구");
+    return names;
+  }
+
   function peOpenQuickEditSheet(camp, prod) {
     if (!camp || !prod) {
       peToast("상품 정보를 찾지 못했습니다.");
@@ -4925,13 +4963,7 @@
 
             <div>
               <label style="display:block; font-size:12px; font-weight:700; color:#334155; margin-bottom:4px;">카테고리</label>
-              <select id="pe-qe-category" style="width:100%; padding:10px 12px; border:1px solid #cbd5e1; border-radius:10px; background:#f8fafc; font-size:14px; font-weight:600;">
-                <option value="오늘공구">오늘공구</option>
-                <option value="신선식품">신선식품</option>
-                <option value="정육/반찬">정육/반찬</option>
-                <option value="베이커리/간식">베이커리/간식</option>
-                <option value="기타">기타</option>
-              </select>
+              <select id="pe-qe-category" style="width:100%; padding:10px 12px; border:1px solid #cbd5e1; border-radius:10px; background:#f8fafc; font-size:14px; font-weight:600;"></select>
             </div>
           </div>
 
@@ -4947,6 +4979,7 @@
       soldOut: !!prod.soldOut
     };
 
+    const categories = peGetRealCategories(prod);
     const thumbEl = peEl("pe-qe-thumb");
     const titleEl = peEl("pe-qe-title");
     const subEl = peEl("pe-qe-sub");
@@ -4965,19 +4998,16 @@
       thumbEl.style.display = thumbEl.src ? "block" : "none";
     }
     if (titleEl) titleEl.textContent = prod.name || "상품명 없음";
-    if (subEl) subEl.textContent = `${prod.category || "오늘공구"} · ${Number(prod.price || 0).toLocaleString()}원`;
+    if (subEl) subEl.textContent = `${prod.category || categories[0]} · ${Number(prod.price || 0).toLocaleString()}원`;
     if (priceEl) priceEl.value = prod.price ?? 0;
     if (stockEl) stockEl.value = prod.stock ?? 0;
     if (nameEl) nameEl.value = prod.name || "";
+
     if (catEl) {
-      const curCat = prod.category || "오늘공구";
-      if (!Array.from(catEl.options).some((o) => o.value === curCat)) {
-        const opt = document.createElement("option");
-        opt.value = curCat;
-        opt.textContent = curCat;
-        catEl.appendChild(opt);
-      }
-      catEl.value = curCat;
+      catEl.innerHTML = categories
+        .map((c) => `<option value="${String(c).replace(/"/g, "&quot;")}">${String(c)}</option>`)
+        .join("");
+      catEl.value = prod.category && categories.includes(prod.category) ? prod.category : categories[0];
     }
 
     const syncStatusButtonsAndStock = () => {
@@ -5075,6 +5105,9 @@
 
     if (peEl("pe-qe-full-edit")) {
       peEl("pe-qe-full-edit").onclick = () => {
+        if (catEl && catEl.value) {
+          prod.category = catEl.value;
+        }
         closeSheet();
         window.openCampaignProductEdit(camp.id, prod.id, { returnView: "form" });
       };
@@ -5085,7 +5118,7 @@
         prod.price = Number(priceEl?.value ?? prod.price ?? 0);
         prod.stock = Number(stockEl?.value ?? prod.stock ?? 0);
         prod.name = String(nameEl?.value ?? prod.name ?? "").trim() || prod.name;
-        prod.category = String(catEl?.value ?? prod.category ?? "오늘공구");
+        prod.category = String(catEl?.value ?? prod.category ?? categories[0]);
         prod.hidden = stateDraft.hidden;
         prod.soldOut = stateDraft.soldOut;
 
