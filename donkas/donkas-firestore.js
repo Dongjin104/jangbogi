@@ -3954,7 +3954,7 @@ function ensurePreOpenCountdownOverlay() {
     z-index: 99990;
     display: none;
     overflow-y: auto;
-    background: linear-gradient(180deg, #faf6f0 0%, #f3ede4 100%);
+    background: #f5f2ec;
     color: #1c1917;
     font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
     padding: 20px 16px;
@@ -3967,21 +3967,22 @@ function ensurePreOpenCountdownOverlay() {
       #donkasPreOpenCountdownOverlay .po-wrap { width: 100%; max-width: 440px; }
       #donkasPreOpenCountdownOverlay .po-panel {
         background: #ffffff;
-        border: 1.5px solid #e7dfd3;
+        border: 1px solid #e7e2d8;
         border-radius: 22px;
         padding: 28px 20px 24px;
-        box-shadow: 0 12px 32px rgba(28, 25, 23, 0.08);
+        box-shadow: 0 12px 32px rgba(28, 25, 23, 0.06);
         text-align: center;
       }
       #donkasPreOpenCountdownOverlay .po-eyebrow {
         display: inline-block;
         padding: 5px 12px;
         border-radius: 999px;
-        background: #fff7ed;
-        border: 1px solid #fed7aa;
-        color: #c2410c;
-        font-size: 12px;
+        background: #fcf8ef;
+        border: 1px solid #e6d5b2;
+        color: #b48a3c;
+        font-size: 11.5px;
         font-weight: 800;
+        letter-spacing: 0.04em;
         margin-bottom: 10px;
       }
       #donkasPreOpenCountdownOverlay .po-brand {
@@ -4006,14 +4007,15 @@ function ensurePreOpenCountdownOverlay() {
       }
       #donkasPreOpenCountdownOverlay .po-badge {
         display: inline-block;
-        font-size: 14px;
+        font-size: 13.5px;
         font-weight: 800;
-        color: #ffffff;
-        background: #ea580c;
+        color: #f9f6f0;
+        background: #231f1d;
+        border: 1px solid #d4b475;
         padding: 6px 16px;
         border-radius: 999px;
         margin-bottom: 12px;
-        box-shadow: 0 4px 12px rgba(234, 88, 12, 0.24);
+        box-shadow: 0 4px 12px rgba(28, 25, 23, 0.12);
       }
       #donkasPreOpenCountdownOverlay .po-grid {
         display: grid;
@@ -4022,8 +4024,8 @@ function ensurePreOpenCountdownOverlay() {
         margin-bottom: 16px;
       }
       #donkasPreOpenCountdownOverlay .po-box {
-        background: #fafaf9;
-        border: 1.5px solid #e7e5e4;
+        background: #fcfaf6;
+        border: 1px solid #e5dec9;
         border-radius: 14px;
         padding: 12px 4px;
       }
@@ -4037,21 +4039,21 @@ function ensurePreOpenCountdownOverlay() {
       #donkasPreOpenCountdownOverlay .po-unit {
         font-size: 12px;
         font-weight: 700;
-        color: #ea580c;
+        color: #9a742b;
         margin-top: 3px;
       }
       #donkasPreOpenCountdownOverlay .po-schedule {
         font-size: 13px;
         color: #44403c;
-        background: #fff7ed;
-        border: 1px solid #ffedd5;
+        background: #fcfaf6;
+        border: 1px solid #e7e0ce;
         border-radius: 12px;
         padding: 11px 12px;
         line-height: 1.5;
         margin-bottom: 18px;
       }
       #donkasPreOpenCountdownOverlay .po-schedule strong {
-        color: #c2410c;
+        color: #1c1917;
         font-weight: 800;
       }
       #donkasPreOpenCountdownOverlay .po-actions {
@@ -4062,8 +4064,8 @@ function ensurePreOpenCountdownOverlay() {
       }
       #donkasPreOpenCountdownOverlay .po-btn {
         appearance: none;
-        border: 1.5px solid #d6d3d1;
-        background: #ffffff;
+        border: 1px solid #ded7c8;
+        background: #faf8f4;
         color: #1c1917;
         border-radius: 14px;
         padding: 13px 10px;
@@ -4077,13 +4079,13 @@ function ensurePreOpenCountdownOverlay() {
         gap: 3px;
       }
       #donkasPreOpenCountdownOverlay .po-btn.primary {
-        background: #ea580c;
-        border-color: #ea580c;
+        background: #1f1b18;
+        border-color: #1f1b18;
         color: #ffffff;
-        box-shadow: 0 4px 12px rgba(234, 88, 12, 0.22);
+        box-shadow: 0 4px 12px rgba(28, 25, 23, 0.14);
       }
       #donkasPreOpenCountdownOverlay .po-btn.primary span.po-sub {
-        color: #ffedd5;
+        color: #e6d5b2;
       }
       #donkasPreOpenCountdownOverlay .po-btn:active {
         transform: scale(0.98);
@@ -4101,7 +4103,7 @@ function ensurePreOpenCountdownOverlay() {
       #donkasPreOpenCountdownOverlay .po-modal-bg {
         position: fixed;
         inset: 0;
-        background: rgba(28, 25, 23, 0.55);
+        background: rgba(28, 25, 23, 0.45);
         display: none;
         align-items: center;
         justify-content: center;
@@ -4113,16 +4115,16 @@ function ensurePreOpenCountdownOverlay() {
         width: 100%;
         max-width: 390px;
         background: #ffffff;
-        border: 1px solid #e7e5e4;
+        border: 1px solid #e5dec9;
         border-radius: 20px;
         padding: 22px 18px;
         text-align: left;
-        box-shadow: 0 18px 40px rgba(28, 25, 23, 0.2);
+        box-shadow: 0 18px 40px rgba(28, 25, 23, 0.16);
       }
       #donkasPreOpenCountdownOverlay .po-modal-title {
         font-size: 17px;
         font-weight: 800;
-        color: #c2410c;
+        color: #1c1917;
         margin-bottom: 12px;
       }
       #donkasPreOpenCountdownOverlay .po-modal-list {
@@ -4137,14 +4139,14 @@ function ensurePreOpenCountdownOverlay() {
       }
       #donkasPreOpenCountdownOverlay .po-modal-list li {
         padding-left: 10px;
-        border-left: 3px solid #ea580c;
+        border-left: 3px solid #c9a45c;
       }
       #donkasPreOpenCountdownOverlay .po-modal-close {
         width: 100%;
         height: 44px;
         border: none;
         border-radius: 12px;
-        background: #ea580c;
+        background: #1f1b18;
         color: #ffffff;
         font-size: 14px;
         font-weight: 800;
@@ -4154,7 +4156,7 @@ function ensurePreOpenCountdownOverlay() {
     <div class="po-center">
       <div class="po-wrap">
         <section class="po-panel">
-          <div class="po-eyebrow">오픈 예정 안내</div>
+          <div class="po-eyebrow">OPEN COUNTDOWN</div>
           <div class="po-brand">장날동천 · 장보기좋은날 동천점</div>
           <h1 class="po-title">잠시 정비 후<br>더 맛있게 찾아옵니다</h1>
           <p class="po-desc">
