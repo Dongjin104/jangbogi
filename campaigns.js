@@ -3105,37 +3105,64 @@
   }
 
   function peOpenCampChangeModal() {
-    peEnsureModals();
-    const { camp, prod } = peGetTarget();
+    if (typeof peEnsureModals === "function") {
+      try { peEnsureModals(); } catch (_) {}
+    }
+
+    const target = typeof peGetTarget === "function" ? peGetTarget() : {};
+    let camp = target.camp;
+    let prod = target.prod;
+    const list = Array.isArray(window.campaigns)
+      ? window.campaigns
+      : (Array.isArray(window.state?.campaigns) ? window.state.campaigns : []);
+
+    if (!camp && list.length && peCtx?.campId) {
+      camp = list.find((c) => String(c.id) === String(peCtx.campId)) || list[0];
+    }
+    if (!prod && camp && Array.isArray(camp.products) && peCtx?.prodId) {
+      prod = camp.products.find((p) => String(p.id) === String(peCtx.prodId)) || camp.products[0];
+    }
+
     if (!camp || !prod) {
-      peToast("상품 정보를 찾지 못했습니다. 다시 열어주세요.");
+      alert("상품 정보를 찾지 못했습니다. 상품을 다시 선택한 뒤 눌러주세요.");
       return;
     }
 
-    const list = Array.isArray(window.campaigns) ? window.campaigns : [];
     const others = list.filter((c) => String(c.id) !== String(camp.id));
     if (!others.length) {
-      peToast("이동할 수 있는 다른 행사가 없습니다.");
+      alert("이동할 수 있는 다른 행사가 없습니다.");
       return;
     }
 
-    const modal = peEl("pe-camp-change-modal");
+    let modal = peEl("pe-camp-change-modal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "pe-camp-change-modal";
+      modal.className = "pe-modal-backdrop";
+      modal.innerHTML = `
+        <div class="pe-modal-box" style="max-width:400px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+            <strong style="font-size:16px; color:#0f172a;">행사 변경</strong>
+            <button type="button" id="pe-camp-change-x" style="border:none; background:transparent; font-size:20px; cursor:pointer; color:#64748b;">✕</button>
+          </div>
+          <label style="display:block; font-size:12px; font-weight:600; color:#475569; margin-bottom:6px;">행사명</label>
+          <select id="pe-camp-change-select" style="width:100%; padding:10px 12px; margin-bottom:16px;"></select>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <button type="button" id="pe-camp-change-cancel" style="padding:10px; border:1px solid #cbd5e1; background:#f8fafc; color:#334155; cursor:pointer;">닫기</button>
+            <button type="button" id="pe-camp-change-ok" style="padding:10px; border:none; background:#2563eb; color:#ffffff; cursor:pointer;">변경하기</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+    }
+
     const sel = peEl("pe-camp-change-select");
-    if (!modal || !sel) {
-      peToast("행사 변경 창을 찾을 수 없습니다.");
-      return;
+    if (sel) {
+      sel.innerHTML = others.map((c) => {
+        const dateStr = c.pickupDate ? `(${String(c.pickupDate).slice(2)}) ` : "";
+        return `<option value="${c.id}">${dateStr}${c.name}</option>`;
+      }).join("");
     }
-
-    sel.innerHTML = others.map((c) => {
-      const dateStr = c.pickupDate ? `(${String(c.pickupDate).slice(2)}) ` : "";
-      return `<option value="${c.id}">${dateStr}${c.name}</option>`;
-    }).join("");
-
-    const openModal = () => {
-      modal.classList.add("open");
-      modal.style.display = "flex";
-      modal.style.zIndex = "9999";
-    };
 
     const close = () => {
       modal.classList.remove("open");
@@ -3150,7 +3177,7 @@
 
     if (peEl("pe-camp-change-ok")) {
       peEl("pe-camp-change-ok").onclick = async () => {
-        const targetCampId = sel.value;
+        const targetCampId = sel?.value;
         const nextCamp = list.find((c) => String(c.id) === String(targetCampId));
         if (!nextCamp) return;
 
@@ -3159,15 +3186,21 @@
         nextCamp.products = nextCamp.products || [];
         nextCamp.products.unshift(prod);
 
-        await peSaveProd(nextCamp.id, prod);
-        peCtx.campId = nextCamp.id;
+        if (typeof peSaveProd === "function") {
+          await peSaveProd(nextCamp.id, prod);
+        }
+        if (peCtx) peCtx.campId = nextCamp.id;
         if (typeof peFillForm === "function") peFillForm(nextCamp, prod);
         close();
-        peToast(`'${nextCamp.name}' 행사로 이동되었습니다.`);
+        if (typeof peToast === "function") {
+          peToast(`'${nextCamp.name}' 행사로 이동되었습니다.`);
+        }
       };
     }
 
-    openModal();
+    modal.classList.add("open");
+    modal.style.display = "flex";
+    modal.style.zIndex = "99999";
   }
 
   function peGetTarget() {
@@ -4020,11 +4053,73 @@
       peCtx.draft.options = [{ label: "", priceAdj: "-", stock: "" }];
     }
 
+    const openOptionDeleteConfirm = (idx, onConfirmed) => {
+      const optItem = peCtx.draft.options[idx] || {};
+      const optName = String(optItem.label || "").trim() || `옵션값${idx + 1}`;
+
+      let confirmModal = peEl("pe-opt-delete-modal");
+      if (!confirmModal) {
+        confirmModal = document.createElement("div");
+        confirmModal.id = "pe-opt-delete-modal";
+        confirmModal.className = "pe-modal-backdrop";
+        confirmModal.innerHTML = `
+          <div class="pe-modal-box" style="max-width:360px; text-align:center;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+              <strong style="font-size:16px; color:#0f172a;">옵션을 삭제할까요?</strong>
+              <button type="button" id="pe-opt-del-x" style="border:none; background:transparent; font-size:18px; color:#2563eb; cursor:pointer;">✕</button>
+            </div>
+            <div id="pe-opt-del-desc" style="font-size:14px; color:#334155; margin-bottom:6px;"></div>
+            <div style="font-size:12px; color:#e11d48; margin-bottom:18px;">저장하면 삭제가 반영되고 되돌릴 수 없어요.</div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <button type="button" id="pe-opt-del-cancel" style="padding:10px; border:none; border-radius:10px; background:#f1f5f9; color:#334155; font-size:14px; font-weight:600; cursor:pointer;">취소</button>
+              <button type="button" id="pe-opt-del-ok" style="padding:10px; border:none; border-radius:10px; background:#f43f5e; color:#ffffff; font-size:14px; font-weight:600; cursor:pointer;">삭제</button>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(confirmModal);
+      }
+
+      const descEl = peEl("pe-opt-del-desc");
+      if (descEl) descEl.textContent = `'${optName}' 옵션을 삭제합니다.`;
+
+      const closeModal = () => {
+        confirmModal.classList.remove("open");
+        confirmModal.style.display = "none";
+      };
+
+      const xBtn = peEl("pe-opt-del-x");
+      const cancelBtn = peEl("pe-opt-del-cancel");
+      const okBtn = peEl("pe-opt-del-ok");
+
+      if (xBtn) xBtn.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); closeModal(); };
+      if (cancelBtn) cancelBtn.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); closeModal(); };
+      confirmModal.onclick = (ev) => {
+        if (ev.target === confirmModal) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          closeModal();
+        }
+      };
+
+      if (okBtn) {
+        okBtn.onclick = (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          closeModal();
+          onConfirmed();
+        };
+      }
+
+      confirmModal.classList.add("open");
+      confirmModal.style.display = "flex";
+      confirmModal.style.zIndex = "100000";
+    };
+
     body.innerHTML = peCtx.draft.options.map((opt, idx) => `
       <div style="display:flex; flex-direction:column; gap:8px; padding:10px; border:1px solid #e2e8f0; border-radius:10px; background:#f8fafc;">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
           <label style="font-size:11px; color:#64748b;">옵션값${idx + 1} <span style="color:#ef4444;">*</span></label>
-          ${peCtx.draft.options.length > 1 ? `<button type="button" data-opt-del="${idx}" style="padding:2px 6px; border:none; background:transparent; color:#ef4444; font-size:12px; cursor:pointer;">삭제</button>` : ""}
+          ${peCtx.draft.options.length > 1 ? `<button type="button" data-opt-del="${idx}" style="padding:2px 6px; border:none; background:transparent; color:#f43f5e; font-size:12px; font-weight:600; cursor:pointer;">삭제</button>` : ""}
         </div>
         <input type="text" maxlength="15" data-opt-label="${idx}" value="${String(opt.label || "").replace(/"/g, "&quot;")}" placeholder="15자 이내" style="width:100%; padding:9px 12px;" />
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
@@ -4062,11 +4157,15 @@
     });
 
     body.querySelectorAll("button[data-opt-del]").forEach((btn) => {
-      btn.onclick = () => {
+      btn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
         const i = Number(btn.dataset.optDel);
-        peCtx.draft.options.splice(i, 1);
-        if (!peCtx.draft.options.length) peCtx.draft.options = [{ label: "", priceAdj: "-", stock: "" }];
-        peRenderMultiOptions();
+        openOptionDeleteConfirm(i, () => {
+          peCtx.draft.options.splice(i, 1);
+          if (!peCtx.draft.options.length) peCtx.draft.options = [{ label: "", priceAdj: "-", stock: "" }];
+          peRenderMultiOptions();
+        });
       };
     });
   }
@@ -4393,6 +4492,23 @@
     peCtx.prodId = prod.id;
     peCtx.returnView = options.returnView || "form";
     peFillForm(camp, prod);
+    if (typeof peSyncFeaturePanels === "function") peSyncFeaturePanels();
     peShowView();
   };
+
+  if (!document.body.dataset.peSafetyDelegationBound) {
+    document.body.dataset.peSafetyDelegationBound = "1";
+    document.addEventListener("click", (e) => {
+      const campBtn = e.target.closest("#btn-prod-change-camp");
+      if (campBtn) {
+        e.preventDefault();
+        peOpenCampChangeModal();
+      }
+    });
+    document.addEventListener("change", (e) => {
+      if (e.target && e.target.id === "pe-unlimited-stock") {
+        peSyncUnlimitedStockUI();
+      }
+    });
+  }
 })();
