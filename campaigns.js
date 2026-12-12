@@ -5718,6 +5718,10 @@
       }
     });
 
+    window.addEventListener("popstate", hideProdEditView);
+    window.addEventListener("hashchange", hideProdEditView);
+    window.addEventListener("pageshow", hideProdEditView);
+
     setTimeout(refreshCampaignListIfVisible, 250);
   }
 })();
