@@ -2960,32 +2960,41 @@ function renderMenuAndSauceCards() {
   const sauceContainer = document.getElementById("sauceCardContainer");
   if (!menuContainer || !sauceContainer) return;
 
-  const currentMenus = Array.isArray(window.menuList) && window.menuList.length > 0
-  ? window.menuList
-  : (typeof menuList !== "undefined" && Array.isArray(menuList) ? menuList : []);
-const currentSauces = Array.isArray(window.sauceList) && window.sauceList.length > 0
-  ? window.sauceList
-  : (typeof sauceList !== "undefined" && Array.isArray(sauceList) ? sauceList : []);
+  const rawMenus = Array.isArray(window.menuList) && window.menuList.length > 0
+    ? window.menuList
+    : (typeof menuList !== "undefined" && Array.isArray(menuList) ? menuList : []);
+  const rawSauces = Array.isArray(window.sauceList) && window.sauceList.length > 0
+    ? window.sauceList
+    : (typeof sauceList !== "undefined" && Array.isArray(sauceList) ? sauceList : []);
+
+  const currentMenus = Array.isArray(rawMenus) ? rawMenus : Object.values(rawMenus || {});
+  const currentSauces = Array.isArray(rawSauces) ? rawSauces : Object.values(rawSauces || {});
 
   let mHtml = "";
   currentMenus.forEach((item) => {
     if (!item) return;
-    const name = item.shortName || item.name || "";
-    const displayTitle = item.name || name;
-    const priceNum = typeof formatPriceNumber === "function" ? formatPriceNumber(item.price) : Number(item.price || 0);
-    const qty = (orderItems && orderItems[name]) || 0;
+    const name = item.shortName || item.name || item.title || "";
+    const displayTitle = item.name || item.title || name;
+    if (!displayTitle) return;
+
+    const priceNum = typeof formatPriceNumber === "function"
+      ? formatPriceNumber(item.price)
+      : Number(String(item.price || 0).replace(/[^0-9]/g, "") || 0);
+    const qty = (typeof orderItems !== "undefined" && orderItems && orderItems[name]) || 0;
+
     const baseImages = typeof extractMenuImageList === "function"
       ? extractMenuImageList(item.image || "")
       : (item.image ? [item.image] : []);
-
     const mapImages = (window.donkasMenuImages && typeof window.donkasMenuImages === "object")
       ? (window.donkasMenuImages[displayTitle] || window.donkasMenuImages[item.name] || [])
       : [];
-
     const imgList = [...baseImages, ...(Array.isArray(mapImages) ? mapImages : [])].filter(Boolean);
+
     const safeName = typeof escapeHtml === "function" ? escapeHtml(name) : String(name);
     const safeTitle = typeof escapeHtml === "function" ? escapeHtml(displayTitle) : String(displayTitle);
-    const safeImg = imgList[0] || "";
+    const safeImg = imgList[0] ? (typeof escapeHtml === "function" ? escapeHtml(imgList[0]) : String(imgList[0])) : "";
+    const safeModalTitle = safeTitle.replace(/'/g, "\\'");
+
     const isSoldOut = Boolean(item.isSoldOut || item.soldOut);
     const isHot = Boolean(item.isHot || item.hot);
     const isSelected = qty > 0;
@@ -2995,7 +3004,7 @@ const currentSauces = Array.isArray(window.sauceList) && window.sauceList.length
         <div class="menu-item-card sold-out${isHot ? " hot-menu" : ""}">
           <div class="sold-out-badge-overlay"><div class="sold-out-badge-text">SOLD OUT</div></div>
           <div class="menu-card-top">
-            ${safeImg ? `<img src="${escapeHtml(safeImg)}" class="menu-thumb" alt="${safeTitle}" onclick="event.stopPropagation(); window.openMenuImageModal('${safeTitle.replace(/'/g, "\\'")}')">` : ""}
+            ${safeImg ? `<img src="${safeImg}" class="menu-thumb" alt="${safeTitle}" onclick="event.stopPropagation(); window.openMenuImageModal('${safeModalTitle}')">` : ""}
             <div class="menu-details">
               ${isHot ? `<div class="hot-badge-pill"><span class="hot-badge-fire">🔥</span><span>인기메뉴</span></div>` : ""}
               <div class="menu-title">${safeTitle}</div>
@@ -3015,7 +3024,7 @@ const currentSauces = Array.isArray(window.sauceList) && window.sauceList.length
       mHtml += `
         <div class="menu-item-card${isHot ? " hot-menu" : ""}${isSelected ? " selected-item" : ""}">
           <div class="menu-card-top">
-            ${safeImg ? `<img src="${escapeHtml(safeImg)}" class="menu-thumb" alt="${safeTitle}" onclick="event.stopPropagation(); window.openMenuImageModal('${safeTitle.replace(/'/g, "\\'")}')">` : ""}
+            ${safeImg ? `<img src="${safeImg}" class="menu-thumb" alt="${safeTitle}" onclick="event.stopPropagation(); window.openMenuImageModal('${safeModalTitle}')">` : ""}
             <div class="menu-details">
               ${isHot ? `<div class="hot-badge-pill"><span class="hot-badge-fire">🔥</span><span>인기메뉴</span></div>` : ""}
               <div class="menu-title">${safeTitle}${qty > 0 ? `<span class="selected-qty-badge">${qty}개</span>` : ""}</div>
@@ -3038,9 +3047,13 @@ const currentSauces = Array.isArray(window.sauceList) && window.sauceList.length
   let sHtml = "";
   currentSauces.forEach((s) => {
     if (!s) return;
-    const name = s.shortName || s.name || "";
-    const priceNum = typeof formatPriceNumber === "function" ? formatPriceNumber(s.price) : Number(s.price || 0);
-    const qty = (sauceItems && sauceItems[name]) || 0;
+    const name = s.shortName || s.name || s.title || "";
+    if (!name) return;
+
+    const priceNum = typeof formatPriceNumber === "function"
+      ? formatPriceNumber(s.price)
+      : Number(String(s.price || 0).replace(/[^0-9]/g, "") || 0);
+    const qty = (typeof sauceItems !== "undefined" && sauceItems && sauceItems[name]) || 0;
     const safeName = typeof escapeHtml === "function" ? escapeHtml(name) : String(name);
     const isSoldOut = Boolean(s.isSoldOut || s.soldOut);
     const isSelected = qty > 0;
@@ -3079,7 +3092,12 @@ const currentSauces = Array.isArray(window.sauceList) && window.sauceList.length
   sauceContainer.innerHTML = sHtml;
 
   if (typeof updateLiveSummary === "function") {
-    updateLiveSummary(orderItems, sauceItems, "mainSelectedSummaryList", "mainTotalPrice");
+    updateLiveSummary(
+      typeof orderItems !== "undefined" ? orderItems : {},
+      typeof sauceItems !== "undefined" ? sauceItems : {},
+      "mainSelectedSummaryList",
+      "mainTotalPrice"
+    );
   }
 }
 
