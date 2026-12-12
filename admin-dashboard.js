@@ -3424,8 +3424,19 @@ window.AdminDashboard = (() => {
     return sec;
   }
 
+  function syncSettingsIfVisible() {
+    const sec = document.getElementById('view-settings');
+    if (!sec) return;
+    const isHidden =
+      sec.classList.contains('hidden') ||
+      window.getComputedStyle(sec).display === 'none';
+    if (!isHidden) {
+      renderSettingsView();
+    }
+  }
+
   function renderSettingsView() {
-    const sec = ensureSettingsViewContainer();
+    const sec = document.getElementById('view-settings') || ensureSettingsViewContainer();
     if (!sec) return;
 
     if (!SETTINGS_TABS.some((t) => t.id === activeSettingsTab)) {
@@ -3477,8 +3488,24 @@ window.AdminDashboard = (() => {
       </div>
     `;
 
-    sec.innerHTML = `
-      <div class="d2-shell">
+    let mountHost = sec.querySelector('#settingsTabMountHost');
+    if (!mountHost) {
+      const existingCard = sec.querySelector('.box-card');
+      if (existingCard) {
+        existingCard.id = 'settingsTabMountHost';
+        existingCard.style.background = 'transparent';
+        existingCard.style.border = 'none';
+        existingCard.style.boxShadow = 'none';
+        existingCard.style.padding = '0';
+        mountHost = existingCard;
+      } else {
+        sec.innerHTML = `<div id="settingsTabMountHost"></div>`;
+        mountHost = sec.querySelector('#settingsTabMountHost');
+      }
+    }
+
+    mountHost.innerHTML = `
+      <div class="d2-shell" style="padding:0;max-width:100%;">
         <div class="d2-panel" style="padding:12px 14px;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
             <h2 class="d2-panel-title" style="font-size:15px;">설정</h2>
@@ -3495,26 +3522,26 @@ window.AdminDashboard = (() => {
       </div>
     `;
 
-    sec.querySelector('[data-dash-nav="dashboard"]')?.addEventListener('click', () => {
+    mountHost.querySelector('[data-dash-nav="dashboard"]')?.addEventListener('click', () => {
       const navFn = typeof window.switchMenu === 'function' ? window.switchMenu : null;
       if (navFn) navFn('dashboard');
     });
 
-    sec.querySelectorAll('[data-settings-tab]').forEach((btn) => {
+    mountHost.querySelectorAll('[data-settings-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         activeSettingsTab = btn.dataset.settingsTab || 'accounts';
         renderSettingsView();
       });
     });
 
-    sec.querySelector('#btnRefreshAdminAccounts')?.addEventListener('click', () => {
+    mountHost.querySelector('#btnRefreshAdminAccounts')?.addEventListener('click', () => {
       loadAdminAccountsList();
     });
 
-    sec.querySelector('#settingsAddAdminForm')?.addEventListener('submit', async (e) => {
+    mountHost.querySelector('#settingsAddAdminForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const idEl = sec.querySelector('#newAdminIdInput');
-      const pwEl = sec.querySelector('#newAdminPwInput');
+      const idEl = mountHost.querySelector('#newAdminIdInput');
+      const pwEl = mountHost.querySelector('#newAdminPwInput');
       const cleanId = String(idEl ? idEl.value : '').trim();
       const rawPw = String(pwEl ? pwEl.value : '');
 
@@ -3544,7 +3571,7 @@ window.AdminDashboard = (() => {
       }
     });
 
-    sec.querySelector('#settingsAccountListBox')?.addEventListener('click', async (e) => {
+    mountHost.querySelector('#settingsAccountListBox')?.addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-acc-act]');
       if (!btn) return;
       const act = btn.dataset.accAct;
@@ -3597,41 +3624,22 @@ window.AdminDashboard = (() => {
     if (window.__dkSettingsMenuHooked) return;
     window.__dkSettingsMenuHooked = true;
 
-    const origSwitch = typeof window.switchMenu === 'function' ? window.switchMenu : null;
-    window.switchMenu = function (menuKey, ...rest) {
-      const key = String(menuKey || '').trim();
-      const dashEl = document.getElementById('view-dashboard');
-      const settingsEl = ensureSettingsViewContainer();
+    const observeSettings = () => {
+      const sec = document.getElementById('view-settings');
+      if (!sec || sec.dataset.dkSettingsObserved) return;
+      sec.dataset.dkSettingsObserved = '1';
 
-      if (key === 'settings') {
-        document.querySelectorAll('.admin-view-section').forEach((s) => {
-          s.style.display = 'none';
-          s.classList.remove('dash-active');
-        });
-        if (settingsEl) {
-          settingsEl.style.setProperty('display', 'block', 'important');
-          settingsEl.classList.remove('hidden');
-          renderSettingsView();
-        }
-        return;
-      }
-
-      if (settingsEl) {
-        settingsEl.style.display = 'none';
-      }
-      if (typeof origSwitch === 'function') {
-        return origSwitch.call(this, menuKey, ...rest);
-      }
-      if (key === 'dashboard' && dashEl) {
-        dashEl.style.setProperty('display', 'block', 'important');
-        render();
-      }
+      const obs = new MutationObserver(() => {
+        syncSettingsIfVisible();
+      });
+      obs.observe(sec, { attributes: true, attributeFilter: ['class', 'style'] });
     };
+
+    observeSettings();
+    syncSettingsIfVisible();
   }
 
-  setTimeout(() => {
-    hookSettingsMenuNavigation();
-  }, 0);
+  hookSettingsMenuNavigation();
 
   return { init, setOrders, render, openLookupModal };
 })();
