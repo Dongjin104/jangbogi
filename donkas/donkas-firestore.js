@@ -4320,10 +4320,8 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
 
   function forceShowCompleteNotice(notice) {
     if (!notice) return;
-
     const hiddenClasses = ["hidden", "hide", "d-none", "is-hidden", "closed", "off"];
     hiddenClasses.forEach((cls) => notice.classList.remove(cls));
-
     notice.hidden = false;
     notice.removeAttribute("hidden");
     notice.style.setProperty("display", "block", "important");
@@ -4339,9 +4337,6 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
       }
       if (getComputedStyle(parent).display === "none") {
         parent.style.setProperty("display", "block", "important");
-      }
-      if (getComputedStyle(parent).visibility === "hidden") {
-        parent.style.setProperty("visibility", "visible", "important");
       }
       parent = parent.parentElement;
     }
@@ -4501,13 +4496,12 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     }
   }
 
-  function fillCompleteNoticeFields(activeDoc) {
-    const notice = document.getElementById("pickupCompleteNotice");
+  function renderCompleteNoticeContent(notice, activeDoc) {
     if (!notice || !activeDoc) return;
 
     const amtNum = Number(activeDoc.totalPrice ?? activeDoc.price ?? activeDoc.amount ?? 0);
     const amtStr = `${Number.isFinite(amtNum) ? amtNum.toLocaleString("ko-KR") : "0"}원`;
-    const nickStr = String(activeDoc.nickname || activeDoc.customerName || "").trim();
+    const nickStr = String(activeDoc.nickname || activeDoc.customerName || "-").trim();
     const p4Str = String(activeDoc.phone4 || activeDoc.phoneSuffix || getUrlIdentityParams().ggP4 || "").trim();
     const nickAndPhone = nickStr && p4Str && !nickStr.endsWith(p4Str)
       ? `${nickStr} (${p4Str})`
@@ -4525,10 +4519,34 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
       completeStatus: activeDoc.status || "미확인"
     };
 
+    let matchedAnyField = false;
     Object.entries(mapById).forEach(([id, val]) => {
       const el = document.getElementById(id);
-      if (el) el.textContent = String(val);
+      if (el) {
+        el.textContent = String(val);
+        matchedAnyField = true;
+      }
     });
+
+    if (!matchedAnyField || notice.children.length === 0) {
+      const isConfirmed = activeDoc.status === "확인";
+      notice.innerHTML = `
+        <div style="margin:14px 0; padding:18px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:16px; color:#1e3a8a;">
+          <div style="font-size:18px; font-weight:800; text-align:center; margin-bottom:12px;">예약이 완료되었습니다</div>
+          <div style="background:#ffffff; border-radius:12px; padding:12px; font-size:13.5px; display:flex; flex-direction:column; gap:6px; color:#1e293b;">
+            <div><b>닉네임/전화번호:</b> ${nickAndPhone}</div>
+            <div><b>조리방식:</b> ${String(activeDoc.cookType || "-")}</div>
+            <div><b>예약메뉴:</b> ${String(activeDoc.menu || "-")}</div>
+            <div><b>추가소스:</b> ${String(activeDoc.sauce || "없음")}</div>
+            <div><b>픽업시간:</b> ${String(activeDoc.pickupTime || "-")}</div>
+            <div><b>총 결제 금액:</b> <b>${amtStr}</b></div>
+          </div>
+          <div style="margin-top:12px; text-align:center; font-size:13px; font-weight:800; color:${isConfirmed ? "#15803d" : "#1d4ed8"};">
+            ${isConfirmed ? "삼촌이 예약을 확인했어요." : "삼촌이 확인 전이에요."}
+          </div>
+        </div>
+      `;
+    }
   }
 
   function activateCompleteView(activeDoc) {
@@ -4543,16 +4561,10 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     const notice = document.getElementById("pickupCompleteNotice");
     if (notice) {
       notice.dataset.shownByActiveGuard = "1";
-      fillCompleteNoticeFields(activeDoc);
+      renderCompleteNoticeContent(notice, activeDoc);
     }
 
     enforceDomLockState();
-
-    if (activeDoc && typeof window.renderCompleteReservation === "function") {
-      try { window.renderCompleteReservation(activeDoc); } catch (e) {}
-    } else if (activeDoc && typeof window.showCompletePage === "function") {
-      try { window.showCompletePage(activeDoc); } catch (e) {}
-    }
   }
 
   function deactivateCompleteView() {
