@@ -4315,6 +4315,20 @@ function applyPreOpenCountdownFromSettings(settingsObj) {
 window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
 
 (function initSingleActiveReservationLock() {
+  function getUrlIdentityParams() {
+    try {
+      const sp = new URLSearchParams(window.location.search || "");
+      return {
+        ggId: String(sp.get("gg_id") || "").trim(),
+        ggNick: String(sp.get("gg_nick") || "").trim(),
+        ggIdent: String(sp.get("gg_ident") || "").trim(),
+        ggP4: String(sp.get("gg_p4") || "").trim()
+      };
+    } catch (e) {
+      return { ggId: "", ggNick: "", ggIdent: "", ggP4: "" };
+    }
+  }
+
   async function checkAndRenderActiveReservationLock() {
     try {
       const isAdminTest = (() => {
@@ -4327,18 +4341,26 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
       if (!dbInstance || !fs.collection || !fs.getDocs) return;
 
       const snap = await fs.getDocs(fs.collection(dbInstance, "donkas_reservations"));
+      const urlIds = getUrlIdentityParams();
+
       const myNick = String(
+        urlIds.ggNick ||
+        urlIds.ggIdent ||
         sessionStorage.getItem("donkas_nickname") ||
         sessionStorage.getItem("kakaoNickname") ||
         localStorage.getItem("donkas_nickname") ||
         ""
       ).trim();
+
       const myKakaoId = String(
+        urlIds.ggId ||
         sessionStorage.getItem("kakaoId") ||
         localStorage.getItem("kakaoId") ||
         ""
       ).trim();
+
       const myClientKey = String(
+        urlIds.ggIdent ||
         localStorage.getItem("donkas_device_id") ||
         localStorage.getItem("clientId") ||
         ""
@@ -4357,8 +4379,8 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
           const rowClient = String(d.clientId || d.deviceId || d.customerKey || "").trim();
 
           const matched =
-            (myKakaoId && rowKakao === myKakaoId) ||
-            (myNick && rowNick === myNick) ||
+            (myKakaoId && (rowKakao === myKakaoId || rowNick === myKakaoId)) ||
+            (myNick && (rowNick === myNick || rowClient === myNick)) ||
             (myClientKey && (rowClient === myClientKey || rowNick === myClientKey));
 
           if (matched) {
