@@ -1579,7 +1579,9 @@
         btn.addEventListener("click", () => {
           collectMenuAndSauceFromInputs();
           const idx = Number(btn.getAttribute("data-del-menu"));
-          menuEditorList.splice(idx, 1);
+          if (idx >= 0 && idx < menuEditorList.length) {
+            menuEditorList.splice(idx, 1);
+          }
           $("dynamicTabView").innerHTML = renderMenuTabHtml();
           bindMenuTabEvents();
         });
@@ -1589,7 +1591,9 @@
         btn.addEventListener("click", () => {
           collectMenuAndSauceFromInputs();
           const idx = Number(btn.getAttribute("data-del-sauce"));
-          sauceEditorList.splice(idx, 1);
+          if (idx >= 0 && idx < sauceEditorList.length) {
+            sauceEditorList.splice(idx, 1);
+          }
           $("dynamicTabView").innerHTML = renderMenuTabHtml();
           bindMenuTabEvents();
         });
@@ -1602,18 +1606,22 @@
           btn.textContent = "저장 중...";
         }
         collectMenuAndSauceFromInputs();
+        const cleanMenus = menuEditorList.map((m) => ({ ...m }));
+        const cleanSauces = sauceEditorList.map((s) => ({ ...s }));
         try {
           await setDoc(
             doc(db, SETTINGS_COL, SETTINGS_DOC_ID),
             {
-              menuList: menuEditorList,
-              sauceList: sauceEditorList,
+              menuList: cleanMenus,
+              sauceList: cleanSauces,
               updatedAt: new Date().toISOString()
             },
             { merge: true }
           );
-          settingsDocCache.menuList = menuEditorList;
-          settingsDocCache.sauceList = sauceEditorList;
+          menuEditorList = cleanMenus;
+          sauceEditorList = cleanSauces;
+          settingsDocCache.menuList = cleanMenus;
+          settingsDocCache.sauceList = cleanSauces;
           $("lastUpdatedMeta").textContent = `마지막 저장: ${new Date().toLocaleString("ko-KR")}`;
           showToast("메뉴판과 추가소스가 Firestore에 저장되었습니다!");
         } catch (err) {
