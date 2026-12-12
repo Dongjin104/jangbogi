@@ -4373,13 +4373,23 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     return Array.from(ids);
   }
 
+  async function resolveFirestoreDb() {
+    if (window.db) return window.db;
+    if (typeof db !== "undefined" && db) return db;
+    try {
+      const storeMod = await import("../firestore-store.js");
+      if (storeMod && storeMod.db) return storeMod.db;
+    } catch (e) {}
+    return null;
+  }
+
   async function findActiveReservationInFirestore(idList) {
     try {
-      const dbInstance = window.db;
+      const dbInstance = await resolveFirestoreDb();
       if (!dbInstance || !idList || idList.length === 0) return null;
 
-      const mod = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
-      const snap = await mod.getDocs(mod.collection(dbInstance, "donkas_reservations"));
+      const fsMod = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+      const snap = await fsMod.getDocs(fsMod.collection(dbInstance, "donkas_reservations"));
       if (!snap || snap.empty) return null;
 
       const idSet = new Set(idList.map((x) => String(x || "").trim()).filter(Boolean));
