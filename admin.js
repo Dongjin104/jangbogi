@@ -405,11 +405,23 @@ async function switchMenu(menuKey) {
     closeDrawer();
 
     if (targetKey === 'dashboard') {
-      if (typeof AdminDashboard !== 'undefined') {
-        if (typeof AdminDashboard.setOrders === 'function') {
-          AdminDashboard.setOrders(cachedOrders || []);
-        } else if (typeof AdminDashboard.render === 'function') {
-          AdminDashboard.render();
+      const dashEl = document.getElementById('view-dashboard');
+      if (dashEl) {
+        dashEl.classList.remove('hidden');
+        dashEl.style.setProperty('display', 'block', 'important');
+        dashEl.style.setProperty('visibility', 'visible', 'important');
+        dashEl.style.setProperty('opacity', '1', 'important');
+      }
+
+      if (typeof window.AdminDashboard !== 'undefined' && window.AdminDashboard) {
+        if (typeof window.AdminDashboard.showDashboard === 'function') {
+          window.AdminDashboard.showDashboard();
+        } else {
+          if (typeof window.AdminDashboard.setOrders === 'function') {
+            window.AdminDashboard.setOrders(cachedOrders || []);
+          } else if (typeof window.AdminDashboard.render === 'function') {
+            window.AdminDashboard.render();
+          }
         }
       }
     } else if (targetKey === 'campaigns') {

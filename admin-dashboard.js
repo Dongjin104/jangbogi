@@ -4167,5 +4167,11 @@ window.AdminDashboard = (() => {
 
   hookSettingsMenuNavigation();
 
-  return { init, setOrders, render, openLookupModal };
+  function showDashboard() {
+    activeTab = 'ops';
+    ensureDashboardContainer();
+    render();
+  }
+
+  return { init, setOrders, render, showDashboard, openLookupModal };
 })();
