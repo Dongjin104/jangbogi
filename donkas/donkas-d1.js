@@ -473,6 +473,18 @@ let KakaoAuthManager = window.KakaoAuthManager || {
   },
   readGongguUser: function () {
     try {
+      if (window.__GONGGU_USER__ && typeof window.__GONGGU_USER__ === "object") {
+        return window.__GONGGU_USER__;
+      }
+    } catch (_) {}
+    try {
+      const ssRaw = sessionStorage.getItem("jangbogi_shared_user_v1");
+      if (ssRaw) {
+        const parsedSs = JSON.parse(ssRaw);
+        if (parsedSs && typeof parsedSs === "object") return parsedSs;
+      }
+    } catch (_) {}
+    try {
       const raw = localStorage.getItem("gonggu_user");
       return raw ? JSON.parse(raw) : null;
     } catch (_) {
@@ -1544,9 +1556,27 @@ async function runFullAppInitialization() {
 
     if (!sess || !sess.kakaoId) {
       if (typeof setLoadingSkeletonVisible === "function") setLoadingSkeletonVisible(false);
-      if (typeof hideAllMainContentSections === "function") hideAllMainContentSections();
       if (typeof showKakaoGateOverlay === "function") {
         showKakaoGateOverlay("login", "예약을 진행하려면 카카오톡 로그인이 필요합니다.");
+      }
+      const gateEl = document.getElementById("kakaoGateOverlay");
+      const gateVisible = gateEl && window.getComputedStyle(gateEl).display !== "none";
+      if (!gateVisible) {
+        const closedEl = document.getElementById("closedNotice");
+        const alreadyEl = document.getElementById("alreadyOrderedNotice");
+        const pickupEl = document.getElementById("pickupCompletedNotice");
+        const topEl = document.getElementById("topNoticeBox");
+        const formEl = document.getElementById("orderForm");
+        if (closedEl) closedEl.style.display = "none";
+        if (alreadyEl) alreadyEl.style.display = "none";
+        if (pickupEl) pickupEl.style.display = "none";
+        if (topEl) topEl.style.display = "block";
+        if (formEl) {
+          formEl.style.display = "block";
+          if (typeof renderMenuAndSauceCards === "function") renderMenuAndSauceCards();
+          if (typeof populateTimeSelect === "function") populateTimeSelect("pickupTime", "", false);
+          if (typeof handleMainCookTypeChange === "function") handleMainCookTypeChange();
+        }
       }
       startLiveCustomerSync();
       restoreScrollIfSafe();
@@ -1651,8 +1681,15 @@ async function runFullAppInitialization() {
 
     startLiveCustomerSync();
     restoreScrollIfSafe();
-  } catch (_) {
+  } catch (err) {
+    console.error("runFullAppInitialization 오류:", err);
     if (typeof setLoadingSkeletonVisible === "function") setLoadingSkeletonVisible(false);
+    const formEl = document.getElementById("orderForm");
+    if (formEl && window.getComputedStyle(formEl).display === "none") {
+      formEl.style.display = "block";
+      if (typeof renderMenuAndSauceCards === "function") renderMenuAndSauceCards();
+      if (typeof populateTimeSelect === "function") populateTimeSelect("pickupTime", "", false);
+    }
     restoreScrollIfSafe();
   }
 }
