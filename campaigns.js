@@ -6882,152 +6882,405 @@
 })();
 
 /* ============================================================================
- * [PATCH v6.1] #btn-act-clone(행사복제) 클릭 시 확실한 커스텀 알림 + 목록 이동 선택
+ * [PATCH v6.3] 행사복제(#btn-act-clone) -> 확인 팝업(상품까지 복제하기 체크) 후 실행 + 리스트 이동
  * ============================================================================ */
 (function () {
-  function ensureCloneFeedbackStyle() {
-    if (document.getElementById("cloneFeedbackStyleV61")) return;
+  const CLONE_STORE_KEY = "jangbogi_campaigns_backup_v1";
+
+  function readLocalStore() {
+    try {
+      const raw = localStorage.getItem(CLONE_STORE_KEY);
+      return raw ? JSON.parse(raw) : { campaigns: [], products: [] };
+    } catch (_) {
+      return { campaigns: [], products: [] };
+    }
+  }
+
+  function writeLocalStore(data) {
+    try {
+      localStorage.setItem(CLONE_STORE_KEY, JSON.stringify(data));
+    } catch (_) {}
+  }
+
+  function ensureCloneModalStyleV63() {
+    if (document.getElementById("cloneModalStyleV63")) return;
     const style = document.createElement("style");
-    style.id = "cloneFeedbackStyleV61";
+    style.id = "cloneModalStyleV63";
     style.textContent = `
-      .cf61-backdrop {
+      .cm63-backdrop {
         position: fixed; inset: 0; z-index: 2147483647;
-        background: rgba(15, 23, 42, 0.54);
+        background: rgba(15, 23, 42, 0.56);
         backdrop-filter: blur(4px);
         display: flex; align-items: center; justify-content: center;
         padding: 16px;
         font-family: "Pretendard", "Noto Sans KR", -apple-system, BlinkMacSystemFont, sans-serif;
       }
-      .cf61-box {
+      .cm63-box {
         width: 100%; max-width: 390px;
         background: #ffffff;
         border: 1px solid #e2e8f0;
         border-radius: 22px;
         box-shadow: 0 26px 64px rgba(15, 23, 42, 0.28);
         overflow: hidden;
-        animation: cf61Pop 0.16s ease-out;
+        animation: cm63Pop 0.16s ease-out;
       }
-      @keyframes cf61Pop {
+      @keyframes cm63Pop {
         from { opacity: 0; transform: translateY(8px) scale(0.98); }
         to { opacity: 1; transform: translateY(0) scale(1); }
       }
-      .cf61-head {
+      .cm63-head {
         padding: 18px 20px 8px;
         display: flex; align-items: center; justify-content: space-between;
       }
-      .cf61-badge {
-        display: inline-flex; align-items: center; gap: 6px;
-        font-size: 16px; font-weight: 800; color: #0f172a; margin: 0;
+      .cm63-title {
+        margin: 0; font-size: 17px; font-weight: 800; color: #0f172a;
       }
-      .cf61-close {
+      .cm63-close {
         width: 32px; height: 32px; border-radius: 999px;
         border: 1px solid #e2e8f0; background: #f8fafc;
         color: #475569; font-size: 18px; line-height: 1;
         cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
       }
-      .cf61-body {
-        padding: 6px 20px 20px;
-        font-size: 14px; line-height: 1.6; color: #475569;
-        text-align: center;
+      .cm63-body {
+        padding: 6px 20px 18px;
+        font-size: 14px; line-height: 1.55; color: #475569;
       }
-      .cf61-camp-pill {
+      .cm63-name-box {
         margin-top: 10px;
         padding: 10px 12px;
         border-radius: 12px;
         background: #f8fafc;
         border: 1px solid #e2e8f0;
         font-size: 13px; font-weight: 800; color: #0f172a;
+        text-align: center;
         word-break: break-all;
       }
-      .cf61-foot {
+      .cm63-check-card {
+        margin-top: 12px;
+        padding: 12px 14px;
+        border-radius: 14px;
+        background: #f8fafc;
+        border: 1px solid #cbd5e1;
+        display: flex; align-items: center; gap: 10px;
+        cursor: pointer;
+        user-select: none;
+      }
+      .cm63-check-card input[type="checkbox"] {
+        width: 18px; height: 18px;
+        accent-color: #0f172a;
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+      .cm63-check-label {
+        font-size: 14px; font-weight: 800; color: #0f172a;
+      }
+      .cm63-check-desc {
+        font-size: 12px; color: #64748b; margin-top: 2px;
+      }
+      .cm63-foot {
         padding: 0 20px 20px;
         display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
       }
-      .cf61-btn {
+      .cm63-btn {
         height: 44px; border-radius: 13px; border: none;
         font-size: 14px; font-weight: 800; cursor: pointer;
         transition: transform 0.12s ease;
       }
-      .cf61-btn:active { transform: scale(0.98); }
-      .cf61-stay { background: #f1f5f9; color: #334155; }
-      .cf61-go {
+      .cm63-btn:active { transform: scale(0.98); }
+      .cm63-cancel { background: #f1f5f9; color: #334155; }
+      .cm63-confirm {
         background: #0f172a; color: #ffffff;
-        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.2);
+        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.22);
       }
     `;
     document.head.appendChild(style);
   }
 
-  function showCloneDonePopup(campTitle) {
-    ensureCloneFeedbackStyle();
-    const wrap = document.createElement("div");
-    wrap.className = "cf61-backdrop";
-    wrap.innerHTML = `
-      <div class="cf61-box" role="dialog" aria-modal="true">
-        <div class="cf61-head">
-          <h4 class="cf61-badge">✓ 행사 복제 완료</h4>
-          <button type="button" class="cf61-close" id="cf61X" aria-label="닫기">&times;</button>
+  // 팝업을 띄워 사용자에게 "상품까지 복제하기" 체크 여부를 받고 { confirmed, includeProducts } 반환
+  function openCloneOptionModal(clonedTitle) {
+    ensureCloneModalStyleV63();
+    return new Promise((resolve) => {
+      const wrap = document.createElement("div");
+      wrap.className = "cm63-backdrop";
+      wrap.innerHTML = `
+        <div class="cm63-box" role="dialog" aria-modal="true">
+          <div class="cm63-head">
+            <h4 class="cm63-title">행사 복제</h4>
+            <button type="button" class="cm63-close" id="cm63X" aria-label="닫기">&times;</button>
+          </div>
+          <div class="cm63-body">
+            <div>체크 및 옵션 설정값은 미노출 상태로 복제됩니다.</div>
+            <div class="cm63-name-box">${clonedTitle}</div>
+            <label class="cm63-check-card" for="cm63IncludeProds">
+              <input type="checkbox" id="cm63IncludeProds" />
+              <div>
+                <div class="cm63-check-label">상품까지 복제하기</div>
+                <div class="cm63-check-desc">체크 시 등록된 상품도 함께 복사, 해제 시 옵션만 복사</div>
+              </div>
+            </label>
+          </div>
+          <div class="cm63-foot">
+            <button type="button" class="cm63-btn cm63-cancel" id="cm63Cancel">취소</button>
+            <button type="button" class="cm63-btn cm63-confirm" id="cm63Ok">복제</button>
+          </div>
         </div>
-        <div class="cf61-body">
-          <div>선택한 행사가 미노출 상태로 복제되었습니다.</div>
-          <div class="cf61-camp-pill">${campTitle}</div>
-        </div>
-        <div class="cf61-foot">
-          <button type="button" class="cf61-btn cf61-stay" id="cf61Stay">계속 수정</button>
-          <button type="button" class="cf61-btn cf61-go" id="cf61GoList">행사 목록 보기</button>
-        </div>
-      </div>
-    `;
-    document.body.appendChild(wrap);
+      `;
+      document.body.appendChild(wrap);
 
-    const closePopup = () => wrap.remove();
-    wrap.querySelector("#cf61Stay").addEventListener("click", closePopup);
-    wrap.querySelector("#cf61X").addEventListener("click", closePopup);
-    wrap.addEventListener("click", (e) => {
-      if (e.target === wrap) closePopup();
-    });
+      const finish = (confirmed) => {
+        const includeProducts = Boolean(wrap.querySelector("#cm63IncludeProds")?.checked);
+        wrap.remove();
+        resolve({ confirmed, includeProducts });
+      };
 
-    wrap.querySelector("#cf61GoList").addEventListener("click", () => {
-      closePopup();
-      const backBtn = Array.from(document.querySelectorAll("button, a")).find(
-        (b) => (b.textContent || "").replace(/\s+/g, "") === "목록으로"
-      );
-      if (backBtn) {
-        backBtn.click();
-        return;
-      }
-      const formView = document.getElementById("camp-form-view");
-      const listView = document.getElementById("camp-list-view");
-      if (formView) {
-        formView.classList.add("hidden");
-        formView.style.display = "none";
-      }
-      if (listView) {
-        listView.classList.remove("hidden");
-        listView.style.display = "";
-      }
-      if (typeof window.renderCampaigns === "function") {
-        try { window.renderCampaigns(); } catch (_) {}
-      }
+      wrap.querySelector("#cm63Ok").addEventListener("click", () => finish(true));
+      wrap.querySelector("#cm63Cancel").addEventListener("click", () => finish(false));
+      wrap.querySelector("#cm63X").addEventListener("click", () => finish(false));
+      wrap.addEventListener("click", (e) => {
+        if (e.target === wrap) finish(false);
+      });
     });
   }
 
-  // 기존 행사복제 핸들러가 먼저 실행되도록 버블/후순위 단계에서 피드백 팝업 표시
-  document.addEventListener(
+  function snapshotFormOptions() {
+    const form = document.getElementById("camp-form-view");
+    if (!form) return {};
+
+    const checks = {};
+    form.querySelectorAll('input[type="checkbox"]').forEach((chk, idx) => {
+      const key = chk.id || chk.name || `chk_${idx}`;
+      checks[key] = Boolean(chk.checked);
+    });
+
+    const radios = {};
+    form.querySelectorAll('input[type="radio"]:checked').forEach((rad, idx) => {
+      const key = rad.name || rad.id || `rad_${idx}`;
+      radios[key] = rad.value;
+    });
+
+    const inputs = {};
+    form.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]), select, textarea').forEach((el, idx) => {
+      const key = el.id || el.name || `field_${idx}`;
+      inputs[key] = el.value;
+    });
+
+    const nameEl = form.querySelector('input[type="text"]');
+    const dateEl = form.querySelector('input[type="date"]');
+
+    let lowStockSettings = null;
+    try {
+      const rawLs = localStorage.getItem("jangbogi_low_stock_settings_v1");
+      if (rawLs) {
+        lowStockSettings = JSON.parse(rawLs);
+      }
+    } catch (_) {}
+
+    return {
+      name: (nameEl?.value || "").trim(),
+      pickupDate: dateEl?.value || "",
+      date: dateEl?.value || "",
+      formChecks: checks,
+      formRadios: radios,
+      formInputs: inputs,
+      lowStockSettings,
+    };
+  }
+
+  function getBaseCampaignObject() {
+    const pools = [
+      window.currentCampaign,
+      window.editingCampaign,
+      window.state?.currentCampaign,
+      window.state?.editingCampaign,
+    ];
+    for (const c of pools) {
+      if (c && typeof c === "object") return JSON.parse(JSON.stringify(c));
+    }
+    return {};
+  }
+
+  function getSourceProducts(sourceCampId, baseObj) {
+    const pools = [
+      window.campaignProducts,
+      window.state?.campaignProducts,
+      baseObj?.products,
+      baseObj?.items,
+    ];
+    for (const arr of pools) {
+      if (!Array.isArray(arr) || !arr.length) continue;
+      if (!sourceCampId) return arr;
+      const filtered = arr.filter((p) => String(p.campaignId || p.campId || "") === String(sourceCampId));
+      if (filtered.length) return filtered;
+      if (arr === baseObj?.products || arr === baseObj?.items) return arr;
+    }
+    return [];
+  }
+
+  async function saveClonedCampaign(newCamp, clonedProducts) {
+    for (const arr of [window.campaigns, window.campaignList, window.state?.campaigns]) {
+      if (Array.isArray(arr) && !arr.some((x) => String(x.id) === String(newCamp.id))) {
+        arr.unshift(newCamp);
+      }
+    }
+    if (window.state && Array.isArray(window.state.campaignProducts) && clonedProducts.length) {
+      window.state.campaignProducts.push(...clonedProducts);
+    }
+
+    const local = readLocalStore();
+    local.campaigns = [newCamp, ...local.campaigns.filter((c) => String(c.id) !== String(newCamp.id))];
+    if (clonedProducts.length) {
+      local.products = [...local.products, ...clonedProducts];
+    }
+    writeLocalStore(local);
+
+    for (const st of [window.CampaignsStore, window.FirestoreStore]) {
+      if (!st) continue;
+      for (const fn of ["createCampaign", "addCampaign", "saveCampaign", "upsertCampaign"]) {
+        if (typeof st[fn] === "function") {
+          try { await st[fn](newCamp); } catch (_) {}
+        }
+      }
+      for (const pfn of ["addProducts", "saveProducts", "addCampaignProducts"]) {
+        if (typeof st[pfn] === "function" && clonedProducts.length) {
+          try { await st[pfn](newCamp.id, clonedProducts); } catch (_) {}
+        }
+      }
+    }
+
+    try {
+      if (window.db) {
+        const fs = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+        const { doc, setDoc, collection, addDoc, serverTimestamp } = fs;
+
+        await setDoc(
+          doc(window.db, "campaigns", String(newCamp.id)),
+          Object.assign({}, newCamp, {
+            updatedAt: new Date().toISOString(),
+            serverUpdatedAt: serverTimestamp(),
+          }),
+          { merge: true }
+        );
+
+        for (const prod of clonedProducts) {
+          await addDoc(
+            collection(window.db, "campaign_products"),
+            Object.assign({}, prod, {
+              campaignId: String(newCamp.id),
+              campId: String(newCamp.id),
+              serverCreatedAt: serverTimestamp(),
+            })
+          );
+        }
+      }
+    } catch (err) {
+      console.error("[saveClonedCampaign]", err);
+    }
+  }
+
+  function goToCampaignListView() {
+    const backBtn = Array.from(document.querySelectorAll("button, a")).find(
+      (b) => (b.textContent || "").replace(/\s+/g, "") === "목록으로"
+    );
+    if (backBtn) {
+      backBtn.click();
+      return;
+    }
+
+    const formView = document.getElementById("camp-form-view");
+    const listView = document.getElementById("camp-list-view");
+    if (formView) {
+      formView.classList.add("hidden");
+      formView.style.display = "none";
+    }
+    if (listView) {
+      listView.classList.remove("hidden");
+      listView.style.display = "";
+    }
+    if (typeof window.renderCampaigns === "function") {
+      try { window.renderCampaigns(); } catch (_) {}
+    }
+  }
+
+  window.addEventListener(
     "click",
-    function (e) {
+    async function (e) {
       const cloneBtn = e.target.closest("#btn-act-clone");
       if (!cloneBtn) return;
 
-      const nameInput = document.querySelector('#camp-form-view input[type="text"]');
-      const rawName = (nameInput?.value || window.currentCampaign?.name || "행사").trim();
-      const baseName = rawName.replace(/\s*\(복사\)\s*$/g, "").trim() || "행사";
-      const clonedLabel = `${baseName} (복사)`;
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof e.stopImmediatePropagation === "function") {
+        e.stopImmediatePropagation();
+      }
 
-      setTimeout(() => {
-        showCloneDonePopup(clonedLabel);
-      }, 180);
+      if (cloneBtn.dataset.cmBusy === "1") return;
+      cloneBtn.dataset.cmBusy = "1";
+
+      try {
+        const baseObj = getBaseCampaignObject();
+        const formSnap = snapshotFormOptions();
+        const rawTitle = (formSnap.name || baseObj.name || baseObj.title || "행사").trim();
+        // 이미 뒤에 붙은 (복사) 꼬리표는 한 번 정리한 뒤 새 복제본 이름 생성
+        const cleanTitle = rawTitle.replace(/(\s*\(복사\))+$/g, "").trim() || "행사";
+        const clonedTitle = `${cleanTitle} (복사)`;
+
+        const { confirmed, includeProducts } = await openCloneOptionModal(clonedTitle);
+        if (!confirmed) return;
+
+        const newId = `camp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        const srcCampId = baseObj.id || baseObj.campaignId || "";
+        const rawProds = includeProducts ? getSourceProducts(srcCampId, baseObj) : [];
+
+        const clonedProducts = includeProducts
+          ? rawProds.map((p, idx) =>
+              Object.assign({}, p, {
+                id: `${p.id || "prod"}_clone_${Date.now()}_${idx}`,
+                campaignId: newId,
+                campId: newId,
+                createdAt: new Date().toISOString(),
+              })
+            )
+          : [];
+
+        const clonedLowStock = formSnap.lowStockSettings
+          ? Object.assign({}, formSnap.lowStockSettings, {
+              selectedProductIds: includeProducts
+                ? formSnap.lowStockSettings.selectedProductIds || []
+                : [],
+            })
+          : null;
+
+        const clonedCamp = Object.assign({}, baseObj, formSnap, {
+          id: newId,
+          campaignId: newId,
+          name: clonedTitle,
+          title: clonedTitle,
+          lowStockSettings: clonedLowStock,
+          products: clonedProducts,
+          productCount: clonedProducts.length,
+          orderCount: 0,
+          totalSales: 0,
+          isExposed: false,
+          exposed: false,
+          visible: false,
+          status: "hidden",
+          createdAt: new Date().toISOString(),
+        });
+
+        await saveClonedCampaign(clonedCamp, clonedProducts);
+
+        if (typeof window.loadCampaigns === "function") {
+          try { await window.loadCampaigns(); } catch (_) {}
+        }
+        if (typeof window.renderCampaigns === "function") {
+          try { window.renderCampaigns(); } catch (_) {}
+        }
+
+        goToCampaignListView();
+      } finally {
+        delete cloneBtn.dataset.cmBusy;
+      }
     },
-    false
+    true
   );
 })();
