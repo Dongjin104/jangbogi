@@ -166,7 +166,7 @@
                 box-shadow:0 8px 24px rgba(15,23,42,0.05);
                 transition:border-color 0.15s ease,box-shadow 0.15s ease;
               ">
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:nowrap;">
                   <input
                     type="text"
                     class="lux-opt-name-input"
@@ -174,11 +174,11 @@
                     ${isEditing ? "" : "readonly"}
                     placeholder="선택옵션명 입력"
                     style="
-                      flex:1;min-width:140px;height:40px;padding:0 12px;
+                      flex:1;min-width:0;height:38px;padding:0 10px;
                       border-radius:11px;
                       border:${isEditing ? "2px solid #0f172a" : "1px solid #cbd5e1"};
                       background:${isEditing ? "#ffffff" : "#f8fafc"};
-                      color:#0f172a;font-size:14px;font-weight:700;outline:none;
+                      color:#0f172a;font-size:13.5px;font-weight:700;outline:none;
                     "
                   />
 
@@ -186,38 +186,38 @@
                     isEditing
                       ? `
                         <button type="button" data-act="delete-preset" style="
-                          height:40px;padding:0 14px;border-radius:11px;
+                          height:38px;padding:0 11px;border-radius:11px;
                           border:1px solid #fda4af;background:#fff1f2;color:#e11d48;
-                          font-size:13px;font-weight:800;cursor:pointer;
+                          font-size:12.5px;font-weight:800;cursor:pointer;flex-shrink:0;white-space:nowrap;
                         ">삭제</button>
                         <button type="button" data-act="save-preset" style="
-                          height:40px;padding:0 16px;border-radius:11px;
+                          height:38px;padding:0 13px;border-radius:11px;
                           border:1px solid #0075ff;background:#ffffff;color:#0075ff;
-                          font-size:13px;font-weight:800;cursor:pointer;
+                          font-size:12.5px;font-weight:800;cursor:pointer;flex-shrink:0;white-space:nowrap;
                         ">저장</button>
                       `
                       : `
                         <button type="button" data-act="move-up" ${isFirst ? "disabled" : ""} aria-label="위로 이동" style="
-                          width:36px;height:40px;border-radius:11px;border:1px solid #e2e8f0;
+                          width:32px;height:38px;border-radius:10px;border:1px solid #e2e8f0;
                           background:${isFirst ? "#f8fafc" : "#ffffff"};
                           color:${isFirst ? "#cbd5e1" : "#334155"};
-                          font-size:15px;font-weight:800;cursor:${isFirst ? "not-allowed" : "pointer"};
+                          font-size:14px;font-weight:800;cursor:${isFirst ? "not-allowed" : "pointer"};flex-shrink:0;
                         ">&uarr;</button>
                         <button type="button" data-act="move-down" ${isLast ? "disabled" : ""} aria-label="아래로 이동" style="
-                          width:36px;height:40px;border-radius:11px;border:1px solid #e2e8f0;
+                          width:32px;height:38px;border-radius:10px;border:1px solid #e2e8f0;
                           background:${isLast ? "#f8fafc" : "#ffffff"};
                           color:${isLast ? "#cbd5e1" : "#334155"};
-                          font-size:15px;font-weight:800;cursor:${isLast ? "not-allowed" : "pointer"};
+                          font-size:14px;font-weight:800;cursor:${isLast ? "not-allowed" : "pointer"};flex-shrink:0;
                         ">&darr;</button>
                         <button type="button" data-act="edit-preset" style="
-                          height:40px;padding:0 14px;border-radius:11px;
+                          height:38px;padding:0 10px;border-radius:10px;
                           border:1px solid #cbd5e1;background:#ffffff;color:#1e293b;
-                          font-size:13px;font-weight:700;cursor:pointer;
+                          font-size:12.5px;font-weight:700;cursor:pointer;flex-shrink:0;white-space:nowrap;
                         ">수정</button>
                         <button type="button" data-act="open-items" style="
-                          height:40px;padding:0 16px;border-radius:11px;
+                          height:38px;padding:0 12px;border-radius:10px;
                           border:1.5px solid #0075ff;background:#eff6ff;color:#0075ff;
-                          font-size:13px;font-weight:800;cursor:pointer;
+                          font-size:12.5px;font-weight:800;cursor:pointer;flex-shrink:0;white-space:nowrap;
                         ">추가</button>
                       `
                   }
