@@ -7350,3 +7350,55 @@
   );
 })();
 
+/* ============================================================================
+ * [SAFE PATCH v7.1] 페이지네이션 숨김 + 전체 목록 표시 (무한루프 방지용 무감시 버전)
+ * ============================================================================ */
+(function () {
+  if (window.__jbSafeNoPagingV71) return;
+  window.__jbSafeNoPagingV71 = true;
+
+  const styleId = "jbSafeNoPagingStyleV71";
+  if (!document.getElementById(styleId)) {
+    const style = document.createElement("style");
+    style.id = styleId;
+    style.textContent = `
+      #camp-pagination,
+      .camp-pagination {
+        display: none !important;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  function syncListOnce() {
+    const listView = document.getElementById("camp-list-view");
+    if (!listView) return;
+
+    const cards = listView.querySelectorAll(".camp-card, [data-open-camp]");
+    cards.forEach((card) => {
+      card.classList.remove("hidden");
+      if (card.style.display === "none") {
+        card.style.display = "";
+      }
+    });
+
+    if (cards.length > 0) {
+      listView.querySelectorAll("span, div, p, strong").forEach((el) => {
+        if (el.children.length === 0) {
+          const txt = (el.textContent || "").trim();
+          if (/^검색결과\s*\d+$/.test(txt)) {
+            el.textContent = `검색결과 ${cards.length}`;
+          }
+        }
+      });
+    }
+  }
+
+  // 감시자(MutationObserver) 없이 정해진 타이밍에만 1회씩 실행
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => setTimeout(syncListOnce, 200), { once: true });
+  } else {
+    setTimeout(syncListOnce, 200);
+  }
+  setTimeout(syncListOnce, 1000);
+})();
