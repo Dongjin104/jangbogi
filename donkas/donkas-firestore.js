@@ -633,10 +633,10 @@ function rebuildMergedDonkasMenuImages() {
     if (!cleanKey) return;
     const docItems = Array.isArray(latestMenuImageDocEntriesByMenu[cleanKey])
       ? latestMenuImageDocEntriesByMenu[cleanKey]
-          .slice()
-          .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")))
-          .map((x) => x.src)
-          .filter(Boolean)
+        .slice()
+        .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")))
+        .map((x) => x.src)
+        .filter(Boolean)
       : [];
     const legacyItems = Array.isArray(latestSettingsMenuImagesMap[cleanKey])
       ? latestSettingsMenuImagesMap[cleanKey].filter(Boolean)
@@ -649,7 +649,7 @@ function rebuildMergedDonkasMenuImages() {
 
 function startMenuImagesCollectionSync() {
   if (typeof unsubscribeMenuImagesDocs === "function") {
-    try { unsubscribeMenuImagesDocs(); } catch (e) {}
+    try { unsubscribeMenuImagesDocs(); } catch (e) { }
     unsubscribeMenuImagesDocs = null;
   }
 
@@ -680,8 +680,8 @@ function startMenuImagesCollectionSync() {
       if (typeof renderEditMenuAndSauceCards === "function") {
         renderEditMenuAndSauceCards();
       }
-    }, () => {});
-  } catch (e) {}
+    }, () => { });
+  } catch (e) { }
 }
 
 function startLiveCustomerSync() {
@@ -1647,7 +1647,7 @@ async function updateReservation() {
       }
 
       const settingsSnap = await transaction.get(settingsRef);
-      const settingsData = settingsSnap.exists() ? settingsSnap.data() || {} : {};
+      const settingsData = settingsSnap.exists() ? (settingsSnap.data() || {}) : {};
       const nextMenus = Array.isArray(settingsData.menuList)
         ? settingsData.menuList.map((m) => Object.assign({}, m))
         : [];
@@ -1787,11 +1787,10 @@ async function updateReservation() {
       window.localOptimisticLockUntil = Date.now() + 3000;
       window.lastLiveSnapshotSignature = "";
 
-      if (typeof hideModal === "function") hideModal("searchModal");
-      if (typeof populateUpdateSuccessModalDetails === "function") {
-        populateUpdateSuccessModalDetails(updatedObj);
+      if (typeof hideModal === "function") {
+        hideModal("searchModal");
+        hideModal("updateSuccessModal");
       }
-      if (typeof showModal === "function") showModal("updateSuccessModal");
       if (typeof preserveScrollPos === "function") preserveScrollPos(keptY);
     } else {
       showCustomAlert("수정 안내", txResult.message || "예약 수정에 실패했습니다.");
@@ -4554,7 +4553,7 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     try {
       const storeMod = await import("../firestore-store.js");
       if (storeMod && storeMod.db) return storeMod.db;
-    } catch (e) {}
+    } catch (e) { }
     return null;
   }
 
@@ -4582,8 +4581,8 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     });
 
     const storages = [];
-    try { storages.push(sessionStorage); } catch (e) {}
-    try { storages.push(localStorage); } catch (e) {}
+    try { storages.push(sessionStorage); } catch (e) { }
+    try { storages.push(localStorage); } catch (e) { }
 
     storages.forEach((st) => {
       try {
@@ -4608,7 +4607,7 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
             ids.add(val);
           }
         }
-      } catch (e) {}
+      } catch (e) { }
     });
 
     return Array.from(ids);
@@ -4911,11 +4910,11 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     const fsMod = await getFirestoreMod();
 
     if (typeof unsubscribeActiveWatcher === "function") {
-      try { unsubscribeActiveWatcher(); } catch (e) {}
+      try { unsubscribeActiveWatcher(); } catch (e) { }
       unsubscribeActiveWatcher = null;
     }
     if (typeof unsubscribeAccessWatcher === "function") {
-      try { unsubscribeAccessWatcher(); } catch (e) {}
+      try { unsubscribeAccessWatcher(); } catch (e) { }
       unsubscribeAccessWatcher = null;
     }
 
@@ -4932,7 +4931,7 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
             const snap = await fsMod.getDocs(resCol);
             latestActiveDoc = pickActiveReservationFromSnapshot(snap, idList);
             renderCombinedCustomerState();
-          } catch (e) {}
+          } catch (e) { }
         }
       );
     } catch (e) {
@@ -4953,9 +4952,9 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
               renderCombinedCustomerState();
             }
           },
-          () => {}
+          () => { }
         );
-      } catch (e) {}
+      } catch (e) { }
     }
   }
 
