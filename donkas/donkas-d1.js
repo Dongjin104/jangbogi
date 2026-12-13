@@ -643,35 +643,58 @@ async function fetchActiveReservationForUser(sess, nickOverride = "") {
   const activeAuth = window.KakaoAuthManager || KakaoAuthManager;
   const s = sess || (activeAuth && activeAuth.session) || {};
   const effClientId = getEffectiveClientId(s);
-  const rawKakaoId = s && s.kakaoId ? String(s.kakaoId).trim() : "";
+  const rawKakaoId = s && s.kakaoId ? String(s.kakaoId).trim().replace(/^kakao_/, "") : "";
   const phone4 = s && s.phone4 ? String(s.phone4).replace(/[^0-9]/g, "").slice(-4) : "";
-  const nick = String(nickOverride || (s && s.identifier) || globalUserNickname || "").trim();
+  const nick = String(
+    nickOverride || (s && s.identifier) || globalUserNickname || ""
+  ).trim();
 
   if (!effClientId && !rawKakaoId && !phone4 && !nick) {
     return { result: "not_found" };
   }
 
+  const matchesUser = (r) => {
+    const rClientId = String(r.clientId || "").trim();
+    const rKakaoId = String(r.kakaoId || "").trim().replace(/^kakao_/, "");
+    const rPhone4 = String(r.phone4 || "").replace(/[^0-9]/g, "").slice(-4);
+    const rNick = String(r.nickname || "").trim();
+
+    if (effClientId && rClientId === effClientId) return true;
+    if (rawKakaoId && (rKakaoId === rawKakaoId || rClientId === `kakao_${rawKakaoId}`)) return true;
+    if (phone4 && rPhone4 === phone4 && (!nick || !rNick || rNick === nick || rNick.endsWith(phone4))) {
+      return true;
+    }
+    if (nick && rNick === nick) return true;
+    return false;
+  };
+
   try {
-    const queryObj = {};
-    if (effClientId) queryObj.client_id = effClientId;
-    else if (phone4) queryObj.phone4 = phone4;
+    let rows = [];
 
-    const resp = await apiRequest("/api/reservations", {
-      method: "GET",
-      query: queryObj
-    });
+    if (effClientId) {
+      const respByClient = await apiRequest("/api/reservations", {
+        method: "GET",
+        query: { client_id: effClientId }
+      });
+      rows = Array.isArray(respByClient.reservations)
+        ? respByClient.reservations.map(normalizeReservationRow).filter(Boolean)
+        : [];
+    }
 
-    const allRows = Array.isArray(resp.reservations)
-      ? resp.reservations.map(normalizeReservationRow).filter(Boolean)
-      : [];
+    let matchedRows = rows.filter(matchesUser);
 
-    const matchedRows = allRows.filter((r) => {
-      if (effClientId && r.clientId === effClientId) return true;
-      if (rawKakaoId && (r.kakaoId === rawKakaoId || r.clientId === `kakao_${rawKakaoId}`)) return true;
-      if (phone4 && r.phone4 === phone4 && (!nick || !r.nickname || r.nickname === nick)) return true;
-      if (nick && r.nickname === nick) return true;
-      return !effClientId && !phone4;
-    });
+    // client_id로 못 찾았을 경우 phone4 또는 전체 조회로 2차 확인 (기기당 1예약 제한 보장)
+    if (matchedRows.length === 0 && (phone4 || nick || rawKakaoId)) {
+      const fallbackQuery = phone4 ? { phone4 } : null;
+      const respFallback = await apiRequest("/api/reservations", {
+        method: "GET",
+        query: fallbackQuery
+      });
+      const fallbackRows = Array.isArray(respFallback.reservations)
+        ? respFallback.reservations.map(normalizeReservationRow).filter(Boolean)
+        : [];
+      matchedRows = fallbackRows.filter(matchesUser);
+    }
 
     if (matchedRows.length === 0) {
       return { result: "not_found" };
@@ -683,6 +706,7 @@ async function fetchActiveReservationForUser(sess, nickOverride = "") {
       return tb - ta;
     });
 
+    // 진행 중(미확인, 확인, 대기, 접수, 조리중, 준비완료) 예약이 있으면 최우선으로 잡음
     const activeRow = matchedRows.find((r) =>
       ACTIVE_RESERVATION_STATUSES.has(String(r.status || "미확인").trim())
     );
@@ -701,7 +725,8 @@ async function fetchActiveReservationForUser(sess, nickOverride = "") {
       status: chosen.status || "미확인",
       eventPrize: chosen.eventPrize || ""
     };
-  } catch (_) {
+  } catch (err) {
+    console.warn("fetchActiveReservationForUser 조회 실패:", err);
     return { result: "not_found" };
   }
 }
@@ -1623,7 +1648,9 @@ async function runFullAppInitialization() {
     if (typeof setLoadingSkeletonVisible === "function") setLoadingSkeletonVisible(false);
 
     if (resData && resData.result === "found") {
-      if (String(resData.status || "").trim() === "완료") {
+      const statusText = String(resData.status || "미확인").trim();
+
+      if (statusText === "완료" || statusText === "취소") {
         currentReservationDocId = null;
         window.__latestActiveDonkasReservation = null;
         clearReservedSessionLock();
