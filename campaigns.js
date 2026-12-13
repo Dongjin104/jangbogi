@@ -5778,55 +5778,66 @@
 })();
 
 /* ============================================================================
- * [PATCH] #view-products 프리셋 상품 <-> 행사 수정 [추가] 버튼 연동
+ * [PATCH] #view-products 프리셋 상품 <-> 행사 수정 [추가] 버튼 연동 (v2)
  * ============================================================================ */
 (function () {
   const SELECTED_IDS = new Set();
   let ACTIVE_CAMPAIGN_ID = "";
+  let TRIGGER_BTN = null;
 
   function getCurrentCampaignId(triggerEl) {
-    if (triggerEl) {
-      const fromAttr =
-        triggerEl.getAttribute("data-camp-id") ||
-        triggerEl.getAttribute("data-campaign-id") ||
-        triggerEl.dataset?.campId ||
-        triggerEl.dataset?.campaignId;
-      if (fromAttr) return String(fromAttr);
+    const el = triggerEl || TRIGGER_BTN;
+    if (el) {
+      const attrVal =
+        el.getAttribute("data-camp-id") ||
+        el.getAttribute("data-campaign-id") ||
+        el.getAttribute("data-id") ||
+        el.dataset?.campId ||
+        el.dataset?.campaignId;
+      if (attrVal) return String(attrVal);
 
-      const parentWithId = triggerEl.closest("[data-camp-id], [data-campaign-id]");
-      if (parentWithId) {
-        const val =
-          parentWithId.getAttribute("data-camp-id") ||
-          parentWithId.getAttribute("data-campaign-id");
-        if (val) return String(val);
+      const host = el.closest("[data-camp-id], [data-campaign-id], [data-id]");
+      if (host) {
+        const v =
+          host.getAttribute("data-camp-id") ||
+          host.getAttribute("data-campaign-id") ||
+          host.getAttribute("data-id");
+        if (v) return String(v);
       }
     }
 
-    const candidates = [
+    const globals = [
       window.currentCampaignId,
       window.editingCampaignId,
       window.selectedCampaignId,
+      window.activeCampaignId,
+      window.currentCampId,
       window.state?.currentCampaignId,
       window.state?.editingCampaignId,
-      document.querySelector('#camp-edit-form [name="campaignId"], #pe-camp-id, [name="campaignId"]')?.value,
+      window.state?.selectedCampaignId,
+      window.currentCampaign?.id,
+      window.state?.currentCampaign?.id,
     ];
-    for (const c of candidates) {
-      if (c) return String(c);
+    for (const g of globals) {
+      if (g) return String(g);
     }
 
-    // URL 해시나 쿼리에서 campId / id 추출 시도
-    try {
-      const hashOrSearch = `${location.search}&${location.hash.replace(/^#/, "")}`;
-      const m = hashOrSearch.match(/(?:camp(?:aign)?Id|id)=([^&]+)/i);
-      if (m && m[1]) return decodeURIComponent(m[1]);
-    } catch (_) {}
+    // 화면에 보이는 활성 행사 폼/입력값에서 id 추출
+    const inputs = document.querySelectorAll(
+      'input[name*="camp" i], input[id*="camp" i], select[name*="camp" i], select[id*="camp" i]'
+    );
+    for (const inp of inputs) {
+      if (inp.value && inp.offsetParent !== null) return String(inp.value);
+    }
 
     return "";
   }
 
   function extractPresetProductsFromDOM() {
     const cards = Array.from(
-      document.querySelectorAll('#view-products article.luxury-product-card, #manageProductList .luxury-product-card')
+      document.querySelectorAll(
+        '#view-products article.luxury-product-card, #manageProductList .luxury-product-card'
+      )
     );
 
     const domItems = cards.map((card, idx) => {
@@ -5839,32 +5850,34 @@
       const imgEl = card.querySelector("img");
       const img = imgEl ? imgEl.getAttribute("src") || "" : "";
 
-      // 카드 내 텍스트에서 라벨-값 구조 또는 텍스트 추출
-      const textLines = (card.innerText || "")
+      const lines = (card.innerText || "")
         .split("\n")
         .map((s) => s.trim())
         .filter(Boolean);
 
-      const findAfter = (label) => {
-        const i = textLines.findIndex((t) => t === label || t.startsWith(label));
-        if (i !== -1 && textLines[i + 1]) return textLines[i + 1];
+      const labels = new Set(["상품명", "카테고리", "가격", "판매재고", "재고", "등록유형", "등록일시"]);
+      const getVal = (label) => {
+        const i = lines.findIndex((t) => t === label);
+        if (i !== -1 && lines[i + 1] && !labels.has(lines[i + 1])) {
+          return lines[i + 1];
+        }
         return "";
       };
 
       const name =
-        findAfter("상품명") ||
-        card.querySelector(".prod-name, .product-name, h3, h4, strong")?.textContent?.trim() ||
+        getVal("상품명") ||
+        lines[0] ||
         `상품 ${idx + 1}`;
 
-      const category = findAfter("카테고리") || "기타";
-      const priceRaw = findAfter("가격") || "0";
+      const category = getVal("카테고리") || "기타";
+      const priceRaw = getVal("가격") || lines.find((t) => /원$/.test(t)) || "0";
       const price = Number(String(priceRaw).replace(/[^0-9.-]/g, "")) || 0;
 
-      const stockRaw = findAfter("판매재고") || findAfter("재고") || "0";
+      const stockRaw = getVal("판매재고") || getVal("재고") || lines.find((t) => /개$/.test(t)) || "0";
       const stock = Number(String(stockRaw).replace(/[^0-9.-]/g, "")) || 0;
 
-      const regType = findAfter("등록유형") || "점포등록";
-      const regDate = findAfter("등록일시") || "";
+      const regType = getVal("등록유형") || "점포등록";
+      const regDate = getVal("등록일시") || "";
 
       return {
         id: String(id),
@@ -5885,14 +5898,13 @@
 
     if (domItems.length > 0) return domItems;
 
-    // DOM에 없을 경우 전역 상태/배열 폴백
-    const fallbackArr =
+    const fallback =
       window.presetProducts ||
       window.productPresets ||
       window.state?.products ||
       window.state?.presetProducts ||
       [];
-    return Array.isArray(fallbackArr) ? fallbackArr : [];
+    return Array.isArray(fallback) ? fallback : [];
   }
 
   function ensurePresetPickerModal() {
@@ -5953,16 +5965,14 @@
       }
       .cpp-field { display: flex; flex-direction: column; gap: 5px; }
       .cpp-field.full { grid-column: 1 / -1; }
-      .cpp-label { font-size: 11px; font-weight: 700; color: #64748b; letter-spacing: -0.01em; }
+      .cpp-label { font-size: 11px; font-weight: 700; color: #64748b; }
       .cpp-input, .cpp-select {
         width: 100%; height: 38px; padding: 0 12px;
         border: 1px solid #cbd5e1; border-radius: 11px;
         background: #f8fafc; color: #0f172a; font-size: 13px;
         box-sizing: border-box; outline: none;
       }
-      .cpp-input:focus, .cpp-select:focus {
-        border-color: #0f172a; background: #ffffff;
-      }
+      .cpp-input:focus, .cpp-select:focus { border-color: #0f172a; background: #ffffff; }
       .cpp-filter-btns {
         grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 2px;
       }
@@ -5996,7 +6006,7 @@
       }
       .cpp-thumb {
         width: 72px; height: 72px; border-radius: 12px;
-        object-fit: cover; background: #e2e8f0; flex-shrink: 0;
+        background: #e2e8f0; flex-shrink: 0;
         display: flex; align-items: center; justify-content: center;
         color: #64748b; font-size: 11px; overflow: hidden;
       }
@@ -6018,9 +6028,7 @@
         display: flex; align-items: center; justify-content: center;
         flex-shrink: 0; font-size: 13px; font-weight: 800; color: #ffffff;
       }
-      .cpp-card.selected .cpp-check {
-        border-color: #0f172a; background: #0f172a;
-      }
+      .cpp-card.selected .cpp-check { border-color: #0f172a; background: #0f172a; }
       .cpp-empty {
         background: #ffffff; border: 1px dashed #cbd5e1;
         border-radius: 16px; padding: 32px 16px; text-align: center;
@@ -6188,6 +6196,90 @@
     updateSelectionUI();
   }
 
+  function findCampaignProductsContainer() {
+    if (TRIGGER_BTN) {
+      const section = TRIGGER_BTN.closest("section, article, .card, .camp-detail, #camp-detail-view");
+      if (section) {
+        const list = section.querySelector(
+          '[id*="campProd" i], [id*="camp-prod" i], [class*="camp-prod-list" i], [class*="prod-list" i]'
+        );
+        if (list) return { container: list, scope: section };
+        return { container: null, scope: section };
+      }
+    }
+    const fallbackScope =
+      document.querySelector('#camp-detail-view:not(.hidden), #view-campaigns:not(.hidden)') ||
+      document.body;
+    return { container: null, scope: fallbackScope };
+  }
+
+  function updateCampaignProductCountAndCards(normalized) {
+    const { container, scope } = findCampaignProductsContainer();
+    const root = scope || document.body;
+
+    // 1) "등록된 행사상품이 없습니다..." 빈 안내문구 제거
+    Array.from(root.querySelectorAll("div, p, span")).forEach((el) => {
+      const txt = (el.textContent || "").trim();
+      if (txt.includes("등록된 행사상품이 없습니다")) {
+        el.style.display = "none";
+      }
+    });
+
+    // 2) 상품 카드 DOM 추가
+    let listTarget = container;
+    if (!listTarget && TRIGGER_BTN && TRIGGER_BTN.parentElement) {
+      listTarget = document.createElement("div");
+      listTarget.className = "cpp-added-list";
+      listTarget.style.cssText = "display:flex;flex-direction:column;gap:10px;margin-top:12px;";
+      const afterBtns = TRIGGER_BTN.closest("div")?.nextElementSibling;
+      if (afterBtns && afterBtns.parentElement) {
+        afterBtns.parentElement.insertBefore(listTarget, afterBtns);
+      } else {
+        TRIGGER_BTN.parentElement.appendChild(listTarget);
+      }
+    }
+
+    if (listTarget) {
+      normalized.forEach((p) => {
+        const card = document.createElement("div");
+        card.className = "cpp-card";
+        card.style.cursor = "default";
+        const thumb = p.img
+          ? `<div class="cpp-thumb"><img src="${p.img}" alt="${p.name}" /></div>`
+          : `<div class="cpp-thumb">NO IMG</div>`;
+        card.innerHTML = `
+          ${thumb}
+          <div class="cpp-info">
+            <div class="cpp-name">${p.name}</div>
+            <div class="cpp-meta-grid">
+              <span class="cpp-k">카테고리</span><span class="cpp-v">${p.category || "-"}</span>
+              <span class="cpp-k">가격</span><span class="cpp-v">${Number(p.price || 0).toLocaleString()}원</span>
+              <span class="cpp-k">판매재고</span><span class="cpp-v">${Number(p.stock || 0).toLocaleString()}개</span>
+              <span class="cpp-k">등록유형</span><span class="cpp-v">${p.regType || "점포등록"}</span>
+            </div>
+          </div>
+        `;
+        listTarget.appendChild(card);
+      });
+    }
+
+    // 3) "행사상품 0개" 텍스트 카운트 갱신
+    const existingCardsCount = listTarget
+      ? listTarget.querySelectorAll(".cpp-card, .camp-prod-card, .product-card, article").length
+      : normalized.length;
+
+    Array.from(root.querySelectorAll("h1, h2, h3, h4, strong, span, div")).forEach((el) => {
+      if (el.children.length === 0) {
+        const t = (el.textContent || "").trim();
+        if (/^행사상품\s*\d+\s*개$/.test(t)) {
+          const prevNum = Number(t.replace(/[^0-9]/g, "")) || 0;
+          const nextNum = Math.max(prevNum + normalized.length, existingCardsCount);
+          el.textContent = `행사상품 ${nextNum}개`;
+        }
+      }
+    });
+  }
+
   async function appendProductsToCampaign(campId, productsToAdd) {
     const normalized = productsToAdd.map((p, i) => ({
       id: `${p.id || "prod"}_${Date.now()}_${i}`,
@@ -6206,48 +6298,56 @@
       createdAt: new Date().toISOString(),
     }));
 
-    // 기존 스토어/상태/콜백이 있으면 우선 반영
-    if (typeof window.addProductsToCampaign === "function") {
-      try {
-        await window.addProductsToCampaign(campId, normalized);
-      } catch (err) {
-        console.error("[addProductsToCampaign]", err);
-      }
-    } else if (window.CampaignsStore && typeof window.CampaignsStore.addProducts === "function") {
-      try {
-        await window.CampaignsStore.addProducts(campId, normalized);
-      } catch (err) {
-        console.error("[CampaignsStore.addProducts]", err);
-      }
-    } else if (window.state && Array.isArray(window.state.campaignProducts)) {
+    // 전역 배열/상태 동기화
+    if (window.state) {
+      if (!Array.isArray(window.state.campaignProducts)) window.state.campaignProducts = [];
       window.state.campaignProducts.push(...normalized);
     }
+    if (Array.isArray(window.campaignProducts)) {
+      window.campaignProducts.push(...normalized);
+    }
 
-    // Firestore campaign_products 컬렉션 직접 저장 지원 (기존 SDK가 로드된 경우)
+    // 기존 스토어/함수 호출 시도
+    for (const fnName of [
+      "addProductsToCampaign",
+      "addCampaignProducts",
+      "saveCampaignProducts",
+      "peSavePresetProducts",
+    ]) {
+      if (typeof window[fnName] === "function") {
+        try { await window[fnName](campId, normalized); } catch (_) {}
+      }
+    }
+    if (window.CampaignsStore) {
+      for (const m of ["addProducts", "addCampaignProducts", "saveProducts"]) {
+        if (typeof window.CampaignsStore[m] === "function") {
+          try { await window.CampaignsStore[m](campId, normalized); } catch (_) {}
+        }
+      }
+    }
+
+    // Firestore 저장 시도 (campId가 있든 없든 안전하게)
     try {
-      if (window.db && campId) {
+      if (window.db) {
         const { collection, addDoc, serverTimestamp } = await import(
           "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js"
         );
         for (const prod of normalized) {
           await addDoc(collection(window.db, "campaign_products"), {
             ...prod,
-            campaignId: campId,
+            campaignId: campId || "",
             serverCreatedAt: serverTimestamp(),
           });
         }
       }
     } catch (_) {}
 
-    if (typeof window.renderCampaignProducts === "function") {
-      try { window.renderCampaignProducts(campId); } catch (_) {}
-    } else if (typeof window.renderCampaignDetail === "function") {
-      try { window.renderCampaignDetail(campId); } catch (_) {}
-    }
+    // 화면에 즉시 0개 -> N개 및 상품 카드 반영
+    updateCampaignProductCountAndCards(normalized);
   }
 
   window.openCampaignPresetPicker = function (campId) {
-    ACTIVE_CAMPAIGN_ID = campId || getCurrentCampaignId(null);
+    ACTIVE_CAMPAIGN_ID = campId || getCurrentCampaignId(TRIGGER_BTN);
     SELECTED_IDS.clear();
 
     const modal = ensurePresetPickerModal();
@@ -6279,7 +6379,6 @@
     modal.classList.add("open");
   };
 
-  // 행사 수정/상세 화면에서 "추가" 버튼 클릭 시 프리셋 선택 모달 오픈
   document.addEventListener(
     "click",
     function (e) {
@@ -6288,20 +6387,17 @@
       if (btn.closest("#campPresetPickerModal")) return;
 
       const labelText = (btn.textContent || "").trim();
-      const inCampaignArea = Boolean(
-        btn.closest('#view-campaigns, #camp-detail-view, [id*="camp-"], [class*="camp-"]')
-      );
-      const isAddAction =
-        labelText === "추가" ||
-        labelText === "+ 추가" ||
-        /preset-add|add-from-preset|openPresetPicker/i.test(btn.id || "") ||
-        /preset-add|add-from-preset/i.test(btn.className || "") ||
-        /preset/i.test(btn.getAttribute("data-action") || "");
+      const isAddBtn = labelText === "추가" || labelText === "+ 추가";
+      if (!isAddBtn) return;
 
-      if (!inCampaignArea || !isAddAction) return;
-
-      // 기존 "등록" 버튼(#camp-prod-register-view 이동)과 구분
+      // "등록" 버튼은 건드리지 않음
       if (labelText === "등록" || labelText === "+ 등록") return;
+
+      // 행사상품 영역 근처의 "추가" 버튼인지 확인
+      const nearCampaignProd = Boolean(
+        btn.closest('#view-campaigns, #camp-detail-view, [id*="camp" i], [class*="camp" i]')
+      );
+      if (!nearCampaignProd) return;
 
       e.preventDefault();
       e.stopPropagation();
@@ -6309,6 +6405,7 @@
         e.stopImmediatePropagation();
       }
 
+      TRIGGER_BTN = btn;
       const campId = getCurrentCampaignId(btn);
       window.openCampaignPresetPicker(campId);
     },
