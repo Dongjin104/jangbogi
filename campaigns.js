@@ -175,13 +175,28 @@
   async function deleteCampaignFromFirestore(campaignId) {
     if (!campaignId) return null;
     const cid = String(campaignId).trim();
+    if (!cid) return null;
+
+    try {
+      localStorage.removeItem("jangbogi_cloned_list_v15");
+      const delKey = "jangbogi_deleted_ids_v15";
+      const prev = JSON.parse(localStorage.getItem(delKey) || "[]");
+      const nextSet = new Set(Array.isArray(prev) ? prev.map(String) : []);
+      nextSet.add(cid);
+      localStorage.setItem(delKey, JSON.stringify(Array.from(nextSet)));
+    } catch (_) {}
+
     const store = getStore();
     if (store && typeof store.deleteCampaign === "function") {
-      return await store.deleteCampaign(cid);
+      try {
+        return await store.deleteCampaign(cid);
+      } catch (err) {
+        console.warn("스토어 행사 삭제 실패, Firestore 직접 삭제 시도:", err);
+      }
     }
 
     const db = getDbInstance();
-    if (!db) return null;
+    if (!db) return { ok: true };
     const { collection, doc, getDocs, writeBatch, query, where } = await getFirestoreSdk();
     const prodSnap = await getDocs(query(collection(db, CAMPAIGN_PRODUCTS_COLLECTION), where("campaignId", "==", cid)));
     const batch = writeBatch(db);
@@ -199,7 +214,11 @@
 
     const store = getStore();
     if (store && typeof store.saveCampaign === "function") {
-      return await store.saveCampaign(payloadCamp);
+      try {
+        return await store.saveCampaign(payloadCamp);
+      } catch (err) {
+        console.warn("스토어 행사 저장 실패, Firestore 직접 저장 시도:", err);
+      }
     }
 
     const db = getDbInstance();
@@ -217,7 +236,11 @@
 
     const store = getStore();
     if (store && typeof store.saveCampaignProduct === "function") {
-      return await store.saveCampaignProduct(cid, payloadProd);
+      try {
+        return await store.saveCampaignProduct(cid, payloadProd);
+      } catch (err) {
+        console.warn("스토어 상품 저장 실패, Firestore 직접 저장 시도:", err);
+      }
     }
 
     const db = getDbInstance();
@@ -238,14 +261,53 @@
 
     const store = getStore();
     if (store && typeof store.deleteCampaignProduct === "function") {
-      return await store.deleteCampaignProduct(cid, pid);
+      try {
+        return await store.deleteCampaignProduct(cid, pid);
+      } catch (err) {
+        console.warn("스토어 상품 삭제 실패, Firestore 직접 삭제 시도:", err);
+      }
     }
 
     const db = getDbInstance();
-    if (!db) return null;
+    if (!db) return { ok: true };
     const { doc, deleteDoc } = await getFirestoreSdk();
     await deleteDoc(doc(db, CAMPAIGN_PRODUCTS_COLLECTION, pid));
     return { ok: true };
+  }
+
+  function applyLocalCampaignOverlays(list) {
+    let deletedIds = new Set();
+    try {
+      const rawDel = JSON.parse(localStorage.getItem("jangbogi_deleted_ids_v15") || "[]");
+      if (Array.isArray(rawDel)) deletedIds = new Set(rawDel.map(String));
+    } catch (_) {}
+
+    let clonedList = [];
+    try {
+      const rawCloned = JSON.parse(localStorage.getItem("jangbogi_cloned_list_v15") || "[]");
+      if (Array.isArray(rawCloned)) clonedList = rawCloned;
+    } catch (_) {}
+
+    const baseList = (Array.isArray(list) ? list : []).filter(
+      (c) => !deletedIds.has(String(c.id || c.campaignId || ""))
+    );
+
+    const map = new Map();
+    clonedList
+      .filter((c) => c && (c.id || c.campaignId) && !deletedIds.has(String(c.id || c.campaignId)))
+      .forEach((c, idx) => {
+        const norm = normalizeCampaignItem(c, idx);
+        map.set(String(norm.id), norm);
+      });
+
+    baseList.forEach((c, idx) => {
+      const norm = normalizeCampaignItem(c, idx);
+      if (!map.has(String(norm.id))) {
+        map.set(String(norm.id), norm);
+      }
+    });
+
+    return Array.from(map.values());
   }
 
   async function fetchCampaignsFromFirestore() {
@@ -254,7 +316,7 @@
       try {
         const res = await store.fetchCampaignsWithProducts();
         if (res && Array.isArray(res.campaigns)) {
-          campaigns = res.campaigns.map((c, idx) => normalizeCampaignItem(c, idx));
+          campaigns = applyLocalCampaignOverlays(res.campaigns);
           window.campaigns = campaigns;
           mergeLoadedProductsIntoCatalog(campaigns);
           return;
@@ -266,7 +328,11 @@
 
     try {
       const db = getDbInstance();
-      if (!db) return;
+      if (!db) {
+        campaigns = applyLocalCampaignOverlays([]);
+        window.campaigns = campaigns;
+        return;
+      }
       const { collection, getDocs } = await getFirestoreSdk();
       const [campSnap, prodSnap] = await Promise.all([
         getDocs(collection(db, CAMPAIGNS_COLLECTION)),
@@ -299,11 +365,13 @@
           : String(b.pickupDate || "").localeCompare(String(a.pickupDate || ""))
       );
 
-      campaigns = loaded;
+      campaigns = applyLocalCampaignOverlays(loaded);
       window.campaigns = campaigns;
       mergeLoadedProductsIntoCatalog(campaigns);
     } catch (err) {
       console.warn("행사 목록 Firestore 조회 실패:", err);
+      campaigns = applyLocalCampaignOverlays(campaigns);
+      window.campaigns = campaigns;
     }
   }
 
@@ -5789,853 +5857,78 @@
 })();
 
 /* ============================================================================
- * [PATCH] 행사상품 프리셋 추가 + 중복 안내 + 선택 삭제 + 커스텀 팝업 (v3)
+ * [UNIFIED PATCH v18] 행사상품 프리셋 추가 · 복제/삭제 · 주문서 선택옵션 통합
  * ============================================================================ */
 (function () {
+  if (window.__jbUnifiedPatchV18) return;
+  window.__jbUnifiedPatchV18 = true;
+
+  const PRESET_STORAGE_KEY = "jangbogi_order_option_presets_v1";
+  const CAMPAIGN_EXTRA_CFG_KEY = "jangbogi_campaign_order_cfg_v1";
+  const DELETED_KEY = "jangbogi_deleted_ids_v15";
+  const CLONED_KEY = "jangbogi_cloned_list_v15";
+
   const SELECTED_PRESET_IDS = new Set();
   const SELECTED_CAMP_PROD_KEYS = new Set();
   let ACTIVE_CAMPAIGN_ID = "";
   let TRIGGER_ADD_BTN = null;
   let ADDED_CAMP_PRODUCTS = [];
+  let cachedOptionPresets = [];
 
-  // --------------------------------------------------------------------------
-  // 1. 고급 커스텀 알림/확인 팝업 (시스템 alert / confirm 미사용)
-  // --------------------------------------------------------------------------
-  function ensureCustomDialogStyles() {
-    if (document.getElementById("customLuxuryDialogStyle")) return;
+  function ensureStyleV18() {
+    if (document.getElementById("jbUnifiedStyleV18")) return;
     const style = document.createElement("style");
-    style.id = "customLuxuryDialogStyle";
-    style.textContent = `
-      .cld-backdrop {
-        position: fixed; inset: 0; z-index: 99999;
-        background: rgba(15, 23, 42, 0.52);
-        backdrop-filter: blur(4px);
-        display: none; align-items: center; justify-content: center;
-        padding: 16px;
-        font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
-      }
-      .cld-backdrop.open { display: flex; }
-      .cld-box {
-        width: 100%; max-width: 360px;
-        background: #ffffff; border: 1px solid #e2e8f0;
-        border-radius: 20px; padding: 22px 20px 18px;
-        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25);
-        animation: cldPop 0.16s ease-out;
-      }
-      @keyframes cldPop {
-        from { opacity: 0; transform: translateY(8px) scale(0.98); }
-        to { opacity: 1; transform: translateY(0) scale(1); }
-      }
-      .cld-title { font-size: 16px; font-weight: 800; color: #0f172a; margin: 0 0 6px; }
-      .cld-desc { font-size: 13px; line-height: 1.5; color: #475569; margin: 0 0 18px; white-space: pre-line; }
-      .cld-actions { display: flex; gap: 8px; justify-content: flex-end; }
-      .cld-btn {
-        height: 40px; padding: 0 16px; border-radius: 12px;
-        font-size: 13px; font-weight: 700; cursor: pointer; border: none;
-        transition: transform 0.12s ease, opacity 0.15s ease;
-      }
-      .cld-btn:active { transform: scale(0.97); }
-      .cld-btn-cancel { background: #f1f5f9; color: #334155; }
-      .cld-btn-confirm { background: #0f172a; color: #ffffff; }
-      .cld-btn-danger { background: #dc2626; color: #ffffff; }
-    `;
-    document.head.appendChild(style);
-  }
-
-  function showCustomAlert(title, message) {
-    ensureCustomDialogStyles();
-    return new Promise((resolve) => {
-      const el = document.createElement("div");
-      el.className = "cld-backdrop open";
-      el.innerHTML = `
-        <div class="cld-box" role="dialog" aria-modal="true">
-          <h4 class="cld-title">${title}</h4>
-          <p class="cld-desc">${message}</p>
-          <div class="cld-actions">
-            <button type="button" class="cld-btn cld-btn-confirm" id="cldOk">확인</button>
-          </div>
-        </div>
-      `;
-      document.body.appendChild(el);
-      const done = () => {
-        el.remove();
-        resolve();
-      };
-      el.querySelector("#cldOk").addEventListener("click", done);
-      el.addEventListener("click", (e) => {
-        if (e.target === el) done();
-      });
-    });
-  }
-
-  function showCustomConfirm(title, message, confirmText = "삭제", isDanger = true) {
-    ensureCustomDialogStyles();
-    return new Promise((resolve) => {
-      const el = document.createElement("div");
-      el.className = "cld-backdrop open";
-      el.innerHTML = `
-        <div class="cld-box" role="dialog" aria-modal="true">
-          <h4 class="cld-title">${title}</h4>
-          <p class="cld-desc">${message}</p>
-          <div class="cld-actions">
-            <button type="button" class="cld-btn cld-btn-cancel" id="cldNo">취소</button>
-            <button type="button" class="cld-btn ${isDanger ? "cld-btn-danger" : "cld-btn-confirm"}" id="cldYes">${confirmText}</button>
-          </div>
-        </div>
-      `;
-      document.body.appendChild(el);
-      const finish = (val) => {
-        el.remove();
-        resolve(val);
-      };
-      el.querySelector("#cldYes").addEventListener("click", () => finish(true));
-      el.querySelector("#cldNo").addEventListener("click", () => finish(false));
-      el.addEventListener("click", (e) => {
-        if (e.target === el) finish(false);
-      });
-    });
-  }
-
-  // --------------------------------------------------------------------------
-  // 2. 프리셋 추출 (#view-products 카드 기준)
-  // --------------------------------------------------------------------------
-  function extractPresetProductsFromDOM() {
-    const cards = Array.from(
-      document.querySelectorAll(
-        '#view-products article.luxury-product-card, #manageProductList .luxury-product-card'
-      )
-    );
-
-    const domItems = cards.map((card, idx) => {
-      const id =
-        card.getAttribute("data-prod-id") ||
-        card.getAttribute("data-id") ||
-        card.dataset?.prodId ||
-        `preset_${idx + 1}`;
-
-      const imgEl = card.querySelector("img");
-      const img = imgEl ? imgEl.getAttribute("src") || "" : "";
-
-      const lines = (card.innerText || "")
-        .split("\n")
-        .map((s) => s.trim())
-        .filter(Boolean);
-
-      const knownLabels = new Set(["상품명", "카테고리", "가격", "판매재고", "재고", "등록유형", "등록일시"]);
-      const getField = (label) => {
-        const i = lines.findIndex((t) => t === label);
-        if (i !== -1 && lines[i + 1] && !knownLabels.has(lines[i + 1])) {
-          return lines[i + 1];
-        }
-        return "";
-      };
-
-      const name = getField("상품명") || lines[0] || `상품 ${idx + 1}`;
-      const category = getField("카테고리") || "기타";
-      const priceRaw = getField("가격") || lines.find((t) => /원$/.test(t)) || "0";
-      const price = Number(String(priceRaw).replace(/[^0-9.-]/g, "")) || 0;
-
-      const stockRaw = getField("판매재고") || getField("재고") || lines.find((t) => /개$/.test(t)) || "0";
-      const stock = Number(String(stockRaw).replace(/[^0-9.-]/g, "")) || 0;
-
-      const regType = getField("등록유형") || "점포등록";
-      const regDate = getField("등록일시") || "";
-
-      return {
-        id: String(id),
-        presetId: String(id),
-        name,
-        prodName: name,
-        category,
-        price,
-        salePrice: price,
-        stock,
-        qty: stock,
-        regType,
-        regDate,
-        img,
-        image: img,
-      };
-    });
-
-    if (domItems.length > 0) return domItems;
-    const fallback =
-      window.presetProducts ||
-      window.productPresets ||
-      window.state?.products ||
-      window.state?.presetProducts ||
-      [];
-    return Array.isArray(fallback) ? fallback : [];
-  }
-
-  // --------------------------------------------------------------------------
-  // 3. 행사상품 영역 찾기 & 안정적 렌더링(저장/리렌더 시에도 사라지지 않게 유지)
-  // --------------------------------------------------------------------------
-  function getCampaignSection() {
-    if (TRIGGER_ADD_BTN && document.body.contains(TRIGGER_ADD_BTN)) {
-      const sec = TRIGGER_ADD_BTN.closest("section, article, .card, #camp-detail-view, [id*='camp']");
-      if (sec) return sec;
-    }
-    const allSections = Array.from(document.querySelectorAll("section, article, div"));
-    return (
-      allSections.find((el) =>
-        Array.from(el.querySelectorAll("button")).some((b) => (b.textContent || "").trim() === "추가")
-      ) || document.body
-    );
-  }
-
-  function ensureManagedContainer(section) {
-    let wrap = section.querySelector("#cppManagedCampaignProducts");
-    if (!wrap) {
-      wrap = document.createElement("div");
-      wrap.id = "cppManagedCampaignProducts";
-      wrap.style.cssText = "display:flex;flex-direction:column;gap:10px;margin-top:14px;";
-
-      // "등록된 행사상품이 없습니다..." 안내 박스 위치에 배치
-      const emptyBox = Array.from(section.querySelectorAll("div, p")).find((el) =>
-        (el.textContent || "").includes("등록된 행사상품이 없습니다")
-      );
-      if (emptyBox && emptyBox.parentElement) {
-        emptyBox.style.display = "none";
-        emptyBox.parentElement.insertBefore(wrap, emptyBox.nextSibling);
-      } else {
-        const addBtn = Array.from(section.querySelectorAll("button")).find(
-          (b) => (b.textContent || "").trim() === "추가"
-        );
-        const btnRow = addBtn ? addBtn.closest("div") : null;
-        if (btnRow && btnRow.parentElement) {
-          btnRow.parentElement.insertBefore(wrap, btnRow.nextSibling);
-        } else {
-          section.appendChild(wrap);
-        }
-      }
-    }
-    return wrap;
-  }
-
-  function syncCampaignCountText(section, count) {
-    const targets = Array.from(section.querySelectorAll("*")).filter((el) => {
-      if (el.children.length > 0) return false;
-      const t = (el.textContent || "").trim();
-      return /^행사상품\s*\d+\s*개$/.test(t);
-    });
-    targets.forEach((el) => {
-      el.textContent = `행사상품 ${count}개`;
-    });
-  }
-
-  function renderManagedCampaignProducts() {
-    const section = getCampaignSection();
-    if (!section) return;
-
-    const wrap = ensureManagedContainer(section);
-    const emptyBox = Array.from(section.querySelectorAll("div, p")).find((el) =>
-      (el.textContent || "").includes("등록된 행사상품이 없습니다")
-    );
-
-    if (!ADDED_CAMP_PRODUCTS.length) {
-      wrap.innerHTML = "";
-      if (emptyBox) emptyBox.style.display = "";
-      syncCampaignCountText(section, 0);
-      return;
-    }
-
-    if (emptyBox) emptyBox.style.display = "none";
-    syncCampaignCountText(section, ADDED_CAMP_PRODUCTS.length);
-
-    wrap.innerHTML = ADDED_CAMP_PRODUCTS.map((item) => {
-      const checked = SELECTED_CAMP_PROD_KEYS.has(item._key);
-      const thumb = item.img
-        ? `<img src="${item.img}" alt="${item.name}" style="width:64px;height:64px;border-radius:12px;object-fit:cover;background:#e2e8f0;flex-shrink:0;" />`
-        : `<div style="width:64px;height:64px;border-radius:12px;background:#e2e8f0;color:#64748b;font-size:11px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">NO IMG</div>`;
-
-      return `
-        <div class="cpp-camp-item" data-key="${item._key}" style="
-          background:#ffffff;
-          border:1.5px solid ${checked ? "#0f172a" : "#e2e8f0"};
-          border-radius:16px;
-          padding:12px 14px;
-          display:flex;
-          align-items:center;
-          gap:12px;
-          box-shadow:0 4px 14px rgba(15,23,42,0.04);
-          transition:all 0.15s ease;
-        ">
-          <input type="checkbox" class="cpp-camp-chk" data-key="${item._key}" ${checked ? "checked" : ""} style="
-            width:18px;height:18px;accent-color:#0f172a;cursor:pointer;flex-shrink:0;
-          " />
-          ${thumb}
-          <div style="flex:1;min-width:0;">
-            <div style="font-size:15px;font-weight:800;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.name}</div>
-            <div style="font-size:12px;color:#64748b;margin-top:3px;display:flex;flex-wrap:wrap;gap:8px;">
-              <span>카테고리: <strong style="color:#0f172a;">${item.category || "-"}</strong></span>
-              <span>가격: <strong style="color:#0f172a;">${Number(item.price || 0).toLocaleString()}원</strong></span>
-              <span>재고: <strong style="color:#0f172a;">${Number(item.stock || 0).toLocaleString()}개</strong></span>
-            </div>
-          </div>
-        </div>
-      `;
-    }).join("");
-
-    wrap.querySelectorAll(".cpp-camp-chk").forEach((chk) => {
-      chk.addEventListener("change", (e) => {
-        const key = e.target.getAttribute("data-key");
-        if (!key) return;
-        if (e.target.checked) SELECTED_CAMP_PROD_KEYS.add(key);
-        else SELECTED_CAMP_PROD_KEYS.delete(key);
-        renderManagedCampaignProducts();
-      });
-    });
-
-    wrap.querySelectorAll(".cpp-camp-item").forEach((card) => {
-      card.addEventListener("click", (e) => {
-        if (e.target.tagName === "INPUT") return;
-        const key = card.getAttribute("data-key");
-        if (!key) return;
-        if (SELECTED_CAMP_PROD_KEYS.has(key)) SELECTED_CAMP_PROD_KEYS.delete(key);
-        else SELECTED_CAMP_PROD_KEYS.add(key);
-        renderManagedCampaignProducts();
-      });
-    });
-  }
-
-  // 기존 DOM 변경/저장이 덮어써도 관리 중인 행사상품 영역이 사라지지 않게 감시
-  const observer = new MutationObserver(() => {
-    if (!ADDED_CAMP_PRODUCTS.length) return;
-    const section = getCampaignSection();
-    if (!section) return;
-    const exists = section.querySelector("#cppManagedCampaignProducts");
-    const countText = Array.from(section.querySelectorAll("*")).find(
-      (el) => el.children.length === 0 && /^행사상품\s*\d+\s*개$/.test((el.textContent || "").trim())
-    );
-    const currentShown = countText ? Number(countText.textContent.replace(/[^0-9]/g, "")) : -1;
-    if (!exists || currentShown !== ADDED_CAMP_PRODUCTS.length) {
-      renderManagedCampaignProducts();
-    }
-  });
-  observer.observe(document.body, { childList: true, subtree: true });
-
-  // --------------------------------------------------------------------------
-  // 4. 프리셋 선택 모달 (중복 추가 안내 포함)
-  // --------------------------------------------------------------------------
-  function ensurePresetPickerModal() {
-    let backdrop = document.getElementById("campPresetPickerModal");
-    if (backdrop) return backdrop;
-
-    const style = document.createElement("style");
-    style.id = "campPresetPickerStyle";
-    style.textContent = `
-      #campPresetPickerModal {
-        position: fixed; inset: 0; z-index: 99990;
-        background: rgba(15, 23, 42, 0.56);
-        backdrop-filter: blur(4px);
-        display: none; align-items: center; justify-content: center;
-        padding: 14px;
-        font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
-      }
-      #campPresetPickerModal.open { display: flex; }
-      .cpp-sheet {
-        width: 100%; max-width: 540px; max-height: 88vh;
-        background: #f8fafc; border-radius: 20px;
-        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
-        border: 1px solid #e2e8f0;
-        display: flex; flex-direction: column; overflow: hidden;
-      }
-      .cpp-header {
-        background: #ffffff; padding: 16px 18px;
-        border-bottom: 1px solid #e2e8f0;
-        display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      }
-      .cpp-title { font-size: 17px; font-weight: 800; color: #0f172a; margin: 0; }
-      .cpp-sub { font-size: 12px; color: #64748b; }
-      .cpp-header-actions { display: flex; align-items: center; gap: 8px; }
-      .cpp-count {
-        font-size: 13px; font-weight: 700; color: #0f172a;
-        background: #f1f5f9; padding: 7px 11px; border-radius: 999px;
-        white-space: nowrap;
-      }
-      .cpp-add-btn {
-        background: #0f172a; color: #ffffff; border: none;
-        padding: 9px 15px; border-radius: 11px;
-        font-size: 13px; font-weight: 700; cursor: pointer;
-        white-space: nowrap;
-      }
-      .cpp-add-btn:disabled { background: #cbd5e1; color: #64748b; cursor: not-allowed; }
-      .cpp-close-btn {
-        width: 34px; height: 34px; border-radius: 10px;
-        border: 1px solid #e2e8f0; background: #ffffff; color: #334155;
-        font-size: 18px; line-height: 1; cursor: pointer;
-      }
-      .cpp-filters {
-        background: #ffffff; padding: 14px 18px;
-        border-bottom: 1px solid #e2e8f0;
-        display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
-      }
-      .cpp-field { display: flex; flex-direction: column; gap: 5px; }
-      .cpp-field.full { grid-column: 1 / -1; }
-      .cpp-label { font-size: 11px; font-weight: 700; color: #64748b; }
-      .cpp-input, .cpp-select {
-        width: 100%; height: 38px; padding: 0 12px;
-        border: 1px solid #cbd5e1; border-radius: 11px;
-        background: #f8fafc; color: #0f172a; font-size: 13px;
-        box-sizing: border-box; outline: none;
-      }
-      .cpp-filter-btns {
-        grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
-      }
-      .cpp-btn-reset {
-        height: 38px; border-radius: 11px; border: 1px solid #cbd5e1;
-        background: #ffffff; color: #334155; font-size: 13px; font-weight: 700; cursor: pointer;
-      }
-      .cpp-btn-search {
-        height: 38px; border-radius: 11px; border: none;
-        background: #1e293b; color: #ffffff; font-size: 13px; font-weight: 700; cursor: pointer;
-      }
-      .cpp-body {
-        padding: 14px 18px 20px; overflow-y: auto; flex: 1;
-        display: flex; flex-direction: column; gap: 10px;
-      }
-      .cpp-card {
-        background: #ffffff; border: 1.5px solid #e2e8f0;
-        border-radius: 16px; padding: 13px;
-        display: flex; align-items: center; gap: 13px;
-        cursor: pointer; transition: all 0.15s ease;
-        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
-      }
-      .cpp-card.selected {
-        border-color: #0f172a; background: #f1f5f9;
-      }
-      .cpp-card.already {
-        border-style: dashed; background: #f8fafc;
-      }
-      .cpp-badge-dup {
-        display: inline-block; margin-left: 6px; padding: 2px 8px;
-        border-radius: 999px; font-size: 11px; font-weight: 700;
-        background: #e2e8f0; color: #334155; vertical-align: middle;
-      }
-      .cpp-thumb {
-        width: 70px; height: 70px; border-radius: 12px;
-        object-fit: cover; background: #e2e8f0; flex-shrink: 0;
-        display: flex; align-items: center; justify-content: center;
-        color: #64748b; font-size: 11px; overflow: hidden;
-      }
-      .cpp-thumb img { width: 100%; height: 100%; object-fit: cover; }
-      .cpp-info { flex: 1; min-width: 0; }
-      .cpp-name {
-        font-size: 15px; font-weight: 800; color: #0f172a;
-        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-      }
-      .cpp-meta-grid {
-        display: grid; grid-template-columns: auto 1fr; gap: 2px 10px;
-        font-size: 12px; margin-top: 4px;
-      }
-      .cpp-k { color: #64748b; font-weight: 600; }
-      .cpp-v { color: #0f172a; font-weight: 700; text-align: right; }
-      .cpp-check {
-        width: 24px; height: 24px; border-radius: 999px;
-        border: 2px solid #cbd5e1; background: #ffffff;
-        display: flex; align-items: center; justify-content: center;
-        flex-shrink: 0; font-size: 13px; font-weight: 800; color: #ffffff;
-      }
-      .cpp-card.selected .cpp-check { border-color: #0f172a; background: #0f172a; }
-    `;
-    document.head.appendChild(style);
-
-    backdrop = document.createElement("div");
-    backdrop.id = "campPresetPickerModal";
-    backdrop.innerHTML = `
-      <div class="cpp-sheet" role="dialog" aria-modal="true">
-        <div class="cpp-header">
-          <div>
-            <h3 class="cpp-title">행사상품 추가</h3>
-            <span class="cpp-sub">프리셋에서 상품을 선택하세요 (이미 담긴 상품도 다시 선택 가능)</span>
-          </div>
-          <div class="cpp-header-actions">
-            <span id="cppSelectedCount" class="cpp-count">0개 선택됨</span>
-            <button type="button" id="cppConfirmAddBtn" class="cpp-add-btn" disabled>추가하기</button>
-            <button type="button" id="cppCloseBtn" class="cpp-close-btn">&times;</button>
-          </div>
-        </div>
-        <div class="cpp-filters">
-          <div class="cpp-field full">
-            <label class="cpp-label">상품명</label>
-            <input id="cppSearchName" class="cpp-input" type="text" placeholder="상품명 검색" />
-          </div>
-          <div class="cpp-field">
-            <label class="cpp-label">카테고리</label>
-            <select id="cppFilterCategory" class="cpp-select"><option value="">전체</option></select>
-          </div>
-          <div class="cpp-field">
-            <label class="cpp-label">등록유형</label>
-            <select id="cppFilterRegType" class="cpp-select"><option value="">전체</option></select>
-          </div>
-          <div class="cpp-filter-btns">
-            <button type="button" id="cppResetBtn" class="cpp-btn-reset">초기화</button>
-            <button type="button" id="cppSearchBtn" class="cpp-btn-search">검색</button>
-          </div>
-        </div>
-        <div class="cpp-body">
-          <div style="font-size:12px;font-weight:700;color:#475569;">
-            <span id="cppResultCount">검색결과 0</span>
-          </div>
-          <div id="cppCardList" style="display:flex;flex-direction:column;gap:10px;"></div>
-        </div>
-      </div>
-    `;
-    document.body.appendChild(backdrop);
-
-    const closeModal = () => backdrop.classList.remove("open");
-    backdrop.addEventListener("click", (e) => {
-      if (e.target === backdrop) closeModal();
-    });
-    backdrop.querySelector("#cppCloseBtn").addEventListener("click", closeModal);
-
-    backdrop.querySelector("#cppResetBtn").addEventListener("click", () => {
-      backdrop.querySelector("#cppSearchName").value = "";
-      backdrop.querySelector("#cppFilterCategory").value = "";
-      backdrop.querySelector("#cppFilterRegType").value = "";
-      renderPresetCards();
-    });
-    backdrop.querySelector("#cppSearchBtn").addEventListener("click", renderPresetCards);
-    backdrop.querySelector("#cppSearchName").addEventListener("keydown", (e) => {
-      if (e.key === "Enter") renderPresetCards();
-    });
-    backdrop.querySelector("#cppFilterCategory").addEventListener("change", renderPresetCards);
-    backdrop.querySelector("#cppFilterRegType").addEventListener("change", renderPresetCards);
-
-    backdrop.querySelector("#cppConfirmAddBtn").addEventListener("click", async () => {
-      const allItems = extractPresetProductsFromDOM();
-      const chosen = allItems.filter((it) => SELECTED_PRESET_IDS.has(it.id));
-      if (!chosen.length) return;
-
-      const existingPresetIds = new Set(ADDED_CAMP_PRODUCTS.map((p) => p.presetId));
-      const dupNames = chosen.filter((c) => existingPresetIds.has(c.id)).map((c) => c.name);
-
-      if (dupNames.length > 0) {
-        const allowDup = await showCustomConfirm(
-          "이미 등록된 프리셋 상품이 있어요",
-          `[${dupNames.join(", ")}] 상품은 이미 행사에 추가되어 있습니다.\n중복으로 한 번 더 추가할까요?`,
-          "중복 추가",
-          false
-        );
-        if (!allowDup) return;
-      }
-
-      const now = Date.now();
-      const created = chosen.map((p, idx) => ({
-        ...p,
-        _key: `${p.id}_${now}_${idx}`,
-        presetId: p.id,
-        campaignId: ACTIVE_CAMPAIGN_ID,
-      }));
-
-      ADDED_CAMP_PRODUCTS.push(...created);
-      closeModal();
-      renderManagedCampaignProducts();
-      await showCustomAlert("추가 완료", `${created.length}개 상품이 행사에 추가되었습니다.`);
-    });
-
-    return backdrop;
-  }
-
-  function updatePresetSelectionUI() {
-    const countEl = document.getElementById("cppSelectedCount");
-    const addBtn = document.getElementById("cppConfirmAddBtn");
-    if (countEl) countEl.textContent = `${SELECTED_PRESET_IDS.size}개 선택됨`;
-    if (addBtn) addBtn.disabled = SELECTED_PRESET_IDS.size === 0;
-
-    document.querySelectorAll("#cppCardList .cpp-card").forEach((card) => {
-      const id = card.getAttribute("data-id");
-      const sel = SELECTED_PRESET_IDS.has(id);
-      card.classList.toggle("selected", sel);
-      const chk = card.querySelector(".cpp-check");
-      if (chk) chk.textContent = sel ? "✓" : "";
-    });
-  }
-
-  function renderPresetCards() {
-    const allItems = extractPresetProductsFromDOM();
-    const nameQ = (document.getElementById("cppSearchName")?.value || "").trim().toLowerCase();
-    const catQ = document.getElementById("cppFilterCategory")?.value || "";
-    const regQ = document.getElementById("cppFilterRegType")?.value || "";
-
-    const existingPresetIds = new Set(ADDED_CAMP_PRODUCTS.map((p) => p.presetId));
-
-    const filtered = allItems.filter((item) => {
-      if (nameQ && !String(item.name || "").toLowerCase().includes(nameQ)) return false;
-      if (catQ && String(item.category || "") !== catQ) return false;
-      if (regQ && String(item.regType || "") !== regQ) return false;
-      return true;
-    });
-
-    const resCountEl = document.getElementById("cppResultCount");
-    if (resCountEl) resCountEl.textContent = `검색결과 ${filtered.length}`;
-
-    const listEl = document.getElementById("cppCardList");
-    if (!listEl) return;
-
-    if (!filtered.length) {
-      listEl.innerHTML = `<div style="background:#fff;border:1px dashed #cbd5e1;border-radius:16px;padding:28px;text-align:center;color:#64748b;font-size:13px;">등록된 프리셋 상품이 없습니다.</div>`;
-      updatePresetSelectionUI();
-      return;
-    }
-
-    listEl.innerHTML = filtered
-      .map((item) => {
-        const isSel = SELECTED_PRESET_IDS.has(item.id);
-        const isAlready = existingPresetIds.has(item.id);
-        const thumb = item.img
-          ? `<div class="cpp-thumb"><img src="${item.img}" alt="${item.name}" /></div>`
-          : `<div class="cpp-thumb">NO IMG</div>`;
-
-        return `
-          <div class="cpp-card ${isSel ? "selected" : ""} ${isAlready ? "already" : ""}" data-id="${item.id}">
-            ${thumb}
-            <div class="cpp-info">
-              <div class="cpp-name">
-                ${item.name}
-                ${isAlready ? `<span class="cpp-badge-dup">이미 추가됨</span>` : ""}
-              </div>
-              <div class="cpp-meta-grid">
-                <span class="cpp-k">카테고리</span><span class="cpp-v">${item.category || "-"}</span>
-                <span class="cpp-k">가격</span><span class="cpp-v">${Number(item.price || 0).toLocaleString()}원</span>
-                <span class="cpp-k">판매재고</span><span class="cpp-v">${Number(item.stock || 0).toLocaleString()}개</span>
-                <span class="cpp-k">등록유형</span><span class="cpp-v">${item.regType || "점포등록"}</span>
-              </div>
-            </div>
-            <div class="cpp-check">${isSel ? "✓" : ""}</div>
-          </div>
-        `;
-      })
-      .join("");
-
-    listEl.querySelectorAll(".cpp-card").forEach((card) => {
-      card.addEventListener("click", () => {
-        const id = card.getAttribute("data-id");
-        if (!id) return;
-        if (SELECTED_PRESET_IDS.has(id)) SELECTED_PRESET_IDS.delete(id);
-        else SELECTED_PRESET_IDS.add(id);
-        updatePresetSelectionUI();
-      });
-    });
-
-    updatePresetSelectionUI();
-  }
-
-  window.openCampaignPresetPicker = function (campId) {
-    ACTIVE_CAMPAIGN_ID = campId || "";
-    SELECTED_PRESET_IDS.clear();
-
-    const modal = ensurePresetPickerModal();
-    const items = extractPresetProductsFromDOM();
-
-    const catSelect = modal.querySelector("#cppFilterCategory");
-    const regSelect = modal.querySelector("#cppFilterRegType");
-    const cats = Array.from(new Set(items.map((x) => x.category).filter(Boolean)));
-    const regs = Array.from(new Set(items.map((x) => x.regType).filter(Boolean)));
-
-    if (catSelect) {
-      catSelect.innerHTML = `<option value="">전체</option>` + cats.map((c) => `<option value="${c}">${c}</option>`).join("");
-    }
-    if (regSelect) {
-      regSelect.innerHTML = `<option value="">전체</option>` + regs.map((r) => `<option value="${r}">${r}</option>`).join("");
-    }
-    modal.querySelector("#cppSearchName").value = "";
-    renderPresetCards();
-    modal.classList.add("open");
-  };
-
-  // --------------------------------------------------------------------------
-  // 5. "추가" / "삭제" 버튼 클릭 가로채기
-  // --------------------------------------------------------------------------
-  document.addEventListener(
-    "click",
-    async function (e) {
-      const btn = e.target.closest("button, a, [role='button']");
-      if (!btn) return;
-      if (btn.closest("#campPresetPickerModal, .cld-backdrop")) return;
-
-      const text = (btn.textContent || "").trim();
-      const inCamp = Boolean(btn.closest("#view-campaigns, #camp-detail-view, [id*='camp' i], [class*='camp' i]"));
-      if (!inCamp) return;
-
-      if (text === "추가" || text === "+ 추가") {
-        e.preventDefault();
-        e.stopPropagation();
-        if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
-        TRIGGER_ADD_BTN = btn;
-        window.openCampaignPresetPicker(ACTIVE_CAMPAIGN_ID);
-        return;
-      }
-
-      if (text === "삭제") {
-        e.preventDefault();
-        e.stopPropagation();
-        if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
-
-        if (!SELECTED_CAMP_PROD_KEYS.size) {
-          await showCustomAlert("선택된 상품 없음", "삭제할 행사상품의 체크박스를 먼저 선택해 주세요.");
-          return;
-        }
-
-        const count = SELECTED_CAMP_PROD_KEYS.size;
-        const ok = await showCustomConfirm(
-          "행사상품 삭제",
-          `선택한 ${count}개 상품을 이 행사에서 삭제할까요?`,
-          "삭제하기",
-          true
-        );
-        if (!ok) return;
-
-        ADDED_CAMP_PRODUCTS = ADDED_CAMP_PRODUCTS.filter((p) => !SELECTED_CAMP_PROD_KEYS.has(p._key));
-        SELECTED_CAMP_PROD_KEYS.clear();
-        renderManagedCampaignProducts();
-        await showCustomAlert("삭제 완료", `${count}개 상품이 삭제되었습니다.`);
-      }
-    },
-    true
-  );
-})();
-
-/* ============================================================================
- * [FINAL PATCH v17] 복제 시 원본 상품(메모리 + Firestore campaign_products) 동반 복제
- * - 복제/등록 행사 최상단 고정 + 새로고침 후 위치/상품 유지
- * - 삭제 즉시 화면 반영 + 삭제 ID 영구 차단
- * - MutationObserver 미사용 (무한로딩 방지)
- * ============================================================================ */
-(function () {
-  if (window.__jbFinalPatchV17) return;
-  window.__jbFinalPatchV17 = true;
-
-  const DELETED_KEY = "jangbogi_deleted_ids_v15";
-  const CLONED_KEY = "jangbogi_cloned_list_v15";
-
-  function getDeletedSet() {
-    try {
-      const raw = localStorage.getItem(DELETED_KEY);
-      const arr = raw ? JSON.parse(raw) : [];
-      return new Set(Array.isArray(arr) ? arr.map(String).filter(Boolean) : []);
-    } catch (_) {
-      return new Set();
-    }
-  }
-
-  function addDeletedId(id) {
-    const cleanId = String(id || "").trim();
-    if (!cleanId) return;
-    try {
-      const set = getDeletedSet();
-      set.add(cleanId);
-      localStorage.setItem(DELETED_KEY, JSON.stringify(Array.from(set)));
-    } catch (_) { }
-  }
-
-  function readClonedList() {
-    try {
-      const raw = localStorage.getItem(CLONED_KEY);
-      const arr = raw ? JSON.parse(raw) : [];
-      return Array.isArray(arr) ? arr : [];
-    } catch (_) {
-      return [];
-    }
-  }
-
-  function writeClonedList(list) {
-    try {
-      localStorage.setItem(CLONED_KEY, JSON.stringify((list || []).slice(0, 80)));
-    } catch (_) { }
-  }
-
-  function saveClonedItem(camp) {
-    if (!camp || !camp.id) return;
-    const deleted = getDeletedSet();
-    if (deleted.has(String(camp.id))) return;
-    const next = [camp, ...readClonedList().filter((c) => String(c.id) !== String(camp.id))];
-    writeClonedList(next);
-  }
-
-  function removeClonedItem(id) {
-    const cleanId = String(id || "").trim();
-    if (!cleanId) return;
-    writeClonedList(readClonedList().filter((c) => String(c.id) !== cleanId));
-  }
-
-  function ensureStyleV17() {
-    if (document.getElementById("jbStyleV17")) return;
-    const style = document.createElement("style");
-    style.id = "jbStyleV17";
+    style.id = "jbUnifiedStyleV18";
     style.textContent = `
       #camp-pagination,
       .camp-pagination {
         display: none !important;
       }
 
-      #camp-list-view .jb17-badge-active {
-        background: #fef3c7 !important;
-        color: #92400e !important;
-        border: 1px solid #fde68a !important;
-        font-size: 11px !important;
-        font-weight: 800 !important;
-        padding: 2px 8px !important;
-        border-radius: 999px !important;
-        line-height: 1.4 !important;
-      }
-
-      #camp-list-view .jb17-badge-hidden {
-        background: #f1f5f9 !important;
-        color: #475569 !important;
-        border: 1px solid #e2e8f0 !important;
-        font-size: 11px !important;
-        font-weight: 800 !important;
-        padding: 2px 8px !important;
-        border-radius: 999px !important;
-        line-height: 1.4 !important;
-      }
-
-      .jb17-backdrop {
+      .jb18-backdrop {
         position: fixed;
         inset: 0;
         z-index: 2147483647;
         background: rgba(15, 23, 42, 0.56);
         backdrop-filter: blur(4px);
-        display: flex;
+        display: none;
         align-items: center;
         justify-content: center;
         padding: 16px;
-        font-family: "Pretendard", "Noto Sans KR", -apple-system, BlinkMacSystemFont, sans-serif;
+        font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
       }
-
-      .jb17-box {
+      .jb18-backdrop.open {
+        display: flex;
+      }
+      .jb18-modal {
         width: 100%;
-        max-width: 390px;
+        max-width: 400px;
         background: #ffffff;
         border: 1px solid #e2e8f0;
         border-radius: 22px;
         box-shadow: 0 26px 64px rgba(15, 23, 42, 0.28);
         overflow: hidden;
-        animation: jb17Pop 0.15s ease-out;
+        animation: jb18Pop 0.15s ease-out;
       }
-
-      @keyframes jb17Pop {
+      @keyframes jb18Pop {
         from { opacity: 0; transform: translateY(8px) scale(0.98); }
         to { opacity: 1; transform: translateY(0) scale(1); }
       }
-
-      .jb17-head {
-        padding: 18px 20px 8px;
+      .jb18-head {
+        padding: 18px 20px 10px;
         display: flex;
         align-items: center;
         justify-content: space-between;
+        gap: 10px;
       }
-
-      .jb17-title {
+      .jb18-title {
         margin: 0;
         font-size: 17px;
         font-weight: 800;
         color: #0f172a;
+        letter-spacing: -0.02em;
       }
-
-      .jb17-close {
+      .jb18-x {
         width: 32px;
         height: 32px;
         border-radius: 999px;
@@ -6649,77 +5942,26 @@
         align-items: center;
         justify-content: center;
       }
-
-      .jb17-body {
+      .jb18-body {
         padding: 6px 20px 18px;
         font-size: 14px;
         line-height: 1.55;
         color: #475569;
       }
-
-      .jb17-body.center {
+      .jb18-body.center {
         text-align: center;
         white-space: pre-line;
       }
-
-      .jb17-name-box {
-        margin-top: 10px;
-        padding: 10px 12px;
-        border-radius: 12px;
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        font-size: 13px;
-        font-weight: 800;
-        color: #0f172a;
-        text-align: center;
-        word-break: break-all;
-      }
-
-      .jb17-check-card {
-        margin-top: 12px;
-        padding: 12px 14px;
-        border-radius: 14px;
-        background: #f8fafc;
-        border: 1px solid #cbd5e1;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        cursor: pointer;
-        user-select: none;
-      }
-
-      .jb17-check-card input[type="checkbox"] {
-        width: 18px;
-        height: 18px;
-        accent-color: #0f172a;
-        cursor: pointer;
-        flex-shrink: 0;
-      }
-
-      .jb17-check-label {
-        font-size: 14px;
-        font-weight: 800;
-        color: #0f172a;
-      }
-
-      .jb17-check-desc {
-        font-size: 12px;
-        color: #64748b;
-        margin-top: 2px;
-      }
-
-      .jb17-foot {
+      .jb18-foot {
         padding: 0 20px 20px;
         display: grid;
         grid-template-columns: 1fr 1fr;
         gap: 10px;
       }
-
-      .jb17-foot.one {
+      .jb18-foot.single {
         grid-template-columns: 1fr;
       }
-
-      .jb17-btn {
+      .jb18-btn {
         height: 44px;
         border-radius: 13px;
         border: none;
@@ -6727,40 +5969,216 @@
         font-weight: 800;
         cursor: pointer;
       }
-
-      .jb17-cancel {
-        background: #f1f5f9;
-        color: #334155;
-      }
-
-      .jb17-ok {
-        background: #0f172a;
-        color: #ffffff;
-      }
-
-      .jb17-danger {
+      .jb18-btn-cancel { background: #f1f5f9; color: #334155; }
+      .jb18-btn-dark { background: #0f172a; color: #ffffff; }
+      .jb18-btn-danger {
         background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
         color: #ffffff;
-        box-shadow: 0 8px 20px rgba(225, 29, 72, 0.25);
+        box-shadow: 0 8px 20px rgba(225, 29, 72, 0.24);
+      }
+
+      #jb18PresetModal .jb18-sheet {
+        width: 100%;
+        max-width: 540px;
+        max-height: 88vh;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 22px;
+        box-shadow: 0 26px 64px rgba(15, 23, 42, 0.28);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .jb18-p-head {
+        background: #ffffff;
+        padding: 16px 18px;
+        border-bottom: 1px solid #e2e8f0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .jb18-p-sub { font-size: 12px; color: #64748b; }
+      .jb18-p-actions { display: flex; align-items: center; gap: 8px; }
+      .jb18-p-count {
+        font-size: 12px;
+        font-weight: 700;
+        color: #0f172a;
+        background: #f1f5f9;
+        padding: 7px 11px;
+        border-radius: 999px;
+        white-space: nowrap;
+      }
+      .jb18-p-add {
+        background: #0f172a;
+        color: #ffffff;
+        border: none;
+        padding: 9px 14px;
+        border-radius: 11px;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .jb18-p-add:disabled {
+        background: #cbd5e1;
+        color: #64748b;
+        cursor: not-allowed;
+      }
+      .jb18-p-filters {
+        background: #ffffff;
+        padding: 14px 18px;
+        border-bottom: 1px solid #e2e8f0;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      .jb18-p-field { display: flex; flex-direction: column; gap: 5px; }
+      .jb18-p-field.full { grid-column: 1 / -1; }
+      .jb18-p-label { font-size: 11px; font-weight: 700; color: #64748b; }
+      .jb18-p-input, .jb18-p-select {
+        width: 100%;
+        height: 38px;
+        padding: 0 12px;
+        border: 1px solid #cbd5e1;
+        border-radius: 11px;
+        background: #f8fafc;
+        color: #0f172a;
+        font-size: 13px;
+        box-sizing: border-box;
+      }
+      .jb18-p-filter-btns {
+        grid-column: 1 / -1;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+      .jb18-p-reset {
+        height: 38px;
+        border-radius: 11px;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #334155;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .jb18-p-search {
+        height: 38px;
+        border-radius: 11px;
+        border: none;
+        background: #1e293b;
+        color: #ffffff;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+      .jb18-p-body {
+        padding: 14px 18px 20px;
+        overflow-y: auto;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .jb18-p-card {
+        background: #ffffff;
+        border: 1.5px solid #e2e8f0;
+        border-radius: 16px;
+        padding: 13px;
+        display: flex;
+        align-items: center;
+        gap: 13px;
+        cursor: pointer;
+        transition: all 0.14s ease;
+      }
+      .jb18-p-card.selected {
+        border-color: #0f172a;
+        background: #f1f5f9;
+      }
+      .jb18-p-card.already {
+        border-style: dashed;
+        background: #f8fafc;
+      }
+      .jb18-p-dup {
+        display: inline-block;
+        margin-left: 6px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+        background: #e2e8f0;
+        color: #334155;
+      }
+      .jb18-p-thumb {
+        width: 68px;
+        height: 68px;
+        border-radius: 12px;
+        object-fit: cover;
+        background: #e2e8f0;
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #64748b;
+        font-size: 11px;
+        overflow: hidden;
+      }
+      .jb18-p-thumb img { width: 100%; height: 100%; object-fit: cover; }
+      .jb18-p-info { flex: 1; min-width: 0; }
+      .jb18-p-name {
+        font-size: 15px;
+        font-weight: 800;
+        color: #0f172a;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .jb18-p-meta {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 2px 10px;
+        font-size: 12px;
+        margin-top: 4px;
+      }
+      .jb18-p-k { color: #64748b; font-weight: 600; }
+      .jb18-p-v { color: #0f172a; font-weight: 700; text-align: right; }
+      .jb18-p-chk {
+        width: 24px;
+        height: 24px;
+        border-radius: 999px;
+        border: 2px solid #cbd5e1;
+        background: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        font-size: 13px;
+        font-weight: 800;
+        color: #ffffff;
+      }
+      .jb18-p-card.selected .jb18-p-chk {
+        border-color: #0f172a;
+        background: #0f172a;
       }
     `;
     document.head.appendChild(style);
   }
 
-  function noticeV17(title, message) {
-    ensureStyleV17();
+  function showNoticeV18(title, message) {
+    ensureStyleV18();
     return new Promise((resolve) => {
       const wrap = document.createElement("div");
-      wrap.className = "jb17-backdrop";
+      wrap.className = "jb18-backdrop open";
       wrap.innerHTML = `
-        <div class="jb17-box" role="dialog" aria-modal="true">
-          <div class="jb17-head">
-            <h4 class="jb17-title">${title}</h4>
-            <button type="button" class="jb17-close" id="jb17X">&times;</button>
+        <div class="jb18-modal" role="dialog" aria-modal="true">
+          <div class="jb18-head">
+            <h4 class="jb18-title">${title}</h4>
+            <button type="button" class="jb18-x" id="jb18NoticeX">&times;</button>
           </div>
-          <div class="jb17-body center">${message}</div>
-          <div class="jb17-foot one">
-            <button type="button" class="jb17-btn jb17-ok" id="jb17Ok">확인</button>
+          <div class="jb18-body center">${message}</div>
+          <div class="jb18-foot single">
+            <button type="button" class="jb18-btn jb18-btn-dark" id="jb18NoticeOk">확인</button>
           </div>
         </div>
       `;
@@ -6769,779 +6187,722 @@
         wrap.remove();
         resolve();
       };
-      wrap.querySelector("#jb17Ok").addEventListener("click", close);
-      wrap.querySelector("#jb17X").addEventListener("click", close);
-      wrap.addEventListener("click", (e) => {
+      wrap.querySelector("#jb18NoticeOk").onclick = close;
+      wrap.querySelector("#jb18NoticeX").onclick = close;
+      wrap.onclick = (e) => {
         if (e.target === wrap) close();
-      });
+      };
     });
   }
 
-  function confirmDeleteV17(title, message) {
-    ensureStyleV17();
+  function showConfirmV18(title, message, confirmLabel = "확인", isDanger = false) {
+    ensureStyleV18();
     return new Promise((resolve) => {
       const wrap = document.createElement("div");
-      wrap.className = "jb17-backdrop";
+      wrap.className = "jb18-backdrop open";
       wrap.innerHTML = `
-        <div class="jb17-box" role="dialog" aria-modal="true">
-          <div class="jb17-head">
-            <h4 class="jb17-title">${title}</h4>
-            <button type="button" class="jb17-close" id="jb17X">&times;</button>
+        <div class="jb18-modal" role="dialog" aria-modal="true">
+          <div class="jb18-head">
+            <h4 class="jb18-title">${title}</h4>
+            <button type="button" class="jb18-x" id="jb18ConfirmX">&times;</button>
           </div>
-          <div class="jb17-body center">${message}</div>
-          <div class="jb17-foot">
-            <button type="button" class="jb17-btn jb17-cancel" id="jb17Cancel">취소</button>
-            <button type="button" class="jb17-btn jb17-danger" id="jb17Yes">삭제</button>
+          <div class="jb18-body center">${message}</div>
+          <div class="jb18-foot">
+            <button type="button" class="jb18-btn jb18-btn-cancel" id="jb18ConfirmNo">취소</button>
+            <button type="button" class="jb18-btn ${isDanger ? "jb18-btn-danger" : "jb18-btn-dark"}" id="jb18ConfirmYes">${confirmLabel}</button>
           </div>
         </div>
       `;
       document.body.appendChild(wrap);
-      const done = (v) => {
+      const done = (val) => {
         wrap.remove();
-        resolve(v);
+        resolve(val);
       };
-      wrap.querySelector("#jb17Yes").addEventListener("click", () => done(true));
-      wrap.querySelector("#jb17Cancel").addEventListener("click", () => done(false));
-      wrap.querySelector("#jb17X").addEventListener("click", () => done(false));
-      wrap.addEventListener("click", (e) => {
+      wrap.querySelector("#jb18ConfirmYes").onclick = () => done(true);
+      wrap.querySelector("#jb18ConfirmNo").onclick = () => done(false);
+      wrap.querySelector("#jb18ConfirmX").onclick = () => done(false);
+      wrap.onclick = (e) => {
         if (e.target === wrap) done(false);
-      });
+      };
     });
   }
 
-  function cloneModalV17(clonedTitle) {
-    ensureStyleV17();
+  function showCloneModalV18(clonedName) {
+    ensureStyleV18();
     return new Promise((resolve) => {
       const wrap = document.createElement("div");
-      wrap.className = "jb17-backdrop";
+      wrap.className = "jb18-backdrop open";
       wrap.innerHTML = `
-        <div class="jb17-box" role="dialog" aria-modal="true">
-          <div class="jb17-head">
-            <h4 class="jb17-title">행사 복제</h4>
-            <button type="button" class="jb17-close" id="jb17X">&times;</button>
+        <div class="jb18-modal" role="dialog" aria-modal="true">
+          <div class="jb18-head">
+            <h4 class="jb18-title">행사 복제</h4>
+            <button type="button" class="jb18-x" id="jb18CloneX">&times;</button>
           </div>
-          <div class="jb17-body">
-            <div>체크 및 옵션 설정값은 미노출 상태로 복제됩니다.</div>
-            <div class="jb17-name-box">${clonedTitle}</div>
-            <label class="jb17-check-card" for="jb17IncludeProds">
-              <input type="checkbox" id="jb17IncludeProds" />
+          <div class="jb18-body">
+            <div>옵션 및 설정값은 미노출 상태로 복제됩니다.</div>
+            <div style="margin-top:10px;padding:10px 12px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;font-weight:800;color:#0f172a;text-align:center;">${clonedName}</div>
+            <label style="margin-top:12px;padding:12px 14px;border-radius:14px;background:#f8fafc;border:1px solid #cbd5e1;display:flex;align-items:center;gap:10px;cursor:pointer;">
+              <input type="checkbox" id="jb18CloneProdsChk" style="width:18px;height:18px;accent-color:#0f172a;cursor:pointer;" />
               <div>
-                <div class="jb17-check-label">상품까지 복제하기</div>
-                <div class="jb17-check-desc">체크 시 등록된 상품도 함께 복사, 해제 시 옵션만 복사</div>
+                <div style="font-weight:800;color:#0f172a;">상품까지 복제하기</div>
+                <div style="font-size:12px;color:#64748b;margin-top:2px;">선택 시 등록된 행사상품도 함께 복제됩니다.</div>
               </div>
             </label>
           </div>
-          <div class="jb17-foot">
-            <button type="button" class="jb17-btn jb17-cancel" id="jb17Cancel">취소</button>
-            <button type="button" class="jb17-btn jb17-ok" id="jb17Ok">복제</button>
+          <div class="jb18-foot">
+            <button type="button" class="jb18-btn jb18-btn-cancel" id="jb18CloneNo">취소</button>
+            <button type="button" class="jb18-btn jb18-btn-dark" id="jb18CloneYes">복제</button>
           </div>
         </div>
       `;
       document.body.appendChild(wrap);
       const done = (confirmed) => {
-        const includeProducts = Boolean(wrap.querySelector("#jb17IncludeProds")?.checked);
+        const includeProducts = Boolean(wrap.querySelector("#jb18CloneProdsChk")?.checked);
         wrap.remove();
         resolve({ confirmed, includeProducts });
       };
-      wrap.querySelector("#jb17Ok").addEventListener("click", () => done(true));
-      wrap.querySelector("#jb17Cancel").addEventListener("click", () => done(false));
-      wrap.querySelector("#jb17X").addEventListener("click", () => done(false));
-      wrap.addEventListener("click", (e) => {
+      wrap.querySelector("#jb18CloneYes").onclick = () => done(true);
+      wrap.querySelector("#jb18CloneNo").onclick = () => done(false);
+      wrap.querySelector("#jb18CloneX").onclick = () => done(false);
+      wrap.onclick = (e) => {
         if (e.target === wrap) done(false);
-      });
+      };
     });
   }
 
-  function styleBadgesOnceV17() {
-    ensureStyleV17();
-    const listView = document.getElementById("camp-list-view");
-    if (!listView) return;
-    listView.querySelectorAll(".camp-card span, .camp-card div").forEach((el) => {
-      if (el.children.length > 0) return;
-      const t = (el.textContent || "").replace(/\s+/g, "");
-      if (t === "행사중") el.classList.add("jb17-badge-active");
-      else if (t === "미노출") el.classList.add("jb17-badge-hidden");
+  // --- 프리셋 상품 추가 & 선택 삭제 ---
+  function extractPresetsFromDOM() {
+    const cards = Array.from(
+      document.querySelectorAll("#view-products article.luxury-product-card, #manageProductList .luxury-product-card")
+    );
+    const items = cards.map((card, idx) => {
+      const id = card.getAttribute("data-prod-id") || card.getAttribute("data-id") || `preset_${idx + 1}`;
+      const img = card.querySelector("img")?.getAttribute("src") || "";
+      const lines = (card.innerText || "").split("\n").map((s) => s.trim()).filter(Boolean);
+      const known = new Set(["상품명", "카테고리", "가격", "판매재고", "재고", "등록유형", "등록일시"]);
+      const pick = (lbl) => {
+        const i = lines.findIndex((t) => t === lbl);
+        return i !== -1 && lines[i + 1] && !known.has(lines[i + 1]) ? lines[i + 1] : "";
+      };
+      const name = pick("상품명") || lines[0] || `상품 ${idx + 1}`;
+      const category = pick("카테고리") || "오늘공구";
+      const price = Number(String(pick("가격") || "0").replace(/[^0-9.-]/g, "")) || 0;
+      const stock = Number(String(pick("판매재고") || pick("재고") || "0").replace(/[^0-9.-]/g, "")) || 0;
+      const regType = pick("등록유형") || "점포등록";
+      return { id: String(id), presetId: String(id), name, category, price, stock, regType, img, image: img };
     });
+    if (items.length) return items;
+    const fb = window.presetProducts || window.productPresets || [];
+    return Array.isArray(fb) ? fb : [];
   }
 
-  function syncResultCountV17() {
-    const listView = document.getElementById("camp-list-view");
-    if (!listView) return;
-    const count = listView.querySelectorAll(".camp-card, [data-open-camp], [data-camp-id]").length;
-    listView.querySelectorAll("span, div, p, strong").forEach((el) => {
-      if (el.children.length === 0) {
-        const t = (el.textContent || "").trim();
-        if (/^검색결과\s*\d+$/.test(t)) {
-          el.textContent = `검색결과 ${count}`;
-        }
+  function getCampContainer() {
+    if (TRIGGER_ADD_BTN && document.body.contains(TRIGGER_ADD_BTN)) {
+      return TRIGGER_ADD_BTN.closest("section, article, .card, #camp-form-view, #view-campaigns") || document.body;
+    }
+    return document.getElementById("camp-form-view") || document.getElementById("view-campaigns") || document.body;
+  }
+
+  function renderManagedProducts() {
+    const sec = getCampContainer();
+    if (!sec) return;
+    let wrap = sec.querySelector("#jb18ManagedProducts");
+    if (!wrap) {
+      wrap = document.createElement("div");
+      wrap.id = "jb18ManagedProducts";
+      wrap.style.cssText = "display:flex;flex-direction:column;gap:10px;margin-top:14px;";
+      const emptyBox = Array.from(sec.querySelectorAll("div, p")).find((el) =>
+        (el.textContent || "").includes("등록된 행사상품이 없습니다")
+      );
+      if (emptyBox && emptyBox.parentElement) {
+        emptyBox.style.display = "none";
+        emptyBox.parentElement.insertBefore(wrap, emptyBox.nextSibling);
+      } else {
+        sec.appendChild(wrap);
       }
+    }
+
+    const emptyBox = Array.from(sec.querySelectorAll("div, p")).find((el) =>
+      (el.textContent || "").includes("등록된 행사상품이 없습니다")
+    );
+    if (!ADDED_CAMP_PRODUCTS.length) {
+      wrap.innerHTML = "";
+      if (emptyBox) emptyBox.style.display = "";
+      return;
+    }
+    if (emptyBox) emptyBox.style.display = "none";
+
+    wrap.innerHTML = ADDED_CAMP_PRODUCTS.map((item) => {
+      const checked = SELECTED_CAMP_PROD_KEYS.has(item._key);
+      const thumb = item.img
+        ? `<img src="${item.img}" alt="${item.name}" style="width:60px;height:60px;border-radius:12px;object-fit:cover;background:#e2e8f0;flex-shrink:0;" />`
+        : `<div style="width:60px;height:60px;border-radius:12px;background:#e2e8f0;color:#64748b;font-size:11px;display:flex;align-items:center;justify-content:center;flex-shrink:0;">NO IMG</div>`;
+
+      return `
+        <div class="jb18-m-item" data-key="${item._key}" style="background:#ffffff;border:1.5px solid ${checked ? "#0f172a" : "#e2e8f0"};border-radius:16px;padding:12px 14px;display:flex;align-items:center;gap:12px;cursor:pointer;">
+          <input type="checkbox" class="jb18-m-chk" data-key="${item._key}" ${checked ? "checked" : ""} style="width:18px;height:18px;accent-color:#0f172a;cursor:pointer;" />
+          ${thumb}
+          <div style="flex:1;min-width:0;">
+            <div style="font-size:15px;font-weight:800;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.name}</div>
+            <div style="font-size:12px;color:#64748b;margin-top:3px;">
+              카테고리 <strong>${item.category}</strong> · 가격 <strong>${Number(item.price || 0).toLocaleString()}원</strong> · 재고 <strong>${Number(item.stock || 0).toLocaleString()}개</strong>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    wrap.querySelectorAll(".jb18-m-chk").forEach((chk) => {
+      chk.onchange = () => {
+        const k = chk.dataset.key;
+        if (chk.checked) SELECTED_CAMP_PROD_KEYS.add(k);
+        else SELECTED_CAMP_PROD_KEYS.delete(k);
+        renderManagedProducts();
+      };
+    });
+    wrap.querySelectorAll(".jb18-m-item").forEach((card) => {
+      card.onclick = (e) => {
+        if (e.target.tagName === "INPUT") return;
+        const k = card.dataset.key;
+        if (SELECTED_CAMP_PROD_KEYS.has(k)) SELECTED_CAMP_PROD_KEYS.delete(k);
+        else SELECTED_CAMP_PROD_KEYS.add(k);
+        renderManagedProducts();
+      };
     });
   }
 
-  function formatWeekdayKo(dateStr) {
-    if (!dateStr) return "수요일";
-    const d = new Date(dateStr);
-    if (Number.isNaN(d.getTime())) return "수요일";
-    return ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"][d.getDay()];
-  }
+  function ensurePresetModal() {
+    ensureStyleV18();
+    let modal = document.getElementById("jb18PresetModal");
+    if (modal) return modal;
 
-  function buildCardV17(camp) {
-    const rawDate = String(camp.pickupDate || "2026-12-23");
-    const shortDate = rawDate.length >= 10 ? rawDate.slice(5).replace("-", "/") : rawDate;
-    const weekday = formatWeekdayKo(rawDate);
-    const prodCount = Array.isArray(camp.products) ? camp.products.length : 0;
-
-    const card = document.createElement("div");
-    card.className = "camp-card";
-    card.setAttribute("data-open-camp", String(camp.id));
-    card.style.cssText =
-      "display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 18px;background:linear-gradient(180deg,#ffffff 0%,#fcfbf8 100%);border:1px solid #e6e0d6;border-radius:18px;margin-bottom:12px;cursor:pointer;";
-    card.innerHTML = `
-      <div style="display:flex;align-items:center;gap:12px;min-width:0;">
-        <div style="background:#141413;color:#f5c451;border-radius:12px;padding:8px 10px;text-align:center;font-weight:800;font-size:13px;min-width:54px;flex-shrink:0;">
-          <div>${shortDate}</div>
-          <div style="font-size:11px;color:#e2e8f0;font-weight:600;">${weekday}</div>
-        </div>
-        <div style="min-width:0;">
-          <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
-            <span class="jb17-badge-active">행사중</span>
-            <span class="jb17-badge-hidden">미노출</span>
+    modal = document.createElement("div");
+    modal.id = "jb18PresetModal";
+    modal.className = "jb18-backdrop";
+    modal.innerHTML = `
+      <div class="jb18-sheet" role="dialog" aria-modal="true">
+        <div class="jb18-p-head">
+          <div>
+            <h3 class="jb18-title">행사상품 추가</h3>
+            <span class="jb18-p-sub">프리셋에서 상품을 선택하세요</span>
           </div>
-          <div style="font-size:15px;font-weight:800;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${camp.name || "행사 (복사)"}</div>
-          <div style="font-size:12px;color:#64748b;margin-top:2px;">상품 ${prodCount}개 · 주문 0건(0개)</div>
+          <div class="jb18-p-actions">
+            <span id="jb18PSelected" class="jb18-p-count">0개 선택됨</span>
+            <button type="button" id="jb18PAdd" class="jb18-p-add" disabled>추가하기</button>
+            <button type="button" id="jb18PClose" class="jb18-x">&times;</button>
+          </div>
         </div>
-      </div>
-      <div style="text-align:right;flex-shrink:0;display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
-        <div style="font-size:16px;font-weight:800;color:#0f172a;">0원</div>
-        <button type="button" style="padding:4px 10px;border-radius:999px;border:1px solid #d6d0c4;background:#ffffff;font-size:11px;font-weight:700;color:#334155;">재고조정</button>
+        <div class="jb18-p-filters">
+          <div class="jb18-p-field full">
+            <label class="jb18-p-label">상품명</label>
+            <input id="jb18PSearchName" class="jb18-p-input" type="text" placeholder="상품명 검색" />
+          </div>
+          <div class="jb18-p-field">
+            <label class="jb18-p-label">카테고리</label>
+            <select id="jb18PCat" class="jb18-p-select"><option value="">전체</option></select>
+          </div>
+          <div class="jb18-p-field">
+            <label class="jb18-p-label">등록유형</label>
+            <select id="jb18PReg" class="jb18-p-select"><option value="">전체</option></select>
+          </div>
+          <div class="jb18-p-filter-btns">
+            <button type="button" id="jb18PReset" class="jb18-p-reset">초기화</button>
+            <button type="button" id="jb18PSearch" class="jb18-p-search">검색</button>
+          </div>
+        </div>
+        <div class="jb18-p-body">
+          <div style="font-size:12px;font-weight:700;color:#475569;"><span id="jb18PCount">검색결과 0</span></div>
+          <div id="jb18PList" style="display:flex;flex-direction:column;gap:10px;"></div>
+        </div>
       </div>
     `;
-    return card;
-  }
+    document.body.appendChild(modal);
 
-  function reconcileListStateV17() {
-    ensureStyleV17();
-    const listView = document.getElementById("camp-list-view");
-    if (!listView) return;
-
-    const deletedSet = getDeletedSet();
-
-    if (deletedSet.size) {
-      listView.querySelectorAll(".camp-card, [data-open-camp], [data-camp-id]").forEach((card) => {
-        const cid = String(card.getAttribute("data-open-camp") || card.getAttribute("data-camp-id") || "");
-        if (cid && deletedSet.has(cid)) {
-          card.remove();
-        }
-      });
-    }
-
-    const feedList = listView.querySelector(".camp-feed-list, #camp-card-list");
-    const clonedList = readClonedList().filter((c) => c && c.id && !deletedSet.has(String(c.id)));
-    if (feedList && clonedList.length) {
-      [...clonedList].reverse().forEach((camp) => {
-        const existing = listView.querySelector(`[data-open-camp="${camp.id}"]`);
-        if (existing) {
-          feedList.prepend(existing);
-        } else {
-          feedList.prepend(buildCardV17(camp));
-        }
-      });
-    }
-
-    styleBadgesOnceV17();
-    syncResultCountV17();
-  }
-
-  function showListScreenV17() {
-    const formView = document.getElementById("camp-form-view");
-    const listView = document.getElementById("camp-list-view");
-    if (formView) {
-      formView.classList.add("hidden");
-      formView.style.display = "none";
-    }
-    if (listView) {
-      listView.classList.remove("hidden");
-      listView.style.display = "";
-    }
-  }
-
-  function isExposedNowV17(deleteBtn) {
-    const pubBtn = document.getElementById("btn-act-publish");
-    if (pubBtn) {
-      const txt = (pubBtn.textContent || "").replace(/\s+/g, "");
-      if (txt.includes("내리기") || txt.includes("노출중")) return true;
-      if (pubBtn.classList.contains("active") || pubBtn.getAttribute("aria-pressed") === "true") {
-        return true;
-      }
-    }
-
-    const campObj =
-      window.currentCampaign ||
-      window.editingCampaign ||
-      window.state?.currentCampaign ||
-      window.state?.editingCampaign;
-    if (campObj && (campObj.exposed === true || campObj.isExposed === true)) {
-      return true;
-    }
-
-    const scope = deleteBtn.closest("#camp-form-view, section, form") || document.body;
-    return Array.from(scope.querySelectorAll("span, div, button, em, strong")).some((el) => {
-      if (el.id === "btn-act-delete" || el.closest("#btn-act-delete") || el.children.length > 0) return false;
-      const t = (el.textContent || "").replace(/\s+/g, "");
-      if (t === "노출중" || t === "노출내리기") {
-        const cls = `${el.className || ""} ${el.parentElement?.className || ""}`;
-        return !/hidden|d-none|none|disabled|inactive/i.test(cls);
-      }
-      return false;
-    });
-  }
-
-  function getEnteredCampaignIdV17(btn) {
-    const formView = btn.closest("#camp-form-view") || document.getElementById("camp-form-view");
-    const nameInput = formView?.querySelector('input[type="text"]');
-    const formName = (nameInput?.value || "").trim();
-
-    let id =
-      btn.getAttribute("data-camp-id") ||
-      btn.getAttribute("data-campaign-id") ||
-      formView?.getAttribute("data-camp-id") ||
-      formView?.getAttribute("data-campaign-id") ||
-      window.currentCampaignId ||
-      window.editingCampaignId ||
-      window.currentCampaign?.campaignId ||
-      window.currentCampaign?.id ||
-      window.editingCampaign?.campaignId ||
-      window.editingCampaign?.id ||
-      window.state?.currentCampaign?.campaignId ||
-      window.state?.currentCampaign?.id ||
-      window.state?.editingCampaign?.campaignId ||
-      window.state?.editingCampaign?.id ||
-      "";
-
-    if (!id && formName) {
-      const card = Array.from(document.querySelectorAll("#camp-list-view .camp-card[data-open-camp]")).find(
-        (c) => (c.innerText || "").includes(formName)
-      );
-      if (card) id = card.getAttribute("data-open-camp") || "";
-    }
-
-    return String(id || "").trim();
-  }
-
-  function snapshotFormOptionsV17() {
-    const form = document.getElementById("camp-form-view");
-    if (!form) return {};
-
-    const checks = {};
-    form.querySelectorAll('input[type="checkbox"]').forEach((chk, i) => {
-      checks[chk.id || chk.name || `chk_${i}`] = Boolean(chk.checked);
-    });
-
-    const radios = {};
-    form.querySelectorAll('input[type="radio"]:checked').forEach((rad, i) => {
-      radios[rad.name || rad.id || `rad_${i}`] = rad.value;
-    });
-
-    const inputs = {};
-    form.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]), select, textarea').forEach((el, i) => {
-      inputs[el.id || el.name || `field_${i}`] = el.value;
-    });
-
-    const nameEl = form.querySelector('input[type="text"]');
-    const dateEl = form.querySelector('input[type="date"]');
-
-    return {
-      name: (nameEl?.value || "").trim(),
-      pickupDate: dateEl?.value || "",
-      formChecks: checks,
-      formRadios: radios,
-      formInputs: inputs,
+    const close = () => modal.classList.remove("open");
+    modal.onclick = (e) => {
+      if (e.target === modal) close();
     };
+    modal.querySelector("#jb18PClose").onclick = close;
+    modal.querySelector("#jb18PReset").onclick = () => {
+      modal.querySelector("#jb18PSearchName").value = "";
+      modal.querySelector("#jb18PCat").value = "";
+      modal.querySelector("#jb18PReg").value = "";
+      renderPresetList();
+    };
+    modal.querySelector("#jb18PSearch").onclick = renderPresetList;
+    modal.querySelector("#jb18PSearchName").onkeydown = (e) => {
+      if (e.key === "Enter") renderPresetList();
+    };
+    modal.querySelector("#jb18PCat").onchange = renderPresetList;
+    modal.querySelector("#jb18PReg").onchange = renderPresetList;
+
+    modal.querySelector("#jb18PAdd").onclick = async () => {
+      const all = extractPresetsFromDOM();
+      const chosen = all.filter((it) => SELECTED_PRESET_IDS.has(it.id));
+      if (!chosen.length) return;
+
+      const existingIds = new Set(ADDED_CAMP_PRODUCTS.map((p) => p.presetId));
+      const dups = chosen.filter((c) => existingIds.has(c.id)).map((c) => c.name);
+      if (dups.length) {
+        const okDup = await showConfirmV18(
+          "이미 추가된 상품이 있어요",
+          `[${dups.join(", ")}] 상품은 이미 행사에 담겨 있습니다.\n중복으로 한 번 더 추가할까요?`,
+          "중복 추가",
+          false
+        );
+        if (!okDup) return;
+      }
+
+      const now = Date.now();
+      const added = chosen.map((p, idx) => ({
+        ...p,
+        _key: `${p.id}_${now}_${idx}`,
+        presetId: p.id,
+        campaignId: ACTIVE_CAMPAIGN_ID
+      }));
+      ADDED_CAMP_PRODUCTS.push(...added);
+
+      const activeCamp = Array.isArray(window.campaigns)
+        ? window.campaigns.find((c) => String(c.id) === String(ACTIVE_CAMPAIGN_ID))
+        : null;
+      if (activeCamp && window.CampaignsModule?.renderCampaignList) {
+        activeCamp.products = activeCamp.products || [];
+        activeCamp.products.push(...added);
+      }
+
+      close();
+      renderManagedProducts();
+      await showNoticeV18("추가 완료", `${added.length}개 상품이 행사에 추가되었습니다.`);
+    };
+
+    return modal;
   }
 
-  function getBaseCampaignV17(sourceId) {
-    const pools = [
-      window.currentCampaign,
-      window.editingCampaign,
-      window.state?.currentCampaign,
-      window.state?.editingCampaign,
-    ];
-    for (const c of pools) {
-      if (c && typeof c === "object") return JSON.parse(JSON.stringify(c));
-    }
+  function renderPresetList() {
+    const all = extractPresetsFromDOM();
+    const qName = (document.getElementById("jb18PSearchName")?.value || "").trim().toLowerCase();
+    const qCat = document.getElementById("jb18PCat")?.value || "";
+    const qReg = document.getElementById("jb18PReg")?.value || "";
+    const existingIds = new Set(ADDED_CAMP_PRODUCTS.map((p) => p.presetId));
 
-    for (const arr of [window.campaigns, window.campaignList, window.state?.campaigns, readClonedList()]) {
-      if (Array.isArray(arr)) {
-        const hit = arr.find((c) => String(c.id || c.campaignId || "") === String(sourceId));
-        if (hit) return JSON.parse(JSON.stringify(hit));
-      }
-    }
-    return {};
-  }
-
-  // 원본 행사 ID로 메모리 및 Firestore campaign_products에서 상품 목록 수집
-  async function findSourceProductsV17(sourceId, baseObj) {
-    const found = [];
-
-    if (Array.isArray(baseObj?.products) && baseObj.products.length) {
-      found.push(...baseObj.products);
-    }
-
-    for (const arr of [window.campaignProducts, window.state?.campaignProducts]) {
-      if (Array.isArray(arr) && arr.length) {
-        const matched = arr.filter((p) => String(p.campaignId || p.campId || "") === String(sourceId));
-        if (matched.length) found.push(...matched);
-      }
-    }
-
-    if (!found.length && sourceId && window.db) {
-      try {
-        const fs = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
-        const { collection, query, where, getDocs } = fs;
-        for (const colName of ["campaign_products", "campaignProducts", "products"]) {
-          try {
-            const snap = await getDocs(query(collection(window.db, colName), where("campaignId", "==", String(sourceId))));
-            snap.forEach((docSnap) => {
-              found.push(Object.assign({ id: docSnap.id }, docSnap.data()));
-            });
-            if (found.length) break;
-          } catch (_) { }
-        }
-      } catch (_) { }
-    }
-
-    // 중복 제거
-    const uniqueMap = new Map();
-    found.forEach((p, idx) => {
-      const key = String(p.id || p.productId || `${p.name || "prod"}_${idx}`);
-      if (!uniqueMap.has(key)) uniqueMap.set(key, p);
+    const filtered = all.filter((item) => {
+      if (qName && !String(item.name || "").toLowerCase().includes(qName)) return false;
+      if (qCat && String(item.category || "") !== qCat) return false;
+      if (qReg && String(item.regType || "") !== qReg) return false;
+      return true;
     });
-    return Array.from(uniqueMap.values());
+
+    const cntEl = document.getElementById("jb18PCount");
+    if (cntEl) cntEl.textContent = `검색결과 ${filtered.length}`;
+
+    const selEl = document.getElementById("jb18PSelected");
+    const addBtn = document.getElementById("jb18PAdd");
+    if (selEl) selEl.textContent = `${SELECTED_PRESET_IDS.size}개 선택됨`;
+    if (addBtn) addBtn.disabled = SELECTED_PRESET_IDS.size === 0;
+
+    const listEl = document.getElementById("jb18PList");
+    if (!listEl) return;
+
+    if (!filtered.length) {
+      listEl.innerHTML = `<div style="background:#fff;border:1px dashed #cbd5e1;border-radius:16px;padding:28px;text-align:center;color:#64748b;font-size:13px;">표시할 프리셋 상품이 없습니다.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered.map((item) => {
+      const sel = SELECTED_PRESET_IDS.has(item.id);
+      const already = existingIds.has(item.id);
+      const thumb = item.img
+        ? `<div class="jb18-p-thumb"><img src="${item.img}" alt="${item.name}" /></div>`
+        : `<div class="jb18-p-thumb">NO IMG</div>`;
+
+      return `
+        <div class="jb18-p-card ${sel ? "selected" : ""} ${already ? "already" : ""}" data-id="${item.id}">
+          ${thumb}
+          <div class="jb18-p-info">
+            <div class="jb18-p-name">${item.name}${already ? `<span class="jb18-p-dup">이미 추가됨</span>` : ""}</div>
+            <div class="jb18-p-meta">
+              <span class="jb18-p-k">카테고리</span><span class="jb18-p-v">${item.category}</span>
+              <span class="jb18-p-k">가격</span><span class="jb18-p-v">${Number(item.price || 0).toLocaleString()}원</span>
+              <span class="jb18-p-k">판매재고</span><span class="jb18-p-v">${Number(item.stock || 0).toLocaleString()}개</span>
+            </div>
+          </div>
+          <div class="jb18-p-chk">${sel ? "✓" : ""}</div>
+        </div>
+      `;
+    }).join("");
+
+    listEl.querySelectorAll(".jb18-p-card").forEach((card) => {
+      card.onclick = () => {
+        const id = card.dataset.id;
+        if (!id) return;
+        if (SELECTED_PRESET_IDS.has(id)) SELECTED_PRESET_IDS.delete(id);
+        else SELECTED_PRESET_IDS.add(id);
+        renderPresetList();
+      };
+    });
   }
 
-  window.addEventListener(
-    "click",
-    async function (e) {
-      const store = window.FirestoreStore || window.CampaignsStore;
+  window.openCampaignPresetPicker = function (campId) {
+    ACTIVE_CAMPAIGN_ID = campId || "";
+    SELECTED_PRESET_IDS.clear();
+    const modal = ensurePresetModal();
+    const items = extractPresetsFromDOM();
+    const catSel = modal.querySelector("#jb18PCat");
+    const regSel = modal.querySelector("#jb18PReg");
+    const cats = Array.from(new Set(items.map((x) => x.category).filter(Boolean)));
+    const regs = Array.from(new Set(items.map((x) => x.regType).filter(Boolean)));
 
-      // 1) 삭제 버튼
-      const delBtn = e.target.closest("#btn-act-delete");
-      if (delBtn) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
-        if (delBtn.dataset.jb17Busy === "1") return;
-        delBtn.dataset.jb17Busy = "1";
+    if (catSel) catSel.innerHTML = `<option value="">전체</option>` + cats.map((c) => `<option value="${c}">${c}</option>`).join("");
+    if (regSel) regSel.innerHTML = `<option value="">전체</option>` + regs.map((r) => `<option value="${r}">${r}</option>`).join("");
+    modal.querySelector("#jb18PSearchName").value = "";
+    renderPresetList();
+    modal.classList.add("open");
+  };
 
-        try {
-          if (isExposedNowV17(delBtn)) {
-            await noticeV17(
-              "삭제 불가 (노출 중)",
-              "현재 노출 중인 행사는 삭제할 수 없습니다.\n먼저 행사를 미노출 상태로 전환한 뒤 삭제해 주세요."
-            );
-            return;
-          }
-
-          const ok = await confirmDeleteV17(
-            "행사 삭제",
-            "정말 삭제하시겠습니까?\n삭제된 행사와 등록된 상품은 복구할 수 없습니다."
-          );
-          if (!ok) return;
-
-          const cid = getEnteredCampaignIdV17(delBtn);
-          if (!cid) {
-            await noticeV17("삭제 오류", "삭제할 행사 ID를 찾지 못했습니다.");
-            return;
-          }
-
-          addDeletedId(cid);
-          removeClonedItem(cid);
-
-          const listView = document.getElementById("camp-list-view");
-          if (listView) {
-            const targetCard = listView.querySelector(`[data-open-camp="${cid}"], [data-camp-id="${cid}"]`);
-            if (targetCard) targetCard.remove();
-          }
-
-          showListScreenV17();
-          reconcileListStateV17();
-
-          if (store && typeof store.deleteCampaign === "function") {
-            try { await store.deleteCampaign(cid); } catch (_) { }
-          }
-
-          await noticeV17("삭제 완료", "선택한 행사 1건과 등록된 상품이 삭제되었습니다.");
-        } finally {
-          delete delBtn.dataset.jb17Busy;
-        }
-        return;
-      }
-
-      // 2) 복제 버튼
-      const cloneBtn = e.target.closest("#btn-act-clone");
-      if (cloneBtn) {
-        e.preventDefault();
-        e.stopPropagation();
-        if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
-        if (cloneBtn.dataset.jb17Busy === "1") return;
-        cloneBtn.dataset.jb17Busy = "1";
-
-        try {
-          const sourceId = getEnteredCampaignIdV17(cloneBtn);
-          const baseObj = getBaseCampaignV17(sourceId);
-          const formSnap = snapshotFormOptionsV17();
-          const rawTitle = (formSnap.name || baseObj.name || "행사").trim();
-          const cleanTitle = rawTitle.replace(/(\s*\(복사\))+$/g, "").trim() || "행사";
-          const clonedTitle = `${cleanTitle} (복사)`;
-
-          const { confirmed, includeProducts } = await cloneModalV17(clonedTitle);
-          if (!confirmed) return;
-
-          const nowMs = Date.now();
-          const newId = `camp_${nowMs}_${Math.random().toString(36).slice(2, 6)}`;
-          const realSourceId = sourceId || String(baseObj.id || baseObj.campaignId || "");
-          const srcProds = includeProducts ? await findSourceProductsV17(realSourceId, baseObj) : [];
-
-          const clonedProducts = includeProducts
-            ? srcProds.map((p, idx) =>
-              Object.assign({}, p, {
-                id: `${p.id || p.productId || "prod"}_clone_${nowMs}_${idx}`,
-                productId: `${p.productId || p.id || "prod"}_clone_${nowMs}_${idx}`,
-                campaignId: newId,
-                campId: newId,
-              })
-            )
-            : [];
-
-          const newCampPayload = Object.assign({}, baseObj, formSnap, {
-            id: newId,
-            campaignId: newId,
-            name: clonedTitle,
-            pickupDate: formSnap.pickupDate || baseObj.pickupDate || "",
-            exposed: false,
-            isExposed: false,
-            status: "HIDDEN",
-            manualOrder: -nowMs,
-            products: clonedProducts,
-            createdAt: new Date(nowMs).toISOString(),
-          });
-
-          saveClonedItem(newCampPayload);
-
-          if (store && typeof store.saveCampaign === "function") {
-            try { await store.saveCampaign(newCampPayload); } catch (_) { }
-          }
-
-          showListScreenV17();
-          reconcileListStateV17();
-        } finally {
-          delete cloneBtn.dataset.jb17Busy;
-        }
-      }
-    },
-    true
-  );
-
-  // 초기 로드 1회 반영
-  setTimeout(reconcileListStateV17, 600);
-})();
-
-/* ==========================================================================
-   [PATCH v4 - 확정본] 주문서 노출 설정 & 추가 선택옵션 그룹 선택/저장 연동
-   ========================================================================== */
-(function () {
-  const PRESET_STORAGE_KEY = 'jangbogi_order_option_presets_v1';
-  const CAMPAIGN_EXTRA_CFG_KEY = 'jangbogi_campaign_order_cfg_v1';
-  let cachedPresets = [];
-
-  function readPresetsFromLocal() {
+  // --- 주문서 추가 선택옵션 그룹 선택 & 저장 ---
+  function readPresetsLocal() {
     try {
       const raw = localStorage.getItem(PRESET_STORAGE_KEY);
-      const parsed = JSON.parse(raw || '[]');
-      return Array.isArray(parsed) ? parsed : [];
+      const arr = JSON.parse(raw || "[]");
+      return Array.isArray(arr) ? arr : [];
     } catch (_) {
       return [];
     }
   }
 
-  function getPresetsNow() {
-    const localList = readPresetsFromLocal();
-    return localList.length ? localList : cachedPresets;
+  function getPresetsAvailable() {
+    const localList = readPresetsLocal();
+    return localList.length ? localList : cachedOptionPresets;
   }
 
-  async function refreshPresetsCache() {
-    const localList = readPresetsFromLocal();
-    if (localList.length) cachedPresets = localList;
-    if (window.FirestoreStore && typeof window.FirestoreStore.fetchOrderOptionPresets === 'function') {
+  async function syncOptionPresetsOnce() {
+    const localList = readPresetsLocal();
+    if (localList.length) cachedOptionPresets = localList;
+    if (window.FirestoreStore && typeof window.FirestoreStore.fetchOrderOptionPresets === "function") {
       try {
         const remote = await window.FirestoreStore.fetchOrderOptionPresets();
-        if (Array.isArray(remote) && remote.length > 0) {
-          cachedPresets = remote;
-        }
+        if (Array.isArray(remote) && remote.length > 0) cachedOptionPresets = remote;
       } catch (_) {}
     }
-    return cachedPresets;
   }
 
-  function getVisibleExtraOptionLabel() {
-    const labels = Array.from(document.querySelectorAll('label.camp-check-row, label'));
-    const matches = labels.filter((lbl) => (lbl.textContent || '').includes('주문서 추가 선택옵션 사용'));
-    // 화면에 실제로 보이는(offsetParent가 있는) label 우선 선택
+  function getExtraOptLabel() {
+    const labels = Array.from(document.querySelectorAll("label.camp-check-row, label"));
+    const matches = labels.filter((lbl) => (lbl.textContent || "").includes("주문서 추가 선택옵션 사용"));
     return matches.find((lbl) => lbl.offsetParent !== null) || matches[0] || null;
   }
 
-  function getActiveCampaignId() {
+  function getCurrentCampKey() {
     if (window.currentEditingCampaignId) return String(window.currentEditingCampaignId);
     if (window.activeCampaignId) return String(window.activeCampaignId);
-    const titleEl = document.querySelector('#camp-form-title, #camp-detail-title, .camp-detail-title');
-    return titleEl ? `title:${titleEl.textContent.trim()}` : 'default_campaign';
+    const t = document.querySelector("#camp-form-title, #camp-detail-title");
+    return t ? `title:${t.textContent.trim()}` : "default_campaign";
   }
 
-  function loadSavedCampaignCfg(campId) {
+  function readSavedExtraCfg(key) {
     try {
-      const map = JSON.parse(localStorage.getItem(CAMPAIGN_EXTRA_CFG_KEY) || '{}');
-      return map[campId] || null;
+      const map = JSON.parse(localStorage.getItem(CAMPAIGN_EXTRA_CFG_KEY) || "{}");
+      return map[key] || null;
     } catch (_) {
       return null;
     }
   }
 
-  function saveCampaignCfgToStorage(campId, cfg) {
+  function writeSavedExtraCfg(key, cfg) {
     try {
-      const map = JSON.parse(localStorage.getItem(CAMPAIGN_EXTRA_CFG_KEY) || '{}');
-      map[campId] = cfg;
+      const map = JSON.parse(localStorage.getItem(CAMPAIGN_EXTRA_CFG_KEY) || "{}");
+      map[key] = cfg;
       localStorage.setItem(CAMPAIGN_EXTRA_CFG_KEY, JSON.stringify(map));
     } catch (_) {}
-
-    if (Array.isArray(window.campaigns)) {
-      const target = window.campaigns.find(
-        (c) => String(c.id || c.campaignId || c._id || '') === String(campId)
-      );
-      if (target) {
-        target.orderDisplayEnabled = cfg.orderDisplayEnabled;
-        target.showStockQty = cfg.showStockQty;
-        target.showSoldQty = cfg.showSoldQty;
-        target.useExtraOption = cfg.useExtraOption;
-        target.extraOptionGroupId = cfg.extraOptionGroupId;
-        target.extraOptionGroupName = cfg.extraOptionGroupName;
-        target.extraOptionItems = cfg.extraOptionItems;
-      }
-    }
   }
 
-  function attachPickerToVisibleLabel() {
-    const extraOptLabel = getVisibleExtraOptionLabel();
-    if (!extraOptLabel) return null;
+  function syncExtraOptionUI() {
+    const lbl = getExtraOptLabel();
+    if (!lbl) return null;
+    const cb = lbl.querySelector('input[type="checkbox"]');
+    if (!cb) return null;
 
-    const extraOptCb = extraOptLabel.querySelector('input[type="checkbox"]');
-    if (!extraOptCb) return null;
-
-    const section = extraOptLabel.closest('.subview-card, .admin-card, .card, section, div') || extraOptLabel.parentElement;
-    const allLabels = section ? Array.from(section.querySelectorAll('label')) : [];
-    const stockLabel = allLabels.find((l) => (l.textContent || '').includes('재고 수량 표시'));
-    const soldLabel = allLabels.find((l) => (l.textContent || '').includes('판매 수량 표시'));
-    const stockCb = stockLabel ? stockLabel.querySelector('input[type="checkbox"]') : null;
-    const soldCb = soldLabel ? soldLabel.querySelector('input[type="checkbox"]') : null;
-
-    const subCbs = new Set([stockCb, soldCb, extraOptCb].filter(Boolean));
-    const masterToggle = section
-      ? Array.from(section.querySelectorAll('input[type="checkbox"]')).find((cb) => !subCbs.has(cb))
-      : null;
-
-    // 기존에 다른 위치에 만들어졌던 래퍼가 있다면 현재 visible label 바로 뒤로 이동
-    let pickerWrap = document.getElementById('camp-extra-option-group-wrap');
-    if (!pickerWrap) {
-      pickerWrap = document.createElement('div');
-      pickerWrap.id = 'camp-extra-option-group-wrap';
-      pickerWrap.style.cssText = 'margin-top: 8px; margin-bottom: 6px; display: none;';
-      pickerWrap.innerHTML = `
-        <div id="camp-extra-option-box" style="
-          border: 1.5px solid #1d70f5;
-          border-radius: 10px;
-          padding: 10px 14px;
-          background: #ffffff;
-          cursor: pointer;
-          position: relative;
-        ">
-          <div style="font-size: 12px; color: #1d70f5; font-weight: 600; margin-bottom: 2px;">선택옵션 그룹</div>
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-            <span id="camp-extra-option-selected-text" style="font-size: 15px; font-weight: 700; color: #111827;">선택 필요</span>
-            <span id="camp-extra-option-arrow" style="font-size: 13px; color: #1d70f5;">⌄</span>
+    let wrap = document.getElementById("camp-extra-option-group-wrap");
+    if (!wrap) {
+      wrap = document.createElement("div");
+      wrap.id = "camp-extra-option-group-wrap";
+      wrap.style.cssText = "margin-top:8px;margin-bottom:6px;display:none;";
+      wrap.innerHTML = `
+        <div id="camp-extra-option-box" style="border:1.5px solid #1d70f5;border-radius:10px;padding:10px 14px;background:#ffffff;cursor:pointer;position:relative;">
+          <div style="font-size:12px;color:#1d70f5;font-weight:600;margin-bottom:2px;">선택옵션 그룹</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span id="camp-extra-option-selected-text" style="font-size:15px;font-weight:700;color:#111827;">선택 필요</span>
+            <span id="camp-extra-option-arrow" style="font-size:13px;color:#1d70f5;">⌄</span>
           </div>
-          <select id="camp-extra-option-group-select" style="
-            position: absolute;
-            inset: 0;
-            width: 100%;
-            height: 100%;
-            opacity: 0;
-            cursor: pointer;
-          "></select>
+          <select id="camp-extra-option-group-select" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;"></select>
         </div>
-        <div id="camp-extra-option-help" style="
-          margin-top: 6px;
-          font-size: 12px;
-          color: #e11d48;
-          font-weight: 600;
-          display: none;
-        ">[주문서 선택옵션] 메뉴에서 등록 후 선택해주세요.</div>
+        <div id="camp-extra-option-help" style="margin-top:6px;font-size:12px;color:#e11d48;font-weight:600;display:none;">[주문서 선택옵션] 메뉴에서 등록 후 선택해주세요.</div>
       `;
     }
-    if (extraOptLabel.nextElementSibling !== pickerWrap) {
-      extraOptLabel.insertAdjacentElement('afterend', pickerWrap);
+    if (lbl.nextElementSibling !== wrap) {
+      lbl.insertAdjacentElement("afterend", wrap);
     }
 
-    const selectEl = document.getElementById('camp-extra-option-group-select');
-    const selectedTextEl = document.getElementById('camp-extra-option-selected-text');
-    const boxEl = document.getElementById('camp-extra-option-box');
-    const arrowEl = document.getElementById('camp-extra-option-arrow');
-    const helpEl = document.getElementById('camp-extra-option-help');
+    const sel = document.getElementById("camp-extra-option-group-select");
+    const txtEl = document.getElementById("camp-extra-option-selected-text");
+    const boxEl = document.getElementById("camp-extra-option-box");
+    const helpEl = document.getElementById("camp-extra-option-help");
 
-    function syncVisualState() {
-      const checked = !!extraOptCb.checked;
-      pickerWrap.style.setProperty('display', checked ? 'block' : 'none', 'important');
-      if (!checked || !selectEl || !selectedTextEl || !boxEl) return;
-
-      const selectedOpt = selectEl.options[selectEl.selectedIndex];
-      const val = selectEl.value;
-      if (val && selectedOpt) {
-        selectedTextEl.textContent = selectedOpt.dataset.presetName || selectedOpt.textContent || val;
-        selectedTextEl.style.color = '#111827';
-        boxEl.style.border = '1.5px solid #1d70f5';
-        boxEl.style.background = '#ffffff';
-        if (arrowEl) arrowEl.style.color = '#1d70f5';
-        if (helpEl) helpEl.style.display = 'none';
-      } else {
-        selectedTextEl.textContent = '선택 필요';
-        selectedTextEl.style.color = '#e11d48';
-        boxEl.style.border = '1.5px solid #fbcfe8';
-        boxEl.style.background = '#fdf2f8';
-        if (arrowEl) arrowEl.style.color = '#e11d48';
-        if (helpEl) helpEl.style.display = 'block';
-      }
-    }
-
-    function refreshGroupOptions(keepValue) {
-      if (!selectEl) return;
-      const list = getPresetsNow();
-      const prev = keepValue !== undefined ? String(keepValue) : String(selectEl.value || '');
-      selectEl.innerHTML = '';
-
-      const emptyOpt = document.createElement('option');
-      emptyOpt.value = '';
-      emptyOpt.textContent = list.length ? '선택 필요' : '[주문서 선택옵션] 메뉴에서 등록 후 선택해주세요.';
-      selectEl.appendChild(emptyOpt);
-
-      list.forEach((p) => {
-        const opt = document.createElement('option');
+    const populate = (keepVal) => {
+      if (!sel) return;
+      const presets = getPresetsAvailable();
+      const prev = keepVal !== undefined ? String(keepVal) : String(sel.value || "");
+      sel.innerHTML = `<option value="">${presets.length ? "선택 필요" : "[주문서 선택옵션] 메뉴에서 등록 후 선택해주세요."}</option>`;
+      presets.forEach((p) => {
+        const opt = document.createElement("option");
         opt.value = String(p.id);
-        const itemCnt = Array.isArray(p.items) ? p.items.length : 0;
-        opt.textContent = `${p.name || '이름 없음'} (항목 ${itemCnt}개)`;
-        opt.dataset.presetName = String(p.name || '');
-        selectEl.appendChild(opt);
+        opt.textContent = `${p.name || "이름 없음"} (항목 ${Array.isArray(p.items) ? p.items.length : 0}개)`;
+        opt.dataset.presetName = String(p.name || "");
+        sel.appendChild(opt);
       });
-
-      if (prev && Array.from(selectEl.options).some((o) => o.value === prev)) {
-        selectEl.value = prev;
-      } else {
-        selectEl.value = '';
-      }
-      syncVisualState();
-    }
-
-    if (selectEl && !selectEl.dataset.bound) {
-      selectEl.dataset.bound = '1';
-      selectEl.addEventListener('change', syncVisualState);
-      selectEl.addEventListener('focus', () => {
-        refreshGroupOptions(selectEl.value);
-      });
-    }
-
-    if (!extraOptCb.dataset.optGroupBound) {
-      extraOptCb.dataset.optGroupBound = '1';
-      const onToggle = () => {
-        refreshGroupOptions(selectEl ? selectEl.value : '');
-        syncVisualState();
-      };
-      extraOptCb.addEventListener('change', onToggle);
-      extraOptCb.addEventListener('click', () => setTimeout(onToggle, 0));
-      extraOptLabel.addEventListener('click', () => setTimeout(onToggle, 0));
-    }
-
-    const campId = getActiveCampaignId();
-    if (extraOptCb.dataset.hydratedCampId !== campId) {
-      extraOptCb.dataset.hydratedCampId = campId;
-      const saved = loadSavedCampaignCfg(campId);
-      if (saved) {
-        if (masterToggle && typeof saved.orderDisplayEnabled === 'boolean') {
-          masterToggle.checked = saved.orderDisplayEnabled;
-        }
-        if (stockCb && typeof saved.showStockQty === 'boolean') stockCb.checked = saved.showStockQty;
-        if (soldCb && typeof saved.showSoldQty === 'boolean') soldCb.checked = saved.showSoldQty;
-        if (typeof saved.useExtraOption === 'boolean') extraOptCb.checked = saved.useExtraOption;
-        refreshGroupOptions(saved.extraOptionGroupId || '');
-      } else {
-        refreshGroupOptions('');
-      }
-    } else {
-      syncVisualState();
-    }
-
-    return {
-      masterToggle,
-      stockCb,
-      soldCb,
-      extraOptCb,
-      selectEl,
-      syncVisualState
+      sel.value = prev && Array.from(sel.options).some((o) => o.value === prev) ? prev : "";
     };
+
+    const refreshVisual = () => {
+      const checked = !!cb.checked;
+      wrap.style.setProperty("display", checked ? "block" : "none", "important");
+      if (!checked || !sel || !txtEl || !boxEl) return;
+      const opt = sel.options[sel.selectedIndex];
+      if (sel.value && opt) {
+        txtEl.textContent = opt.dataset.presetName || opt.textContent || sel.value;
+        txtEl.style.color = "#111827";
+        boxEl.style.border = "1.5px solid #1d70f5";
+        boxEl.style.background = "#ffffff";
+        if (helpEl) helpEl.style.display = "none";
+      } else {
+        txtEl.textContent = "선택 필요";
+        txtEl.style.color = "#e11d48";
+        boxEl.style.border = "1.5px solid #fbcfe8";
+        boxEl.style.background = "#fdf2f8";
+        if (helpEl) helpEl.style.display = "block";
+      }
+    };
+
+    if (sel && !sel.dataset.v18Bound) {
+      sel.dataset.v18Bound = "1";
+      sel.onchange = refreshVisual;
+      sel.onfocus = () => populate(sel.value);
+    }
+
+    if (!cb.dataset.v18Bound) {
+      cb.dataset.v18Bound = "1";
+      cb.onchange = () => {
+        populate(sel ? sel.value : "");
+        refreshVisual();
+      };
+    }
+
+    const campKey = getCurrentCampKey();
+    if (cb.dataset.v18CampKey !== campKey) {
+      cb.dataset.v18CampKey = campKey;
+      const saved = readSavedExtraCfg(campKey);
+      if (saved && typeof saved.useExtraOption === "boolean") {
+        cb.checked = saved.useExtraOption;
+        populate(saved.extraOptionGroupId || "");
+      } else {
+        populate("");
+      }
+    }
+    refreshVisual();
+    return { cb, sel, refreshVisual };
   }
 
-  function bindGlobalEvents() {
-    // 사용자가 화면을 클릭할 때마다 필요할 때만 가볍게 동기화 (무한루프 없음)
-    document.addEventListener('click', (e) => {
-      const btn = e.target.closest('button, [role="button"], input[type="submit"]');
-      if (btn && (btn.textContent || btn.value || '').trim() === '저장') {
-        const ui = attachPickerToVisibleLabel();
-        if (!ui) return;
+  // --- 이벤트 위임 (캡처 단계에서 중복 실행 방지) ---
+  document.addEventListener(
+    "click",
+    async function (e) {
+      const btn = e.target.closest("button, a, [role='button'], input[type='submit']");
+      if (!btn) return;
+      if (btn.closest(".jb18-backdrop, #campPresetPickerModal, .cld-backdrop")) return;
 
-        const useExtraOption = !!ui.extraOptCb.checked;
-        const extraOptionGroupId = ui.selectEl ? ui.selectEl.value : '';
+      const label = (btn.textContent || btn.value || "").trim();
+      const inCamp = Boolean(btn.closest("#view-campaigns, #camp-form-view, #camp-list-view, [id*='camp' i]"));
+      if (!inCamp) return;
 
-        if (useExtraOption && !extraOptionGroupId) {
-          ui.syncVisualState();
-          e.preventDefault();
-          e.stopPropagation();
-          alert('주문서 추가 선택옵션 사용을 체크한 경우 선택옵션 그룹을 선택해 주세요.');
-          return;
-        }
-
-        const matchedPreset = getPresetsNow().find((p) => String(p.id) === String(extraOptionGroupId));
-        const campId = getActiveCampaignId();
-        saveCampaignCfgToStorage(campId, {
-          orderDisplayEnabled: ui.masterToggle ? !!ui.masterToggle.checked : true,
-          showStockQty: ui.stockCb ? !!ui.stockCb.checked : false,
-          showSoldQty: ui.soldCb ? !!ui.soldCb.checked : false,
-          useExtraOption,
-          extraOptionGroupId,
-          extraOptionGroupName: matchedPreset ? matchedPreset.name : '',
-          extraOptionItems: matchedPreset && Array.isArray(matchedPreset.items) ? matchedPreset.items : []
-        });
+      // 1) 프리셋 추가 / 선택 삭제
+      if (label === "추가" || label === "+ 추가") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
+        TRIGGER_ADD_BTN = btn;
+        window.openCampaignPresetPicker(ACTIVE_CAMPAIGN_ID);
         return;
       }
 
-      setTimeout(attachPickerToVisibleLabel, 50);
-    }, true);
-  }
+      if (label === "삭제" && !btn.id) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
+        if (!SELECTED_CAMP_PROD_KEYS.size) {
+          await showNoticeV18("선택된 상품 없음", "삭제할 행사상품의 체크박스를 먼저 선택해 주세요.");
+          return;
+        }
+        const cnt = SELECTED_CAMP_PROD_KEYS.size;
+        const ok = await showConfirmV18("행사상품 삭제", `선택한 ${cnt}개 상품을 이 행사에서 삭제할까요?`, "삭제하기", true);
+        if (!ok) return;
+        ADDED_CAMP_PRODUCTS = ADDED_CAMP_PRODUCTS.filter((p) => !SELECTED_CAMP_PROD_KEYS.has(p._key));
+        SELECTED_CAMP_PROD_KEYS.clear();
+        renderManagedProducts();
+        await showNoticeV18("삭제 완료", `${cnt}개 상품이 삭제되었습니다.`);
+        return;
+      }
 
-  async function init() {
-    bindGlobalEvents();
-    await refreshPresetsCache();
-    attachPickerToVisibleLabel();
-  }
+      // 2) 행사 삭제 (#btn-act-delete)
+      if (btn.id === "btn-act-delete") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
+        if (btn.dataset.jb18Busy === "1") return;
+        btn.dataset.jb18Busy = "1";
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
-  }
+        try {
+          const pubBtn = document.getElementById("btn-act-publish");
+          const isExposed = Boolean(pubBtn && /내리기|노출중/.test((pubBtn.textContent || "").replace(/\s+/g, "")));
+          if (isExposed) {
+            await showNoticeV18(
+              "삭제 불가 (노출 중)",
+              "현재 노출 중인 행사는 삭제할 수 없습니다.\n먼저 행사를 미노출 상태로 바꾼 뒤 삭제해 주세요."
+            );
+            return;
+          }
+
+          const ok = await showConfirmV18(
+            "행사 삭제",
+            "정말 삭제하시겠습니까?\n삭제된 행사와 등록된 상품은 복구할 수 없습니다.",
+            "삭제",
+            true
+          );
+          if (!ok) return;
+
+          const cid = String(
+            window.currentCampaignId ||
+            window.editingCampaignId ||
+            (Array.isArray(window.campaigns) && document.getElementById("f-name")
+              ? (window.campaigns.find((c) => c.name === document.getElementById("f-name").value.trim())?.id || "")
+              : "")
+          ).trim();
+
+          if (!cid) {
+            await showNoticeV18("삭제 안내", "삭제할 행사 정보를 찾지 못했습니다.");
+            return;
+          }
+
+          if (Array.isArray(window.campaigns)) {
+            window.campaigns = window.campaigns.filter((c) => String(c.id) !== cid);
+          }
+          if (typeof window.deleteCampaignFromFirestore === "function") {
+            await window.deleteCampaignFromFirestore(cid);
+          } else {
+            const delArr = JSON.parse(localStorage.getItem(DELETED_KEY) || "[]");
+            if (!delArr.includes(cid)) delArr.push(cid);
+            localStorage.setItem(DELETED_KEY, JSON.stringify(delArr));
+          }
+
+          if (window.CampaignsModule?.renderCampaignList) window.CampaignsModule.renderCampaignList();
+          if (window.CampaignsModule?.showView) window.CampaignsModule.showView("list");
+          await showNoticeV18("삭제 완료", "선택한 행사가 삭제되었습니다.");
+        } finally {
+          delete btn.dataset.jb18Busy;
+        }
+        return;
+      }
+
+      // 3) 행사 복제 (#btn-act-clone)
+      if (btn.id === "btn-act-clone") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
+        if (btn.dataset.jb18Busy === "1") return;
+        btn.dataset.jb18Busy = "1";
+
+        try {
+          const nameVal = (document.getElementById("f-name")?.value || "행사").trim();
+          const baseName = nameVal.replace(/(\s*\(복사\))+$/g, "").trim() || "행사";
+          const clonedName = `${baseName} (복사)`;
+          const { confirmed, includeProducts } = await showCloneModalV18(clonedName);
+          if (!confirmed) return;
+
+          const nowMs = Date.now();
+          const newId = `camp_${nowMs}_${Math.random().toString(36).slice(2, 6)}`;
+          const srcCamp = Array.isArray(window.campaigns)
+            ? window.campaigns.find((c) => c.name === nameVal) || window.campaigns[0] || null
+            : null;
+
+          const srcProds = includeProducts && Array.isArray(srcCamp?.products)
+            ? srcCamp.products.map((p, i) => ({
+                ...p,
+                id: `${p.id || p.productId || "prod"}_clone_${nowMs}_${i}`,
+                productId: `${p.productId || p.id || "prod"}_clone_${nowMs}_${i}`,
+                campaignId: newId
+              }))
+            : [];
+
+          const clonedCamp = {
+            ...(srcCamp ? JSON.parse(JSON.stringify(srcCamp)) : {}),
+            id: newId,
+            campaignId: newId,
+            name: clonedName,
+            pickupDate: document.getElementById("f-pickup-date")?.value || srcCamp?.pickupDate || new Date().toISOString().slice(0, 10),
+            status: "ACTIVE",
+            exposed: false,
+            manualOrder: -nowMs,
+            products: srcProds,
+            createdAt: new Date(nowMs).toISOString()
+          };
+
+          const clonedList = JSON.parse(localStorage.getItem(CLONED_KEY) || "[]");
+          clonedList.unshift(clonedCamp);
+          localStorage.setItem(CLONED_KEY, JSON.stringify(clonedList.slice(0, 80)));
+
+          if (Array.isArray(window.campaigns)) {
+            window.campaigns.unshift(clonedCamp);
+          }
+          const store = window.CampaignsStore || window.FirestoreStore;
+          if (store && typeof store.saveCampaign === "function") {
+            try { await store.saveCampaign(clonedCamp); } catch (_) {}
+          }
+
+          if (window.CampaignsModule?.renderCampaignList) window.CampaignsModule.renderCampaignList();
+          if (window.CampaignsModule?.showView) window.CampaignsModule.showView("list");
+          await showNoticeV18("복제 완료", `'${clonedName}' 행사가 복제되었습니다.`);
+        } finally {
+          delete btn.dataset.jb18Busy;
+        }
+        return;
+      }
+
+      // 4) 저장 버튼 클릭 시 주문서 추가 선택옵션 검증 및 저장
+      if (label === "저장") {
+        const ui = syncExtraOptionUI();
+        if (ui && ui.cb.checked) {
+          const groupId = ui.sel ? ui.sel.value : "";
+          if (!groupId) {
+            ui.refreshVisual();
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
+            await showNoticeV18("선택옵션 그룹 필요", "주문서 추가 선택옵션 사용을 체크한 경우 선택옵션 그룹을 선택해 주세요.");
+            return;
+          }
+          const matched = getPresetsAvailable().find((p) => String(p.id) === String(groupId));
+          writeSavedExtraCfg(getCurrentCampKey(), {
+            useExtraOption: true,
+            extraOptionGroupId: groupId,
+            extraOptionGroupName: matched ? matched.name : "",
+            extraOptionItems: matched && Array.isArray(matched.items) ? matched.items : []
+          });
+        }
+      }
+
+      setTimeout(syncExtraOptionUI, 60);
+    },
+    true
+  );
+
+  syncOptionPresetsOnce().then(syncExtraOptionUI);
 })();
