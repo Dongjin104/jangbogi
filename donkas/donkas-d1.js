@@ -1588,8 +1588,45 @@ async function runFullAppInitialization() {
 
   if (typeof setLoadingSkeletonVisible === "function") setLoadingSkeletonVisible(true);
 
+  const openNewFormView = () => {
+    currentReservationDocId = null;
+    window.__latestActiveDonkasReservation = null;
+    window.__hasActiveDonkasReservation = false;
+    try { clearReservedSessionLock(); } catch (_) {}
+    try { saveCustomerStateCache({ type: "new" }); } catch (_) {}
+
+    const setDisp = (id, val, important = false) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.style.removeProperty("display");
+      if (important) el.style.setProperty("display", val, "important");
+      else el.style.display = val;
+    };
+
+    setDisp("closedNotice", "none", false);
+    setDisp("alreadyOrderedNotice", "none", true);
+    setDisp("pickupCompletedNotice", "none", false);
+    setDisp("topNoticeBox", "block", false);
+    setDisp("orderForm", "block", false);
+
+    try {
+      if (typeof renderMenuAndSauceCards === "function") renderMenuAndSauceCards();
+      if (typeof populateTimeSelect === "function") populateTimeSelect("pickupTime", "", false);
+      if (typeof handleMainCookTypeChange === "function") handleMainCookTypeChange();
+    } catch (_) {}
+  };
+
+  const showActiveOrderView = (rowObj) => {
+    currentReservationDocId = rowObj.docId || rowObj.rowIndex || null;
+    window.__latestActiveDonkasReservation = rowObj;
+    window.__hasActiveDonkasReservation = true;
+    try { setReservedSessionLock({ nickname: rowObj.nickname, pickupTime: rowObj.pickupTime, menu: rowObj.menu }); } catch (_) {}
+    try { saveCustomerStateCache({ type: "active_order", reservation: rowObj }); } catch (_) {}
+    renderActiveReservationNotice(rowObj);
+  };
+
   try {
-    purgeLegacyAdminKeyLocalStorage();
+    try { purgeLegacyAdminKeyLocalStorage(); } catch (_) {}
 
     const isAdminTest = (() => {
       try {
@@ -1599,155 +1636,72 @@ async function runFullAppInitialization() {
       }
     })();
 
-    const cachedSettings = loadSettingsCache();
-    if (cachedSettings && Object.keys(cachedSettings).length > 0) {
-      applySettingsObject(cachedSettings);
-    }
-
-    const initialSettings = await fetchDonkasSettingsDoc(false);
-    if (Object.keys(initialSettings).length > 0) {
-      saveSettingsCache(initialSettings);
-    }
+    let initialSettings = {};
+    try {
+      const cachedSettings = typeof loadSettingsCache === "function" ? loadSettingsCache() : null;
+      if (cachedSettings && Object.keys(cachedSettings).length > 0 && typeof applySettingsObject === "function") {
+        applySettingsObject(cachedSettings);
+      }
+      initialSettings = await fetchDonkasSettingsDoc(false);
+      if (initialSettings && Object.keys(initialSettings).length > 0 && typeof saveSettingsCache === "function") {
+        saveSettingsCache(initialSettings);
+      }
+    } catch (_) {}
 
     if (initialSettings && initialSettings.isBlocked && !isAdminTest) {
-      enforceBlockedOverlay(initialSettings.blockMessage || "");
-      restoreScrollIfSafe();
-      return;
-    }
-
-    if (typeof clearBlockedOverlay === "function") {
-      clearBlockedOverlay();
-    }
-
-    if (typeof mountKakaoLoginModule === "function") await mountKakaoLoginModule();
-
-    const activeAuth = window.KakaoAuthManager || KakaoAuthManager;
-    const sess =
-      activeAuth && typeof activeAuth.restoreSession === "function"
-        ? await activeAuth.restoreSession()
-        : {};
-    if (typeof syncNicknameUI === "function") syncNicknameUI();
-
-    if (!sess || !sess.kakaoId) {
-      if (typeof setLoadingSkeletonVisible === "function") setLoadingSkeletonVisible(false);
-      if (typeof showKakaoGateOverlay === "function") {
-        showKakaoGateOverlay("login", "예약을 진행하려면 카카오톡 로그인이 필요합니다.");
-      }
-      const gateEl = document.getElementById("kakaoGateOverlay");
-      const gateVisible = gateEl && window.getComputedStyle(gateEl).display !== "none";
-      if (!gateVisible) {
-        const closedEl = document.getElementById("closedNotice");
-        const alreadyEl = document.getElementById("alreadyOrderedNotice");
-        const pickupEl = document.getElementById("pickupCompletedNotice");
-        const topEl = document.getElementById("topNoticeBox");
-        const formEl = document.getElementById("orderForm");
-        if (closedEl) closedEl.style.display = "none";
-        if (alreadyEl) alreadyEl.style.display = "none";
-        if (pickupEl) pickupEl.style.display = "none";
-        if (topEl) topEl.style.display = "block";
-        if (formEl) {
-          formEl.style.removeProperty("display");
-          formEl.style.display = "block";
-          if (typeof renderMenuAndSauceCards === "function") renderMenuAndSauceCards();
-          if (typeof populateTimeSelect === "function") populateTimeSelect("pickupTime", "", false);
-          if (typeof handleMainCookTypeChange === "function") handleMainCookTypeChange();
-        }
-      }
-      startLiveCustomerSync();
-      restoreScrollIfSafe();
-      return;
-    }
-
-    if (typeof enforcePhone4GateIfNeeded === "function" && enforcePhone4GateIfNeeded(sess)) {
+      if (typeof enforceBlockedOverlay === "function") enforceBlockedOverlay(initialSettings.blockMessage || "");
       if (typeof setLoadingSkeletonVisible === "function") setLoadingSkeletonVisible(false);
       restoreScrollIfSafe();
       return;
     }
 
-    if (typeof hideKakaoGateOverlay === "function") hideKakaoGateOverlay();
+    try {
+      if (typeof clearBlockedOverlay === "function") clearBlockedOverlay();
+      if (typeof mountKakaoLoginModule === "function") await mountKakaoLoginModule();
+    } catch (_) {}
 
-    const settingsData =
-      initialSettings && Object.keys(initialSettings).length > 0
-        ? initialSettings
-        : await fetchDonkasSettingsDoc(false);
+    const activeAuth = window.KakaoAuthManager || (typeof KakaoAuthManager !== "undefined" ? KakaoAuthManager : null);
+    let sess = {};
+    try {
+      sess = activeAuth && typeof activeAuth.restoreSession === "function" ? await activeAuth.restoreSession() : ((activeAuth && activeAuth.session) || {});
+    } catch (_) {}
 
-    if (Object.keys(settingsData).length > 0) {
-      saveSettingsCache(settingsData);
-      applySettingsObject(settingsData);
-      if (settingsData.isBlocked && !isAdminTest) {
-        if (typeof setLoadingSkeletonVisible === "function") setLoadingSkeletonVisible(false);
-        restoreScrollIfSafe();
-        return;
+    try {
+      if (typeof syncNicknameUI === "function") syncNicknameUI();
+      if (typeof hideKakaoGateOverlay === "function") hideKakaoGateOverlay();
+    } catch (_) {}
+
+    const isClosedNow = (() => {
+      try {
+        return (
+          Boolean(initialSettings && initialSettings.isClosed) ||
+          (typeof isOutsideReservationHoursNow === "function" && isOutsideReservationHoursNow()) ||
+          (typeof checkClosedStatus === "function" && checkClosedStatus())
+        );
+      } catch (_) {
+        return false;
       }
-    }
-
-    const isClosedNow =
-      Boolean(settingsData.isClosed) ||
-      isOutsideReservationHoursNow() ||
-      (typeof checkClosedStatus === "function" && checkClosedStatus());
+    })();
 
     if (isClosedNow && !isAdminTest) {
       if (typeof showClosedNoticeScreen === "function") showClosedNoticeScreen();
-      startLiveCustomerSync();
+      if (typeof setLoadingSkeletonVisible === "function") setLoadingSkeletonVisible(false);
+      try { startLiveCustomerSync(); } catch (_) {}
       restoreScrollIfSafe();
       return;
     }
 
     const resData = await fetchActiveReservationForUser(sess);
-    __lastRenderedCustomerSig = buildCustomerStateSignature(settingsData, resData);
+    try {
+      if (typeof buildCustomerStateSignature === "function") {
+        __lastRenderedCustomerSig = buildCustomerStateSignature(initialSettings, resData);
+      }
+    } catch (_) {}
+
     if (typeof setLoadingSkeletonVisible === "function") setLoadingSkeletonVisible(false);
-
-    const openNewFormView = () => {
-      currentReservationDocId = null;
-      window.__latestActiveDonkasReservation = null;
-      window.__hasActiveDonkasReservation = false;
-      clearReservedSessionLock();
-      saveCustomerStateCache({ type: "new" });
-      const closedEl = document.getElementById("closedNotice");
-      const alreadyEl = document.getElementById("alreadyOrderedNotice");
-      const pickupEl = document.getElementById("pickupCompletedNotice");
-      const topEl = document.getElementById("topNoticeBox");
-      const formEl = document.getElementById("orderForm");
-      if (closedEl) closedEl.style.display = "none";
-      if (alreadyEl) alreadyEl.style.removeProperty("display");
-      if (alreadyEl) alreadyEl.style.display = "none";
-      if (pickupEl) pickupEl.style.display = "none";
-      if (topEl) {
-        topEl.style.removeProperty("display");
-        topEl.style.display = "block";
-      }
-      if (formEl) {
-        formEl.style.removeProperty("display");
-        formEl.style.display = "block";
-        if (typeof renderMenuAndSauceCards === "function") renderMenuAndSauceCards();
-        if (typeof populateTimeSelect === "function") populateTimeSelect("pickupTime", "", false);
-        if (typeof handleMainCookTypeChange === "function") handleMainCookTypeChange();
-      }
-    };
-
-    const showActiveOrderView = (rowObj) => {
-      currentReservationDocId = rowObj.docId || rowObj.rowIndex;
-      window.__latestActiveDonkasReservation = rowObj;
-      window.__hasActiveDonkasReservation = true;
-      setReservedSessionLock({
-        nickname: rowObj.nickname,
-        pickupTime: rowObj.pickupTime,
-        menu: rowObj.menu
-      });
-      saveCustomerStateCache({ type: "active_order", reservation: rowObj });
-      renderActiveReservationNotice(rowObj);
-
-      const alreadyEl = document.getElementById("alreadyOrderedNotice");
-      const formEl = document.getElementById("orderForm");
-      const topEl = document.getElementById("topNoticeBox");
-      if (alreadyEl) alreadyEl.style.setProperty("display", "block", "important");
-      if (formEl) formEl.style.setProperty("display", "none", "important");
-      if (topEl) topEl.style.setProperty("display", "none", "important");
-    };
 
     if (resData && resData.result === "found") {
       const statusText = String(resData.status || "미확인").trim();
-
       if (statusText === "완료" || statusText === "취소") {
         try {
           localStorage.removeItem("donkatsu_cached_customer_state_v2_kst");
@@ -1766,17 +1720,13 @@ async function runFullAppInitialization() {
       openNewFormView();
     }
 
-    startLiveCustomerSync();
+    try { startLiveCustomerSync(); } catch (_) {}
     restoreScrollIfSafe();
   } catch (err) {
     console.error("runFullAppInitialization 오류:", err);
     if (typeof setLoadingSkeletonVisible === "function") setLoadingSkeletonVisible(false);
-    const formEl = document.getElementById("orderForm");
-    if (formEl && window.getComputedStyle(formEl).display === "none" && !window.__hasActiveDonkasReservation) {
-      formEl.style.removeProperty("display");
-      formEl.style.display = "block";
-      if (typeof renderMenuAndSauceCards === "function") renderMenuAndSauceCards();
-      if (typeof populateTimeSelect === "function") populateTimeSelect("pickupTime", "", false);
+    if (!window.__hasActiveDonkasReservation) {
+      openNewFormView();
     }
     restoreScrollIfSafe();
   }
