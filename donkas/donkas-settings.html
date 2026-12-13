@@ -878,33 +878,9 @@
     </div>
   </div>
 
-  <script type="module">
-    import { db } from "../firestore-store.js";
-    import {
-      doc,
-      getDoc,
-      setDoc,
-      updateDoc,
-      deleteDoc,
-      addDoc,
-      collection,
-      getDocs,
-      onSnapshot
-    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
-    const SETTINGS_COL = "donkas_settings";
-    const SETTINGS_DOC_ID = "main";
-    const MENU_IMAGES_COL = "donkas_menu_images";
-
-    const TAB_COLS = {
-      realtime: "donkas_reservations",
-      members: "donkas_members",
-      access: "donkas_access_control",
-      history: "donkas_reservation_history",
-      regulars: "donkas_regular_ledger",
-      fortune: "donkas_fortune_cookies",
-      feedback: "donkas_feedback"
-    };
+  <script>
+    const WORKER_API_BASE = "https://booking-api.dongjin3808.workers.dev";
+    const POLL_INTERVAL_MS = 12000;
 
     const INITIAL_SEED_DATA = {
       members: [
@@ -1007,10 +983,106 @@
     let menuEditorList = [];
     let sauceEditorList = [];
     let menuImageDocsByMenu = {};
-    let unsubscribeSettingsMenuImages = null;
+    let menuImagesPollTimer = null;
     let pendingLivePhotoRefresh = false;
 
     const $ = (id) => document.getElementById(id);
+
+    function getBaseUrl() {
+      const custom = typeof window.WORKER_API_BASE === "string" && window.WORKER_API_BASE.trim()
+        ? window.WORKER_API_BASE.trim()
+        : WORKER_API_BASE;
+      return custom.replace(/\/+$/, "");
+    }
+
+    async function workerRequest(path, options = {}) {
+      const { method = "GET", query = null, body = null } = options;
+      const cleanPath = String(path || "").startsWith("/") ? path : `/${path}`;
+      const url = new URL(`${getBaseUrl()}${cleanPath}`);
+      if (query && typeof query === "object") {
+        Object.entries(query).forEach(([k, v]) => {
+          if (v !== undefined && v !== null && String(v).trim() !== "") {
+            url.searchParams.set(k, String(v).trim());
+          }
+        });
+      }
+
+      const headers = {};
+      if (body !== null && body !== undefined) {
+        headers["Content-Type"] = "application/json; charset=utf-8";
+      }
+
+      const res = await fetch(url.toString(), {
+        method,
+        headers,
+        body: body !== null && body !== undefined ? JSON.stringify(body) : undefined,
+        cache: method === "GET" ? "no-store" : "no-store"
+      });
+
+      const rawText = await res.text();
+      let data = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch (_) {
+        data = { ok: false, error: rawText || `HTTP ${res.status}` };
+      }
+
+      if (!res.ok || data.ok === false) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      return data;
+    }
+
+    function parseJsonSafe(raw, fallback) {
+      if (Array.isArray(raw) || (raw && typeof raw === "object")) return raw;
+      if (typeof raw !== "string" || !raw.trim()) return fallback;
+      try {
+        return JSON.parse(raw);
+      } catch (_) {
+        return fallback;
+      }
+    }
+
+    function normalizeSettingsFromWorker(raw) {
+      const d = raw && typeof raw === "object" ? raw : {};
+      const menuParsed = parseJsonSafe(d.menuList ?? d.menu_list_json ?? d.menu_list, []);
+      const sauceParsed = parseJsonSafe(d.sauceList ?? d.sauce_list_json ?? d.sauce_list, []);
+      const fortuneParsed = parseJsonSafe(d.fortuneList ?? d.fortune_list_json ?? d.fortune_list, []);
+      const docIdsParsed = parseJsonSafe(
+        d.menuImageDocIds ?? d.menu_image_doc_ids_json ?? d.menu_image_doc_ids,
+        {}
+      );
+      const legacyImgsParsed = parseJsonSafe(
+        d.menuImages ?? d.menu_images_json ?? d.menu_images,
+        {}
+      );
+
+      return {
+        ...d,
+        openHour: d.openHour ?? d.open_hour ?? 9,
+        openMin: d.openMin ?? d.open_min ?? 0,
+        closeHour: d.closeHour ?? d.close_hour ?? 18,
+        closeMin: d.closeMin ?? d.close_min ?? 30,
+        pickupStartHour: d.pickupStartHour ?? d.pickup_start_hour ?? 15,
+        pickupStartMin: d.pickupStartMin ?? d.pickup_start_min ?? 0,
+        pickupCloseHour: d.pickupCloseHour ?? d.pickup_close_hour ?? 20,
+        pickupCloseMin: d.pickupCloseMin ?? d.pickup_close_min ?? 0,
+        prepMinutes: d.prepMinutes ?? d.prep_minutes ?? 20,
+        alarmEnabled: d.alarmEnabled ?? d.alarm_enabled ?? true,
+        isBlocked: Boolean(d.isBlocked ?? d.is_blocked),
+        maintenanceCode: String(d.maintenanceCode ?? d.maintenance_code ?? ""),
+        blockMessage: String(d.blockMessage ?? d.block_message ?? ""),
+        accessLimitDays: d.accessLimitDays ?? d.access_limit_days ?? 30,
+        openDateTime: String(d.openDateTime ?? d.open_datetime ?? d.nextOpenDateTime ?? ""),
+        nextOpenDateTime: String(d.nextOpenDateTime ?? d.openDateTime ?? d.open_datetime ?? ""),
+        menuList: Array.isArray(menuParsed) ? menuParsed : [],
+        sauceList: Array.isArray(sauceParsed) ? sauceParsed : [],
+        fortuneList: Array.isArray(fortuneParsed) ? fortuneParsed : [],
+        menuImageDocIds: docIdsParsed && typeof docIdsParsed === "object" ? docIdsParsed : {},
+        menuImages: legacyImgsParsed && typeof legacyImgsParsed === "object" ? legacyImgsParsed : {},
+        updatedAt: d.updatedAt ?? d.updated_at ?? ""
+      };
+    }
 
     function showCustomModal({
       title = "확인",
@@ -1146,11 +1218,11 @@
           } else {
             return true;
           }
-        } catch (e) { }
+        } catch (e) {}
       }
       try {
         if (sessionStorage.getItem("isAdminTestMode") === "true") return true;
-      } catch (e) { }
+      } catch (e) {}
       return false;
     }
 
@@ -1213,45 +1285,45 @@
       const modal = document.createElement("div");
       modal.id = "fixedTimePickerModal";
       modal.style.cssText = `
-    position: fixed;
-    inset: 0;
-    z-index: 99999;
-    display: none;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
-    background: rgba(15, 23, 42, 0.68);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    touch-action: none;
-    overscroll-behavior: contain;
-  `;
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        background: rgba(15, 23, 42, 0.68);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        touch-action: none;
+        overscroll-behavior: contain;
+      `;
 
       modal.innerHTML = `
-    <div id="ftpCard" style="
-      width: 100%;
-      max-width: 340px;
-      background: #ffffff;
-      border-radius: 18px;
-      padding: 16px;
-      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.32);
-      touch-action: auto;
-    ">
-      <div id="ftpTitle" style="font-size: 16px; font-weight: 800; margin-bottom: 12px; text-align: center; color: #0f172a;">시간 선택</div>
-      <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;">
-        <div id="ftpAmPmCol" style="display: flex; flex-direction: column; gap: 6px;">
-          <button type="button" data-ampm="AM" style="height: 44px; border-radius: 10px; border: 1.5px solid #cbd5e1; background: #f8fafc; font-weight: 800; cursor: pointer;">오전</button>
-          <button type="button" data-ampm="PM" style="height: 44px; border-radius: 10px; border: 1.5px solid #cbd5e1; background: #f8fafc; font-weight: 800; cursor: pointer;">오후</button>
+        <div id="ftpCard" style="
+          width: 100%;
+          max-width: 340px;
+          background: #ffffff;
+          border-radius: 18px;
+          padding: 16px;
+          box-shadow: 0 18px 44px rgba(0, 0, 0, 0.32);
+          touch-action: auto;
+        ">
+          <div id="ftpTitle" style="font-size: 16px; font-weight: 800; margin-bottom: 12px; text-align: center; color: #0f172a;">시간 선택</div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;">
+            <div id="ftpAmPmCol" style="display: flex; flex-direction: column; gap: 6px;">
+              <button type="button" data-ampm="AM" style="height: 44px; border-radius: 10px; border: 1.5px solid #cbd5e1; background: #f8fafc; font-weight: 800; cursor: pointer;">오전</button>
+              <button type="button" data-ampm="PM" style="height: 44px; border-radius: 10px; border: 1.5px solid #cbd5e1; background: #f8fafc; font-weight: 800; cursor: pointer;">오후</button>
+            </div>
+            <div id="ftpHourCol" style="max-height: 190px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 4px; padding-right: 2px;"></div>
+            <div id="ftpMinCol" style="max-height: 190px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 4px; padding-right: 2px;"></div>
+          </div>
+          <div style="display: flex; gap: 8px; margin-top: 14px;">
+            <button type="button" id="ftpCancelBtn" style="flex: 1; height: 44px; border-radius: 12px; border: 1.5px solid #cbd5e1; background: #ffffff; color: #334155; font-weight: 800; cursor: pointer;">취소</button>
+            <button type="button" id="ftpConfirmBtn" style="flex: 1; height: 44px; border-radius: 12px; border: none; background: #ea580c; color: #ffffff; font-weight: 800; cursor: pointer;">확인</button>
+          </div>
         </div>
-        <div id="ftpHourCol" style="max-height: 190px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 4px; padding-right: 2px;"></div>
-        <div id="ftpMinCol" style="max-height: 190px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 4px; padding-right: 2px;"></div>
-      </div>
-      <div style="display: flex; gap: 8px; margin-top: 14px;">
-        <button type="button" id="ftpCancelBtn" style="flex: 1; height: 44px; border-radius: 12px; border: 1.5px solid #cbd5e1; background: #ffffff; color: #334155; font-weight: 800; cursor: pointer;">취소</button>
-        <button type="button" id="ftpConfirmBtn" style="flex: 1; height: 44px; border-radius: 12px; border: none; background: #ea580c; color: #ffffff; font-weight: 800; cursor: pointer;">확인</button>
-      </div>
-    </div>
-  `;
+      `;
       document.body.appendChild(modal);
 
       let activeInput = null;
@@ -1322,10 +1394,10 @@
           btn.type = "button";
           btn.textContent = label;
           btn.style.cssText = `
-        height: 38px; border-radius: 8px; border: 1.5px solid ${active ? "#ea580c" : "#e2e8f0"};
-        background: ${active ? "#fff7ed" : "#ffffff"}; color: ${active ? "#c2410c" : "#18181b"};
-        font-weight: 800; cursor: pointer; flex-shrink: 0;
-      `;
+            height: 38px; border-radius: 8px; border: 1.5px solid ${active ? "#ea580c" : "#e2e8f0"};
+            background: ${active ? "#fff7ed" : "#ffffff"}; color: ${active ? "#c2410c" : "#18181b"};
+            font-weight: 800; cursor: pointer; flex-shrink: 0;
+          `;
           btn.onclick = (ev) => {
             ev.stopPropagation();
             selHour12 = h;
@@ -1342,10 +1414,10 @@
           btn.type = "button";
           btn.textContent = label;
           btn.style.cssText = `
-        height: 38px; border-radius: 8px; border: 1.5px solid ${active ? "#ea580c" : "#e2e8f0"};
-        background: ${active ? "#fff7ed" : "#ffffff"}; color: ${active ? "#c2410c" : "#18181b"};
-        font-weight: 800; cursor: pointer; flex-shrink: 0;
-      `;
+            height: 38px; border-radius: 8px; border: 1.5px solid ${active ? "#ea580c" : "#e2e8f0"};
+            background: ${active ? "#fff7ed" : "#ffffff"}; color: ${active ? "#c2410c" : "#18181b"};
+            font-weight: 800; cursor: pointer; flex-shrink: 0;
+          `;
           btn.onclick = (ev) => {
             ev.stopPropagation();
             selMin = m;
@@ -1440,7 +1512,7 @@
             if (typeof e.stopImmediatePropagation === "function") {
               e.stopImmediatePropagation();
             }
-            try { el.blur(); } catch (_) { }
+            try { el.blur(); } catch (_) {}
             openPickerFor(el);
           };
 
@@ -1449,7 +1521,7 @@
           el.addEventListener("touchstart", interceptAndOpen, { passive: false, capture: true });
           el.addEventListener("focus", (e) => {
             e.preventDefault();
-            try { el.blur(); } catch (_) { }
+            try { el.blur(); } catch (_) {}
           }, true);
           el.addEventListener("click", interceptAndOpen, true);
           el.addEventListener("keydown", (e) => {
@@ -1501,9 +1573,8 @@
     async function loadSettings() {
       $("loadingMask").style.display = "flex";
       try {
-        const ref = doc(db, SETTINGS_COL, SETTINGS_DOC_ID);
-        const snap = await getDoc(ref);
-        const d = snap.exists() ? (snap.data() || {}) : {};
+        const res = await workerRequest("/api/settings", { method: "GET" });
+        const d = normalizeSettingsFromWorker(res.settings || res.data || res || {});
         settingsDocCache = d;
 
         $("openTimeInput").value = toTimeStr(d.openHour, d.openMin, 9, 0);
@@ -1566,6 +1637,7 @@
       const openDateTime = rawOpenDt ? rawOpenDt.replace("T", " ").replace(/-/g, "/") : "";
 
       const payload = {
+        ...settingsDocCache,
         openHour,
         openMin,
         closeHour,
@@ -1582,6 +1654,21 @@
         accessLimitDays,
         openDateTime,
         nextOpenDateTime: openDateTime,
+        open_hour: openHour,
+        open_min: openMin,
+        close_hour: closeHour,
+        close_min: closeMin,
+        pickup_start_hour: pickupStartHour,
+        pickup_start_min: pickupStartMin,
+        pickup_close_hour: pickupCloseHour,
+        pickup_close_min: pickupCloseMin,
+        prep_minutes: prepMinutes,
+        alarm_enabled: alarmEnabled ? 1 : 0,
+        is_blocked: blockedOn ? 1 : 0,
+        maintenance_code: String($("maintenanceCodeInput").value || "").trim(),
+        block_message: String($("blockMessageInput").value || "").trim(),
+        access_limit_days: accessLimitDays,
+        open_datetime: openDateTime,
         updatedAt: new Date().toISOString()
       };
 
@@ -1592,19 +1679,34 @@
         payload.sauceList = sauceEditorList;
       }
 
+      if (Array.isArray(payload.menuList)) {
+        payload.menu_list = payload.menuList;
+        payload.menu_list_json = JSON.stringify(payload.menuList);
+      }
+      if (Array.isArray(payload.sauceList)) {
+        payload.sauce_list = payload.sauceList;
+        payload.sauce_list_json = JSON.stringify(payload.sauceList);
+      }
+      if (Array.isArray(payload.fortuneList)) {
+        payload.fortune_list = payload.fortuneList;
+        payload.fortune_list_json = JSON.stringify(payload.fortuneList);
+      }
+
       $("saveBtn").disabled = true;
       $("reloadBtn").disabled = true;
       $("saveBtn").textContent = "저장 중...";
 
       try {
-        const ref = doc(db, SETTINGS_COL, SETTINGS_DOC_ID);
-        await setDoc(ref, payload, { merge: true });
+        await workerRequest("/api/settings", {
+          method: "POST",
+          body: payload
+        });
         settingsDocCache = { ...settingsDocCache, ...payload };
         $("lastUpdatedMeta").textContent = `마지막 저장: ${new Date().toLocaleString("ko-KR")}`;
-        showToast("설정이 Firestore에 즉시 반영되었습니다!");
+        showToast("설정이 서버에 저장되었습니다!");
       } catch (err) {
         console.error("설정 저장 오류:", err);
-        showToast("저장 실패: 권한 또는 네트워크를 확인하세요.");
+        showToast("저장 실패: 네트워크 또는 API를 확인하세요.");
       } finally {
         $("saveBtn").disabled = false;
         $("reloadBtn").disabled = false;
@@ -1612,38 +1714,61 @@
       }
     }
 
-    async function fetchCollectionRows(colName) {
-      const snap = await getDocs(collection(db, colName));
-      const rows = [];
-      snap.forEach((docSnap) => {
-        rows.push({ _id: docSnap.id, ...docSnap.data() });
+    async function fetchAdminCollection(resourceName) {
+      if (resourceName === "reservations") {
+        const res = await workerRequest("/api/reservations", { method: "GET" });
+        const rows = Array.isArray(res.reservations) ? res.reservations : [];
+        return rows.map((r) => ({
+          _id: String(r.id || r._id || ""),
+          ...r,
+          pickupTime: r.pickupTime ?? r.pickup_time ?? "",
+          cookType: r.cookType ?? r.cook_type ?? "",
+          menu: r.menu ?? r.menu_summary ?? "",
+          totalPrice: r.totalPrice ?? r.total_price ?? 0,
+          nickname: r.nickname ?? r.customerName ?? ""
+        }));
+      }
+
+      if (resourceName === "feedback") {
+        const res = await workerRequest("/api/feedback", { method: "GET" });
+        const rows = Array.isArray(res.feedback) ? res.feedback : [];
+        return rows.map((r) => ({
+          _id: String(r.id || r._id || ""),
+          ...r,
+          message: r.feedback ?? r.message ?? "",
+          uncleMemo: r.uncleMemo ?? r.uncle_memo ?? "",
+          reflected: Boolean(r.reflected)
+        }));
+      }
+
+      const res = await workerRequest(`/api/admin/${encodeURIComponent(resourceName)}`, {
+        method: "GET"
       });
-      return rows;
+      const rows = Array.isArray(res.rows) ? res.rows : (Array.isArray(res.items) ? res.items : []);
+      return rows.map((r) => ({
+        _id: String(r.id || r.docId || r._id || ""),
+        ...r
+      }));
     }
 
-    function applyMenuImageSnapshotToCache(snap) {
+    function applyMenuImagesListToCache(rows) {
       const grouped = {};
-      const rows = [];
-      snap.forEach((dSnap) => {
-        const d = dSnap.data() || {};
-        const mName = String(d.menuName || "").trim();
-        const src = String(d.imageData || d.url || "").trim();
-        if (!mName || !src) return;
-        rows.push({
-          docId: dSnap.id,
-          menuName: mName,
-          src,
-          createdAt: d.createdAt || ""
-        });
-      });
+      const cleanRows = (Array.isArray(rows) ? rows : [])
+        .map((d) => ({
+          docId: String(d.id || d.docId || d._id || ""),
+          menuName: String(d.menuName ?? d.menu_name ?? "").trim(),
+          src: String(d.imageData ?? d.image_data ?? d.url ?? "").trim(),
+          createdAt: String(d.createdAt ?? d.created_at ?? "")
+        }))
+        .filter((x) => x.menuName && x.src);
 
-      rows.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+      cleanRows.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
       const docIdOrderMap = (settingsDocCache && typeof settingsDocCache.menuImageDocIds === "object" && settingsDocCache.menuImageDocIds !== null)
         ? settingsDocCache.menuImageDocIds
         : {};
 
-      rows.forEach((item) => {
+      cleanRows.forEach((item) => {
         if (!grouped[item.menuName]) grouped[item.menuName] = [];
         grouped[item.menuName].push(item);
       });
@@ -1666,9 +1791,14 @@
       return grouped;
     }
 
-    async function loadMenuImageDocsFromFirestore() {
-      const snap = await getDocs(collection(db, MENU_IMAGES_COL));
-      return applyMenuImageSnapshotToCache(snap);
+    async function loadMenuImageDocsFromWorker() {
+      try {
+        const res = await workerRequest("/api/menu-images", { method: "GET" });
+        const rows = Array.isArray(res.images) ? res.images : (Array.isArray(res.rows) ? res.rows : []);
+        return applyMenuImagesListToCache(rows);
+      } catch (_) {
+        return applyMenuImagesListToCache([]);
+      }
     }
 
     function getMenuCandidateKeys(menuObj) {
@@ -1787,23 +1917,16 @@
     }
 
     function startLiveMenuImagesInSettings() {
-      if (typeof unsubscribeSettingsMenuImages === "function") {
-        try { unsubscribeSettingsMenuImages(); } catch (e) { }
-        unsubscribeSettingsMenuImages = null;
+      if (menuImagesPollTimer) {
+        clearInterval(menuImagesPollTimer);
+        menuImagesPollTimer = null;
       }
 
-      try {
-        unsubscribeSettingsMenuImages = onSnapshot(collection(db, MENU_IMAGES_COL), (snap) => {
-          applyMenuImageSnapshotToCache(snap);
-          if (currentActiveTab === "menu") {
-            refreshMenuPhotoBlocksInPlace();
-          }
-        }, (err) => {
-          console.error("[설정화면사진실시간구독오류]", err);
-        });
-      } catch (e) {
-        console.error("[설정화면사진실시간구독초기화오류]", e);
-      }
+      menuImagesPollTimer = setInterval(async () => {
+        if (document.hidden || currentActiveTab !== "menu") return;
+        await loadMenuImageDocsFromWorker();
+        refreshMenuPhotoBlocksInPlace();
+      }, POLL_INTERVAL_MS);
     }
 
     function renderMenuTabHtml() {
@@ -1884,7 +2007,7 @@
           <div id="sauceCardsWrap" style="display:flex; flex-direction:column; gap:10px;">
             ${sauceCards || '<div class="empty-box">등록된 추가소스가 없습니다.</div>'}
           </div>
-          <button type="button" id="saveMenuAllBtn" class="btn-save" style="margin-top:6px;">메뉴판·소스 Firestore 저장</button>
+          <button type="button" id="saveMenuAllBtn" class="btn-save" style="margin-top:6px;">메뉴판·소스 서버 저장</button>
         </section>
       `;
     }
@@ -1983,21 +2106,23 @@
           try {
             const targetMenuKey = target.menuKey || menuKey;
             if (!target.isLegacy && target.docId) {
-              await deleteDoc(doc(db, MENU_IMAGES_COL, target.docId));
+              await workerRequest(`/api/menu-images/${encodeURIComponent(target.docId)}`, {
+                method: "DELETE"
+              });
 
               const currentDocIdsMap = (settingsDocCache && typeof settingsDocCache.menuImageDocIds === "object" && settingsDocCache.menuImageDocIds !== null)
                 ? { ...settingsDocCache.menuImageDocIds }
                 : {};
               if (targetMenuKey && Array.isArray(currentDocIdsMap[targetMenuKey])) {
                 currentDocIdsMap[targetMenuKey] = currentDocIdsMap[targetMenuKey].filter((id) => id !== target.docId);
-                await setDoc(
-                  doc(db, SETTINGS_COL, SETTINGS_DOC_ID),
-                  {
+                await workerRequest("/api/settings", {
+                  method: "POST",
+                  body: {
+                    ...settingsDocCache,
                     menuImageDocIds: currentDocIdsMap,
                     updatedAt: new Date().toISOString()
-                  },
-                  { merge: true }
-                );
+                  }
+                });
                 settingsDocCache.menuImageDocIds = currentDocIdsMap;
               }
             } else if (target.isLegacy && targetMenuKey) {
@@ -2008,24 +2133,24 @@
               if (target.legacyIdx >= 0 && target.legacyIdx < list.length) {
                 list.splice(target.legacyIdx, 1);
                 currentMap[targetMenuKey] = list;
-                await setDoc(
-                  doc(db, SETTINGS_COL, SETTINGS_DOC_ID),
-                  {
+                await workerRequest("/api/settings", {
+                  method: "POST",
+                  body: {
+                    ...settingsDocCache,
                     menuImages: currentMap,
                     updatedAt: new Date().toISOString()
-                  },
-                  { merge: true }
-                );
+                  }
+                });
                 settingsDocCache.menuImages = currentMap;
               }
             }
 
-            await loadMenuImageDocsFromFirestore();
+            await loadMenuImageDocsFromWorker();
             $("dynamicTabView").innerHTML = renderMenuTabHtml();
             bindMenuTabEvents();
-            showToast("등록된 사진이 DB에서 삭제되었습니다.");
+            showToast("등록된 사진이 삭제되었습니다.");
           } catch (err) {
-            console.error("사진 DB 삭제 오류:", err);
+            console.error("사진 삭제 오류:", err);
             showToast("사진 삭제 중 오류가 발생했습니다.");
             btn.disabled = false;
             btn.textContent = "DB 삭제";
@@ -2149,37 +2274,40 @@
         const cleanMenus = menuEditorList.map((m) => ({ ...m }));
         const cleanSauces = sauceEditorList.map((s) => ({ ...s }));
         try {
-          await setDoc(
-            doc(db, SETTINGS_COL, SETTINGS_DOC_ID),
-            {
+          await workerRequest("/api/settings", {
+            method: "POST",
+            body: {
+              ...settingsDocCache,
               menuList: cleanMenus,
               sauceList: cleanSauces,
+              menu_list: cleanMenus,
+              sauce_list: cleanSauces,
+              menu_list_json: JSON.stringify(cleanMenus),
+              sauce_list_json: JSON.stringify(cleanSauces),
               updatedAt: new Date().toISOString()
-            },
-            { merge: true }
-          );
+            }
+          });
           menuEditorList = cleanMenus;
           sauceEditorList = cleanSauces;
           settingsDocCache.menuList = cleanMenus;
           settingsDocCache.sauceList = cleanSauces;
           $("lastUpdatedMeta").textContent = `마지막 저장: ${new Date().toLocaleString("ko-KR")}`;
-          showToast("메뉴판과 추가소스가 Firestore에 저장되었습니다!");
+          showToast("메뉴판과 추가소스가 서버에 저장되었습니다!");
         } catch (err) {
           console.error(err);
           showToast("메뉴 저장 중 오류가 발생했습니다.");
         } finally {
           if (btn) {
             btn.disabled = false;
-            btn.textContent = "메뉴판·소스 Firestore 저장";
+            btn.textContent = "메뉴판·소스 서버 저장";
           }
         }
       });
     }
 
-    async function seedTabCollectionToFirestore(tabKey) {
-      const colName = TAB_COLS[tabKey];
+    async function seedTabCollectionToWorker(tabKey) {
       const items = INITIAL_SEED_DATA[tabKey] || [];
-      if (!colName || items.length === 0) {
+      if (items.length === 0) {
         showToast("이관할 기본 데이터가 없습니다.");
         return;
       }
@@ -2187,22 +2315,18 @@
       let count = 0;
       for (const item of items) {
         const { docId, ...rest } = item;
-        const payload = {
-          ...rest,
-          updatedAt: new Date().toISOString()
-        };
-        if (docId) {
-          await setDoc(doc(db, colName, String(docId)), payload, { merge: true });
-        } else {
-          await addDoc(collection(db, colName), {
-            ...payload,
-            createdAt: new Date().toISOString()
-          });
-        }
+        await workerRequest(`/api/admin/${encodeURIComponent(tabKey)}`, {
+          method: "POST",
+          body: {
+            id: docId,
+            ...rest,
+            updatedAt: new Date().toISOString()
+          }
+        });
         count++;
       }
 
-      showToast(`${count}건 데이터가 Firestore에 저장되었습니다!`);
+      showToast(`${count}건 데이터가 저장되었습니다!`);
       await renderTab(tabKey);
     }
 
@@ -2242,8 +2366,7 @@
     }
 
     async function deleteTabDocItem(tabKey, docId, labelText = "", triggerBtn = null) {
-      const colName = TAB_COLS && TAB_COLS[tabKey];
-      if (!colName || !docId) {
+      if (!docId) {
         showToast("삭제할 대상 정보를 찾지 못했습니다.");
         return;
       }
@@ -2259,7 +2382,9 @@
 
       if (triggerBtn) triggerBtn.disabled = true;
       try {
-        await deleteDoc(doc(db, colName, String(docId)));
+        await workerRequest(`/api/admin/${encodeURIComponent(tabKey)}/${encodeURIComponent(String(docId))}`, {
+          method: "DELETE"
+        });
         showToast("DB에서 삭제가 완료되었습니다.");
         await renderTab(tabKey);
       } catch (err) {
@@ -2282,7 +2407,7 @@
     }
 
     async function renderRealtimeTab() {
-      const rows = await fetchCollectionRows(TAB_COLS.realtime);
+      const rows = await fetchAdminCollection("reservations");
       const html = rows.length === 0
         ? '<div class="empty-box">현재 접수된 실시간예약 건이 없습니다.</div>'
         : rows.map((r) => {
@@ -2350,20 +2475,15 @@
           const nowIso = new Date().toISOString();
           const updatePayload = {
             status: nextStatus,
-            confirmStatus: nextStatus,
-            updatedAt: nowIso
+            updated_at: nowIso
           };
-
-          if (nextStatus === "완료") {
-            updatePayload.completedAt = nowIso;
-            updatePayload.pickedUpAt = nowIso;
-          } else if (nextStatus === "취소") {
-            updatePayload.canceledAt = nowIso;
-          }
 
           sel.disabled = true;
           try {
-            await updateDoc(doc(db, TAB_COLS.realtime, id), updatePayload);
+            await workerRequest(`/api/reservations/${encodeURIComponent(id)}`, {
+              method: "PATCH",
+              body: updatePayload
+            });
             showToast(`'${nextStatus}' 상태로 변경되어 반영되었습니다.`);
             await renderTab("realtime");
           } catch (err) {
@@ -2392,7 +2512,9 @@
 
           btn.disabled = true;
           try {
-            await deleteDoc(doc(db, TAB_COLS.realtime, id));
+            await workerRequest(`/api/reservations/${encodeURIComponent(id)}`, {
+              method: "DELETE"
+            });
             showToast("예약건이 삭제되었습니다.");
             await renderTab("realtime");
           } catch (err) {
@@ -2405,90 +2527,11 @@
     }
 
     async function renderMembersTab() {
-      const [donkasRows, usersRows] = await Promise.all([
-        fetchCollectionRows(TAB_COLS.members),
-        fetchCollectionRows("users").catch(() => [])
-      ]);
-
-      const mergedMap = new Map();
-
-      function findExistingMerged(candidates) {
-        for (const k of candidates) {
-          const clean = String(k || "").trim().toLowerCase();
-          if (clean && mergedMap.has(clean)) {
-            return mergedMap.get(clean);
-          }
-        }
-        return null;
-      }
-
-      function registerKeys(targetObj, candidates) {
-        for (const k of candidates) {
-          const clean = String(k || "").trim().toLowerCase();
-          if (clean) {
-            mergedMap.set(clean, targetObj);
-          }
-        }
-      }
-
-      donkasRows.forEach((r) => {
-        const docId = String(r._id || "").trim();
-        const custKey = String(r.customerKey || "").trim();
-        const kakId = String(r.kakaoId || "").trim();
-        const nick = String(r.nickname || r.kakaoNickname || "").trim();
-
-        const item = {
-          ...r,
-          _id: docId,
-          customerKey: custKey || docId || nick,
-          nickname: nick || docId,
-          _source: "donkas_members"
-        };
-
-        registerKeys(item, [docId, custKey, kakId, nick]);
-      });
-
-      usersRows.forEach((u) => {
-        const docId = String(u._id || "").trim();
-        const userId = String(u.id || "").trim();
-        const kakId = String(u.kakaoId || "").trim();
-        const rawPhone = String(u.phone || "").replace(/[^0-9]/g, "");
-        const phone4 = String(u.phone4 || rawPhone.slice(-4) || "").trim();
-        const displayNick = String(u.name || u.kakaoNickname || userId || docId || "회원").trim();
-        const userTime = String(u.lastLoginAt || u.updatedAt || "").trim();
-
-        const existing = findExistingMerged([docId, userId, kakId, displayNick]);
-        if (existing) {
-          const prevTime = String(existing.lastReservationAt || "").trim();
-          const useNewerTime =
-            userTime && (!prevTime || new Date(userTime).getTime() >= new Date(prevTime).getTime());
-
-          existing.nickname = existing.nickname || displayNick;
-          existing.phone4 = existing.phone4 || phone4;
-          if (useNewerTime) {
-            existing.lastReservationAt = userTime;
-          }
-          registerKeys(existing, [docId, userId, kakId, displayNick, existing.customerKey, existing._id]);
-        } else {
-          const newItem = {
-            _id: docId || userId,
-            nickname: displayNick,
-            phone4,
-            customerKey: userId || docId || rawPhone || displayNick,
-            lastReservationAt: userTime || "-",
-            provider: u.provider || "phone",
-            _source: "users"
-          };
-          registerKeys(newItem, [docId, userId, kakId, displayNick, newItem.customerKey]);
-        }
-      });
-
-      const rows = Array.from(new Set(mergedMap.values()));
+      const rows = await fetchAdminCollection("members");
       const html = rows.length === 0
         ? '<div class="empty-box">등록된 회원이 없습니다. [기본값 이관]을 눌러보세요.</div>'
         : rows.map((r) => {
           const label = r.nickname || r.kakaoNickname || r._id;
-          const providerTag = r.provider === "phone" ? " · 전화번호" : "";
           return `
             <div class="sub-card">
               <div class="sub-card-top">
@@ -2506,7 +2549,7 @@
                 </div>
               </div>
               <div style="font-size:12.5px; color:#475569;">
-                고객고유값: ${escapeHtml(r.customerKey || r._id)}${escapeHtml(providerTag)} · 최근접속/예약: ${escapeHtml(r.lastReservationAt || "-")}
+                고객고유값: ${escapeHtml(r.customerKey || r._id)} · 최근접속/예약: ${escapeHtml(r.lastReservationAt || "-")}
               </div>
             </div>
           `;
@@ -2524,109 +2567,13 @@
           ${html}
         </section>
       `;
-      $("seedMembersBtn")?.addEventListener("click", () => seedTabCollectionToFirestore("members"));
+      $("seedMembersBtn")?.addEventListener("click", () => seedTabCollectionToWorker("members"));
       $("refreshTabBtn")?.addEventListener("click", () => renderTab("members"));
       bindGenericTabDeleteButtons("members");
     }
 
     async function renderAccessTab() {
-      const [accessRows, donkasMembers, usersRows] = await Promise.all([
-        fetchCollectionRows(TAB_COLS.access),
-        fetchCollectionRows(TAB_COLS.members).catch(() => []),
-        fetchCollectionRows("users").catch(() => [])
-      ]);
-
-      const mergedMap = new Map();
-
-      function findExistingAccess(keys) {
-        for (const k of keys) {
-          const clean = String(k || "").trim().toLowerCase();
-          if (clean && mergedMap.has(clean)) {
-            return mergedMap.get(clean);
-          }
-        }
-        return null;
-      }
-
-      function registerAccessKeys(entry, keys) {
-        for (const k of keys) {
-          const clean = String(k || "").trim().toLowerCase();
-          if (clean) {
-            mergedMap.set(clean, entry);
-          }
-        }
-      }
-
-      // 1. 기존 접속제한관리 문서 먼저 등록
-      accessRows.forEach((r) => {
-        const docId = String(r._id || "").trim();
-        const kakId = String(r.kakaoId || "").trim();
-        const nick = String(r.nickname || r.name || docId).trim();
-        const entry = {
-          ...r,
-          _id: docId,
-          nickname: nick,
-          accessStatus: r.accessStatus || "시스템 허용",
-          exceptionApproved: Boolean(r.exceptionApproved),
-          ownerMemo: r.ownerMemo || r.memo || "",
-          _hasAccessDoc: true
-        };
-        registerAccessKeys(entry, [docId, kakId, nick]);
-      });
-
-      // 2. 돈가스 회원명단과 매칭
-      donkasMembers.forEach((m) => {
-        const docId = String(m._id || "").trim();
-        const custKey = String(m.customerKey || "").trim();
-        const kakId = String(m.kakaoId || "").trim();
-        const nick = String(m.nickname || m.kakaoNickname || custKey || docId).trim();
-
-        const existing = findExistingAccess([docId, custKey, kakId, nick]);
-        if (existing) {
-          existing.nickname = existing.nickname || nick;
-          registerAccessKeys(existing, [docId, custKey, kakId, nick]);
-        } else {
-          const targetId = custKey || kakId || docId || nick;
-          const entry = {
-            _id: targetId,
-            nickname: nick,
-            kakaoId: kakId,
-            accessStatus: "미기록(회원연동)",
-            exceptionApproved: false,
-            ownerMemo: "",
-            _hasAccessDoc: false
-          };
-          registerAccessKeys(entry, [docId, custKey, kakId, nick, targetId]);
-        }
-      });
-
-      // 3. 통합 users 컬렉션 회원과 매칭 (전화번호 로그인 포함)
-      usersRows.forEach((u) => {
-        const docId = String(u._id || "").trim();
-        const userId = String(u.id || "").trim();
-        const kakId = String(u.kakaoId || "").trim();
-        const nick = String(u.name || u.kakaoNickname || userId || docId).trim();
-
-        const existing = findExistingAccess([docId, userId, kakId, nick]);
-        if (existing) {
-          existing.nickname = existing.nickname || nick;
-          registerAccessKeys(existing, [docId, userId, kakId, nick]);
-        } else {
-          const targetId = userId || docId || nick;
-          const entry = {
-            _id: targetId,
-            nickname: nick,
-            kakaoId: kakId,
-            accessStatus: u.provider === "phone" ? "전화번호 회원" : "미기록(회원연동)",
-            exceptionApproved: false,
-            ownerMemo: "",
-            _hasAccessDoc: false
-          };
-          registerAccessKeys(entry, [docId, userId, kakId, nick, targetId]);
-        }
-      });
-
-      const rows = Array.from(new Set(mergedMap.values()));
+      const rows = await fetchAdminCollection("access");
       const html = rows.length === 0
         ? '<div class="empty-box">접속제한관리 데이터가 없습니다. [기본값 이관]을 눌러보세요.</div>'
         : rows.map((r) => {
@@ -2673,7 +2620,7 @@
         </section>
       `;
 
-      $("seedAccessBtn")?.addEventListener("click", () => seedTabCollectionToFirestore("access"));
+      $("seedAccessBtn")?.addEventListener("click", () => seedTabCollectionToWorker("access"));
       $("refreshTabBtn")?.addEventListener("click", () => renderTab("access"));
       bindGenericTabDeleteButtons("access");
 
@@ -2684,17 +2631,16 @@
           const chk = document.querySelector(`.acc-exc-chk[data-id="${CSS.escape(id)}"]`);
           const inp = document.querySelector(`.acc-memo-inp[data-id="${CSS.escape(id)}"]`);
           try {
-            await setDoc(
-              doc(db, TAB_COLS.access, id),
-              {
+            await workerRequest(`/api/admin/access/${encodeURIComponent(id)}`, {
+              method: "PATCH",
+              body: {
                 nickname: nick,
                 exceptionApproved: Boolean(chk?.checked),
                 ownerMemo: String(inp?.value || "").trim(),
                 accessStatus: chk?.checked ? "예외 승인" : "시스템 허용",
                 updatedAt: new Date().toISOString()
-              },
-              { merge: true }
-            );
+              }
+            });
             showToast("접속제한 정보가 저장되었습니다.");
             await renderTab("access");
           } catch (err) {
@@ -2704,8 +2650,9 @@
         });
       });
     }
+
     async function renderHistoryTab() {
-      const rows = await fetchCollectionRows(TAB_COLS.history);
+      const rows = await fetchAdminCollection("history");
       const html = rows.length === 0
         ? '<div class="empty-box">누적DB 기록이 없습니다. [기본값 이관]을 눌러보세요.</div>'
         : rows.map((r) => {
@@ -2746,108 +2693,13 @@
           ${html}
         </section>
       `;
-      $("seedHistoryBtn")?.addEventListener("click", () => seedTabCollectionToFirestore("history"));
+      $("seedHistoryBtn")?.addEventListener("click", () => seedTabCollectionToWorker("history"));
       $("refreshTabBtn")?.addEventListener("click", () => renderTab("history"));
       bindGenericTabDeleteButtons("history");
     }
 
     async function renderRegularsTab() {
-      const [regularRows, donkasMembers, usersRows] = await Promise.all([
-        fetchCollectionRows(TAB_COLS.regulars),
-        fetchCollectionRows(TAB_COLS.members).catch(() => []),
-        fetchCollectionRows("users").catch(() => [])
-      ]);
-
-      const mergedMap = new Map();
-
-      function findExistingRegular(keys) {
-        for (const k of keys) {
-          const clean = String(k || "").trim().toLowerCase();
-          if (clean && mergedMap.has(clean)) {
-            return mergedMap.get(clean);
-          }
-        }
-        return null;
-      }
-
-      function registerRegularKeys(entry, keys) {
-        for (const k of keys) {
-          const clean = String(k || "").trim().toLowerCase();
-          if (clean) {
-            mergedMap.set(clean, entry);
-          }
-        }
-      }
-
-      // 1. 기존 단골장부 기록 먼저 등록
-      regularRows.forEach((r) => {
-        const docId = String(r._id || "").trim();
-        const custKey = String(r.customerKey || r.nickname || docId).trim();
-        const kakId = String(r.kakaoId || "").trim();
-        const entry = {
-          ...r,
-          _id: docId,
-          customerKey: custKey,
-          visitCount: Number(r.visitCount || 0),
-          totalSpent: Number(r.totalSpent || 0),
-          avgOrderAmount: Number(r.avgOrderAmount || 0),
-          grade: r.grade || "🌱 새싹손님",
-          memo: r.memo || ""
-        };
-        registerRegularKeys(entry, [docId, custKey, kakId]);
-      });
-
-      // 2. 돈가스 회원명단과 매칭 (방문 기록 0회 회원도 표시)
-      donkasMembers.forEach((m) => {
-        const docId = String(m._id || "").trim();
-        const custKey = String(m.customerKey || "").trim();
-        const kakId = String(m.kakaoId || "").trim();
-        const nick = String(m.nickname || m.kakaoNickname || custKey || docId).trim();
-
-        const existing = findExistingRegular([docId, custKey, kakId, nick]);
-        if (existing) {
-          registerRegularKeys(existing, [docId, custKey, kakId, nick]);
-        } else {
-          const targetId = custKey || kakId || docId || nick;
-          const entry = {
-            _id: targetId,
-            customerKey: nick || targetId,
-            visitCount: 0,
-            totalSpent: 0,
-            avgOrderAmount: 0,
-            grade: "신규회원",
-            memo: ""
-          };
-          registerRegularKeys(entry, [docId, custKey, kakId, nick, targetId]);
-        }
-      });
-
-      // 3. 통합 users 컬렉션 회원과 매칭 (전화번호 로그인 포함)
-      usersRows.forEach((u) => {
-        const docId = String(u._id || "").trim();
-        const userId = String(u.id || "").trim();
-        const kakId = String(u.kakaoId || "").trim();
-        const nick = String(u.name || u.kakaoNickname || userId || docId).trim();
-
-        const existing = findExistingRegular([docId, userId, kakId, nick]);
-        if (existing) {
-          registerRegularKeys(existing, [docId, userId, kakId, nick]);
-        } else {
-          const targetId = userId || docId || nick;
-          const entry = {
-            _id: targetId,
-            customerKey: nick || targetId,
-            visitCount: 0,
-            totalSpent: 0,
-            avgOrderAmount: 0,
-            grade: "신규회원",
-            memo: ""
-          };
-          registerRegularKeys(entry, [docId, userId, kakId, nick, targetId]);
-        }
-      });
-
-      const rows = Array.from(new Set(mergedMap.values()));
+      const rows = await fetchAdminCollection("regulars");
       const html = rows.length === 0
         ? '<div class="empty-box">단골장부 데이터가 없습니다. [기본값 이관]을 눌러보세요.</div>'
         : rows.map((r) => {
@@ -2893,7 +2745,7 @@
         </section>
       `;
 
-      $("seedRegularsBtn")?.addEventListener("click", () => seedTabCollectionToFirestore("regulars"));
+      $("seedRegularsBtn")?.addEventListener("click", () => seedTabCollectionToWorker("regulars"));
       $("refreshTabBtn")?.addEventListener("click", () => renderTab("regulars"));
       bindGenericTabDeleteButtons("regulars");
 
@@ -2902,15 +2754,14 @@
           const id = btn.getAttribute("data-save-reg");
           const inp = document.querySelector(`.reg-memo-inp[data-id="${CSS.escape(id)}"]`);
           try {
-            await setDoc(
-              doc(db, TAB_COLS.regulars, id),
-              {
+            await workerRequest(`/api/admin/regulars/${encodeURIComponent(id)}`, {
+              method: "PATCH",
+              body: {
                 customerKey: id,
                 memo: String(inp?.value || "").trim(),
                 updatedAt: new Date().toISOString()
-              },
-              { merge: true }
-            );
+              }
+            });
             showToast("단골 메모가 저장되었습니다.");
           } catch (err) {
             console.error(err);
@@ -2919,9 +2770,9 @@
         });
       });
     }
-    
+
     async function renderFortuneTab() {
-      const rows = await fetchCollectionRows(TAB_COLS.fortune);
+      const rows = await fetchAdminCollection("fortune");
       const listHtml = rows.length === 0
         ? '<div class="empty-box">등록된 포춘쿠키 문구가 없습니다. 아래에 문구를 붙여넣고 일괄 등록해 보세요.</div>'
         : rows.map((r) => `
@@ -2966,9 +2817,12 @@
           return;
         }
         try {
-          await addDoc(collection(db, TAB_COLS.fortune), {
-            message: msg,
-            createdAt: new Date().toISOString()
+          await workerRequest("/api/admin/fortune", {
+            method: "POST",
+            body: {
+              message: msg,
+              createdAt: new Date().toISOString()
+            }
           });
           showToast("포춘쿠키 문구가 추가되었습니다.");
           await renderTab("fortune");
@@ -3000,9 +2854,12 @@
         try {
           for (const line of lines) {
             if (existingSet.has(line)) continue;
-            await addDoc(collection(db, TAB_COLS.fortune), {
-              message: line,
-              createdAt: new Date().toISOString()
+            await workerRequest("/api/admin/fortune", {
+              method: "POST",
+              body: {
+                message: line,
+                createdAt: new Date().toISOString()
+              }
             });
             existingSet.add(line);
             added++;
@@ -3019,7 +2876,9 @@
         btn.addEventListener("click", async () => {
           const id = btn.getAttribute("data-del-fortune");
           try {
-            await deleteDoc(doc(db, TAB_COLS.fortune, id));
+            await workerRequest(`/api/admin/fortune/${encodeURIComponent(id)}`, {
+              method: "DELETE"
+            });
             showToast("포춘쿠키 문구를 삭제했습니다.");
             await renderTab("fortune");
           } catch (err) {
@@ -3031,7 +2890,7 @@
     }
 
     async function renderFeedbackTab() {
-      const rows = await fetchCollectionRows(TAB_COLS.feedback);
+      const rows = await fetchAdminCollection("feedback");
       const html = rows.length === 0
         ? '<div class="empty-box">접수된 고객의견이 없습니다.</div>'
         : rows.map((r) => `
@@ -3069,10 +2928,13 @@
           const chk = document.querySelector(`.fb-ref-chk[data-id="${CSS.escape(id)}"]`);
           const inp = document.querySelector(`.fb-memo-inp[data-id="${CSS.escape(id)}"]`);
           try {
-            await updateDoc(doc(db, TAB_COLS.feedback, id), {
-              reflected: Boolean(chk?.checked),
-              uncleMemo: String(inp?.value || "").trim(),
-              updatedAt: new Date().toISOString()
+            await workerRequest(`/api/admin/feedback/${encodeURIComponent(id)}`, {
+              method: "PATCH",
+              body: {
+                reflected: Boolean(chk?.checked),
+                uncleMemo: String(inp?.value || "").trim(),
+                updatedAt: new Date().toISOString()
+              }
             });
             showToast("고객의견 처리 내용이 저장되었습니다.");
           } catch (err) {
@@ -3102,11 +2964,9 @@
 
       try {
         if (tabKey === "menu") {
-          const snap = await getDoc(doc(db, SETTINGS_COL, SETTINGS_DOC_ID));
-          if (snap.exists()) {
-            settingsDocCache = snap.data() || {};
-          }
-          await loadMenuImageDocsFromFirestore();
+          const res = await workerRequest("/api/settings", { method: "GET" });
+          settingsDocCache = normalizeSettingsFromWorker(res.settings || res.data || res || {});
+          await loadMenuImageDocsFromWorker();
           menuEditorList = Array.isArray(settingsDocCache.menuList) ? [...settingsDocCache.menuList] : [];
           sauceEditorList = Array.isArray(settingsDocCache.sauceList) ? [...settingsDocCache.sauceList] : [];
           $("dynamicTabView").innerHTML = renderMenuTabHtml();

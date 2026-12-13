@@ -198,13 +198,13 @@
 <body>
     <div class="container">
         <h1>📸 메뉴 사진 일괄 등록기</h1>
-        <div class="subtitle">사진 1장당 개별 Firestore 문서로 저장되며 용량 초과 시 자동 재조정됩니다</div>
+        <div class="subtitle">사진 1장당 개별 저장되며 용량 초과 시 자동 재조정됩니다</div>
 
         <div class="info-note">
             💡 <b>사용 방법:</b><br>
             1. 사진을 연결할 <b>메뉴</b>를 선택하세요.<br>
-            2. 사진을 <b>여러 장 한꺼번에</b> 선택하세요. (사진 1장당 별도 문서 저장 / 1MB 초과 시 자동 재압축)<br>
-            3. <b>[사진 일괄 업로드]</b> 버튼을 누르면 실시간으로 반영됩니다! (미리보기 클릭 시 확대)
+            2. 사진을 <b>여러 장 한꺼번에</b> 선택하세요. (사진 1장당 개별 저장 / 대용량 자동 재압축)<br>
+            3. <b>[사진 일괄 업로드 및 등록]</b> 버튼을 누르면 반영됩니다! (미리보기 클릭 시 확대)
         </div>
 
         <div class="form-group">
@@ -220,7 +220,7 @@
             <div id="previewGrid" class="preview-grid"></div>
         </div>
 
-        <button type="button" id="uploadBtn" class="submit-btn" disabled>🚀 사진 일괄 업로드 및 Firestore 등록</button>
+        <button type="button" id="uploadBtn" class="submit-btn" disabled>🚀 사진 일괄 업로드 및 등록</button>
         <button type="button" id="retryFailedBtn" class="retry-btn">🔁 실패한 사진만 다시 업로드</button>
 
         <div id="statusBox" class="status-box">
@@ -235,34 +235,10 @@
         <img id="zoomModalImg" src="" alt="확대 이미지">
     </div>
 
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import {
-            getFirestore,
-            doc,
-            getDoc,
-            setDoc,
-            addDoc,
-            collection,
-            onSnapshot
-        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    <script>
+        const WORKER_API_BASE = "https://booking-api.dongjin3808.workers.dev";
+        const MAX_SAFE_BYTES = 820000;
 
-        const FIREBASE_CONFIG = {
-            apiKey: "AIzaSyAwcV9EUgmo-jIgDjxtAFc03qtP3YA-GDM",
-            authDomain: "jangbogi-store.firebaseapp.com",
-            projectId: "jangbogi-store",
-            storageBucket: "jangbogi-store.firebasestorage.app",
-            messagingSenderId: "514243433275",
-            appId: "1:514243433275:web:ce53d20a24331e5c68dd1e",
-            measurementId: "G-DSP4SLHJJV"
-        };
-
-        const SETTINGS_DOC_REF_PATH = ["donkas_settings", "main"];
-        const MENU_IMAGES_COL = "donkas_menu_images";
-        // Firestore 문서 1개 한도(1,048,576 bytes) 여유를 둔 한 장당 안전 상한(약 820KB)
-        const MAX_DOC_SAFE_BYTES = 820000;
-
-        // 선명도 중심 기본값부터 1MB 한도 초과 시 단계별 자동 재압축 프로파일
         const COMPRESSION_STEPS = [
             { maxEdge: 1200, quality: 0.80, label: "고선명(1200px · 80%)" },
             { maxEdge: 1024, quality: 0.72, label: "선명(1024px · 72%)" },
@@ -270,23 +246,56 @@
             { maxEdge: 640,  quality: 0.52, label: "고압축(640px · 52%)" }
         ];
 
-        const app = initializeApp(FIREBASE_CONFIG);
-        const db = getFirestore(app);
-        const settingsRef = doc(db, SETTINGS_DOC_REF_PATH[0], SETTINGS_DOC_REF_PATH[1]);
-        const menuImagesColRef = collection(db, MENU_IMAGES_COL);
-
         let selectedFiles = [];
         let failedFilesList = [];
         let isUploading = false;
         let previewObjectUrls = [];
+        let cachedMenuDocIdsMap = {};
+        let lastSettingsFetchMs = 0;
+
+        function resolveWorkerBaseUrl() {
+            if (typeof window.WORKER_API_BASE === "string" && window.WORKER_API_BASE.trim()) {
+                return window.WORKER_API_BASE.trim().replace(/\/+$/, "");
+            }
+            if (typeof window.BOOKING_API_URL === "string" && window.BOOKING_API_URL.trim()) {
+                return window.BOOKING_API_URL.trim().replace(/\/+$/, "");
+            }
+            return WORKER_API_BASE.replace(/\/+$/, "");
+        }
+
+        async function callWorkerApi(path, method = "GET", payload = null) {
+            const url = `${resolveWorkerBaseUrl()}${path}`;
+            const options = {
+                method,
+                headers: { "Content-Type": "application/json" }
+            };
+            if (payload !== null && payload !== undefined) {
+                options.body = JSON.stringify(payload);
+            }
+            const res = await fetch(url, options);
+            if (!res.ok) {
+                throw new Error("Worker HTTP " + res.status);
+            }
+            return await res.json();
+        }
+
+        function parseJsonSafe(raw, fallback) {
+            if (Array.isArray(raw) || (raw && typeof raw === "object")) return raw;
+            if (typeof raw !== "string" || !raw.trim()) return fallback;
+            try {
+                return JSON.parse(raw);
+            } catch (_) {
+                return fallback;
+            }
+        }
 
         function escapeHtml(str) {
-            return String(str === null || str === undefined ? '' : str)
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#39;');
+            return String(str === null || str === undefined ? "" : str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#39;");
         }
 
         function clearPreviewObjectUrls() {
@@ -300,22 +309,34 @@
 
         function openZoomModal(src) {
             if (!src) return;
-            const modal = document.getElementById('zoomModal');
-            const img = document.getElementById('zoomModalImg');
+            const modal = document.getElementById("zoomModal");
+            const img = document.getElementById("zoomModalImg");
             if (modal && img) {
                 img.src = src;
-                modal.classList.add('active');
+                modal.classList.add("active");
             }
         }
 
         function populateMenuSelect(settingsData) {
-            const select = document.getElementById('menuSelect');
+            const select = document.getElementById("menuSelect");
             if (!select) return;
 
             const prevValue = select.value;
-            const menuList = Array.isArray(settingsData && settingsData.menuList)
-                ? settingsData.menuList
-                : [];
+            const data = settingsData || {};
+
+            const docIdsParsed = parseJsonSafe(
+                data.menuImageDocIds ?? data.menu_image_doc_ids_json ?? data.menu_image_doc_ids,
+                {}
+            );
+            if (docIdsParsed && typeof docIdsParsed === "object" && !Array.isArray(docIdsParsed)) {
+                cachedMenuDocIdsMap = docIdsParsed;
+            }
+
+            const menuListParsed = parseJsonSafe(
+                data.menuList ?? data.menu_list_json ?? data.menu_list,
+                []
+            );
+            const menuList = Array.isArray(menuListParsed) ? menuListParsed : [];
 
             if (menuList.length === 0) {
                 select.innerHTML = '<option value="">등록된 메뉴가 없습니다</option>';
@@ -326,9 +347,11 @@
 
             select.innerHTML = '<option value="" disabled selected>-- 메뉴를 선택하세요 --</option>';
             menuList.forEach(m => {
-                const name = typeof m === 'string' ? m : (m && m.name ? m.name : '');
+                const name = typeof m === "string"
+                    ? m.trim()
+                    : String((m && (m.name || m.shortName || m.title)) || "").trim();
                 if (!name) return;
-                const opt = document.createElement('option');
+                const opt = document.createElement("option");
                 opt.value = name;
                 opt.textContent = name;
                 select.appendChild(opt);
@@ -341,37 +364,43 @@
             checkFormReady();
         }
 
-        onSnapshot(settingsRef, (snap) => {
-            if (snap.exists()) {
-                populateMenuSelect(snap.data());
-            } else {
-                populateMenuSelect({ menuList: [] });
+        async function loadMenuSettingsOnce(force = false) {
+            const now = Date.now();
+            if (!force && lastSettingsFetchMs > 0 && (now - lastSettingsFetchMs) < 15000) {
+                return;
             }
-        }, (err) => {
-            console.error('[메뉴로드실패]', err);
-            const select = document.getElementById('menuSelect');
-            if (select) {
-                select.innerHTML = '<option value="">오류 발생 - 콘솔 확인</option>';
-                select.disabled = true;
-            }
-        });
 
-        document.getElementById('fileInput').addEventListener('change', function (e) {
+            const select = document.getElementById("menuSelect");
+            try {
+                const apiResult = await callWorkerApi("/api/settings", "GET");
+                const settingsPayload = (apiResult && (apiResult.settings || apiResult.data)) || {};
+                lastSettingsFetchMs = Date.now();
+                populateMenuSelect(settingsPayload);
+            } catch (err) {
+                console.error("[메뉴로드실패]", err);
+                if (select && select.options.length <= 1) {
+                    select.innerHTML = '<option value="">메뉴 목록 불러오기 실패</option>';
+                    select.disabled = true;
+                }
+            }
+        }
+
+        document.getElementById("fileInput").addEventListener("change", function (e) {
             if (isUploading) return;
             selectedFiles = Array.from(e.target.files || []);
             failedFilesList = [];
-            document.getElementById('retryFailedBtn').style.display = 'none';
-            const previewGrid = document.getElementById('previewGrid');
-            previewGrid.innerHTML = '';
+            document.getElementById("retryFailedBtn").style.display = "none";
+            const previewGrid = document.getElementById("previewGrid");
+            previewGrid.innerHTML = "";
             clearPreviewObjectUrls();
 
             if (selectedFiles.length > 0) {
                 selectedFiles.forEach((file, idx) => {
-                    const div = document.createElement('div');
-                    div.className = 'preview-item';
+                    const div = document.createElement("div");
+                    div.className = "preview-item";
 
-                    const img = document.createElement('img');
-                    if (window.URL && typeof window.URL.createObjectURL === 'function') {
+                    const img = document.createElement("img");
+                    if (window.URL && typeof window.URL.createObjectURL === "function") {
                         const objUrl = URL.createObjectURL(file);
                         previewObjectUrls.push(objUrl);
                         img.src = objUrl;
@@ -383,10 +412,10 @@
                         reader.readAsDataURL(file);
                     }
 
-                    div.addEventListener('click', () => openZoomModal(img.src));
+                    div.addEventListener("click", () => openZoomModal(img.src));
 
-                    const badge = document.createElement('span');
-                    badge.className = 'preview-badge';
+                    const badge = document.createElement("span");
+                    badge.className = "preview-badge";
                     badge.textContent = `${idx + 1}번`;
 
                     div.appendChild(img);
@@ -395,29 +424,30 @@
                 });
                 checkFormReady();
             } else {
-                document.getElementById('uploadBtn').disabled = true;
+                document.getElementById("uploadBtn").disabled = true;
             }
         });
 
-        document.getElementById('menuSelect').addEventListener('change', checkFormReady);
+        document.getElementById("menuSelect").addEventListener("change", checkFormReady);
 
         function checkFormReady() {
-            const menuVal = document.getElementById('menuSelect').value;
-            const uploadBtn = document.getElementById('uploadBtn');
+            const menuVal = document.getElementById("menuSelect").value;
+            const uploadBtn = document.getElementById("uploadBtn");
             uploadBtn.disabled = Boolean(isUploading || !(menuVal && selectedFiles.length > 0));
         }
 
-        function estimateBytes(obj) {
-            try {
-                return new Blob([JSON.stringify(obj)]).size;
-            } catch (e) {
-                return 0;
-            }
+        function estimatePayloadBytes(menuName, fileName, dataUrl, isoStr) {
+            const metaOverhead = 140
+                + (menuName ? menuName.length * 2 : 0)
+                + (fileName ? fileName.length * 2 : 0)
+                + (isoStr ? isoStr.length * 2 : 0);
+            const base64Len = dataUrl ? dataUrl.length : 0;
+            return metaOverhead + base64Len;
         }
 
         function loadImageElement(file) {
             return new Promise((resolve, reject) => {
-                const useObjectUrl = Boolean(window.URL && typeof window.URL.createObjectURL === 'function');
+                const useObjectUrl = Boolean(window.URL && typeof window.URL.createObjectURL === "function");
                 const sourceUrl = useObjectUrl ? URL.createObjectURL(file) : null;
 
                 const cleanup = () => {
@@ -465,32 +495,27 @@
                 height = maxEdge;
             }
 
-            const canvas = document.createElement('canvas');
+            const canvas = document.createElement("canvas");
             canvas.width = width;
             canvas.height = height;
-            const ctx = canvas.getContext('2d');
+            const ctx = canvas.getContext("2d");
             ctx.drawImage(img, 0, 0, width, height);
-            return canvas.toDataURL('image/jpeg', quality);
+            return canvas.toDataURL("image/jpeg", quality);
         }
 
         async function compressImageAutoFit(file, menuName, onStepProgress) {
             const img = await loadImageElement(file);
+            const isoSample = new Date().toISOString();
 
             for (let s = 0; s < COMPRESSION_STEPS.length; s++) {
                 const step = COMPRESSION_STEPS[s];
-                if (typeof onStepProgress === 'function') {
+                if (typeof onStepProgress === "function") {
                     onStepProgress(step, s + 1, COMPRESSION_STEPS.length);
                 }
 
                 const dataUrl = renderCanvasDataUrl(img, step.maxEdge, step.quality);
-                const docPreview = {
-                    menuName,
-                    imageData: dataUrl,
-                    fileName: file.name || "",
-                    createdAt: new Date().toISOString()
-                };
-                const bytes = estimateBytes(docPreview);
-                if (bytes > 0 && bytes <= MAX_DOC_SAFE_BYTES) {
+                const bytes = estimatePayloadBytes(menuName, file.name || "", dataUrl, isoSample);
+                if (bytes > 0 && bytes <= MAX_SAFE_BYTES) {
                     return {
                         dataUrl,
                         stepLabel: step.label,
@@ -500,41 +525,74 @@
                 }
             }
 
-            throw new Error("최대 자동 압축 단계를 거쳐도 Firestore 문서 용량 한도(1MB)를 초과합니다.");
+            throw new Error("최대 자동 압축 단계를 거쳐도 허용 용량 한도를 초과합니다.");
+        }
+
+        async function saveSingleMenuImage(record) {
+            const apiRes = await callWorkerApi("/api/menu-images", "POST", record);
+            const docId = apiRes && (apiRes.docId || apiRes.id || apiRes.key || (apiRes.data && (apiRes.data.docId || apiRes.data.id)));
+            if (!docId || apiRes.ok === false) {
+                throw new Error((apiRes && apiRes.error) || "Worker 응답에 저장 ID가 없습니다.");
+            }
+            return String(docId);
+        }
+
+        async function linkSavedImageIdsOnce(menuName, newDocIds) {
+            if (!menuName || !Array.isArray(newDocIds) || newDocIds.length === 0) return;
+
+            const prevIds = Array.isArray(cachedMenuDocIdsMap[menuName]) ? cachedMenuDocIdsMap[menuName] : [];
+            const nextDocIds = Array.from(new Set([...prevIds, ...newDocIds]));
+            const nextMap = {
+                ...cachedMenuDocIdsMap,
+                [menuName]: nextDocIds
+            };
+            const updatedAt = new Date().toISOString();
+
+            const res = await callWorkerApi("/api/menu-images/link", "POST", {
+                menuName,
+                docIds: newDocIds,
+                menuImageDocIds: nextMap,
+                updatedAt
+            });
+            if (res && res.ok === false) {
+                throw new Error(res.error || "메뉴 이미지 연결에 실패했습니다.");
+            }
+
+            cachedMenuDocIdsMap = nextMap;
         }
 
         async function uploadImages(retryOnly = false) {
             if (isUploading) return;
-            const menuName = document.getElementById('menuSelect').value;
+            const menuName = document.getElementById("menuSelect").value;
             const targetFiles = retryOnly ? failedFilesList.slice() : selectedFiles.slice();
             if (!menuName || targetFiles.length === 0) return;
 
             isUploading = true;
 
-            const uploadBtn = document.getElementById('uploadBtn');
-            const retryBtn = document.getElementById('retryFailedBtn');
-            const statusBox = document.getElementById('statusBox');
-            const statusText = document.getElementById('statusText');
-            const progressFill = document.getElementById('progressFill');
+            const uploadBtn = document.getElementById("uploadBtn");
+            const retryBtn = document.getElementById("retryFailedBtn");
+            const statusBox = document.getElementById("statusBox");
+            const statusText = document.getElementById("statusText");
+            const progressFill = document.getElementById("progressFill");
 
             uploadBtn.disabled = true;
-            retryBtn.style.display = 'none';
+            retryBtn.style.display = "none";
             retryBtn.disabled = true;
-            document.getElementById('menuSelect').disabled = true;
-            document.getElementById('fileInput').disabled = true;
+            document.getElementById("menuSelect").disabled = true;
+            document.getElementById("fileInput").disabled = true;
 
-            statusBox.style.display = 'block';
-            statusBox.style.background = '#fff3e0';
-            statusBox.style.borderColor = '#ffe0b2';
-            progressFill.style.width = '0%';
+            statusBox.style.display = "block";
+            statusBox.style.background = "#fff3e0";
+            statusBox.style.borderColor = "#ffe0b2";
+            progressFill.style.width = "0%";
 
             const currentFailed = [];
-            const savedItems = [];
+            const savedDocIds = [];
 
             try {
                 for (let i = 0; i < targetFiles.length; i++) {
                     const file = targetFiles[i];
-                    statusText.style.color = '#e65100';
+                    statusText.style.color = "#e65100";
                     statusText.innerHTML = `⏳ [${i + 1} / ${targetFiles.length}] 번째 사진 처리 중...<br><span style="font-size:12px; color:#666;">(${escapeHtml(file.name)})</span>`;
 
                     try {
@@ -545,8 +603,7 @@
                         });
 
                         const nowIso = new Date().toISOString();
-                        // 사진 1장당 donkas_menu_images 컬렉션의 별도 문서 1개로 저장
-                        const newDocRef = await addDoc(menuImagesColRef, {
+                        const docId = await saveSingleMenuImage({
                             menuName,
                             imageData: fitted.dataUrl,
                             fileName: file.name || "",
@@ -557,77 +614,66 @@
                             updatedAt: nowIso
                         });
 
-                        savedItems.push({
-                            docId: newDocRef.id,
-                            imageData: fitted.dataUrl
-                        });
+                        savedDocIds.push(docId);
                     } catch (err) {
-                        console.error('[개별사진저장실패]', file.name, err);
+                        console.error("[개별사진저장실패]", file.name, err);
                         currentFailed.push(file);
                     }
 
                     const percent = Math.round(((i + 1) / targetFiles.length) * 85);
-                    progressFill.style.width = percent + '%';
+                    progressFill.style.width = percent + "%";
                 }
 
-                const successCount = savedItems.length;
+                const successCount = savedDocIds.length;
 
-                // donkas_settings/main 문서에는 용량 부담을 줄이기 위해 문자열(Base64) 대신 문서 ID 목록(menuImageDocIds)만 가볍게 기록
                 if (successCount > 0) {
                     statusText.innerHTML = `☁️ 메뉴(${escapeHtml(menuName)})와 ${successCount}장 연결 중...`;
-                    try {
-                        const snap = await getDoc(settingsRef);
-                        const existingData = snap.exists() ? snap.data() : {};
-                        const existingDocIdsMap = (existingData && typeof existingData.menuImageDocIds === 'object' && existingData.menuImageDocIds !== null)
-                            ? existingData.menuImageDocIds
-                            : {};
-                        const prevIds = Array.isArray(existingDocIdsMap[menuName]) ? existingDocIdsMap[menuName] : [];
-                        const nextDocIds = [...prevIds, ...savedItems.map(item => item.docId)];
-
-                        await setDoc(settingsRef, {
-                            menuImageDocIds: {
-                                ...existingDocIdsMap,
-                                [menuName]: nextDocIds
-                            },
-                            updatedAt: new Date().toISOString()
-                        }, { merge: true });
-                    } catch (linkErr) {
-                        console.warn('[설정문서ID연결경고]', linkErr);
-                    }
+                    await linkSavedImageIdsOnce(menuName, savedDocIds);
                 }
 
-                progressFill.style.width = '100%';
+                progressFill.style.width = "100%";
                 failedFilesList = currentFailed;
 
                 if (currentFailed.length === 0) {
-                    statusBox.style.background = '#e8f5e9';
-                    statusBox.style.borderColor = '#c8e6c9';
-                    statusText.style.color = '#2e7d32';
-                    statusText.innerHTML = `🎉 <b>총 ${successCount}장의 사진 개별 문서 등록 완료!</b><br><span style="font-size:13px; color:#444;">[${escapeHtml(menuName)}] 각각 별도 문서로 저장되었습니다.</span>`;
+                    statusBox.style.background = "#e8f5e9";
+                    statusBox.style.borderColor = "#c8e6c9";
+                    statusText.style.color = "#2e7d32";
+                    statusText.innerHTML = `🎉 <b>총 ${successCount}장의 사진 개별 등록 완료!</b><br><span style="font-size:13px; color:#444;">[${escapeHtml(menuName)}] 각각 별도로 저장되었습니다.</span>`;
 
-                    document.getElementById('fileInput').value = '';
-                    document.getElementById('previewGrid').innerHTML = '';
+                    document.getElementById("fileInput").value = "";
+                    document.getElementById("previewGrid").innerHTML = "";
                     clearPreviewObjectUrls();
                     selectedFiles = [];
                 } else {
-                    statusBox.style.background = '#ffebee';
-                    statusBox.style.borderColor = '#ffcdd2';
-                    statusText.style.color = '#c62828';
-                    const failedNamesHtml = currentFailed.map(f => escapeHtml(f.name)).join(', ');
+                    statusBox.style.background = "#ffebee";
+                    statusBox.style.borderColor = "#ffcdd2";
+                    statusText.style.color = "#c62828";
+                    const failedNamesHtml = currentFailed.map(f => escapeHtml(f.name)).join(", ");
                     statusText.innerHTML = `⚠️ <b>일부 업로드 실패</b> (성공 ${successCount}장 / 실패 ${currentFailed.length}장)<br><span style="font-size:12.5px; color:#555;">실패 파일: ${failedNamesHtml}</span>`;
                     retryBtn.disabled = false;
-                    retryBtn.style.display = 'block';
+                    retryBtn.style.display = "block";
                 }
+            } catch (fatalErr) {
+                console.error("[업로드오류]", fatalErr);
+                statusBox.style.background = "#ffebee";
+                statusBox.style.borderColor = "#ffcdd2";
+                statusText.style.color = "#c62828";
+                statusText.innerHTML = `⚠️ <b>등록 중 오류가 발생했습니다</b><br><span style="font-size:12.5px; color:#555;">${escapeHtml(fatalErr.message || "네트워크를 확인해 주세요.")}</span>`;
             } finally {
                 isUploading = false;
-                document.getElementById('menuSelect').disabled = false;
-                document.getElementById('fileInput').disabled = false;
+                document.getElementById("menuSelect").disabled = false;
+                document.getElementById("fileInput").disabled = false;
                 checkFormReady();
             }
         }
 
-        document.getElementById('uploadBtn').addEventListener('click', () => uploadImages(false));
-        document.getElementById('retryFailedBtn').addEventListener('click', () => uploadImages(true));
+        document.getElementById("uploadBtn").addEventListener("click", () => uploadImages(false));
+        document.getElementById("retryFailedBtn").addEventListener("click", () => uploadImages(true));
+        window.addEventListener("focus", () => {
+            if (!isUploading) loadMenuSettingsOnce(false);
+        });
+
+        loadMenuSettingsOnce(true);
     </script>
 </body>
 

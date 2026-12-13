@@ -1,30 +1,80 @@
-import { db } from './firestore-store.js';
-import {
-  doc,
-  getDoc,
-  setDoc,
-  collection,
-  query,
-  where,
-  getDocs
-} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
-
 const KAKAO_JS_KEY = 'db06049bca3d739bbf1d8d9d0cad1b5b';
 const KAKAO_REST_API_KEY = 'efc3848cbf8f3b13459cd0e773107535';
 const KAKAO_REDIRECT_URI = 'https://jangbogi-vhsk.onrender.com/login';
 const KAKAO_AUTH_EXCHANGE_URL = 'https://script.google.com/macros/s/AKfycby1gbK-xkntABPX__yqfG7NmMC_S3s36MtrTkTCGaNWduZ0L0YL6AnXd-oYopg7lFLlnQ/exec';
+const WORKER_API_BASE_URL = 'https://booking-api.dongjin3808.workers.dev';
 const AUTH_STORAGE_KEY = 'gonggu_user';
 const PENDING_KAKAO_KEY = 'gonggu_pending_kakao';
-const USERS_COLLECTION = 'users';
+const SHARED_SESSION_KEY = 'jangbogi_shared_user_v1';
+
+function getWorkerBaseUrl() {
+  const raw = (typeof window.BOOKING_API_URL === 'string' && window.BOOKING_API_URL.trim())
+    ? window.BOOKING_API_URL.trim()
+    : WORKER_API_BASE_URL;
+  return raw.replace(/\/+$/, '');
+}
+
+async function callAuthWorker(path, options = {}) {
+  const baseUrl = getWorkerBaseUrl();
+  const res = await fetch(`${baseUrl}${path}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {})
+    }
+  });
+  if (!res.ok) {
+    throw new Error(`Worker auth 응답 오류: ${res.status}`);
+  }
+  return await res.json();
+}
+
+function extractUserFromWorkerResponse(data) {
+  if (!data || typeof data !== 'object') return null;
+  if (data.found === false || data.result === 'not_found') return null;
+  const candidate = data.user || data.member || data.profile || (data.id ? data : null);
+  if (!candidate || typeof candidate !== 'object') return null;
+  return candidate;
+}
 
 const Auth = {
   _kakaoBusy: false,
   _pendingKakao: null,
 
+  _writeSharedSession(user) {
+    try {
+      if (!user) {
+        window.__GONGGU_USER__ = null;
+        sessionStorage.removeItem(SHARED_SESSION_KEY);
+        return;
+      }
+      const phone4 = String(user.phone || '').replace(/[^0-9]/g, '').slice(-4);
+      const baseNick = String(user.kakaoNickname || user.name || '')
+        .replace(phone4 ? new RegExp(`${phone4}$`) : /$^/, '')
+        .trim();
+      const payload = {
+        id: String(user.id || '').trim(),
+        provider: String(user.provider || 'phone').trim(),
+        kakaoId: String(user.kakaoId || '').trim(),
+        kakaoNickname: String(user.kakaoNickname || baseNick || '').trim(),
+        nickname: String(baseNick || user.kakaoNickname || user.name || '').trim(),
+        name: String(user.name || '').trim(),
+        phone: String(user.phone || '').trim(),
+        phone4
+      };
+      window.__GONGGU_USER__ = payload;
+      sessionStorage.setItem(SHARED_SESSION_KEY, JSON.stringify(payload));
+    } catch (_) {}
+  },
+
   getUser() {
     try {
       const raw = localStorage.getItem(AUTH_STORAGE_KEY);
-      return raw ? JSON.parse(raw) : null;
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed) {
+        this._writeSharedSession(parsed);
+      }
+      return parsed;
     } catch (e) {
       return null;
     }
@@ -32,111 +82,133 @@ const Auth = {
 
   setUser(user) {
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(user));
+    this._writeSharedSession(user);
   },
 
-  async syncUserToFirestore(user) {
+  async syncUserToWorker(user) {
     if (!user || !user.id) return user;
     const nowIso = new Date().toISOString();
     const userId = String(user.id).trim();
-    const userRef = doc(db, USERS_COLLECTION, userId);
+    const phoneDigits = String(user.phone || '').replace(/[^0-9]/g, '');
+    const phone4 = phoneDigits.slice(-4);
+    const baseNick = String(user.kakaoNickname || user.name || '')
+      .replace(phone4 ? new RegExp(`${phone4}$`) : /$^/, '')
+      .trim();
+
+    const basePayload = {
+      ...user,
+      id: userId,
+      provider: String(user.provider || 'phone'),
+      kakaoId: String(user.kakaoId || ''),
+      kakaoNickname: String(user.kakaoNickname || baseNick || ''),
+      name: String(user.name || '').trim(),
+      phone: String(user.phone || '').trim(),
+      updatedAt: nowIso,
+      lastLoginAt: nowIso
+    };
 
     try {
-      const snap = await getDoc(userRef);
-      const existing = snap.exists() ? (snap.data() || {}) : {};
+      const data = await callAuthWorker('/api/users/sync', {
+        method: 'POST',
+        body: JSON.stringify({
+          user: basePayload,
+          id: userId,
+          kakaoId: basePayload.kakaoId,
+          kakaoNickname: basePayload.kakaoNickname,
+          name: basePayload.name,
+          phone: basePayload.phone,
+          provider: basePayload.provider
+        })
+      });
+
+      const remoteUser = extractUserFromWorkerResponse(data);
       const mergedUser = {
-        ...existing,
-        ...user,
-        id: userId,
-        provider: String(user.provider || existing.provider || 'phone'),
-        name: String(user.name || existing.name || '').trim(),
-        phone: String(user.phone || existing.phone || '').trim(),
-        createdAt: existing.createdAt || user.createdAt || nowIso,
+        ...basePayload,
+        ...(remoteUser || {}),
+        id: (remoteUser && remoteUser.id) || basePayload.id,
+        provider: (remoteUser && remoteUser.provider) || basePayload.provider,
+        kakaoId: (remoteUser && remoteUser.kakaoId) || basePayload.kakaoId,
+        kakaoNickname: (remoteUser && remoteUser.kakaoNickname) || basePayload.kakaoNickname,
+        name: (remoteUser && remoteUser.name) || basePayload.name,
+        phone: (remoteUser && remoteUser.phone) || basePayload.phone,
+        createdAt: (remoteUser && remoteUser.createdAt) || basePayload.createdAt || nowIso,
         updatedAt: nowIso,
         lastLoginAt: nowIso
       };
 
-      await setDoc(userRef, mergedUser, { merge: true });
       this.setUser(mergedUser);
       return mergedUser;
     } catch (err) {
-      console.warn('[Auth.syncUserToFirestore] Firestore 저장 실패, 로컬 세션 유지:', err);
-      this.setUser(user);
-      return user;
+      console.warn('[Auth.syncUserToWorker] Worker 저장 실패, 로컬 세션 유지:', err);
+      this.setUser(basePayload);
+      return basePayload;
     }
+  },
+
+  // 기존 호출 호환용 별칭
+  async syncUserToFirestore(user) {
+    return await this.syncUserToWorker(user);
   },
 
   async findExistingKakaoUser(kakaoId, fallbackNickname = '') {
     const cleanId = String(kakaoId || '').trim();
     const numericId = cleanId.replace(/^kakao_/, '');
+    const cleanNick = String(fallbackNickname || '').trim();
+
+    if (!numericId && !cleanNick) return null;
+
+    try {
+      const params = new URLSearchParams();
+      if (numericId) params.set('kakaoId', numericId);
+      if (cleanId) params.set('id', cleanId);
+      if (cleanNick) params.set('kakaoNickname', cleanNick);
+
+      const data = await callAuthWorker(`/api/users/lookup?${params.toString()}`, {
+        method: 'GET'
+      });
+      const found = extractUserFromWorkerResponse(data);
+      if (found) return found;
+    } catch (err) {
+      console.warn('[Auth.findExistingKakaoUser] Worker 카카오 회원 조회 실패:', err);
+    }
+
     const candidateIds = Array.from(
       new Set([cleanId, numericId ? `kakao_${numericId}` : '', numericId].filter(Boolean))
     );
-
-    for (const docId of candidateIds) {
-      const found = await this.findExistingUserInFirestore({ id: docId });
+    for (const candidateId of candidateIds) {
+      const found = await this.findExistingUserInWorker({ id: candidateId });
       if (found) return found;
-    }
-
-    if (numericId) {
-      try {
-        const q = query(
-          collection(db, USERS_COLLECTION),
-          where('kakaoId', '==', numericId)
-        );
-        const snap = await getDocs(q);
-        if (!snap.empty) {
-          const d = snap.docs[0];
-          return { id: d.id, ...(d.data() || {}) };
-        }
-      } catch (err) {
-        console.warn('[Auth.findExistingKakaoUser] kakaoId 조회 실패:', err);
-      }
-    }
-
-    if (fallbackNickname) {
-      try {
-        const q = query(
-          collection(db, USERS_COLLECTION),
-          where('kakaoNickname', '==', String(fallbackNickname).trim())
-        );
-        const snap = await getDocs(q);
-        if (!snap.empty) {
-          const d = snap.docs[0];
-          return { id: d.id, ...(d.data() || {}) };
-        }
-      } catch (err) {
-        console.warn('[Auth.findExistingKakaoUser] kakaoNickname 조회 실패:', err);
-      }
     }
 
     return null;
   },
 
-  async findExistingUserInFirestore({ id = '', name = '', phone = '' }) {
-    try {
-      if (id) {
-        const snap = await getDoc(doc(db, USERS_COLLECTION, String(id).trim()));
-        if (snap.exists()) {
-          return { id: snap.id, ...(snap.data() || {}) };
-        }
-      }
+  async findExistingUserInWorker({ id = '', name = '', phone = '' }) {
+    const cleanId = String(id || '').trim();
+    const cleanName = String(name || '').trim();
+    const cleanPhone = String(phone || '').trim();
 
-      if (name && phone) {
-        const q = query(
-          collection(db, USERS_COLLECTION),
-          where('name', '==', String(name).trim()),
-          where('phone', '==', String(phone).trim())
-        );
-        const qSnap = await getDocs(q);
-        if (!qSnap.empty) {
-          const firstDoc = qSnap.docs[0];
-          return { id: firstDoc.id, ...(firstDoc.data() || {}) };
-        }
-      }
+    if (!cleanId && !(cleanName && cleanPhone)) return null;
+
+    try {
+      const params = new URLSearchParams();
+      if (cleanId) params.set('id', cleanId);
+      if (cleanName) params.set('name', cleanName);
+      if (cleanPhone) params.set('phone', cleanPhone);
+
+      const data = await callAuthWorker(`/api/users/lookup?${params.toString()}`, {
+        method: 'GET'
+      });
+      return extractUserFromWorkerResponse(data);
     } catch (err) {
-      console.warn('[Auth.findExistingUserInFirestore] 조회 실패:', err);
+      console.warn('[Auth.findExistingUserInWorker] Worker 조회 실패:', err);
+      return null;
     }
-    return null;
+  },
+
+  // 기존 호출 호환용 별칭
+  async findExistingUserInFirestore(criteria = {}) {
+    return await this.findExistingUserInWorker(criteria);
   },
 
   clearPendingKakao() {
@@ -276,7 +348,7 @@ const Auth = {
       ? `kakao_${String(pending.kakaoId).replace(/^kakao_/, '')}`
       : `kakao_${Date.now()}`;
 
-    const existingUser = await this.findExistingUserInFirestore({
+    const existingUser = await this.findExistingUserInWorker({
       id: cleanId,
       name: combinedName,
       phone: phone4
@@ -292,13 +364,14 @@ const Auth = {
       phone: phone4
     };
 
-    await this.syncUserToFirestore(userPayload);
+    await this.syncUserToWorker(userPayload);
     this.clearPendingKakao();
     location.replace(this.getRedirectTarget());
   },
 
   logout() {
     localStorage.removeItem(AUTH_STORAGE_KEY);
+    this._writeSharedSession(null);
     this.clearPendingKakao();
     if (window.Kakao && window.Kakao.Auth && typeof window.Kakao.Auth.getAccessToken === 'function' && window.Kakao.Auth.getAccessToken()) {
       try {
@@ -341,14 +414,9 @@ const Auth = {
   goToDonkas(targetPath = 'donkas/') {
     const user = this.getUser();
     if (user) {
+      this._writeSharedSession(user);
       try {
-        const cleanBaseNick = String(user.name || '').replace(new RegExp(`${String(user.phone || '').replace(/[^0-9]/g, '').slice(-4)}$`), '').trim();
-        const phone4 = String(user.phone || '').replace(/[^0-9]/g, '').slice(-4);
         const url = new URL(targetPath, location.href);
-        if (user.id) url.searchParams.set('gg_id', String(user.id));
-        if (cleanBaseNick) url.searchParams.set('gg_nick', cleanBaseNick);
-        if (user.name) url.searchParams.set('gg_ident', String(user.name));
-        if (phone4) url.searchParams.set('gg_p4', phone4);
         location.href = url.toString();
         return;
       } catch (e) {
@@ -445,7 +513,7 @@ const Auth = {
                 existingUser.id ||
                 (rawId ? `kakao_${String(rawId).replace(/^kakao_/, '')}` : `kakao_${Date.now()}`);
 
-              await this.syncUserToFirestore({
+              await this.syncUserToWorker({
                 ...existingUser,
                 id: cleanUserId,
                 provider: 'kakao',
@@ -559,13 +627,13 @@ document.addEventListener('DOMContentLoaded', async () => {
           : rawName;
 
       const defaultId = `phone_${digitsOnly}`;
-      const existingUser = await Auth.findExistingUserInFirestore({
+      const existingUser = await Auth.findExistingUserInWorker({
         id: defaultId,
         name: formattedName,
         phone
       });
 
-      await Auth.syncUserToFirestore({
+      await Auth.syncUserToWorker({
         ...(existingUser || {}),
         id: (existingUser && existingUser.id) || defaultId,
         provider: 'phone',
@@ -577,4 +645,3 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 });
-

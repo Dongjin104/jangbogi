@@ -431,35 +431,12 @@
     </div>
 
     <div id="orderContainer" class="order-list">
-        <div style="text-align:center; padding: 25px; color:var(--text-sub);">실시간 주문 목록을 불러오는 중...</div>
+        <div style="text-align:center; padding: 25px; color:var(--text-sub);">주문 목록을 불러오는 중...</div>
     </div>
 
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-        import {
-            getFirestore,
-            collection,
-            doc,
-            updateDoc,
-            onSnapshot
-        } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+    <script>
+        const CLOUDFLARE_WORKER_URL = "https://booking-api.dongjin3808.workers.dev";
 
-        // TODO: donkas-firestore.js와 동일한 Firebase 설정값을 넣어주세요.
-        const FIREBASE_CONFIG = {
-            apiKey: "AIzaSyAwcV9EUgmo-jIgDjxtAFc03qtP3YA-GDM",
-            authDomain: "jangbogi-store.firebaseapp.com",
-            projectId: "jangbogi-store",
-            storageBucket: "jangbogi-store.firebasestorage.app",
-            messagingSenderId: "514243433275",
-            appId: "1:514243433275:web:ce53d20a24331e5c68dd1e",
-            measurementId: "G-DSP4SLHJJV"
-        };
-
-        const RESERVATIONS_COLLECTION = "donkas_reservations";
-        const SETTINGS_COLLECTION = "donkas_settings";
-        const SETTINGS_DOC_ID = "main";
-
-        let db = null;
         let previousActiveCount = 0;
         let isInitialLoad = true;
         let lastOrderSignature = "";
@@ -470,6 +447,28 @@
             isAlarmEnabled = window.globalAlarmEnabled;
         } else {
             window.globalAlarmEnabled = true;
+        }
+
+        function getWorkerBaseUrl() {
+            const raw = (typeof window.BOOKING_API_URL === "string" && window.BOOKING_API_URL.trim())
+                ? window.BOOKING_API_URL.trim()
+                : CLOUDFLARE_WORKER_URL.trim();
+            return raw.replace(/\/+$/, "");
+        }
+
+        async function requestWorkerJson(path, options = {}) {
+            const baseUrl = getWorkerBaseUrl();
+            const res = await fetch(`${baseUrl}${path}`, {
+                ...options,
+                headers: {
+                    "Content-Type": "application/json",
+                    ...(options.headers || {})
+                }
+            });
+            if (!res.ok) {
+                throw new Error(`Worker 응답 오류: ${res.status}`);
+            }
+            return await res.json();
         }
 
         let audioCtx = null;
@@ -564,7 +563,6 @@
                 .replace(/'/g, "\\'");
         }
 
-        // 픽업 시간 문자열을 분 단위(0~1439)로 변환해 빠른 순서 정렬에 사용
         function parsePickupMinutes(timeStr) {
             const raw = String(timeStr || '').trim();
             if (!raw) return Number.MAX_SAFE_INTEGER;
@@ -592,7 +590,6 @@
             } else if (period === 'AM' && hours === 12) {
                 hours = 0;
             } else if (!period && hours >= 1 && hours <= 8) {
-                // 장사 시간대(오후 1시~8시 등) 표기 생략 대비
                 hours += 12;
             }
 
@@ -623,21 +620,22 @@
             });
         }
 
-        function normalizeFirestoreOrder(docId, data) {
-            const d = data || {};
+        function normalizeOrder(rawItem) {
+            const d = rawItem || {};
+            const docId = String(d.id || d.docId || '').trim();
             return {
                 id: docId,
                 docId: docId,
                 status: String(d.status || '미확인').trim(),
-                pickupTime: String(d.pickupTime || '').trim(),
-                cooking: String(d.cookType || d.cooking || '튀김').trim(),
-                menu: String(d.menu || '').trim(),
-                extraSauce: String(d.sauce || d.extraSauce || '없음').trim(),
-                nickname: String(d.nickname || d.identifier || '').trim(),
-                totalPrice: d.totalPrice !== undefined ? d.totalPrice : '',
-                eventPrize: String(d.eventPrize || d.eventWinner || d.event || '').trim(),
-                createdAt: d.createdAt || '',
-                updatedAt: d.updatedAt || ''
+                pickupTime: String(d.pickup_time ?? d.pickupTime ?? '').trim(),
+                cooking: String(d.cook_type ?? d.cookType ?? d.cooking ?? '튀김').trim(),
+                menu: String(d.menu_summary ?? d.menu ?? '').trim(),
+                extraSauce: String(d.sauce ?? d.extraSauce ?? '없음').trim(),
+                nickname: String(d.nickname ?? d.kakao_nickname ?? d.identifier ?? '').trim(),
+                totalPrice: (d.total_price ?? d.totalPrice ?? ''),
+                eventPrize: String(d.event_prize ?? d.eventPrize ?? d.eventWinner ?? d.event ?? '').trim(),
+                createdAt: d.created_at ?? d.createdAt ?? '',
+                updatedAt: d.updated_at ?? d.updatedAt ?? ''
             };
         }
 
@@ -751,15 +749,43 @@
             document.getElementById('totalCount').innerText = activeOrders.length;
         }
 
+        async function loadKitchenData() {
+            try {
+                const [resData, settingsData] = await Promise.all([
+                    requestWorkerJson("/api/reservations", { method: "GET" }),
+                    requestWorkerJson("/api/settings", { method: "GET" }).catch(() => null)
+                ]);
+
+                const sData = (settingsData && settingsData.settings) || {};
+                if (sData.alarmEnabled !== undefined) {
+                    isAlarmEnabled = Boolean(sData.alarmEnabled);
+                    window.globalAlarmEnabled = isAlarmEnabled;
+                }
+
+                const list = Array.isArray(resData && resData.reservations)
+                    ? resData.reservations.map(normalizeOrder)
+                    : [];
+                renderOrders(list);
+            } catch (err) {
+                console.error("주방뷰 조회 오류:", err);
+                document.getElementById('orderContainer').innerHTML =
+                    '<div style="text-align:center; padding: 25px; color:#f87171;">주문 목록을 불러오지 못했습니다.</div>';
+            }
+        }
+
         window.toggleStatus = async function (docId, currentStatus) {
             getAudioContext();
-            if (!db || !docId) return;
+            if (!docId) return;
             const nextStatus = currentStatus === '미확인' ? '확인' : '미확인';
             try {
-                await updateDoc(doc(db, RESERVATIONS_COLLECTION, docId), {
-                    status: nextStatus,
-                    updatedAt: new Date().toISOString()
+                await requestWorkerJson(`/api/reservations/${encodeURIComponent(docId)}`, {
+                    method: "PATCH",
+                    body: JSON.stringify({
+                        status: nextStatus,
+                        updated_at: new Date().toISOString()
+                    })
                 });
+                await loadKitchenData();
             } catch (e) {
                 console.error("상태 변경 실패:", e);
             }
@@ -767,7 +793,7 @@
 
         window.completeOrder = function (docId) {
             getAudioContext();
-            if (!db || !docId) return;
+            if (!docId) return;
             const modal = document.getElementById('custom-modal');
             const confirmBtn = document.getElementById('modal-confirm-btn');
             const cancelBtn = document.getElementById('modal-cancel-btn');
@@ -782,11 +808,16 @@
             newConfirmBtn.addEventListener('click', async function () {
                 modal.style.display = 'none';
                 try {
-                    await updateDoc(doc(db, RESERVATIONS_COLLECTION, docId), {
-                        status: '완료',
-                        completedAt: new Date().toISOString(),
-                        updatedAt: new Date().toISOString()
+                    const nowIso = new Date().toISOString();
+                    await requestWorkerJson(`/api/reservations/${encodeURIComponent(docId)}`, {
+                        method: "PATCH",
+                        body: JSON.stringify({
+                            status: '완료',
+                            completed_at: nowIso,
+                            updated_at: nowIso
+                        })
                     });
+                    await loadKitchenData();
                 } catch (e) {
                     console.error("수령 완료 처리 실패:", e);
                 }
@@ -820,39 +851,29 @@
             }
         });
 
-        function startFirestoreKitchenListener() {
-            if (!FIREBASE_CONFIG.apiKey || !FIREBASE_CONFIG.projectId) {
-                document.getElementById('orderContainer').innerHTML =
-                    '<div style="text-align:center; padding: 25px; color:#f87171;">FIREBASE_CONFIG 설정이 비어 있습니다. 설정값을 먼저 입력해 주세요.</div>';
-                return;
+        loadKitchenData();
+
+        let isKitchenRefreshing = false;
+
+        async function pollKitchenOrders() {
+            if (isKitchenRefreshing) return;
+            if (document.hidden) return;
+
+            isKitchenRefreshing = true;
+            try {
+                await loadKitchenData();
+            } finally {
+                isKitchenRefreshing = false;
             }
-
-            const app = initializeApp(FIREBASE_CONFIG);
-            db = getFirestore(app);
-
-            onSnapshot(doc(db, SETTINGS_COLLECTION, SETTINGS_DOC_ID), (docSnap) => {
-                if (!docSnap.exists()) return;
-                const sData = docSnap.data() || {};
-                if (sData.alarmEnabled !== undefined) {
-                    isAlarmEnabled = Boolean(sData.alarmEnabled);
-                    window.globalAlarmEnabled = isAlarmEnabled;
-                }
-            }, () => { });
-
-            onSnapshot(collection(db, RESERVATIONS_COLLECTION), (snapshot) => {
-                const list = [];
-                snapshot.forEach((docSnap) => {
-                    list.push(normalizeFirestoreOrder(docSnap.id, docSnap.data()));
-                });
-                renderOrders(list);
-            }, (err) => {
-                console.error("주방뷰 Firestore 실시간 구독 오류:", err);
-                document.getElementById('orderContainer').innerHTML =
-                    '<div style="text-align:center; padding: 25px; color:#f87171;">실시간 주문 연결 중 오류가 발생했습니다.</div>';
-            });
         }
 
-        startFirestoreKitchenListener();
+        document.addEventListener("visibilitychange", function () {
+            if (!document.hidden) {
+                pollKitchenOrders();
+            }
+        });
+
+        setInterval(pollKitchenOrders, 4000);
     </script>
 </body>
 

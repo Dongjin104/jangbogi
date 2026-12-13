@@ -2096,7 +2096,6 @@
             }
         }
 
-        /* ===== 1번 기준 고급 로딩 & 스켈레톤 통일 스타일 ===== */
         .atelier-unified-card {
             background: #fdfbf4;
             border: 1.5px solid #d8be75;
@@ -2180,7 +2179,6 @@
             word-break: keep-all;
         }
 
-        /* 상단/진행 바 (1번과 통일된 골드-다크 라인) */
         .atelier-gold-bar-track {
             width: 100%;
             height: 6px;
@@ -2201,7 +2199,6 @@
             animation: atelierBarSlide 1.45s ease-in-out infinite;
         }
 
-        /* 하단 안내 배지 */
         .atelier-status-chip {
             display: inline-flex;
             align-items: center;
@@ -2224,7 +2221,6 @@
             animation: atelierPulse 1.2s ease-in-out infinite;
         }
 
-        /* 고급 스켈레톤 카드 & Shimmer */
         .atelier-skel-group {
             display: flex;
             flex-direction: column;
@@ -2333,7 +2329,6 @@
             }
         }
 
-        /* 직전 예약 대비 변경 요약 카드 (접기/펼치기형) */
         .diff-summary-card {
             background: linear-gradient(180deg, #FFFDF8 0%, #FAF6EE 100%);
             border: 1.5px solid #E7D8B5;
@@ -2847,7 +2842,7 @@
             </div>
         </div>
 
-        <div id="pickupCompletedNotice">
+        <div id="pickupCompletedNotice" style="display: none !important;">
             <div
                 style="width: 50px; height: 50px; background: var(--accent-gold-bg); border: 1.5px solid #F3E6C8; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 12px auto; font-size: 22px; box-shadow: 0 4px 12px rgba(197, 160, 89, 0.08);">
                 ✨</div>
@@ -2969,7 +2964,7 @@
                 <a id="kakaoInquireBtn" href="https://open.kakao.com/o/s5cl8IRi" target="_blank" class="kakao-btn"
                     style="display: none;">💬 삼촌한테 내역 확인 요청하기</a>
             </div>
-            <!-- 삼촌에게 한마디 남기기 -->
+
             <section id="uncleFeedbackSection" class="uncle-feedback-wrap" aria-label="삼촌에게 의견 남기기">
                 <button type="button" id="toggleUncleFeedbackBtn" class="uncle-feedback-trigger"
                     onclick="toggleUncleFeedbackCard()" aria-expanded="false">
@@ -3243,132 +3238,6 @@
                     text-align: left;
                 }
             </style>
-
-            <script>
-                let isSubmittingUncleFeedback = false;
-                let uncleFeedbackCloseTimer = null;
-
-                function toggleUncleFeedbackCard() {
-                    const panel = document.getElementById('uncleFeedbackPanel');
-                    const btn = document.getElementById('toggleUncleFeedbackBtn');
-                    const chevron = document.getElementById('uncleFeedbackChevron');
-                    if (!panel) return;
-
-                    if (panel.style.display === 'block') {
-                        closeUncleFeedbackCard();
-                    } else {
-                        if (uncleFeedbackCloseTimer) {
-                            clearTimeout(uncleFeedbackCloseTimer);
-                            uncleFeedbackCloseTimer = null;
-                        }
-                        const thanksEl = document.getElementById('uncleFeedbackThanks');
-                        if (thanksEl) thanksEl.style.display = 'none';
-                        panel.style.display = 'block';
-                        if (btn) btn.setAttribute('aria-expanded', 'true');
-                        if (chevron) chevron.classList.add('is-open');
-                        const input = document.getElementById('uncleFeedbackInput');
-                        if (input) setTimeout(() => input.focus(), 60);
-                    }
-                }
-
-                function closeUncleFeedbackCard() {
-                    if (uncleFeedbackCloseTimer) {
-                        clearTimeout(uncleFeedbackCloseTimer);
-                        uncleFeedbackCloseTimer = null;
-                    }
-                    const panel = document.getElementById('uncleFeedbackPanel');
-                    const btn = document.getElementById('toggleUncleFeedbackBtn');
-                    const chevron = document.getElementById('uncleFeedbackChevron');
-                    const thanksEl = document.getElementById('uncleFeedbackThanks');
-                    if (panel) panel.style.display = 'none';
-                    if (thanksEl) thanksEl.style.display = 'none';
-                    if (btn) btn.setAttribute('aria-expanded', 'false');
-                    if (chevron) chevron.classList.remove('is-open');
-                }
-
-                function updateUncleFeedbackCounter() {
-                    const input = document.getElementById('uncleFeedbackInput');
-                    const countEl = document.getElementById('uncleFeedbackCount');
-                    if (!input || !countEl) return;
-                    countEl.textContent = `${input.value.length} / 400`;
-                }
-
-                function getUncleFeedbackIdentity() {
-                    const activeAuth = window.KakaoAuthManager || (typeof KakaoAuthManager !== 'undefined' ? KakaoAuthManager : null);
-                    const sess = activeAuth && activeAuth.session ? activeAuth.session : {};
-                    const nickInput = document.getElementById('nickname');
-                    const dispNick = document.getElementById('displayNick');
-
-                    const nickname =
-                        (nickInput && nickInput.value ? nickInput.value.trim() : '') ||
-                        (dispNick && dispNick.textContent ? dispNick.textContent.trim() : '') ||
-                        sess.identifier ||
-                        sess.kakaoNickname ||
-                        (typeof globalUserNickname !== 'undefined' ? globalUserNickname : '') ||
-                        '고객';
-
-                    const kakaoId = sess.kakaoId ? String(sess.kakaoId).trim() : '';
-                    return { nickname, kakaoId };
-                }
-
-                async function submitUncleFeedback() {
-                    if (isSubmittingUncleFeedback) return;
-
-                    const input = document.getElementById('uncleFeedbackInput');
-                    const submitBtn = document.getElementById('submitUncleFeedbackBtn');
-                    const thanksEl = document.getElementById('uncleFeedbackThanks');
-                    if (!input) return;
-
-                    const message = input.value.trim();
-                    if (!message) {
-                        alert('남겨주실 의견을 한 줄이라도 적어주세요.');
-                        input.focus();
-                        return;
-                    }
-
-                    const { nickname, kakaoId } = getUncleFeedbackIdentity();
-                    isSubmittingUncleFeedback = true;
-                    if (submitBtn) {
-                        submitBtn.disabled = true;
-                        submitBtn.textContent = '전송 중...';
-                    }
-                    if (thanksEl) thanksEl.style.display = 'none';
-
-                    try {
-                        await fetch(WEB_APP_URL, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'text/plain' },
-                            body: JSON.stringify({
-                                action: 'submitCustomerFeedback',
-                                nickname: nickname,
-                                kakaoId: kakaoId,
-                                feedback: message,
-                                submittedAt: new Date().toISOString()
-                            })
-                        });
-
-                        input.value = '';
-                        updateUncleFeedbackCounter();
-
-                        if (thanksEl) {
-                            thanksEl.textContent = '소중한 의견 남겨주셔서 감사합니다. 삼촌이 꼭 확인하겠습니다!';
-                            thanksEl.style.display = 'block';
-                        }
-
-                        uncleFeedbackCloseTimer = setTimeout(() => {
-                            closeUncleFeedbackCard();
-                        }, 2400);
-                    } catch (err) {
-                        alert('전송 중 잠시 문제가 생겼어요. 한 번만 다시 눌러주세요.');
-                    } finally {
-                        isSubmittingUncleFeedback = false;
-                        if (submitBtn) {
-                            submitBtn.disabled = false;
-                            submitBtn.textContent = '의견 보내기';
-                        }
-                    }
-                }
-            </script>
         </div>
 
         <div class="notice-box" id="topNoticeBox">
@@ -4084,7 +3953,7 @@
         </div>
     </div>
 
-    <script type="module" src="./donkas-firestore.js"></script>
+    <script src="./donkas-d1.js"></script>
 
     <div id="luxuryMenuAlertModal" class="luxury-notice-backdrop">
         <div class="luxury-notice-card">
@@ -4113,13 +3982,13 @@
                 const closedVisible = isElementVisible(closedEl);
 
                 if (closedVisible) {
-                    orderedEl.style.setProperty('display', 'none', 'important');
+                    if (orderedEl.style.getPropertyValue('display') !== 'none') {
+                        orderedEl.style.setProperty('display', 'none', 'important');
+                    }
                 } else if (orderedEl.style.getPropertyValue('display') === 'none') {
                     orderedEl.style.removeProperty('display');
                 }
             }
-
-            syncClosedNoticeHideOrdered();
 
             const closedEl = document.getElementById('closedNotice');
             if (closedEl && window.MutationObserver) {
@@ -4139,9 +4008,8 @@
                 });
             }
 
-            setInterval(syncClosedNoticeHideOrdered, 500);
-            window.addEventListener('DOMContentLoaded', syncClosedNoticeHideOrdered);
-            window.addEventListener('load', syncClosedNoticeHideOrdered);
+            window.addEventListener('DOMContentLoaded', syncClosedNoticeHideOrdered, { once: true });
+            window.addEventListener('load', syncClosedNoticeHideOrdered, { once: true });
         })();
     </script>
 
