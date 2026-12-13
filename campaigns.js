@@ -6760,44 +6760,47 @@
 })();
 
 /* ============================================================================
- * [PATCH v5] 행사복제 시 DB(Firestore/Store) + 소속 상품까지 저장하여 새로고침 유지
+ * [PATCH v6] #btn-act-clone(행사복제) -> DB/스토리지 저장으로 새로고침 유지
  * ============================================================================ */
 (function () {
-  const BACKUP_KEY = "jangbogi_cloned_campaigns_v1";
+  const CLONE_STORE_KEY = "jangbogi_campaigns_backup_v1";
 
-  function saveLocalCloneBackup(clonedCamp, clonedProducts) {
+  function readLocalStore() {
     try {
-      const raw = localStorage.getItem(BACKUP_KEY);
-      const list = raw ? JSON.parse(raw) : [];
-      list.unshift({ camp: clonedCamp, products: clonedProducts || [], savedAt: Date.now() });
-      localStorage.setItem(BACKUP_KEY, JSON.stringify(list.slice(0, 50)));
+      const raw = localStorage.getItem(CLONE_STORE_KEY);
+      return raw ? JSON.parse(raw) : { campaigns: [], products: [] };
+    } catch (_) {
+      return { campaigns: [], products: [] };
+    }
+  }
+
+  function writeLocalStore(data) {
+    try {
+      localStorage.setItem(CLONE_STORE_KEY, JSON.stringify(data));
     } catch (_) {}
   }
 
-  function findSourceCampaign(campId) {
+  function getSourceCampaignData() {
     const pools = [
-      window.campaigns,
-      window.campaignList,
-      window.state?.campaigns,
-      window.state?.campaignList,
+      window.currentCampaign,
+      window.editingCampaign,
+      window.state?.currentCampaign,
+      window.state?.editingCampaign,
     ];
-    for (const arr of pools) {
-      if (!Array.isArray(arr)) continue;
-      if (campId) {
-        const hit = arr.find((c) => String(c.id || c.campaignId) === String(campId));
-        if (hit) return hit;
-      }
+    for (const c of pools) {
+      if (c && typeof c === "object") return c;
     }
-    return (
-      window.currentCampaign ||
-      window.editingCampaign ||
-      window.state?.currentCampaign ||
-      window.state?.editingCampaign ||
-      null
-    );
+
+    const nameEl = document.querySelector('#camp-form-view input[type="text"]');
+    const dateEl = document.querySelector('#camp-form-view input[type="date"]');
+    return {
+      name: (nameEl?.value || "행사").trim(),
+      pickupDate: dateEl?.value || "",
+      date: dateEl?.value || "",
+    };
   }
 
-  function findSourceCampaignProducts(campId) {
+  function getSourceProductsData(sourceCampId) {
     const pools = [
       window.campaignProducts,
       window.state?.campaignProducts,
@@ -6805,100 +6808,82 @@
       window.state?.currentCampaign?.products,
     ];
     for (const arr of pools) {
-      if (!Array.isArray(arr)) continue;
-      const matched = campId
-        ? arr.filter((p) => String(p.campaignId || p.campId) === String(campId))
-        : arr;
-      if (matched.length) return matched;
+      if (!Array.isArray(arr) || !arr.length) continue;
+      if (!sourceCampId) return arr;
+      const hit = arr.filter((p) => String(p.campaignId || p.campId || "") === String(sourceCampId));
+      if (hit.length) return hit;
     }
     return [];
   }
 
-  function readFormFallback() {
-    const nameInput = document.querySelector(
-      '#camp-form-view input[name*="name" i], #camp-form-view input[id*="name" i], input[placeholder*="행사명" i]'
-    );
-    const dateInput = document.querySelector(
-      '#camp-form-view input[type="date"], #camp-form-view input[name*="date" i], #camp-form-view input[id*="date" i]'
-    );
-    return {
-      name: (nameInput?.value || "").trim() || "복사된 행사",
-      pickupDate: dateInput?.value || "",
-      date: dateInput?.value || "",
-    };
-  }
-
-  async function persistClonedCampaign(newCamp, newProducts) {
-    // 1) 전역 배열/상태 즉시 반영
-    for (const key of ["campaigns", "campaignList"]) {
-      if (Array.isArray(window[key])) {
-        const exists = window[key].some((c) => String(c.id) === String(newCamp.id));
-        if (!exists) window[key].unshift(newCamp);
+  async function saveCloneEverywhere(newCamp, newProducts) {
+    // 1) 메모리 배열 반영
+    for (const arr of [window.campaigns, window.campaignList, window.state?.campaigns]) {
+      if (Array.isArray(arr) && !arr.some((x) => String(x.id) === String(newCamp.id))) {
+        arr.unshift(newCamp);
       }
-    }
-    if (window.state && Array.isArray(window.state.campaigns)) {
-      const exists = window.state.campaigns.some((c) => String(c.id) === String(newCamp.id));
-      if (!exists) window.state.campaigns.unshift(newCamp);
     }
     if (window.state && Array.isArray(window.state.campaignProducts) && newProducts.length) {
       window.state.campaignProducts.push(...newProducts);
     }
 
-    // 2) 기존 스토어 메서드 호출 시도
-    const stores = [window.CampaignsStore, window.FirestoreStore];
-    for (const st of stores) {
+    // 2) 로컬 백업 저장
+    const local = readLocalStore();
+    local.campaigns = [newCamp, ...local.campaigns.filter((c) => String(c.id) !== String(newCamp.id))];
+    local.products = [...local.products, ...newProducts];
+    writeLocalStore(local);
+
+    // 3) 기존 스토어 메서드 호출
+    for (const st of [window.CampaignsStore, window.FirestoreStore]) {
       if (!st) continue;
-      for (const fnName of ["createCampaign", "addCampaign", "saveCampaign", "upsertCampaign"]) {
-        if (typeof st[fnName] === "function") {
-          try {
-            await st[fnName](newCamp);
-          } catch (_) {}
+      for (const fn of ["createCampaign", "addCampaign", "saveCampaign", "upsertCampaign"]) {
+        if (typeof st[fn] === "function") {
+          try { await st[fn](newCamp); } catch (_) {}
         }
       }
-      for (const pFn of ["addProducts", "saveProducts", "addCampaignProducts"]) {
-        if (typeof st[pFn] === "function" && newProducts.length) {
-          try {
-            await st[pFn](newCamp.id, newProducts);
-          } catch (_) {}
+      for (const pfn of ["addProducts", "saveProducts", "addCampaignProducts"]) {
+        if (typeof st[pfn] === "function" && newProducts.length) {
+          try { await st[pfn](newCamp.id, newProducts); } catch (_) {}
         }
       }
     }
 
-    // 3) Firestore SDK 직접 저장 (새 문서 ID로 생성)
+    // 4) Firestore campaigns / campaign_products 컬렉션 저장
     try {
       if (window.db) {
         const fs = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
         const { doc, setDoc, collection, addDoc, serverTimestamp } = fs;
 
-        const cleanCamp = Object.assign({}, newCamp, {
-          updatedAt: new Date().toISOString(),
-          serverUpdatedAt: serverTimestamp(),
-        });
-        await setDoc(doc(window.db, "campaigns", String(newCamp.id)), cleanCamp, { merge: true });
+        await setDoc(
+          doc(window.db, "campaigns", String(newCamp.id)),
+          Object.assign({}, newCamp, {
+            updatedAt: new Date().toISOString(),
+            serverUpdatedAt: serverTimestamp(),
+          }),
+          { merge: true }
+        );
 
         for (const prod of newProducts) {
-          const cleanProd = Object.assign({}, prod, {
-            campaignId: String(newCamp.id),
-            campId: String(newCamp.id),
-            serverCreatedAt: serverTimestamp(),
-          });
-          await addDoc(collection(window.db, "campaign_products"), cleanProd);
+          await addDoc(
+            collection(window.db, "campaign_products"),
+            Object.assign({}, prod, {
+              campaignId: String(newCamp.id),
+              campId: String(newCamp.id),
+              serverCreatedAt: serverTimestamp(),
+            })
+          );
         }
       }
     } catch (err) {
-      console.error("[persistClonedCampaign firestore]", err);
+      console.error("[saveCloneEverywhere]", err);
     }
-
-    saveLocalCloneBackup(newCamp, newProducts);
   }
 
   document.addEventListener(
     "click",
     async function (e) {
-      const btn = e.target.closest("button, a, [role='button']");
-      if (!btn) return;
-      const label = (btn.textContent || "").replace(/\s+/g, "");
-      if (label !== "행사복제" && label !== "행사복사") return;
+      const cloneBtn = e.target.closest("#btn-act-clone");
+      if (!cloneBtn) return;
 
       e.preventDefault();
       e.stopPropagation();
@@ -6906,27 +6891,20 @@
         e.stopImmediatePropagation();
       }
 
-      const campId =
-        btn.getAttribute("data-camp-id") ||
-        btn.getAttribute("data-campaign-id") ||
-        window.currentCampaignId ||
-        window.editingCampaignId ||
-        window.currentCampaign?.id ||
-        "";
-
-      const srcCamp = findSourceCampaign(campId) || readFormFallback();
-      const srcProds = findSourceCampaignProducts(campId);
+      const srcCamp = getSourceCampaignData();
+      const srcCampId = srcCamp.id || srcCamp.campaignId || "";
+      const srcProds = getSourceProductsData(srcCampId);
 
       const newId = `camp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      const baseName = String(srcCamp.name || srcCamp.title || "행사")
+      const cleanTitle = String(srcCamp.name || srcCamp.title || "행사")
         .replace(/\s*\(복사\)\s*$/g, "")
         .trim();
 
       const clonedCamp = Object.assign({}, srcCamp, {
         id: newId,
         campaignId: newId,
-        name: `${baseName} (복사)`,
-        title: `${baseName} (복사)`,
+        name: `${cleanTitle} (복사)`,
+        title: `${cleanTitle} (복사)`,
         isExposed: false,
         exposed: false,
         visible: false,
@@ -6934,16 +6912,16 @@
         createdAt: new Date().toISOString(),
       });
 
-      const clonedProducts = srcProds.map((p, idx) =>
+      const clonedProducts = srcProds.map((p, i) =>
         Object.assign({}, p, {
-          id: `${p.id || "prod"}_copy_${Date.now()}_${idx}`,
+          id: `${p.id || "prod"}_clone_${Date.now()}_${i}`,
           campaignId: newId,
           campId: newId,
           createdAt: new Date().toISOString(),
         })
       );
 
-      await persistClonedCampaign(clonedCamp, clonedProducts);
+      await saveCloneEverywhere(clonedCamp, clonedProducts);
 
       if (typeof window.loadCampaigns === "function") {
         try { await window.loadCampaigns(); } catch (_) {}
