@@ -539,10 +539,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       e.preventDefault();
       const nameEl = document.getElementById('loginName');
       const phoneEl = document.getElementById('loginPhone');
-      const name = nameEl ? nameEl.value.trim() : '';
+      const rawName = nameEl ? nameEl.value.trim() : '';
       const phone = phoneEl ? phoneEl.value.trim() : '';
 
-      if (!name || !phone) {
+      if (!rawName || !phone) {
         if (typeof UI !== 'undefined' && UI.toast) {
           UI.toast('닉네임(이름)과 휴대폰 번호를 모두 입력해 주세요.', 'error');
         } else {
@@ -552,10 +552,16 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
 
       const digitsOnly = phone.replace(/[^0-9]/g, '');
+      const phone4 = digitsOnly.slice(-4);
+      const formattedName =
+        phone4.length === 4 && !rawName.endsWith(phone4)
+          ? `${rawName}${phone4}`
+          : rawName;
+
       const defaultId = `phone_${digitsOnly}`;
       const existingUser = await Auth.findExistingUserInFirestore({
         id: defaultId,
-        name,
+        name: formattedName,
         phone
       });
 
@@ -563,7 +569,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         ...(existingUser || {}),
         id: (existingUser && existingUser.id) || defaultId,
         provider: 'phone',
-        name,
+        name: formattedName,
         phone
       });
 
