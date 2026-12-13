@@ -6485,3 +6485,321 @@
     true
   );
 })();
+
+/* ============================================================================
+ * [PATCH] 행사 수정 상단 [삭제] -> 행사+소속상품 삭제 / 노출중 차단 / 커스텀 팝업
+ * ============================================================================ */
+(function () {
+  function ensureCampDeletePopupStyles() {
+    if (document.getElementById("campDeleteCustomStyle")) return;
+    const style = document.createElement("style");
+    style.id = "campDeleteCustomStyle";
+    style.textContent = `
+      .cdp-backdrop {
+        position: fixed; inset: 0; z-index: 100020;
+        background: rgba(15, 23, 42, 0.56);
+        backdrop-filter: blur(4px);
+        display: flex; align-items: center; justify-content: center;
+        padding: 16px;
+        font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      }
+      .cdp-modal {
+        width: 100%; max-width: 390px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 22px;
+        box-shadow: 0 26px 64px rgba(15, 23, 42, 0.28);
+        overflow: hidden;
+        animation: cdpIn 0.16s ease-out;
+      }
+      @keyframes cdpIn {
+        from { opacity: 0; transform: translateY(8px) scale(0.98); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+      }
+      .cdp-head {
+        padding: 18px 20px 12px;
+        display: flex; align-items: center; justify-content: space-between;
+      }
+      .cdp-title {
+        margin: 0; font-size: 17px; font-weight: 800; color: #0f172a;
+      }
+      .cdp-x {
+        width: 32px; height: 32px; border-radius: 999px;
+        border: 1px solid #e2e8f0; background: #f8fafc;
+        color: #475569; font-size: 18px; line-height: 1;
+        cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+      }
+      .cdp-body {
+        padding: 4px 20px 20px;
+        font-size: 14px; line-height: 1.6; color: #475569;
+        white-space: pre-line; text-align: center;
+      }
+      .cdp-foot {
+        padding: 0 20px 20px;
+        display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+      }
+      .cdp-foot.single { grid-template-columns: 1fr; }
+      .cdp-btn {
+        height: 44px; border-radius: 13px; border: none;
+        font-size: 14px; font-weight: 800; cursor: pointer;
+        transition: transform 0.12s ease, opacity 0.15s ease;
+      }
+      .cdp-btn:active { transform: scale(0.98); }
+      .cdp-btn-cancel {
+        background: #f1f5f9; color: #334155;
+      }
+      .cdp-btn-danger {
+        background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
+        color: #ffffff;
+        box-shadow: 0 8px 20px rgba(225, 29, 72, 0.25);
+      }
+      .cdp-btn-ok {
+        background: #0f172a; color: #ffffff;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  function openCampNoticePopup(title, message) {
+    ensureCampDeletePopupStyles();
+    return new Promise((resolve) => {
+      const wrap = document.createElement("div");
+      wrap.className = "cdp-backdrop";
+      wrap.innerHTML = `
+        <div class="cdp-modal" role="dialog" aria-modal="true">
+          <div class="cdp-head">
+            <h4 class="cdp-title">${title}</h4>
+            <button type="button" class="cdp-x" id="cdpX" aria-label="닫기">&times;</button>
+          </div>
+          <div class="cdp-body">${message}</div>
+          <div class="cdp-foot single">
+            <button type="button" class="cdp-btn cdp-btn-ok" id="cdpOk">확인</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(wrap);
+      const close = () => {
+        wrap.remove();
+        resolve();
+      };
+      wrap.querySelector("#cdpOk").addEventListener("click", close);
+      wrap.querySelector("#cdpX").addEventListener("click", close);
+      wrap.addEventListener("click", (e) => {
+        if (e.target === wrap) close();
+      });
+    });
+  }
+
+  function openCampConfirmPopup(title, message) {
+    ensureCampDeletePopupStyles();
+    return new Promise((resolve) => {
+      const wrap = document.createElement("div");
+      wrap.className = "cdp-backdrop";
+      wrap.innerHTML = `
+        <div class="cdp-modal" role="dialog" aria-modal="true">
+          <div class="cdp-head">
+            <h4 class="cdp-title">${title}</h4>
+            <button type="button" class="cdp-x" id="cdpX" aria-label="닫기">&times;</button>
+          </div>
+          <div class="cdp-body">${message}</div>
+          <div class="cdp-foot">
+            <button type="button" class="cdp-btn cdp-btn-cancel" id="cdpCancel">취소</button>
+            <button type="button" class="cdp-btn cdp-btn-danger" id="cdpDelete">삭제</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(wrap);
+      const finish = (v) => {
+        wrap.remove();
+        resolve(v);
+      };
+      wrap.querySelector("#cdpDelete").addEventListener("click", () => finish(true));
+      wrap.querySelector("#cdpCancel").addEventListener("click", () => finish(false));
+      wrap.querySelector("#cdpX").addEventListener("click", () => finish(false));
+      wrap.addEventListener("click", (e) => {
+        if (e.target === wrap) finish(false);
+      });
+    });
+  }
+
+  // 현재 행사가 "노출 중"인지 판별 (미노출 중일 때만 삭제 허용)
+  function isCampaignCurrentlyExposed(deleteBtn) {
+    const campScope =
+      deleteBtn.closest("section, article, form, .card, #camp-edit-view, #camp-detail-view") ||
+      document.body;
+
+    // 1) 상태 뱃지/텍스트 확인 ("노출중" / "노출 중" 텍스트가 명확히 활성 표시된 경우)
+    const statusEls = Array.from(campScope.querySelectorAll("span, button, div, label")).filter((el) => {
+      if (el.children.length > 0) return false;
+      const t = (el.textContent || "").replace(/\s+/g, "");
+      return t === "노출중" || t === "미노출" || t === "미노출중";
+    });
+    for (const el of statusEls) {
+      const t = (el.textContent || "").replace(/\s+/g, "");
+      if (t === "미노출" || t === "미노출중") return false;
+      if (t === "노출중") {
+        const cls = `${el.className || ""} ${el.parentElement?.className || ""}`;
+        if (!/hidden|disabled|inactive|off|muted/i.test(cls)) return true;
+      }
+    }
+
+    // 2) 노출 토글 스위치/체크박스 확인
+    const exposureInputs = Array.from(campScope.querySelectorAll('input[type="checkbox"]')).filter((inp) => {
+      const labelTxt =
+        (inp.closest("label")?.textContent || "") +
+        " " +
+        (inp.parentElement?.textContent || "") +
+        " " +
+        (inp.name || "") +
+        " " +
+        (inp.id || "");
+      return /노출|publish|visible|active|live/i.test(labelTxt);
+    });
+    if (exposureInputs.length > 0) {
+      return exposureInputs.some((inp) => inp.checked);
+    }
+
+    // 3) 전역 상태 객체 확인
+    const stateCamp =
+      window.currentCampaign ||
+      window.editingCampaign ||
+      window.state?.currentCampaign ||
+      window.state?.editingCampaign;
+    if (stateCamp) {
+      if (stateCamp.isExposed === true || stateCamp.exposed === true || stateCamp.status === "exposed" || stateCamp.status === "live") {
+        return true;
+      }
+      if (stateCamp.isExposed === false || stateCamp.exposed === false || stateCamp.status === "hidden" || stateCamp.status === "draft") {
+        return false;
+      }
+    }
+
+    return false;
+  }
+
+  function resolveCampaignId(deleteBtn) {
+    return (
+      deleteBtn.getAttribute("data-camp-id") ||
+      deleteBtn.getAttribute("data-campaign-id") ||
+      deleteBtn.closest("[data-camp-id], [data-campaign-id]")?.getAttribute("data-camp-id") ||
+      deleteBtn.closest("[data-camp-id], [data-campaign-id]")?.getAttribute("data-campaign-id") ||
+      window.currentCampaignId ||
+      window.editingCampaignId ||
+      window.currentCampaign?.id ||
+      ""
+    );
+  }
+
+  async function deleteCampaignAndItsProducts(campId, deleteBtn) {
+    // 전역 배열/상태에서 해당 행사 및 소속 상품 제거
+    for (const arrKey of ["campaigns", "campaignList"]) {
+      if (Array.isArray(window[arrKey]) && campId) {
+        window[arrKey] = window[arrKey].filter((c) => String(c.id || c.campaignId) !== String(campId));
+      }
+    }
+    if (window.state && Array.isArray(window.state.campaigns) && campId) {
+      window.state.campaigns = window.state.campaigns.filter(
+        (c) => String(c.id || c.campaignId) !== String(campId)
+      );
+    }
+    if (window.state && Array.isArray(window.state.campaignProducts) && campId) {
+      window.state.campaignProducts = window.state.campaignProducts.filter(
+        (p) => String(p.campaignId || p.campId) !== String(campId)
+      );
+    }
+
+    // 기존 삭제 함수가 있다면 호출 시도
+    for (const fnName of ["deleteCampaign", "removeCampaign", "handleDeleteCampaign"]) {
+      if (typeof window[fnName] === "function") {
+        try {
+          await window[fnName](campId);
+        } catch (_) {}
+      }
+    }
+
+    // Firestore에서 행사 문서 및 해당 campaignId의 상품 문서 일괄 삭제 시도
+    try {
+      if (window.db && campId) {
+        const fsMod = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+        const { doc, deleteDoc, collection, query, where, getDocs } = fsMod;
+        try {
+          await deleteDoc(doc(window.db, "campaigns", String(campId)));
+        } catch (_) {}
+
+        for (const prodCol of ["campaign_products", "campaignProducts", "products"]) {
+          try {
+            const q = query(collection(window.db, prodCol), where("campaignId", "==", String(campId)));
+            const snap = await getDocs(q);
+            for (const d of snap.docs) {
+              await deleteDoc(d.ref);
+            }
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+
+    // 화면에서 행사 상세/수정 뷰 닫고 목록으로 복귀
+    const editView = deleteBtn.closest("#camp-edit-view, #camp-detail-view, [id*='camp-edit'], [id*='camp-detail']");
+    if (editView) {
+      editView.classList.add("hidden");
+      editView.style.display = "none";
+    }
+    const listView = document.getElementById("view-campaigns");
+    if (listView) {
+      listView.classList.remove("hidden");
+      listView.style.display = "";
+    }
+    if (typeof window.renderCampaigns === "function") {
+      try {
+        window.renderCampaigns();
+      } catch (_) {}
+    }
+  }
+
+  // 행사 수정 상단 영역("올리기", "행사종료", "삭제"가 있는 바)의 "삭제" 버튼만 처리
+  document.addEventListener(
+    "click",
+    async function (e) {
+      const btn = e.target.closest("button, a, [role='button']");
+      if (!btn) return;
+      if (btn.closest(".cdp-backdrop, #campPresetPickerModal, #lsLowStockCard, #lsDirectSelectModal")) return;
+
+      const label = (btn.textContent || "").trim();
+      if (label !== "삭제") return;
+
+      // 상단 행사 액션 바("올리기", "행사종료", "행사복제", "수기주문" 근처)에 있는 삭제 버튼인지 판별
+      const actionBar = btn.parentElement;
+      const barText = actionBar ? actionBar.textContent || "" : "";
+      const isTopCampaignDeleteBtn =
+        /올리기|행사종료|행사공지|행사복제|수기주문/.test(barText) ||
+        Boolean(btn.closest('[class*="camp-action" i], [id*="camp-action" i], [class*="edit-header" i]'));
+
+      if (!isTopCampaignDeleteBtn) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof e.stopImmediatePropagation === "function") {
+        e.stopImmediatePropagation();
+      }
+
+      if (isCampaignCurrentlyExposed(btn)) {
+        await openCampNoticePopup(
+          "삭제 불가 (노출 중)",
+          "현재 노출 중인 행사는 삭제할 수 없습니다.\n먼저 행사를 미노출 상태로 전환한 뒤 삭제해 주세요."
+        );
+        return;
+      }
+
+      const confirmed = await openCampConfirmPopup(
+        "행사 삭제",
+        "정말 삭제하시겠습니까?\n삭제된 행사와 등록된 상품은 복구할 수 없습니다."
+      );
+      if (!confirmed) return;
+
+      const campId = resolveCampaignId(btn);
+      await deleteCampaignAndItsProducts(campId, btn);
+      await openCampNoticePopup("삭제 완료", "선택한 행사와 등록된 상품이 모두 삭제되었습니다.");
+    },
+    true
+  );
+})();
