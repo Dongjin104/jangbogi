@@ -65,6 +65,53 @@ const Auth = {
     }
   },
 
+  async findExistingKakaoUser(kakaoId, fallbackNickname = '') {
+    const cleanId = String(kakaoId || '').trim();
+    const numericId = cleanId.replace(/^kakao_/, '');
+    const candidateIds = Array.from(
+      new Set([cleanId, numericId ? `kakao_${numericId}` : '', numericId].filter(Boolean))
+    );
+
+    for (const docId of candidateIds) {
+      const found = await this.findExistingUserInFirestore({ id: docId });
+      if (found) return found;
+    }
+
+    if (numericId) {
+      try {
+        const q = query(
+          collection(db, USERS_COLLECTION),
+          where('kakaoId', '==', numericId)
+        );
+        const snap = await getDocs(q);
+        if (!snap.empty) {
+          const d = snap.docs[0];
+          return { id: d.id, ...(d.data() || {}) };
+        }
+      } catch (err) {
+        console.warn('[Auth.findExistingKakaoUser] kakaoId 조회 실패:', err);
+      }
+    }
+
+    if (fallbackNickname) {
+      try {
+        const q = query(
+          collection(db, USERS_COLLECTION),
+          where('kakaoNickname', '==', String(fallbackNickname).trim())
+        );
+        const snap = await getDocs(q);
+        if (!snap.empty) {
+          const d = snap.docs[0];
+          return { id: d.id, ...(d.data() || {}) };
+        }
+      } catch (err) {
+        console.warn('[Auth.findExistingKakaoUser] kakaoNickname 조회 실패:', err);
+      }
+    }
+
+    return null;
+  },
+
   async findExistingUserInFirestore({ id = '', name = '', phone = '' }) {
     try {
       if (id) {
@@ -385,6 +432,34 @@ const Auth = {
           const isOk = Boolean((data && data.ok) || (data && data.result === 'ok'));
 
           if (isOk && rawNick && rawNick !== '카카오회원' && !/^카카오회원_/.test(rawNick)) {
+            const existingUser = await this.findExistingKakaoUser(rawId, rawNick);
+            const savedPhone4 = this.normalizePhone4(
+              (existingUser && existingUser.phone) ||
+              (existingUser && existingUser.phone4) ||
+              String((existingUser && existingUser.name) || '').slice(-4)
+            );
+
+            if (existingUser && savedPhone4) {
+              const updatedNickName = `${rawNick}${savedPhone4}`;
+              const cleanUserId =
+                existingUser.id ||
+                (rawId ? `kakao_${String(rawId).replace(/^kakao_/, '')}` : `kakao_${Date.now()}`);
+
+              await this.syncUserToFirestore({
+                ...existingUser,
+                id: cleanUserId,
+                provider: 'kakao',
+                kakaoId: String(rawId || existingUser.kakaoId || ''),
+                kakaoNickname: rawNick,
+                name: updatedNickName,
+                phone: savedPhone4
+              });
+
+              this.clearPendingKakao();
+              location.replace(this.getRedirectTarget());
+              return true;
+            }
+
             this.setStatusMessage('');
             this.showPhone4Step(rawId, rawNick);
             return true;
@@ -398,7 +473,7 @@ const Auth = {
     this.setKakaoButtonLocked(false);
     this.setStatusMessage('카카오 닉네임을 확인하지 못했습니다. 다시 로그인해 주세요.');
     return true;
-  }
+  },
 };
 
 window.Auth = Auth;
@@ -496,3 +571,4 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 });
+
