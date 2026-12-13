@@ -6487,18 +6487,41 @@
 })();
 
 /* ============================================================================
- * [FINAL PATCH v14] 복제 새로고침 유지(localStorage + Firestore 병합) + 삭제/즉시반영
- * - MutationObserver 미사용 (무한로딩/수정진입 꼬임 방지)
+ * [FINAL PATCH v15] 삭제 ID 영구 차단 + 복제 새로고침 유지 + 즉시 화면 반영
+ * - 삭제한 행사가 이름 변경/수정/새로고침 후 다시 나타나는 현상 차단
+ * - 복제 후 새로고침 시 사라지는 현상 방지
+ * - MutationObserver 미사용 (무한로딩 방지)
  * ============================================================================ */
 (function () {
-  if (window.__jbFinalPatchV14) return;
-  window.__jbFinalPatchV14 = true;
+  if (window.__jbFinalPatchV15) return;
+  window.__jbFinalPatchV15 = true;
 
-  const CLONE_CACHE_KEY = "jangbogi_cloned_campaigns_v14";
+  const DELETED_KEY = "jangbogi_deleted_ids_v15";
+  const CLONED_KEY = "jangbogi_cloned_list_v15";
 
-  function readClonedCache() {
+  function getDeletedSet() {
     try {
-      const raw = localStorage.getItem(CLONE_CACHE_KEY);
+      const raw = localStorage.getItem(DELETED_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(arr) ? arr.map(String).filter(Boolean) : []);
+    } catch (_) {
+      return new Set();
+    }
+  }
+
+  function addDeletedId(id) {
+    const cleanId = String(id || "").trim();
+    if (!cleanId) return;
+    try {
+      const set = getDeletedSet();
+      set.add(cleanId);
+      localStorage.setItem(DELETED_KEY, JSON.stringify(Array.from(set)));
+    } catch (_) {}
+  }
+
+  function readClonedList() {
+    try {
+      const raw = localStorage.getItem(CLONED_KEY);
       const arr = raw ? JSON.parse(raw) : [];
       return Array.isArray(arr) ? arr : [];
     } catch (_) {
@@ -6506,36 +6529,37 @@
     }
   }
 
-  function writeClonedCache(list) {
+  function writeClonedList(list) {
     try {
-      localStorage.setItem(CLONE_CACHE_KEY, JSON.stringify((list || []).slice(0, 60)));
+      localStorage.setItem(CLONED_KEY, JSON.stringify((list || []).slice(0, 80)));
     } catch (_) {}
   }
 
-  function upsertClonedCache(camp) {
+  function saveClonedItem(camp) {
     if (!camp || !camp.id) return;
-    const list = readClonedCache().filter((c) => String(c.id) !== String(camp.id));
-    list.unshift(camp);
-    writeClonedCache(list);
+    const deleted = getDeletedSet();
+    if (deleted.has(String(camp.id))) return;
+    const next = [camp, ...readClonedList().filter((c) => String(c.id) !== String(camp.id))];
+    writeClonedList(next);
   }
 
-  function removeFromClonedCache(id) {
-    if (!id) return;
-    const list = readClonedCache().filter((c) => String(c.id) !== String(id));
-    writeClonedCache(list);
+  function removeClonedItem(id) {
+    const cleanId = String(id || "").trim();
+    if (!cleanId) return;
+    writeClonedList(readClonedList().filter((c) => String(c.id) !== cleanId));
   }
 
-  function ensureStyleV14() {
-    if (document.getElementById("jbStyleV14")) return;
+  function ensureStyleV15() {
+    if (document.getElementById("jbStyleV15")) return;
     const style = document.createElement("style");
-    style.id = "jbStyleV14";
+    style.id = "jbStyleV15";
     style.textContent = `
       #camp-pagination,
       .camp-pagination {
         display: none !important;
       }
 
-      #camp-list-view .jb14-badge-active {
+      #camp-list-view .jb15-badge-active {
         background: #fef3c7 !important;
         color: #92400e !important;
         border: 1px solid #fde68a !important;
@@ -6546,7 +6570,7 @@
         line-height: 1.4 !important;
       }
 
-      #camp-list-view .jb14-badge-hidden {
+      #camp-list-view .jb15-badge-hidden {
         background: #f1f5f9 !important;
         color: #475569 !important;
         border: 1px solid #e2e8f0 !important;
@@ -6557,7 +6581,7 @@
         line-height: 1.4 !important;
       }
 
-      .jb14-backdrop {
+      .jb15-backdrop {
         position: fixed;
         inset: 0;
         z-index: 2147483647;
@@ -6570,7 +6594,7 @@
         font-family: "Pretendard", "Noto Sans KR", -apple-system, BlinkMacSystemFont, sans-serif;
       }
 
-      .jb14-box {
+      .jb15-box {
         width: 100%;
         max-width: 390px;
         background: #ffffff;
@@ -6578,29 +6602,29 @@
         border-radius: 22px;
         box-shadow: 0 26px 64px rgba(15, 23, 42, 0.28);
         overflow: hidden;
-        animation: jb14Pop 0.15s ease-out;
+        animation: jb15Pop 0.15s ease-out;
       }
 
-      @keyframes jb14Pop {
+      @keyframes jb15Pop {
         from { opacity: 0; transform: translateY(8px) scale(0.98); }
         to { opacity: 1; transform: translateY(0) scale(1); }
       }
 
-      .jb14-head {
+      .jb15-head {
         padding: 18px 20px 8px;
         display: flex;
         align-items: center;
         justify-content: space-between;
       }
 
-      .jb14-title {
+      .jb15-title {
         margin: 0;
         font-size: 17px;
         font-weight: 800;
         color: #0f172a;
       }
 
-      .jb14-close {
+      .jb15-close {
         width: 32px;
         height: 32px;
         border-radius: 999px;
@@ -6615,19 +6639,19 @@
         justify-content: center;
       }
 
-      .jb14-body {
+      .jb15-body {
         padding: 6px 20px 18px;
         font-size: 14px;
         line-height: 1.55;
         color: #475569;
       }
 
-      .jb14-body.center {
+      .jb15-body.center {
         text-align: center;
         white-space: pre-line;
       }
 
-      .jb14-name-box {
+      .jb15-name-box {
         margin-top: 10px;
         padding: 10px 12px;
         border-radius: 12px;
@@ -6640,7 +6664,7 @@
         word-break: break-all;
       }
 
-      .jb14-check-card {
+      .jb15-check-card {
         margin-top: 12px;
         padding: 12px 14px;
         border-radius: 14px;
@@ -6653,7 +6677,7 @@
         user-select: none;
       }
 
-      .jb14-check-card input[type="checkbox"] {
+      .jb15-check-card input[type="checkbox"] {
         width: 18px;
         height: 18px;
         accent-color: #0f172a;
@@ -6661,30 +6685,30 @@
         flex-shrink: 0;
       }
 
-      .jb14-check-label {
+      .jb15-check-label {
         font-size: 14px;
         font-weight: 800;
         color: #0f172a;
       }
 
-      .jb14-check-desc {
+      .jb15-check-desc {
         font-size: 12px;
         color: #64748b;
         margin-top: 2px;
       }
 
-      .jb14-foot {
+      .jb15-foot {
         padding: 0 20px 20px;
         display: grid;
         grid-template-columns: 1fr 1fr;
         gap: 10px;
       }
 
-      .jb14-foot.one {
+      .jb15-foot.one {
         grid-template-columns: 1fr;
       }
 
-      .jb14-btn {
+      .jb15-btn {
         height: 44px;
         border-radius: 13px;
         border: none;
@@ -6693,17 +6717,17 @@
         cursor: pointer;
       }
 
-      .jb14-cancel {
+      .jb15-cancel {
         background: #f1f5f9;
         color: #334155;
       }
 
-      .jb14-ok {
+      .jb15-ok {
         background: #0f172a;
         color: #ffffff;
       }
 
-      .jb14-danger {
+      .jb15-danger {
         background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
         color: #ffffff;
         box-shadow: 0 8px 20px rgba(225, 29, 72, 0.25);
@@ -6712,20 +6736,20 @@
     document.head.appendChild(style);
   }
 
-  function noticeV14(title, message) {
-    ensureStyleV14();
+  function noticeV15(title, message) {
+    ensureStyleV15();
     return new Promise((resolve) => {
       const wrap = document.createElement("div");
-      wrap.className = "jb14-backdrop";
+      wrap.className = "jb15-backdrop";
       wrap.innerHTML = `
-        <div class="jb14-box" role="dialog" aria-modal="true">
-          <div class="jb14-head">
-            <h4 class="jb14-title">${title}</h4>
-            <button type="button" class="jb14-close" id="jb14X">&times;</button>
+        <div class="jb15-box" role="dialog" aria-modal="true">
+          <div class="jb15-head">
+            <h4 class="jb15-title">${title}</h4>
+            <button type="button" class="jb15-close" id="jb15X">&times;</button>
           </div>
-          <div class="jb14-body center">${message}</div>
-          <div class="jb14-foot one">
-            <button type="button" class="jb14-btn jb14-ok" id="jb14Ok">확인</button>
+          <div class="jb15-body center">${message}</div>
+          <div class="jb15-foot one">
+            <button type="button" class="jb15-btn jb15-ok" id="jb15Ok">확인</button>
           </div>
         </div>
       `;
@@ -6734,29 +6758,29 @@
         wrap.remove();
         resolve();
       };
-      wrap.querySelector("#jb14Ok").addEventListener("click", close);
-      wrap.querySelector("#jb14X").addEventListener("click", close);
+      wrap.querySelector("#jb15Ok").addEventListener("click", close);
+      wrap.querySelector("#jb15X").addEventListener("click", close);
       wrap.addEventListener("click", (e) => {
         if (e.target === wrap) close();
       });
     });
   }
 
-  function confirmDeleteV14(title, message) {
-    ensureStyleV14();
+  function confirmDeleteV15(title, message) {
+    ensureStyleV15();
     return new Promise((resolve) => {
       const wrap = document.createElement("div");
-      wrap.className = "jb14-backdrop";
+      wrap.className = "jb15-backdrop";
       wrap.innerHTML = `
-        <div class="jb14-box" role="dialog" aria-modal="true">
-          <div class="jb14-head">
-            <h4 class="jb14-title">${title}</h4>
-            <button type="button" class="jb14-close" id="jb14X">&times;</button>
+        <div class="jb15-box" role="dialog" aria-modal="true">
+          <div class="jb15-head">
+            <h4 class="jb15-title">${title}</h4>
+            <button type="button" class="jb15-close" id="jb15X">&times;</button>
           </div>
-          <div class="jb14-body center">${message}</div>
-          <div class="jb14-foot">
-            <button type="button" class="jb14-btn jb14-cancel" id="jb14Cancel">취소</button>
-            <button type="button" class="jb14-btn jb14-danger" id="jb14Yes">삭제</button>
+          <div class="jb15-body center">${message}</div>
+          <div class="jb15-foot">
+            <button type="button" class="jb15-btn jb15-cancel" id="jb15Cancel">취소</button>
+            <button type="button" class="jb15-btn jb15-danger" id="jb15Yes">삭제</button>
           </div>
         </div>
       `;
@@ -6765,71 +6789,71 @@
         wrap.remove();
         resolve(v);
       };
-      wrap.querySelector("#jb14Yes").addEventListener("click", () => done(true));
-      wrap.querySelector("#jb14Cancel").addEventListener("click", () => done(false));
-      wrap.querySelector("#jb14X").addEventListener("click", () => done(false));
+      wrap.querySelector("#jb15Yes").addEventListener("click", () => done(true));
+      wrap.querySelector("#jb15Cancel").addEventListener("click", () => done(false));
+      wrap.querySelector("#jb15X").addEventListener("click", () => done(false));
       wrap.addEventListener("click", (e) => {
         if (e.target === wrap) done(false);
       });
     });
   }
 
-  function cloneModalV14(clonedTitle) {
-    ensureStyleV14();
+  function cloneModalV15(clonedTitle) {
+    ensureStyleV15();
     return new Promise((resolve) => {
       const wrap = document.createElement("div");
-      wrap.className = "jb14-backdrop";
+      wrap.className = "jb15-backdrop";
       wrap.innerHTML = `
-        <div class="jb14-box" role="dialog" aria-modal="true">
-          <div class="jb14-head">
-            <h4 class="jb14-title">행사 복제</h4>
-            <button type="button" class="jb14-close" id="jb14X">&times;</button>
+        <div class="jb15-box" role="dialog" aria-modal="true">
+          <div class="jb15-head">
+            <h4 class="jb15-title">행사 복제</h4>
+            <button type="button" class="jb15-close" id="jb15X">&times;</button>
           </div>
-          <div class="jb14-body">
+          <div class="jb15-body">
             <div>체크 및 옵션 설정값은 미노출 상태로 복제됩니다.</div>
-            <div class="jb14-name-box">${clonedTitle}</div>
-            <label class="jb14-check-card" for="jb14IncludeProds">
-              <input type="checkbox" id="jb14IncludeProds" />
+            <div class="jb15-name-box">${clonedTitle}</div>
+            <label class="jb15-check-card" for="jb15IncludeProds">
+              <input type="checkbox" id="jb15IncludeProds" />
               <div>
-                <div class="jb14-check-label">상품까지 복제하기</div>
-                <div class="jb14-check-desc">체크 시 등록된 상품도 함께 복사, 해제 시 옵션만 복사</div>
+                <div class="jb15-check-label">상품까지 복제하기</div>
+                <div class="jb15-check-desc">체크 시 등록된 상품도 함께 복사, 해제 시 옵션만 복사</div>
               </div>
             </label>
           </div>
-          <div class="jb14-foot">
-            <button type="button" class="jb14-btn jb14-cancel" id="jb14Cancel">취소</button>
-            <button type="button" class="jb14-btn jb14-ok" id="jb14Ok">복제</button>
+          <div class="jb15-foot">
+            <button type="button" class="jb15-btn jb15-cancel" id="jb15Cancel">취소</button>
+            <button type="button" class="jb15-btn jb15-ok" id="jb15Ok">복제</button>
           </div>
         </div>
       `;
       document.body.appendChild(wrap);
       const done = (confirmed) => {
-        const includeProducts = Boolean(wrap.querySelector("#jb14IncludeProds")?.checked);
+        const includeProducts = Boolean(wrap.querySelector("#jb15IncludeProds")?.checked);
         wrap.remove();
         resolve({ confirmed, includeProducts });
       };
-      wrap.querySelector("#jb14Ok").addEventListener("click", () => done(true));
-      wrap.querySelector("#jb14Cancel").addEventListener("click", () => done(false));
-      wrap.querySelector("#jb14X").addEventListener("click", () => done(false));
+      wrap.querySelector("#jb15Ok").addEventListener("click", () => done(true));
+      wrap.querySelector("#jb15Cancel").addEventListener("click", () => done(false));
+      wrap.querySelector("#jb15X").addEventListener("click", () => done(false));
       wrap.addEventListener("click", (e) => {
         if (e.target === wrap) done(false);
       });
     });
   }
 
-  function styleBadgesOnceV14() {
-    ensureStyleV14();
+  function styleBadgesOnceV15() {
+    ensureStyleV15();
     const listView = document.getElementById("camp-list-view");
     if (!listView) return;
     listView.querySelectorAll(".camp-card span, .camp-card div").forEach((el) => {
       if (el.children.length > 0) return;
       const t = (el.textContent || "").replace(/\s+/g, "");
-      if (t === "행사중") el.classList.add("jb14-badge-active");
-      else if (t === "미노출") el.classList.add("jb14-badge-hidden");
+      if (t === "행사중") el.classList.add("jb15-badge-active");
+      else if (t === "미노출") el.classList.add("jb15-badge-hidden");
     });
   }
 
-  function syncResultCountV14() {
+  function syncResultCountV15() {
     const listView = document.getElementById("camp-list-view");
     if (!listView) return;
     const count = listView.querySelectorAll(".camp-card, [data-open-camp], [data-camp-id]").length;
@@ -6850,7 +6874,7 @@
     return ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"][d.getDay()];
   }
 
-  function buildCardV14(camp) {
+  function buildCardV15(camp) {
     const rawDate = String(camp.pickupDate || "2026-12-23");
     const shortDate = rawDate.length >= 10 ? rawDate.slice(5).replace("-", "/") : rawDate;
     const weekday = formatWeekdayKo(rawDate);
@@ -6869,8 +6893,8 @@
         </div>
         <div style="min-width:0;">
           <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
-            <span class="jb14-badge-active">행사중</span>
-            <span class="jb14-badge-hidden">미노출</span>
+            <span class="jb15-badge-active">행사중</span>
+            <span class="jb15-badge-hidden">미노출</span>
           </div>
           <div style="font-size:15px;font-weight:800;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${camp.name || "행사 (복사)"}</div>
           <div style="font-size:12px;color:#64748b;margin-top:2px;">상품 ${prodCount}개 · 주문 0건(0개)</div>
@@ -6884,31 +6908,49 @@
     return card;
   }
 
-  // 새로고침/목록 로딩 후 복제 캐시 카드가 누락되어 있으면 복원
-  function restoreCachedClonesToDOMV14() {
+  // 삭제된 ID 제거 + 복제본 복원 + 뱃지/카운트 정리 (1회성)
+  function reconcileListStateV15() {
+    ensureStyleV15();
     const listView = document.getElementById("camp-list-view");
     if (!listView) return;
-    const feedList = listView.querySelector(".camp-feed-list, #camp-card-list");
-    if (!feedList) return;
 
-    const cached = readClonedCache();
-    if (!cached.length) return;
+    const deletedSet = getDeletedSet();
 
-    let added = 0;
-    [...cached].reverse().forEach((camp) => {
-      if (camp && camp.id && !listView.querySelector(`[data-open-camp="${camp.id}"]`)) {
-        feedList.prepend(buildCardV14(camp));
-        added += 1;
+    // 1) 삭제된 ID 카드는 무조건 제거
+    if (deletedSet.size) {
+      listView.querySelectorAll(".camp-card, [data-open-camp], [data-camp-id]").forEach((card) => {
+        const cid = String(card.getAttribute("data-open-camp") || card.getAttribute("data-camp-id") || "");
+        if (cid && deletedSet.has(cid)) {
+          card.remove();
+        }
+      });
+
+      for (const arr of [window.campaigns, window.campaignList, window.state?.campaigns]) {
+        if (Array.isArray(arr)) {
+          for (let i = arr.length - 1; i >= 0; i -= 1) {
+            const cid = String(arr[i]?.id || arr[i]?.campaignId || "");
+            if (cid && deletedSet.has(cid)) arr.splice(i, 1);
+          }
+        }
       }
-    });
-
-    if (added > 0) {
-      syncResultCountV14();
-      styleBadgesOnceV14();
     }
+
+    // 2) 복제 목록 중 화면에서 빠진 항목 복원(삭제된 ID는 제외)
+    const feedList = listView.querySelector(".camp-feed-list, #camp-card-list");
+    const clonedList = readClonedList().filter((c) => c && c.id && !deletedSet.has(String(c.id)));
+    if (feedList && clonedList.length) {
+      [...clonedList].reverse().forEach((camp) => {
+        if (!listView.querySelector(`[data-open-camp="${camp.id}"]`)) {
+          feedList.prepend(buildCardV15(camp));
+        }
+      });
+    }
+
+    styleBadgesOnceV15();
+    syncResultCountV15();
   }
 
-  function showListScreenV14() {
+  function showListScreenV15() {
     const formView = document.getElementById("camp-form-view");
     const listView = document.getElementById("camp-list-view");
     if (formView) {
@@ -6921,7 +6963,7 @@
     }
   }
 
-  function isExposedNowV14(deleteBtn) {
+  function isExposedNowV15(deleteBtn) {
     const pubBtn = document.getElementById("btn-act-publish");
     if (pubBtn) {
       const txt = (pubBtn.textContent || "").replace(/\s+/g, "");
@@ -6952,7 +6994,7 @@
     });
   }
 
-  function getEnteredCampaignIdV14(deleteBtn) {
+  function getEnteredCampaignIdV15(deleteBtn) {
     const formView = deleteBtn.closest("#camp-form-view") || document.getElementById("camp-form-view");
     const nameInput = formView?.querySelector('input[type="text"]');
     const formName = (nameInput?.value || "").trim();
@@ -6984,7 +7026,7 @@
     return String(id || "").trim();
   }
 
-  function snapshotFormOptionsV14() {
+  function snapshotFormOptionsV15() {
     const form = document.getElementById("camp-form-view");
     if (!form) return {};
 
@@ -7015,7 +7057,7 @@
     };
   }
 
-  function getBaseCampaignV14() {
+  function getBaseCampaignV15() {
     const pools = [
       window.currentCampaign,
       window.editingCampaign,
@@ -7039,31 +7081,32 @@
         e.preventDefault();
         e.stopPropagation();
         if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
-        if (delBtn.dataset.jb14Busy === "1") return;
-        delBtn.dataset.jb14Busy = "1";
+        if (delBtn.dataset.jb15Busy === "1") return;
+        delBtn.dataset.jb15Busy = "1";
 
         try {
-          if (isExposedNowV14(delBtn)) {
-            await noticeV14(
+          if (isExposedNowV15(delBtn)) {
+            await noticeV15(
               "삭제 불가 (노출 중)",
               "현재 노출 중인 행사는 삭제할 수 없습니다.\n먼저 행사를 미노출 상태로 전환한 뒤 삭제해 주세요."
             );
             return;
           }
 
-          const ok = await confirmDeleteV14(
+          const ok = await confirmDeleteV15(
             "행사 삭제",
             "정말 삭제하시겠습니까?\n삭제된 행사와 등록된 상품은 복구할 수 없습니다."
           );
           if (!ok) return;
 
-          const cid = getEnteredCampaignIdV14(delBtn);
+          const cid = getEnteredCampaignIdV15(delBtn);
           if (!cid) {
-            await noticeV14("삭제 오류", "삭제할 행사 ID를 찾지 못했습니다.");
+            await noticeV15("삭제 오류", "삭제할 행사 ID를 찾지 못했습니다.");
             return;
           }
 
-          removeFromClonedCache(cid);
+          addDeletedId(cid);
+          removeClonedItem(cid);
 
           const listView = document.getElementById("camp-list-view");
           if (listView) {
@@ -7071,24 +7114,16 @@
             if (targetCard) targetCard.remove();
           }
 
-          for (const arr of [window.campaigns, window.campaignList, window.state?.campaigns]) {
-            if (Array.isArray(arr)) {
-              const idx = arr.findIndex((c) => String(c.id || c.campaignId || "") === cid);
-              if (idx !== -1) arr.splice(idx, 1);
-            }
-          }
-
-          showListScreenV14();
-          syncResultCountV14();
-          styleBadgesOnceV14();
+          showListScreenV15();
+          reconcileListStateV15();
 
           if (store && typeof store.deleteCampaign === "function") {
-            await store.deleteCampaign(cid);
+            try { await store.deleteCampaign(cid); } catch (_) {}
           }
 
-          await noticeV14("삭제 완료", "선택한 행사 1건과 등록된 상품이 삭제되었습니다.");
+          await noticeV15("삭제 완료", "선택한 행사 1건과 등록된 상품이 삭제되었습니다.");
         } finally {
-          delete delBtn.dataset.jb14Busy;
+          delete delBtn.dataset.jb15Busy;
         }
         return;
       }
@@ -7099,17 +7134,17 @@
         e.preventDefault();
         e.stopPropagation();
         if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
-        if (cloneBtn.dataset.jb14Busy === "1") return;
-        cloneBtn.dataset.jb14Busy = "1";
+        if (cloneBtn.dataset.jb15Busy === "1") return;
+        cloneBtn.dataset.jb15Busy = "1";
 
         try {
-          const baseObj = getBaseCampaignV14();
-          const formSnap = snapshotFormOptionsV14();
+          const baseObj = getBaseCampaignV15();
+          const formSnap = snapshotFormOptionsV15();
           const rawTitle = (formSnap.name || baseObj.name || "행사").trim();
           const cleanTitle = rawTitle.replace(/(\s*\(복사\))+$/g, "").trim() || "행사";
           const clonedTitle = `${cleanTitle} (복사)`;
 
-          const { confirmed, includeProducts } = await cloneModalV14(clonedTitle);
+          const { confirmed, includeProducts } = await cloneModalV15(clonedTitle);
           if (!confirmed) return;
 
           const newId = `camp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -7136,36 +7171,26 @@
             createdAt: new Date().toISOString(),
           });
 
-          upsertClonedCache(newCampPayload);
-
-          for (const arr of [window.campaigns, window.campaignList, window.state?.campaigns]) {
-            if (Array.isArray(arr) && !arr.some((x) => String(x.id || x.campaignId) === newId)) {
-              arr.unshift(newCampPayload);
-            }
-          }
+          saveClonedItem(newCampPayload);
 
           if (store && typeof store.saveCampaign === "function") {
-            await store.saveCampaign(newCampPayload);
+            try { await store.saveCampaign(newCampPayload); } catch (_) {}
           }
 
-          showListScreenV14();
+          showListScreenV15();
           const feedList = document.querySelector("#camp-list-view .camp-feed-list, #camp-list-view #camp-card-list");
           if (feedList && !feedList.querySelector(`[data-open-camp="${newId}"]`)) {
-            feedList.prepend(buildCardV14(newCampPayload));
+            feedList.prepend(buildCardV15(newCampPayload));
           }
-          syncResultCountV14();
-          styleBadgesOnceV14();
+          reconcileListStateV15();
         } finally {
-          delete cloneBtn.dataset.jb14Busy;
+          delete cloneBtn.dataset.jb15Busy;
         }
       }
     },
     true
   );
 
-  // 페이지 로드 완료 시 1회 복제 캐시 및 뱃지 반영
-  setTimeout(() => {
-    restoreCachedClonesToDOMV14();
-    styleBadgesOnceV14();
-  }, 600);
+  // 초기 로드 1회 반영
+  setTimeout(reconcileListStateV15, 600);
 })();
