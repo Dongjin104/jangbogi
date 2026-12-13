@@ -3054,7 +3054,7 @@ window.AdminDashboard = (() => {
         <div class="d2-panel">
           <div class="d2-panel-head"><h3 class="d2-panel-title">메뉴 바로가기</h3></div>
           <div class="d2-nav-grid">
-            <button type="button" class="d2-nav-tile" data-dash-nav="orders">실시간주문</button>
+            <button type="button" class="d2-nav-tile" data-dash-nav="live-orders">실시간주문</button>
             <button type="button" class="d2-nav-tile" data-dash-nav="campaigns">행사 관리</button>
             <button type="button" class="d2-nav-tile" data-dash-nav="orders">주문 관리</button>
             <button type="button" class="d2-nav-tile" data-dash-nav="products">상품 관리</button>
