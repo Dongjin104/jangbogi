@@ -6882,10 +6882,20 @@
 })();
 
 /* ============================================================================
- * [PATCH v6.4] 행사복제(#btn-act-clone) -> 기존 행사 유지 + 새 복제본 1건만 추가 후 리스트 이동
+ * [PATCH v6.5] 행사복제 영구 유지(새로고침 복원) + 모든 카드 [행사중/미노출] 뱃지 스타일 통일
  * ============================================================================ */
 (function () {
   const CLONE_STORE_KEY = "jangbogi_campaigns_backup_v1";
+  const DELETED_IDS_KEY = "jangbogi_deleted_campaign_ids_v1";
+
+  function getDeletedSet() {
+    try {
+      const raw = localStorage.getItem(DELETED_IDS_KEY);
+      return new Set(raw ? JSON.parse(raw).map(String) : []);
+    } catch (_) {
+      return new Set();
+    }
+  }
 
   function readLocalStore() {
     try {
@@ -6902,12 +6912,141 @@
     } catch (_) {}
   }
 
-  function ensureCloneModalStyleV64() {
-    if (document.getElementById("cloneModalStyleV64")) return;
+  // 모든 카드의 "행사중", "미노출" 뱃지를 복제 카드와 동일한 선명한 톤으로 통일
+  function ensureUnifiedBadgeStyles() {
+    if (!document.getElementById("unifiedCampBadgeStyle")) {
+      const style = document.createElement("style");
+      style.id = "unifiedCampBadgeStyle";
+      style.textContent = `
+        #camp-list-view .jb-badge-active {
+          background: #fef3c7 !important;
+          color: #92400e !important;
+          border: 1px solid #fde68a !important;
+          font-size: 11px !important;
+          font-weight: 800 !important;
+          padding: 2px 8px !important;
+          border-radius: 999px !important;
+          line-height: 1.4 !important;
+        }
+        #camp-list-view .jb-badge-hidden {
+          background: #f1f5f9 !important;
+          color: #475569 !important;
+          border: 1px solid #e2e8f0 !important;
+          font-size: 11px !important;
+          font-weight: 800 !important;
+          padding: 2px 8px !important;
+          border-radius: 999px !important;
+          line-height: 1.4 !important;
+        }
+      `;
+      document.head.appendChild(style);
+    }
+
+    const listView = document.getElementById("camp-list-view");
+    if (!listView) return;
+    listView.querySelectorAll(".camp-card span, .camp-card div").forEach((el) => {
+      if (el.children.length > 0) return;
+      const t = (el.textContent || "").replace(/\s+/g, "");
+      if (t === "행사중") {
+        el.classList.add("jb-badge-active");
+      } else if (t === "미노출") {
+        el.classList.add("jb-badge-hidden");
+      }
+    });
+  }
+
+  function formatKoreanWeekday(dateStr) {
+    if (!dateStr) return "수요일";
+    const d = new Date(dateStr);
+    if (Number.isNaN(d.getTime())) return "수요일";
+    return ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"][d.getDay()];
+  }
+
+  function buildCampaignCardElement(camp) {
+    const rawDate = String(camp.pickupDate || camp.date || "2026-12-23");
+    const shortDate = rawDate.length >= 10 ? rawDate.slice(5).replace("-", "/") : rawDate;
+    const weekday = formatKoreanWeekday(rawDate);
+    const prodCount = Array.isArray(camp.products) ? camp.products.length : Number(camp.productCount || 0);
+
+    const card = document.createElement("div");
+    card.className = "camp-card";
+    card.setAttribute("data-open-camp", String(camp.id));
+    card.style.cssText =
+      "display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 18px;background:linear-gradient(180deg,#ffffff 0%,#fcfbf8 100%);border:1px solid #e6e0d6;border-radius:18px;cursor:pointer;";
+    card.innerHTML = `
+      <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+        <div style="background:#141413;color:#f5c451;border-radius:12px;padding:8px 10px;text-align:center;font-weight:800;font-size:13px;min-width:54px;flex-shrink:0;">
+          <div>${shortDate}</div>
+          <div style="font-size:11px;color:#e2e8f0;font-weight:600;">${weekday}</div>
+        </div>
+        <div style="min-width:0;">
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
+            <span class="jb-badge-active">행사중</span>
+            <span class="jb-badge-hidden">미노출</span>
+          </div>
+          <div style="font-size:15px;font-weight:800;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${camp.name || "행사 (복사)"}</div>
+          <div style="font-size:12px;color:#64748b;margin-top:2px;">상품 ${prodCount}개 · 주문 0건(0개)</div>
+        </div>
+      </div>
+      <div style="text-align:right;flex-shrink:0;display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
+        <div style="font-size:16px;font-weight:800;color:#0f172a;">0원</div>
+        <button type="button" style="padding:4px 10px;border-radius:999px;border:1px solid #d6d0c4;background:#ffffff;font-size:11px;font-weight:700;color:#334155;">재고조정</button>
+      </div>
+    `;
+    return card;
+  }
+
+  // 새로고침 후에도 localStorage에 저장된 복제 행사들을 배열과 목록 DOM에 자동 복원
+  function restoreClonedCampaignsOnLoad() {
+    const deletedSet = getDeletedSet();
+    const local = readLocalStore();
+    const savedCamps = (local.campaigns || []).filter((c) => c && c.id && !deletedSet.has(String(c.id)));
+    if (!savedCamps.length) {
+      ensureUnifiedBadgeStyles();
+      return;
+    }
+
+    for (const arr of [window.campaigns, window.campaignList, window.state?.campaigns]) {
+      if (!Array.isArray(arr)) continue;
+      savedCamps.forEach((sc) => {
+        if (!arr.some((x) => String(x.id || x.campaignId) === String(sc.id))) {
+          arr.unshift(sc);
+        }
+      });
+    }
+
+    const feedList = document.querySelector("#camp-list-view .camp-feed-list, #camp-list-view #camp-card-list");
+    if (feedList) {
+      let addedCount = 0;
+      [...savedCamps].reverse().forEach((sc) => {
+        if (!feedList.querySelector(`[data-open-camp="${sc.id}"]`)) {
+          feedList.prepend(buildCampaignCardElement(sc));
+          addedCount += 1;
+        }
+      });
+
+      if (addedCount > 0) {
+        const totalCards = feedList.querySelectorAll(".camp-card, [data-open-camp]").length;
+        document.querySelectorAll("#camp-list-view span, #camp-list-view div, #camp-list-view p, #camp-list-view strong").forEach((el) => {
+          if (el.children.length === 0) {
+            const t = (el.textContent || "").trim();
+            if (/^검색결과\s*\d+$/.test(t)) {
+              el.textContent = `검색결과 ${totalCards}`;
+            }
+          }
+        });
+      }
+    }
+
+    ensureUnifiedBadgeStyles();
+  }
+
+  function ensureCloneModalStyleV65() {
+    if (document.getElementById("cloneModalStyleV65")) return;
     const style = document.createElement("style");
-    style.id = "cloneModalStyleV64";
+    style.id = "cloneModalStyleV65";
     style.textContent = `
-      .cm64-backdrop {
+      .cm65-backdrop {
         position: fixed; inset: 0; z-index: 2147483647;
         background: rgba(15, 23, 42, 0.56);
         backdrop-filter: blur(4px);
@@ -6915,37 +7054,37 @@
         padding: 16px;
         font-family: "Pretendard", "Noto Sans KR", -apple-system, BlinkMacSystemFont, sans-serif;
       }
-      .cm64-box {
+      .cm65-box {
         width: 100%; max-width: 390px;
         background: #ffffff;
         border: 1px solid #e2e8f0;
         border-radius: 22px;
         box-shadow: 0 26px 64px rgba(15, 23, 42, 0.28);
         overflow: hidden;
-        animation: cm64Pop 0.16s ease-out;
+        animation: cm65Pop 0.16s ease-out;
       }
-      @keyframes cm64Pop {
+      @keyframes cm65Pop {
         from { opacity: 0; transform: translateY(8px) scale(0.98); }
         to { opacity: 1; transform: translateY(0) scale(1); }
       }
-      .cm64-head {
+      .cm65-head {
         padding: 18px 20px 8px;
         display: flex; align-items: center; justify-content: space-between;
       }
-      .cm64-title {
+      .cm65-title {
         margin: 0; font-size: 17px; font-weight: 800; color: #0f172a;
       }
-      .cm64-close {
+      .cm65-close {
         width: 32px; height: 32px; border-radius: 999px;
         border: 1px solid #e2e8f0; background: #f8fafc;
         color: #475569; font-size: 18px; line-height: 1;
         cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
       }
-      .cm64-body {
+      .cm65-body {
         padding: 6px 20px 18px;
         font-size: 14px; line-height: 1.55; color: #475569;
       }
-      .cm64-name-box {
+      .cm65-name-box {
         margin-top: 10px;
         padding: 10px 12px;
         border-radius: 12px;
@@ -6955,7 +7094,7 @@
         text-align: center;
         word-break: break-all;
       }
-      .cm64-check-card {
+      .cm65-check-card {
         margin-top: 12px;
         padding: 12px 14px;
         border-radius: 14px;
@@ -6965,30 +7104,30 @@
         cursor: pointer;
         user-select: none;
       }
-      .cm64-check-card input[type="checkbox"] {
+      .cm65-check-card input[type="checkbox"] {
         width: 18px; height: 18px;
         accent-color: #0f172a;
         cursor: pointer;
         flex-shrink: 0;
       }
-      .cm64-check-label {
+      .cm65-check-label {
         font-size: 14px; font-weight: 800; color: #0f172a;
       }
-      .cm64-check-desc {
+      .cm65-check-desc {
         font-size: 12px; color: #64748b; margin-top: 2px;
       }
-      .cm64-foot {
+      .cm65-foot {
         padding: 0 20px 20px;
         display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
       }
-      .cm64-btn {
+      .cm65-btn {
         height: 44px; border-radius: 13px; border: none;
         font-size: 14px; font-weight: 800; cursor: pointer;
         transition: transform 0.12s ease;
       }
-      .cm64-btn:active { transform: scale(0.98); }
-      .cm64-cancel { background: #f1f5f9; color: #334155; }
-      .cm64-confirm {
+      .cm65-btn:active { transform: scale(0.98); }
+      .cm65-cancel { background: #f1f5f9; color: #334155; }
+      .cm65-confirm {
         background: #0f172a; color: #ffffff;
         box-shadow: 0 8px 20px rgba(15, 23, 42, 0.22);
       }
@@ -6997,44 +7136,44 @@
   }
 
   function openCloneOptionModal(clonedTitle) {
-    ensureCloneModalStyleV64();
+    ensureCloneModalStyleV65();
     return new Promise((resolve) => {
       const wrap = document.createElement("div");
-      wrap.className = "cm64-backdrop";
+      wrap.className = "cm65-backdrop";
       wrap.innerHTML = `
-        <div class="cm64-box" role="dialog" aria-modal="true">
-          <div class="cm64-head">
-            <h4 class="cm64-title">행사 복제</h4>
-            <button type="button" class="cm64-close" id="cm64X" aria-label="닫기">&times;</button>
+        <div class="cm65-box" role="dialog" aria-modal="true">
+          <div class="cm65-head">
+            <h4 class="cm65-title">행사 복제</h4>
+            <button type="button" class="cm65-close" id="cm65X" aria-label="닫기">&times;</button>
           </div>
-          <div class="cm64-body">
+          <div class="cm65-body">
             <div>체크 및 옵션 설정값은 미노출 상태로 복제됩니다.</div>
-            <div class="cm64-name-box">${clonedTitle}</div>
-            <label class="cm64-check-card" for="cm64IncludeProds">
-              <input type="checkbox" id="cm64IncludeProds" />
+            <div class="cm65-name-box">${clonedTitle}</div>
+            <label class="cm65-check-card" for="cm65IncludeProds">
+              <input type="checkbox" id="cm65IncludeProds" />
               <div>
-                <div class="cm64-check-label">상품까지 복제하기</div>
-                <div class="cm64-check-desc">체크 시 등록된 상품도 함께 복사, 해제 시 옵션만 복사</div>
+                <div class="cm65-check-label">상품까지 복제하기</div>
+                <div class="cm65-check-desc">체크 시 등록된 상품도 함께 복사, 해제 시 옵션만 복사</div>
               </div>
             </label>
           </div>
-          <div class="cm64-foot">
-            <button type="button" class="cm64-btn cm64-cancel" id="cm64Cancel">취소</button>
-            <button type="button" class="cm64-btn cm64-confirm" id="cm64Ok">복제</button>
+          <div class="cm65-foot">
+            <button type="button" class="cm65-btn cm65-cancel" id="cm65Cancel">취소</button>
+            <button type="button" class="cm65-btn cm65-confirm" id="cm65Ok">복제</button>
           </div>
         </div>
       `;
       document.body.appendChild(wrap);
 
       const finish = (confirmed) => {
-        const includeProducts = Boolean(wrap.querySelector("#cm64IncludeProds")?.checked);
+        const includeProducts = Boolean(wrap.querySelector("#cm65IncludeProds")?.checked);
         wrap.remove();
         resolve({ confirmed, includeProducts });
       };
 
-      wrap.querySelector("#cm64Ok").addEventListener("click", () => finish(true));
-      wrap.querySelector("#cm64Cancel").addEventListener("click", () => finish(false));
-      wrap.querySelector("#cm64X").addEventListener("click", () => finish(false));
+      wrap.querySelector("#cm65Ok").addEventListener("click", () => finish(true));
+      wrap.querySelector("#cm65Cancel").addEventListener("click", () => finish(false));
+      wrap.querySelector("#cm65X").addEventListener("click", () => finish(false));
       wrap.addEventListener("click", (e) => {
         if (e.target === wrap) finish(false);
       });
@@ -7113,7 +7252,7 @@
     return [];
   }
 
-  async function saveClonedCampaignOnly(newCamp, clonedProducts) {
+  async function saveClonedCampaignPersistently(newCamp, clonedProducts) {
     for (const arr of [window.campaigns, window.campaignList, window.state?.campaigns]) {
       if (Array.isArray(arr) && !arr.some((x) => String(x.id) === String(newCamp.id))) {
         arr.unshift(newCamp);
@@ -7170,63 +7309,11 @@
         }
       }
     } catch (err) {
-      console.error("[saveClonedCampaignOnly]", err);
+      console.error("[saveClonedCampaignPersistently]", err);
     }
   }
 
-  function prependClonedCardToList(newCamp) {
-    const listContainer =
-      document.querySelector("#camp-list-view #camp-card-list") ||
-      document.querySelector("#camp-list-view .camp-feed-list") ||
-      document.querySelector("#camp-list-view");
-    if (!listContainer) return;
-
-    const existing = listContainer.querySelector(`[data-open-camp="${newCamp.id}"]`);
-    if (existing) return;
-
-    const dateStr = String(newCamp.pickupDate || newCamp.date || "12/23").slice(5).replace("-", "/");
-    const card = document.createElement("div");
-    card.className = "camp-card";
-    card.setAttribute("data-open-camp", String(newCamp.id));
-    card.style.cssText =
-      "display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px;background:#ffffff;border:1px solid #e6e0d6;border-radius:18px;margin-bottom:12px;cursor:pointer;";
-    card.innerHTML = `
-      <div style="display:flex;align-items:center;gap:12px;min-width:0;">
-        <div style="background:#141413;color:#f5c451;border-radius:12px;padding:8px 10px;text-align:center;font-weight:800;font-size:13px;flex-shrink:0;">
-          <div>${dateStr}</div>
-          <div style="font-size:11px;color:#cbd5e1;">복사본</div>
-        </div>
-        <div style="min-width:0;">
-          <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
-            <span style="background:#fef3c7;color:#92400e;font-size:11px;font-weight:800;padding:2px 7px;border-radius:999px;">행사중</span>
-            <span style="background:#f1f5f9;color:#475569;font-size:11px;font-weight:800;padding:2px 7px;border-radius:999px;">미노출</span>
-          </div>
-          <div style="font-size:15px;font-weight:800;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${newCamp.name}</div>
-          <div style="font-size:12px;color:#64748b;margin-top:2px;">상품 ${newCamp.productCount}개 · 주문 0건(0개)</div>
-        </div>
-      </div>
-      <div style="text-align:right;flex-shrink:0;">
-        <div style="font-size:16px;font-weight:800;color:#0f172a;">0원</div>
-      </div>
-    `;
-
-    const feedList = document.querySelector("#camp-list-view .camp-feed-list, #camp-list-view #camp-card-list");
-    if (feedList) {
-      feedList.prepend(card);
-    }
-
-    document.querySelectorAll("#camp-list-view span, #camp-list-view div, #camp-list-view p, #camp-list-view strong").forEach((el) => {
-      if (el.children.length === 0) {
-        const t = (el.textContent || "").trim();
-        const m = t.match(/^검색결과\s*(\d+)$/);
-        if (m) {
-          el.textContent = `검색결과 ${Number(m[1]) + 1}`;
-        }
-      }
-    });
-  }
-
-  function showListOnly() {
+  function showListAndPrependCard(newCamp) {
     const formView = document.getElementById("camp-form-view");
     const listView = document.getElementById("camp-list-view");
     if (formView) {
@@ -7237,7 +7324,31 @@
       listView.classList.remove("hidden");
       listView.style.display = "";
     }
+
+    const feedList = document.querySelector("#camp-list-view .camp-feed-list, #camp-list-view #camp-card-list");
+    if (feedList && !feedList.querySelector(`[data-open-camp="${newCamp.id}"]`)) {
+      feedList.prepend(buildCampaignCardElement(newCamp));
+      const totalCards = feedList.querySelectorAll(".camp-card, [data-open-camp]").length;
+      document.querySelectorAll("#camp-list-view span, #camp-list-view div, #camp-list-view p, #camp-list-view strong").forEach((el) => {
+        if (el.children.length === 0) {
+          const t = (el.textContent || "").trim();
+          if (/^검색결과\s*\d+$/.test(t)) {
+            el.textContent = `검색결과 ${totalCards}`;
+          }
+        }
+      });
+    }
+
+    ensureUnifiedBadgeStyles();
   }
+
+  // 목록이 비동기로 렌더링된 직후에도 복제본 복원 + 뱃지 색상 통일 유지
+  const observer = new MutationObserver(() => {
+    restoreClonedCampaignsOnLoad();
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+  setTimeout(restoreClonedCampaignsOnLoad, 300);
+  setTimeout(restoreClonedCampaignsOnLoad, 1200);
 
   window.addEventListener(
     "click",
@@ -7304,9 +7415,8 @@
           createdAt: new Date().toISOString(),
         });
 
-        await saveClonedCampaignOnly(clonedCamp, clonedProducts);
-        showListOnly();
-        prependClonedCardToList(clonedCamp);
+        await saveClonedCampaignPersistently(clonedCamp, clonedProducts);
+        showListAndPrependCard(clonedCamp);
       } finally {
         delete cloneBtn.dataset.cmBusy;
       }
