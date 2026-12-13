@@ -400,7 +400,25 @@ window.AdminDashboard = (() => {
     return document.body;
   }
 
-  function ensureDashboardContainer() {
+  function placeDashboardBelowHeader(container, host) {
+  if (!container || !host) return;
+  const headerEl =
+    host.querySelector(':scope > header, :scope > .topbar, :scope > .admin-header') ||
+    document.querySelector('header, .topbar, .admin-header');
+
+  if (headerEl && headerEl.parentElement === host) {
+    if (container.parentElement !== host || container.previousElementSibling !== headerEl) {
+      headerEl.insertAdjacentElement('afterend', container);
+    }
+    return;
+  }
+
+  if (container.parentElement !== host) {
+    host.prepend(container);
+  }
+}
+
+function ensureDashboardContainer() {
   let container = document.getElementById('view-dashboard');
   const host = findContentHost();
 
@@ -408,9 +426,9 @@ window.AdminDashboard = (() => {
     container = document.createElement('section');
     container.id = 'view-dashboard';
     container.className = 'admin-view-section dash-active';
-    if (host) host.prepend(container);
-  } else if (host && container.parentElement !== host) {
-    host.prepend(container);
+    placeDashboardBelowHeader(container, host);
+  } else {
+    placeDashboardBelowHeader(container, host);
   }
 
   let anc = container.parentElement;
