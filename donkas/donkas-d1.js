@@ -645,11 +645,58 @@ async function fetchActiveReservationForUser(sess, nickOverride = "") {
   const effClientId = getEffectiveClientId(s);
   const rawKakaoId = s && s.kakaoId ? String(s.kakaoId).trim().replace(/^kakao_/, "") : "";
   const phone4 = s && s.phone4 ? String(s.phone4).replace(/[^0-9]/g, "").slice(-4) : "";
-  const nick = String(
-    nickOverride || (s && s.identifier) || globalUserNickname || ""
-  ).trim();
 
-  if (!effClientId && !rawKakaoId && !phone4 && !nick) {
+  const nickInputVal = (() => {
+    try {
+      const el = document.getElementById("nickname");
+      return el && el.value ? String(el.value).trim() : "";
+    } catch (_) {
+      return "";
+    }
+  })();
+
+  const backupClientId = String(TripleStorage.getItem("donkatsu_client_id") || "").trim();
+  const backupKakaoId = String(TripleStorage.getItem("donkatsu_kakao_id") || "").trim().replace(/^kakao_/, "");
+  const backupPhone4 = String(TripleStorage.getItem("donkatsu_phone4") || "").replace(/[^0-9]/g, "").slice(-4);
+  const backupNick = String(TripleStorage.getItem("savedNickname") || "").trim();
+
+  const nickCandidates = new Set(
+    [
+      nickOverride,
+      s && s.identifier,
+      s && s.kakaoNickname,
+      globalUserNickname,
+      nickInputVal,
+      backupNick
+    ]
+      .map((v) => String(v || "").trim())
+      .filter(Boolean)
+  );
+
+  const clientIdCandidates = new Set(
+    [effClientId, backupClientId]
+      .map((v) => String(v || "").trim())
+      .filter(Boolean)
+  );
+
+  const kakaoIdCandidates = new Set(
+    [rawKakaoId, backupKakaoId]
+      .map((v) => String(v || "").trim().replace(/^kakao_/, ""))
+      .filter(Boolean)
+  );
+
+  const phone4Candidates = new Set(
+    [phone4, backupPhone4]
+      .map((v) => String(v || "").replace(/[^0-9]/g, "").slice(-4))
+      .filter(Boolean)
+  );
+
+  if (
+    nickCandidates.size === 0 &&
+    clientIdCandidates.size === 0 &&
+    kakaoIdCandidates.size === 0 &&
+    phone4Candidates.size === 0
+  ) {
     return { result: "not_found" };
   }
 
@@ -659,43 +706,24 @@ async function fetchActiveReservationForUser(sess, nickOverride = "") {
     const rPhone4 = String(r.phone4 || "").replace(/[^0-9]/g, "").slice(-4);
     const rNick = String(r.nickname || "").trim();
 
-    if (effClientId && rClientId === effClientId) return true;
-    if (rawKakaoId && (rKakaoId === rawKakaoId || rClientId === `kakao_${rawKakaoId}`)) return true;
-    if (phone4 && rPhone4 === phone4 && (!nick || !rNick || rNick === nick || rNick.endsWith(phone4))) {
-      return true;
-    }
-    if (nick && rNick === nick) return true;
+    if (rClientId && clientIdCandidates.has(rClientId)) return true;
+    if (rKakaoId && kakaoIdCandidates.has(rKakaoId)) return true;
+    if (rClientId && [...kakaoIdCandidates].some((kid) => rClientId === `kakao_${kid}`)) return true;
+    if (rNick && nickCandidates.has(rNick)) return true;
+    if (rPhone4 && phone4Candidates.has(rPhone4)) return true;
     return false;
   };
 
   try {
-    let rows = [];
+    const resp = await apiRequest("/api/reservations", {
+      method: "GET"
+    });
 
-    if (effClientId) {
-      const respByClient = await apiRequest("/api/reservations", {
-        method: "GET",
-        query: { client_id: effClientId }
-      });
-      rows = Array.isArray(respByClient.reservations)
-        ? respByClient.reservations.map(normalizeReservationRow).filter(Boolean)
-        : [];
-    }
+    const allRows = Array.isArray(resp.reservations)
+      ? resp.reservations.map(normalizeReservationRow).filter(Boolean)
+      : [];
 
-    let matchedRows = rows.filter(matchesUser);
-
-    // client_id로 못 찾았을 경우 phone4 또는 전체 조회로 2차 확인 (기기당 1예약 제한 보장)
-    if (matchedRows.length === 0 && (phone4 || nick || rawKakaoId)) {
-      const fallbackQuery = phone4 ? { phone4 } : null;
-      const respFallback = await apiRequest("/api/reservations", {
-        method: "GET",
-        query: fallbackQuery
-      });
-      const fallbackRows = Array.isArray(respFallback.reservations)
-        ? respFallback.reservations.map(normalizeReservationRow).filter(Boolean)
-        : [];
-      matchedRows = fallbackRows.filter(matchesUser);
-    }
-
+    const matchedRows = allRows.filter(matchesUser);
     if (matchedRows.length === 0) {
       return { result: "not_found" };
     }
@@ -706,17 +734,17 @@ async function fetchActiveReservationForUser(sess, nickOverride = "") {
       return tb - ta;
     });
 
-    // 진행 중(미확인, 확인, 대기, 접수, 조리중, 준비완료) 예약이 있으면 최우선으로 잡음
     const activeRow = matchedRows.find((r) =>
       ACTIVE_RESERVATION_STATUSES.has(String(r.status || "미확인").trim())
     );
     const chosen = activeRow || matchedRows[0];
+    const primaryNick = [...nickCandidates][0] || chosen.nickname || "";
 
     return {
       result: "found",
       docId: chosen.id,
       rowIndex: chosen.id,
-      nickname: chosen.nickname || nick,
+      nickname: chosen.nickname || primaryNick,
       cookType: chosen.cookType || "🍗 튀겨서 포장",
       menu: chosen.menu || "",
       sauce: chosen.sauce || "없음",
@@ -726,7 +754,7 @@ async function fetchActiveReservationForUser(sess, nickOverride = "") {
       eventPrize: chosen.eventPrize || ""
     };
   } catch (err) {
-    console.warn("fetchActiveReservationForUser 조회 실패:", err);
+    console.error("fetchActiveReservationForUser 조회 오류:", err);
     return { result: "not_found" };
   }
 }
