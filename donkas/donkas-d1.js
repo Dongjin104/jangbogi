@@ -1646,6 +1646,7 @@ async function runFullAppInitialization() {
         if (pickupEl) pickupEl.style.display = "none";
         if (topEl) topEl.style.display = "block";
         if (formEl) {
+          formEl.style.removeProperty("display");
           formEl.style.display = "block";
           if (typeof renderMenuAndSauceCards === "function") renderMenuAndSauceCards();
           if (typeof populateTimeSelect === "function") populateTimeSelect("pickupTime", "", false);
@@ -1696,46 +1697,10 @@ async function runFullAppInitialization() {
     __lastRenderedCustomerSig = buildCustomerStateSignature(settingsData, resData);
     if (typeof setLoadingSkeletonVisible === "function") setLoadingSkeletonVisible(false);
 
-    if (resData && resData.result === "found") {
-      const statusText = String(resData.status || "미확인").trim();
-
-      if (statusText === "완료" || statusText === "취소") {
-        currentReservationDocId = null;
-        window.__latestActiveDonkasReservation = null;
-        clearReservedSessionLock();
-        try {
-          localStorage.removeItem("donkatsu_cached_customer_state_v2_kst");
-          sessionStorage.removeItem("donkatsu_dismissed_completed_v1");
-        } catch (_) {}
-        saveCustomerStateCache({ type: "new" });
-        const closedEl = document.getElementById("closedNotice");
-        const alreadyEl = document.getElementById("alreadyOrderedNotice");
-        const pickupEl = document.getElementById("pickupCompletedNotice");
-        const topEl = document.getElementById("topNoticeBox");
-        const formEl = document.getElementById("orderForm");
-        if (closedEl) closedEl.style.display = "none";
-        if (alreadyEl) alreadyEl.style.display = "none";
-        if (pickupEl) pickupEl.style.display = "none";
-        if (topEl) topEl.style.display = "block";
-        if (formEl) {
-          formEl.style.display = "block";
-          if (typeof renderMenuAndSauceCards === "function") renderMenuAndSauceCards();
-          if (typeof populateTimeSelect === "function") populateTimeSelect("pickupTime", "", false);
-          if (typeof handleMainCookTypeChange === "function") handleMainCookTypeChange();
-        }
-      } else {
-        currentReservationDocId = resData.docId || resData.rowIndex;
-        window.__latestActiveDonkasReservation = resData;
-        setReservedSessionLock({
-          nickname: resData.nickname,
-          pickupTime: resData.pickupTime,
-          menu: resData.menu
-        });
-        saveCustomerStateCache({ type: "active_order", reservation: resData });
-        renderActiveReservationNotice(resData);
-      }
-    } else {
+    const openNewFormView = () => {
+      currentReservationDocId = null;
       window.__latestActiveDonkasReservation = null;
+      window.__hasActiveDonkasReservation = false;
       clearReservedSessionLock();
       saveCustomerStateCache({ type: "new" });
       const closedEl = document.getElementById("closedNotice");
@@ -1744,15 +1709,61 @@ async function runFullAppInitialization() {
       const topEl = document.getElementById("topNoticeBox");
       const formEl = document.getElementById("orderForm");
       if (closedEl) closedEl.style.display = "none";
+      if (alreadyEl) alreadyEl.style.removeProperty("display");
       if (alreadyEl) alreadyEl.style.display = "none";
       if (pickupEl) pickupEl.style.display = "none";
-      if (topEl) topEl.style.display = "block";
+      if (topEl) {
+        topEl.style.removeProperty("display");
+        topEl.style.display = "block";
+      }
       if (formEl) {
+        formEl.style.removeProperty("display");
         formEl.style.display = "block";
         if (typeof renderMenuAndSauceCards === "function") renderMenuAndSauceCards();
         if (typeof populateTimeSelect === "function") populateTimeSelect("pickupTime", "", false);
         if (typeof handleMainCookTypeChange === "function") handleMainCookTypeChange();
       }
+    };
+
+    const showActiveOrderView = (rowObj) => {
+      currentReservationDocId = rowObj.docId || rowObj.rowIndex;
+      window.__latestActiveDonkasReservation = rowObj;
+      window.__hasActiveDonkasReservation = true;
+      setReservedSessionLock({
+        nickname: rowObj.nickname,
+        pickupTime: rowObj.pickupTime,
+        menu: rowObj.menu
+      });
+      saveCustomerStateCache({ type: "active_order", reservation: rowObj });
+      renderActiveReservationNotice(rowObj);
+
+      const alreadyEl = document.getElementById("alreadyOrderedNotice");
+      const formEl = document.getElementById("orderForm");
+      const topEl = document.getElementById("topNoticeBox");
+      if (alreadyEl) alreadyEl.style.setProperty("display", "block", "important");
+      if (formEl) formEl.style.setProperty("display", "none", "important");
+      if (topEl) topEl.style.setProperty("display", "none", "important");
+    };
+
+    if (resData && resData.result === "found") {
+      const statusText = String(resData.status || "미확인").trim();
+
+      if (statusText === "완료" || statusText === "취소") {
+        try {
+          localStorage.removeItem("donkatsu_cached_customer_state_v2_kst");
+          sessionStorage.removeItem("donkatsu_dismissed_completed_v1");
+        } catch (_) {}
+        openNewFormView();
+      } else {
+        showActiveOrderView(resData);
+        setTimeout(() => {
+          if (window.__hasActiveDonkasReservation && window.__latestActiveDonkasReservation) {
+            showActiveOrderView(window.__latestActiveDonkasReservation);
+          }
+        }, 120);
+      }
+    } else {
+      openNewFormView();
     }
 
     startLiveCustomerSync();
@@ -1761,7 +1772,8 @@ async function runFullAppInitialization() {
     console.error("runFullAppInitialization 오류:", err);
     if (typeof setLoadingSkeletonVisible === "function") setLoadingSkeletonVisible(false);
     const formEl = document.getElementById("orderForm");
-    if (formEl && window.getComputedStyle(formEl).display === "none") {
+    if (formEl && window.getComputedStyle(formEl).display === "none" && !window.__hasActiveDonkasReservation) {
+      formEl.style.removeProperty("display");
       formEl.style.display = "block";
       if (typeof renderMenuAndSauceCards === "function") renderMenuAndSauceCards();
       if (typeof populateTimeSelect === "function") populateTimeSelect("pickupTime", "", false);
