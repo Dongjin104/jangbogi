@@ -1241,47 +1241,9 @@ async function submitOrderToServer(payload, isQuick = false) {
         cachedEventMenuList = txResult.eventMenuList;
       }
 
-      const summaryData = {
-        nickname: nick,
-        cookType: payload.cookType || "🍗 튀겨서 포장",
-        menu: payload.menuSummary || "-",
-        pickupTime: payload.pickupTime || "-",
-        totalPrice: payload.totalPrice || "0원"
-      };
-
-      const fillSuccessModalFields = () => {
-        try {
-          const successModalEl = document.getElementById("successModal");
-          if (!successModalEl) return;
-
-          const fields = [
-            { keys: ["예약자"], val: summaryData.nickname || "-" },
-            { keys: ["조리 방식", "조리방식"], val: summaryData.cookType || "-" },
-            { keys: ["예약 메뉴", "메뉴"], val: summaryData.menu || "-" },
-            { keys: ["픽업 시간", "수령 시간"], val: summaryData.pickupTime || "-" },
-            { keys: ["결제 금액", "현장 결제 금액", "총 결제 금액"], val: summaryData.totalPrice || "0원" }
-          ];
-
-          const rows = successModalEl.querySelectorAll("div, tr, li, p");
-          rows.forEach((row) => {
-            if (row.children.length < 2) return;
-            const labelText = String(row.children[0].textContent || "").trim();
-            const valEl = row.children[row.children.length - 1];
-            if (!labelText || !valEl || valEl === row.children[0]) return;
-
-            const matched = fields.find((f) => f.keys.some((k) => labelText.includes(k)));
-            if (matched) {
-              valEl.textContent = matched.val;
-            }
-          });
-        } catch (_) { }
-      };
-
-      fillSuccessModalFields();
-
-      if (typeof populateSuccessModalDetails === "function") {
-        populateSuccessModalDetails(Object.assign({}, payload, { nickname: nick }), isQuick);
-        fillSuccessModalFields();
+      // 중복 팝업(successModal)을 띄우지 않고 바로 예약 완료 화면으로 이동
+      if (typeof hideModal === "function") {
+        hideModal("successModal");
       }
 
       if (showRoulette) {
@@ -1291,14 +1253,12 @@ async function submitOrderToServer(payload, isQuick = false) {
           showModal("eventFailModal");
         }
       } else {
-        fillSuccessModalFields();
-        if (typeof showModal === "function") {
-          showModal("successModal");
+        try {
+          window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
+        } catch (e) {
+          if (typeof preserveScrollPos === "function") preserveScrollPos(keptY);
         }
-        fillSuccessModalFields();
       }
-
-      if (typeof preserveScrollPos === "function") preserveScrollPos(keptY);
     } else {
       if (typeof showCustomAlert === "function") {
         showCustomAlert("예약 안내", txResult.message || "예약 처리 중 문제가 발생했습니다.");
