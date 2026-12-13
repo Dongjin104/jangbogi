@@ -4098,16 +4098,21 @@
 
     <script>
         (function () {
+            function isElementVisible(el) {
+                if (!el) return false;
+                const inlineDisplay = el.style && el.style.display;
+                const computedDisplay = window.getComputedStyle(el).display;
+                return inlineDisplay !== 'none' && computedDisplay !== 'none';
+            }
+
             function syncClosedNoticeHideOrdered() {
                 const closedEl = document.getElementById('closedNotice');
                 const orderedEl = document.getElementById('alreadyOrderedNotice');
                 if (!closedEl || !orderedEl) return;
 
-                const isClosedVisible =
-                    closedEl.style.display !== 'none' &&
-                    window.getComputedStyle(closedEl).display !== 'none';
+                const closedVisible = isElementVisible(closedEl);
 
-                if (isClosedVisible) {
+                if (closedVisible) {
                     orderedEl.style.setProperty('display', 'none', 'important');
                 } else if (orderedEl.style.getPropertyValue('display') === 'none') {
                     orderedEl.style.removeProperty('display');
@@ -4125,6 +4130,16 @@
                 });
             }
 
+            const orderedEl = document.getElementById('alreadyOrderedNotice');
+            if (orderedEl && window.MutationObserver) {
+                const orderedObserver = new MutationObserver(syncClosedNoticeHideOrdered);
+                orderedObserver.observe(orderedEl, {
+                    attributes: true,
+                    attributeFilter: ['style', 'class']
+                });
+            }
+
+            setInterval(syncClosedNoticeHideOrdered, 500);
             window.addEventListener('DOMContentLoaded', syncClosedNoticeHideOrdered);
             window.addEventListener('load', syncClosedNoticeHideOrdered);
         })();
