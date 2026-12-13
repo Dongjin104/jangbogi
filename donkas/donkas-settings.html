@@ -2405,11 +2405,55 @@
     }
 
     async function renderMembersTab() {
-      const rows = await fetchCollectionRows(TAB_COLS.members);
+      const [donkasRows, usersRows] = await Promise.all([
+        fetchCollectionRows(TAB_COLS.members),
+        fetchCollectionRows("users").catch(() => [])
+      ]);
+
+      const mergedMap = new Map();
+
+      donkasRows.forEach((r) => {
+        const key = String(r.customerKey || r.kakaoId || r._id || "").trim();
+        mergedMap.set(key || r._id, {
+          ...r,
+          _source: "donkas_members"
+        });
+      });
+
+      usersRows.forEach((u) => {
+        const docId = String(u._id || u.id || "").trim();
+        const rawPhone = String(u.phone || "").replace(/[^0-9]/g, "");
+        const phone4 = String(u.phone4 || rawPhone.slice(-4) || "").trim();
+        const displayNick = String(u.name || u.kakaoNickname || docId || "회원").trim();
+        const key = String(u.kakaoId || docId || displayNick).trim();
+
+        const existing = mergedMap.get(key) || mergedMap.get(displayNick);
+        if (existing) {
+          mergedMap.set(key, {
+            ...existing,
+            nickname: existing.nickname || displayNick,
+            phone4: existing.phone4 || phone4,
+            lastReservationAt: existing.lastReservationAt || u.lastLoginAt || u.updatedAt || "-"
+          });
+        } else {
+          mergedMap.set(key || docId, {
+            _id: docId,
+            nickname: displayNick,
+            phone4,
+            customerKey: docId || rawPhone || displayNick,
+            lastReservationAt: u.lastLoginAt || u.updatedAt || "-",
+            provider: u.provider || "phone",
+            _source: "users"
+          });
+        }
+      });
+
+      const rows = Array.from(mergedMap.values());
       const html = rows.length === 0
         ? '<div class="empty-box">등록된 회원이 없습니다. [기본값 이관]을 눌러보세요.</div>'
         : rows.map((r) => {
           const label = r.nickname || r.kakaoNickname || r._id;
+          const providerTag = r.provider === "phone" ? " · 전화번호" : "";
           return `
             <div class="sub-card">
               <div class="sub-card-top">
@@ -2427,7 +2471,7 @@
                 </div>
               </div>
               <div style="font-size:12.5px; color:#475569;">
-                고객고유값: ${escapeHtml(r.customerKey || r._id)} · 최근예약: ${escapeHtml(r.lastReservationAt || "-")}
+                고객고유값: ${escapeHtml(r.customerKey || r._id)}${escapeHtml(providerTag)} · 최근접속/예약: ${escapeHtml(r.lastReservationAt || "-")}
               </div>
             </div>
           `;
@@ -2449,7 +2493,7 @@
       $("refreshTabBtn")?.addEventListener("click", () => renderTab("members"));
       bindGenericTabDeleteButtons("members");
     }
-
+    
     async function renderAccessTab() {
       const rows = await fetchCollectionRows(TAB_COLS.access);
       const html = rows.length === 0
