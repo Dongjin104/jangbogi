@@ -1777,36 +1777,38 @@ function initMypage() {
   });
 
   mypageEls.btnLogout?.addEventListener('click', async () => {
-  if (mypageFilterState.busyActions.has('logout')) return;
-  mypageFilterState.busyActions.add('logout');
-  if (mypageEls.btnLogout) mypageEls.btnLogout.disabled = true;
+    if (mypageFilterState.busyActions.has('logout')) return;
+    mypageFilterState.busyActions.add('logout');
+    if (mypageEls.btnLogout) mypageEls.btnLogout.disabled = true;
 
-  try {
-    const confirmed =
-      typeof UI !== 'undefined' && typeof UI.confirm === 'function'
-        ? await UI.confirm({
-            title: '로그아웃',
-            message: '로그아웃 하시겠습니까?',
-            confirmText: '로그아웃',
-            cancelText: '취소',
-            danger: false
-          })
-        : window.confirm('로그아웃 하시겠습니까?');
+    try {
+      const confirmed =
+        typeof window !== 'undefined' &&
+        window.UI &&
+        typeof window.UI.confirm === 'function'
+          ? await window.UI.confirm({
+              title: '로그아웃',
+              message: '로그아웃 하시겠습니까?',
+              confirmText: '로그아웃',
+              cancelText: '취소',
+              danger: false
+            })
+          : window.confirm('로그아웃 하시겠습니까?');
 
-    if (confirmed) {
-      if (typeof Auth !== 'undefined' && typeof Auth.logout === 'function') {
-        Auth.logout();
-      } else {
-        localStorage.removeItem('gonggu_user');
-        sessionStorage.removeItem('gonggu_pending_kakao');
-        location.href = '/login';
+      if (confirmed) {
+        if (typeof window !== 'undefined' && window.Auth && typeof window.Auth.logout === 'function') {
+          window.Auth.logout();
+        } else {
+          localStorage.removeItem('gonggu_user');
+          sessionStorage.removeItem('gonggu_pending_kakao');
+          location.href = '/login';
+        }
       }
+    } finally {
+      if (mypageEls.btnLogout) mypageEls.btnLogout.disabled = false;
+      mypageFilterState.busyActions.delete('logout');
     }
-  } finally {
-    if (mypageEls.btnLogout) mypageEls.btnLogout.disabled = false;
-    mypageFilterState.busyActions.delete('logout');
-  }
-});
+  });
 
   mypageEls.orderSearchInput?.addEventListener('input', (e) => {
     mypageFilterState.searchQuery = e.target.value;
