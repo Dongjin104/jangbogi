@@ -6487,7 +6487,7 @@
 })();
 
 /* ============================================================================
- * [PATCH v4] #btn-act-delete(행사 수정 상단 삭제) 전용 처리 + 노출중 차단 + 커스텀 팝업
+ * [PATCH v4.1] #btn-act-delete(행사 수정 상단 삭제) 최우선 처리 + 노출중 차단 + 커스텀 팝업
  * ============================================================================ */
 (function () {
   function ensureCampDeleteModalStyle() {
@@ -6496,7 +6496,7 @@
     style.id = "campDeleteModalStyleV4";
     style.textContent = `
       .cd4-backdrop {
-        position: fixed; inset: 0; z-index: 100050;
+        position: fixed; inset: 0; z-index: 2147483647;
         background: rgba(15, 23, 42, 0.58);
         backdrop-filter: blur(4px);
         display: flex; align-items: center; justify-content: center;
@@ -6724,36 +6724,43 @@
     }
   }
 
-  document.addEventListener(
+  // 다른 패치보다 먼저 실행되도록 최상단 캡처 리스너 등록
+  window.addEventListener(
     "click",
     async function (e) {
       const delBtn = e.target.closest("#btn-act-delete");
       if (!delBtn) return;
 
-      // 기존 리스너 및 다른 패치의 "상품 선택하라는" 로직을 완전히 차단
       e.preventDefault();
       e.stopPropagation();
       if (typeof e.stopImmediatePropagation === "function") {
         e.stopImmediatePropagation();
       }
 
-      if (isExposedCampaignNow(delBtn)) {
-        await cd4Notice(
-          "삭제 불가 (노출 중)",
-          "현재 노출 중인 행사는 삭제할 수 없습니다.\n먼저 행사를 미노출 상태로 전환한 뒤 삭제해 주세요."
+      if (delBtn.dataset.cd4Busy === "1") return;
+      delBtn.dataset.cd4Busy = "1";
+
+      try {
+        if (isExposedCampaignNow(delBtn)) {
+          await cd4Notice(
+            "삭제 불가 (노출 중)",
+            "현재 노출 중인 행사는 삭제할 수 없습니다.\n먼저 행사를 미노출 상태로 전환한 뒤 삭제해 주세요."
+          );
+          return;
+        }
+
+        const ok = await cd4Confirm(
+          "행사 삭제",
+          "정말 삭제하시겠습니까?\n삭제된 행사와 등록된 상품은 복구할 수 없습니다."
         );
-        return;
+        if (!ok) return;
+
+        const campId = getActiveCampaignId(delBtn);
+        await removeCampaignAndProducts(campId, delBtn);
+        await cd4Notice("삭제 완료", "선택한 행사와 등록된 상품이 모두 삭제되었습니다.");
+      } finally {
+        delete delBtn.dataset.cd4Busy;
       }
-
-      const ok = await cd4Confirm(
-        "행사 삭제",
-        "정말 삭제하시겠습니까?\n삭제된 행사와 등록된 상품은 복구할 수 없습니다."
-      );
-      if (!ok) return;
-
-      const campId = getActiveCampaignId(delBtn);
-      await removeCampaignAndProducts(campId, delBtn);
-      await cd4Notice("삭제 완료", "선택한 행사와 등록된 상품이 모두 삭제되었습니다.");
     },
     true
   );
