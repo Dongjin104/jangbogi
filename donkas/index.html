@@ -4096,6 +4096,40 @@
         </div>
     </div>
 
+    <script>
+        (function () {
+            function syncClosedNoticeHideOrdered() {
+                const closedEl = document.getElementById('closedNotice');
+                const orderedEl = document.getElementById('alreadyOrderedNotice');
+                if (!closedEl || !orderedEl) return;
+
+                const isClosedVisible =
+                    closedEl.style.display !== 'none' &&
+                    window.getComputedStyle(closedEl).display !== 'none';
+
+                if (isClosedVisible) {
+                    orderedEl.style.setProperty('display', 'none', 'important');
+                } else if (orderedEl.style.getPropertyValue('display') === 'none') {
+                    orderedEl.style.removeProperty('display');
+                }
+            }
+
+            syncClosedNoticeHideOrdered();
+
+            const closedEl = document.getElementById('closedNotice');
+            if (closedEl && window.MutationObserver) {
+                const observer = new MutationObserver(syncClosedNoticeHideOrdered);
+                observer.observe(closedEl, {
+                    attributes: true,
+                    attributeFilter: ['style', 'class']
+                });
+            }
+
+            window.addEventListener('DOMContentLoaded', syncClosedNoticeHideOrdered);
+            window.addEventListener('load', syncClosedNoticeHideOrdered);
+        })();
+    </script>
+
 </body>
 
 </html>
