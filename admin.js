@@ -13,11 +13,15 @@ const ADMIN_ORDERS_KEY = 'gonggu_orders';
 const ADMIN_CATEGORIES_KEY = 'gonggu_categories';
 const ADMIN_CONFIRMED_KEY = 'gonggu_confirmed_orders';
 const ADMIN_LAST_VIEW_KEY = 'admin_last_active_view_v1';
+const ORDER_CACHE_TTL_MS = 90 * 1000;
 
 const DEFAULT_CATEGORIES = ['오늘공구', '과일', '야채'];
 const ORDER_STATUSES = ['주문접수', '픽업완료', '부분취소', '전체취소'];
 
 let cachedOrders = [];
+let lastOrdersFetchedAt = 0;
+let inflightOrdersPromise = null;
+
 let currentActiveAdminView = (function readInitialView() {
   try {
     const saved = sessionStorage.getItem(ADMIN_LAST_VIEW_KEY);
@@ -36,7 +40,9 @@ function saveActiveAdminView(viewKey) {
     if (viewKey !== 'live-orders' && preStyle) {
       preStyle.remove();
     }
-    if (viewKey === 'products' && typeof window.AdminProducts !== 'undefined' && typeof window.AdminProducts.init === 'function') { window.AdminProducts.init(); }
+    if (viewKey === 'products' && typeof window.AdminProducts !== 'undefined' && typeof window.AdminProducts.init === 'function') {
+      window.AdminProducts.init();
+    }
   } catch (e) { }
 }
 
@@ -55,7 +61,6 @@ const dom = {
   drawerPanel: document.getElementById('drawerPanel'),
   btnAdminLogout: document.getElementById('btnAdminLogout'),
   navButtons: Array.from(document.querySelectorAll('.drawer-nav-btn')),
-  // 👇 기존 views: { ... } 블록을 아래처럼 교체
   views: {
     campaigns: document.getElementById('view-campaigns'),
     products: document.getElementById('view-products'),
@@ -135,7 +140,9 @@ function readJson(key, fallback) {
 }
 
 function writeJson(key, val) {
-  localStorage.setItem(key, JSON.stringify(val));
+  try {
+    localStorage.setItem(key, JSON.stringify(val));
+  } catch (e) { }
 }
 
 function getCategories() {
@@ -195,51 +202,90 @@ function normalizeFirestoreOrder(raw) {
   };
 }
 
-// Firestore에서 주문 목록 조회 (실패 시 로컬 캐시 폴백)
-// Firestore에서 주문 목록 조회 (실패 또는 빈 결과 시 로컬 캐시 폴백)
-async function fetchOrdersFromSheet(showToastOnError = false) {
+function syncOrdersToActiveViews(orders) {
+  const safeOrders = Array.isArray(orders) ? orders : [];
+  window.cachedOrders = safeOrders;
+
+  if (typeof currentActiveAdminView === 'undefined' || currentActiveAdminView !== 'campaigns') {
+    if (typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.setOrders === 'function') {
+      AdminDashboard.setOrders(safeOrders);
+    }
+  }
+  if (typeof AdminOrders !== 'undefined' && typeof AdminOrders.setOrders === 'function') {
+    AdminOrders.setOrders(safeOrders);
+  }
+}
+
+function isOrderCacheFresh(maxAgeMs = ORDER_CACHE_TTL_MS) {
+  if (!Array.isArray(cachedOrders) || cachedOrders.length === 0) return false;
+  if (!lastOrdersFetchedAt) return false;
+  return (Date.now() - lastOrdersFetchedAt) < maxAgeMs;
+}
+
+// Firestore에서 주문 목록 조회 (캐시 우선 + 강제 갱신 옵션 + 로컬 폴백)
+async function fetchOrdersFromSheet(showToastOnError = false, options = {}) {
+  const force = Boolean(options?.force);
+  const maxAgeMs = typeof options?.maxAgeMs === 'number' ? options.maxAgeMs : ORDER_CACHE_TTL_MS;
+
   const localFallback = () => {
     const rawLocal = typeof getLocalOrders === 'function' ? getLocalOrders() : [];
     return (Array.isArray(rawLocal) ? rawLocal : []).map(normalizeFirestoreOrder);
   };
 
-  const syncViews = (orders) => {
-    const safeOrders = Array.isArray(orders) ? orders : [];
-    window.cachedOrders = safeOrders;
-    if (typeof currentActiveAdminView === 'undefined' || currentActiveAdminView !== 'campaigns') {
-      if (typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.setOrders === 'function') {
-        AdminDashboard.setOrders(safeOrders);
-      }
+  if (!force) {
+    if (isOrderCacheFresh(maxAgeMs)) {
+      syncOrdersToActiveViews(cachedOrders);
+      return cachedOrders;
     }
-    if (typeof AdminOrders !== 'undefined' && typeof AdminOrders.setOrders === 'function') {
-      AdminOrders.setOrders(safeOrders);
-    }
-  };
-
-  try {
-    const rawOrders = typeof fetchAllOrders === 'function' ? await fetchAllOrders() : [];
-    let list = (Array.isArray(rawOrders) ? rawOrders : []).map(normalizeFirestoreOrder);
-    if (list.length === 0) {
+    if (!cachedOrders.length) {
       const localList = localFallback();
       if (localList.length > 0) {
-        list = localList;
+        cachedOrders = localList;
+        syncOrdersToActiveViews(cachedOrders);
+        if (!lastOrdersFetchedAt) {
+          lastOrdersFetchedAt = Date.now() - Math.floor(maxAgeMs * 0.75);
+        }
+        return cachedOrders;
       }
     }
-    cachedOrders = list;
-    if (list.length > 0 && typeof saveLocalOrders === 'function') {
-      saveLocalOrders(cachedOrders);
-    }
-    syncViews(cachedOrders);
-    return cachedOrders;
-  } catch (err) {
-    console.warn('[fetchOrdersFromSheet] Firestore 조회 실패, 로컬 캐시 사용:', err);
-    cachedOrders = localFallback();
-    syncViews(cachedOrders);
-    if (showToastOnError && typeof window.UI !== 'undefined' && typeof window.UI.toast === 'function') {
-      window.UI.toast('Firestore 주문 조회에 실패해 로컬 주문을 표시합니다.', 'error');
-    }
-    return cachedOrders;
   }
+
+  if (inflightOrdersPromise) {
+    return inflightOrdersPromise;
+  }
+
+  inflightOrdersPromise = (async () => {
+    try {
+      const rawOrders = typeof fetchAllOrders === 'function' ? await fetchAllOrders() : [];
+      let list = (Array.isArray(rawOrders) ? rawOrders : []).map(normalizeFirestoreOrder);
+      if (list.length === 0) {
+        const localList = localFallback();
+        if (localList.length > 0) {
+          list = localList;
+        }
+      }
+      cachedOrders = list;
+      lastOrdersFetchedAt = Date.now();
+      if (list.length > 0 && typeof saveLocalOrders === 'function') {
+        saveLocalOrders(cachedOrders);
+      }
+      syncOrdersToActiveViews(cachedOrders);
+      return cachedOrders;
+    } catch (err) {
+      console.warn('[fetchOrdersFromSheet] Firestore 조회 실패, 로컬 캐시 사용:', err);
+      const fallback = cachedOrders.length ? cachedOrders : localFallback();
+      cachedOrders = fallback;
+      syncOrdersToActiveViews(cachedOrders);
+      if (showToastOnError && typeof window.UI !== 'undefined' && typeof window.UI.toast === 'function') {
+        window.UI.toast('Firestore 주문 조회에 실패해 로컬 주문을 표시합니다.', 'error');
+      }
+      return cachedOrders;
+    } finally {
+      inflightOrdersPromise = null;
+    }
+  })();
+
+  return inflightOrdersPromise;
 }
 
 // Firestore 트랜잭션으로 주문 상태/금액/품목 및 재고 반영
@@ -266,6 +312,7 @@ async function updateOrderInSheet(payload) {
   });
 
   cachedOrders = cachedOrders.map((o) => (o.orderId === orderId ? merged : o));
+  lastOrdersFetchedAt = Date.now();
   saveLocalOrders(cachedOrders);
 
   if (typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.setOrders === 'function') {
@@ -273,6 +320,38 @@ async function updateOrderInSheet(payload) {
   }
 
   return merged;
+}
+
+function ensureAdminOrdersBound() {
+  if (typeof AdminOrders === 'undefined' || typeof AdminOrders.init !== 'function') return;
+  if (AdminOrders._initialized) return;
+
+  AdminOrders.init({
+    onPersist: async (updatedOrder) => {
+      try {
+        const saved = await updateOrderInSheet({
+          orderId: updatedOrder.orderId,
+          status: updatedOrder.status,
+          totalPrice: updatedOrder.totalPrice,
+          memo: updatedOrder.memo,
+          items: updatedOrder.items
+        });
+        if (typeof AdminOrders.setOrders === 'function') {
+          AdminOrders.setOrders(cachedOrders);
+        }
+        if (typeof window.UI !== 'undefined' && typeof window.UI.toast === 'function') {
+          window.UI.toast('Firestore에 반영되었습니다.', 'success');
+        }
+        return saved;
+      } catch (err) {
+        console.error('[AdminOrders.onPersist] Firestore 저장 실패:', err);
+        if (typeof window.UI !== 'undefined' && typeof window.UI.toast === 'function') {
+          window.UI.toast(err?.message || 'Firestore 저장에 실패했습니다.', 'error');
+        }
+      }
+    }
+  });
+  AdminOrders._initialized = true;
 }
 
 function openDrawer() {
@@ -429,12 +508,10 @@ async function switchMenu(menuKey) {
       if (typeof window.AdminDashboard !== 'undefined' && window.AdminDashboard) {
         if (typeof window.AdminDashboard.showDashboard === 'function') {
           window.AdminDashboard.showDashboard();
-        } else {
-          if (typeof window.AdminDashboard.setOrders === 'function') {
-            window.AdminDashboard.setOrders(cachedOrders || []);
-          } else if (typeof window.AdminDashboard.render === 'function') {
-            window.AdminDashboard.render();
-          }
+        } else if (typeof window.AdminDashboard.setOrders === 'function') {
+          window.AdminDashboard.setOrders(cachedOrders || []);
+        } else if (typeof window.AdminDashboard.render === 'function') {
+          window.AdminDashboard.render();
         }
       }
     } else if (targetKey === 'campaigns') {
@@ -447,6 +524,7 @@ async function switchMenu(menuKey) {
         renderRealtimeOrders();
       }
     } else if (targetKey === 'orders') {
+      ensureAdminOrdersBound();
       await fetchOrdersFromSheet(false);
       if (typeof AdminOrders !== 'undefined' && typeof AdminOrders.setOrders === 'function') {
         AdminOrders.setOrders(cachedOrders);
@@ -732,35 +810,7 @@ function renderCategoryList() {
 
 function renderOrdersIntoView() {
   if (typeof AdminOrders === 'undefined') return;
-
-  if (typeof AdminOrders.init === 'function' && !AdminOrders._initialized) {
-    AdminOrders.init({
-      onPersist: async (updatedOrder) => {
-        try {
-          const saved = await updateOrderInSheet({
-            orderId: updatedOrder.orderId,
-            status: updatedOrder.status,
-            totalPrice: updatedOrder.totalPrice,
-            memo: updatedOrder.memo,
-            items: updatedOrder.items
-          });
-          if (typeof AdminOrders.setOrders === 'function') {
-            AdminOrders.setOrders(cachedOrders);
-          }
-          if (typeof window.UI !== 'undefined' && typeof window.UI.toast === 'function') {
-            window.UI.toast('Firestore에 반영되었습니다.', 'success');
-          }
-          return saved;
-        } catch (err) {
-          console.error('[AdminOrders.onPersist] Firestore 저장 실패:', err);
-          if (typeof window.UI !== 'undefined' && typeof window.UI.toast === 'function') {
-            window.UI.toast(err?.message || 'Firestore 저장에 실패했습니다.', 'error');
-          }
-        }
-      }
-    });
-    AdminOrders._initialized = true;
-  }
+  ensureAdminOrdersBound();
 
   const localOrders = typeof getLocalOrders === 'function' ? getLocalOrders().map(normalizeFirestoreOrder) : [];
   const baseOrders =
@@ -901,7 +951,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   dom.btnRefreshRealtime?.addEventListener('click', async () => {
-    await fetchOrdersFromSheet(true);
+    await fetchOrdersFromSheet(true, { force: true });
     renderRealtimeOrders();
     UI.toast('실시간 주문을 갱신했습니다.', 'success');
   });
@@ -931,7 +981,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       });
     };
 
-    await fetchOrdersFromSheet(true);
+    ensureAdminOrdersBound();
+    await fetchOrdersFromSheet(true, { force: true });
     if (typeof AdminOrders !== 'undefined' && typeof AdminOrders.setOrders === 'function') {
       AdminOrders.setOrders(cachedOrders);
     } else if (typeof renderManageOrders === 'function') {
@@ -994,29 +1045,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
-  if (typeof AdminOrders !== 'undefined' && typeof AdminOrders.init === 'function') {
-    AdminOrders.init({
-      onPersist: async (updatedOrder) => {
-        try {
-          await updateOrderInSheet({
-            orderId: updatedOrder.orderId,
-            status: updatedOrder.status,
-            totalPrice: updatedOrder.totalPrice,
-            memo: updatedOrder.memo,
-            items: updatedOrder.items
-          });
-          if (typeof AdminOrders.setOrders === 'function') {
-            AdminOrders.setOrders(cachedOrders);
-          }
-          UI.toast('Firestore에 반영되었습니다.', 'success');
-        } catch (err) {
-          UI.toast(err?.message || 'Firestore 저장에 실패했습니다.', 'error');
-        }
-      }
-    });
-  }
+  ensureAdminOrdersBound();
 
-  if (typeof window.AdminProducts !== 'undefined' && typeof window.AdminProducts.init === 'function') { window.AdminProducts.init(); }
+  if (typeof window.AdminProducts !== 'undefined' && typeof window.AdminProducts.init === 'function') {
+    window.AdminProducts.init();
+  }
 
   dom.btnAddCategory?.addEventListener('click', () => {
     const cats = getCategories();
@@ -1095,6 +1128,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     await switchMenu('dashboard');
   }
 
+  // 초기 캐시(로컬/메모리) 반영 및 백그라운드 1회 동기화
   Promise.resolve(fetchOrdersFromSheet(false))
     .then(function () {
       if (
@@ -1134,35 +1168,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 });
 
-
+// 빠른 화면 전환(실시간주문 / 주문관리) 통합 핸들러
 document.addEventListener('click', (e) => {
   const target = e.target instanceof Element ? e.target : e.target?.parentElement;
   if (!target) return;
 
-  const trigger = target.closest('[data-menu="live-orders"], [data-view="live-orders"], [data-dash-nav="live-orders"]');
-  if (trigger) {
+  const liveTrigger = target.closest('[data-menu="live-orders"], [data-view="live-orders"], [data-dash-nav="live-orders"]');
+  if (liveTrigger) {
     e.preventDefault();
     e.stopImmediatePropagation();
     openLiveOrdersScreen();
     return;
   }
 
-  const btn = target.closest('button, a');
-  if (btn && (btn.textContent || '').trim() === '실시간주문') {
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    openLiveOrdersScreen();
-  }
-}, true);
-
-document.addEventListener('click', (e) => {
-  const target = e.target instanceof Element ? e.target : e.target?.parentElement;
-  if (!target) return;
-
-  const trigger = target.closest(
+  const ordersTrigger = target.closest(
     '[data-menu="orders"], [data-target="orders"], [data-view="orders"], [data-dash-nav="orders"], #btnQuickOrders, #btnGoOrders'
   );
-  if (trigger) {
+  if (ordersTrigger) {
     e.preventDefault();
     e.stopImmediatePropagation();
     openOrdersScreen();
@@ -1170,18 +1192,19 @@ document.addEventListener('click', (e) => {
   }
 
   const btn = target.closest('button, a');
-  if (btn) {
-    const txt = (btn.textContent || '').trim();
-    if (txt === '주문' || txt === '주문 관리') {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      openOrdersScreen();
-      return;
-    }
-    if (txt === '대시보드' && btn.closest('.admin-shell, #drawerPanel, #view-dashboard, .quick-menu-bar, header')) {
-      saveActiveAdminView('dashboard');
-      enforceAdminViewVisibility();
-    }
+  if (!btn) return;
+  const txt = (btn.textContent || '').trim();
+  if (txt === '실시간주문') {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    openLiveOrdersScreen();
+  } else if (txt === '주문' || txt === '주문 관리') {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    openOrdersScreen();
+  } else if (txt === '대시보드' && btn.closest('.admin-shell, #drawerPanel, #view-dashboard, .quick-menu-bar, header')) {
+    saveActiveAdminView('dashboard');
+    enforceAdminViewVisibility();
   }
 }, true);
 
@@ -2711,9 +2734,9 @@ const topbarObserver = new MutationObserver(() => {
 
 document.addEventListener('DOMContentLoaded', () => {
   restoreAdminTopbar();
-  const target = document.querySelector('.admin-shell') || document.body;
+  const target = document.querySelector('header.admin-topbar') || document.querySelector('.admin-topbar');
   if (target) {
-    topbarObserver.observe(target, { attributes: true, subtree: true, attributeFilter: ['style', 'class'] });
+    topbarObserver.observe(target, { attributes: true, attributeFilter: ['style', 'class'] });
   }
 });
 
@@ -2800,6 +2823,8 @@ window.addEventListener('pageshow', restoreAdminTopbar);
   }
 
   function updateDashboardLiveClock() {
+    if (typeof document !== 'undefined' && document.hidden) return;
+
     const textNow = formatLiveDateTime(new Date());
 
     const dateChip =
@@ -2856,6 +2881,12 @@ window.addEventListener('pageshow', restoreAdminTopbar);
       updateDashboardLiveClock();
     }, 1000);
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      updateDashboardLiveClock();
+    }
+  });
 
   function readCustomPromos() {
     if (Array.isArray(memoryPromos)) return memoryPromos.slice(0, MAX_CUSTOM);
@@ -3391,4 +3422,3 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     refreshClock: updateDashboardLiveClock
   };
 })();
-

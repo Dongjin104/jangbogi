@@ -8,6 +8,7 @@ const currentUser = Auth.requireLogin();
 const CART_STORAGE_KEY = 'gonggu_cart';
 const ORDERS_STORAGE_KEY = 'gonggu_orders';
 const CAMPAIGN_CACHE_KEY = 'gonggu_campaigns_cache_v1';
+const LOCAL_CACHE_MAX_AGE_MS = 30 * 1000;
 
 const state = {
   dates: [],
@@ -411,29 +412,38 @@ function writeCachedCampaigns(dates, products, tips) {
   } catch (e) { }
 }
 
+function applyCampaignListToState(rawList, tips = []) {
+  const normalized = normalizeCampaignsData(rawList);
+  state.dates = normalized.dates;
+  state.products = normalized.products;
+  state.loadingTips = Array.isArray(tips) ? tips : [];
+  writeCachedCampaigns(state.dates, state.products, state.loadingTips);
+
+  if (state.dates.length > 0 && !state.dates.some((d) => d.id === state.selectedDateId)) {
+    state.selectedDateId = state.dates[0].id;
+  } else if (state.dates.length === 0) {
+    state.selectedDateId = '';
+  }
+}
+
+function renderAllStorefront() {
+  loadCartState();
+  renderDateTabs();
+  renderCategoryTabs();
+  renderProducts();
+  updateBottomBar();
+}
+
 async function fetchCampaignsAndProducts(options = {}) {
-  const { silent = false } = options;
+  const { silent = false, forceRefresh = false } = options;
   const hasCached = state.dates.length > 0 || state.products.length > 0;
   if (!silent && !hasCached) {
     state.isLoadingCampaigns = true;
   }
 
   try {
-    const { campaigns: rawList, tips } = await fetchCampaignsWithProducts();
-    const normalized = normalizeCampaignsData(rawList);
-    state.dates = normalized.dates;
-    state.products = normalized.products;
-    state.loadingTips = Array.isArray(tips) ? tips : [];
-    writeCachedCampaigns(state.dates, state.products, state.loadingTips);
-
-    if (!state.dates.length && state.isLoadingCampaigns) {
-      renderDateTabs();
-    }
-    if (state.dates.length > 0 && !state.dates.some((d) => d.id === state.selectedDateId)) {
-      state.selectedDateId = state.dates[0].id;
-    } else if (state.dates.length === 0) {
-      state.selectedDateId = '';
-    }
+    const { campaigns: rawList, tips } = await fetchCampaignsWithProducts({ forceRefresh });
+    applyCampaignListToState(rawList, tips);
   } catch (err) {
     console.warn('Firestore 행사/상품 조회 실패:', err);
     if (!hasCached) {
@@ -452,12 +462,8 @@ async function refreshCampaignsNow() {
   state.isRefreshingCampaigns = true;
   setRefreshButtonSpinning(true);
   try {
-    await fetchCampaignsAndProducts();
-    loadCartState();
-    renderDateTabs();
-    renderCategoryTabs();
-    renderProducts();
-    updateBottomBar();
+    await fetchCampaignsAndProducts({ silent: true, forceRefresh: true });
+    renderAllStorefront();
   } finally {
     state.isRefreshingCampaigns = false;
     setRefreshButtonSpinning(false);
@@ -1301,6 +1307,20 @@ function saveCompletedOrderLocal(orderObj) {
   }
 }
 
+function setOrderButtonsBusy(busy) {
+  if (els.btnGoOrder) {
+    els.btnGoOrder.disabled = busy;
+    els.btnGoOrder.innerHTML = busy
+      ? '처리중...'
+      : `주문하기 (<span id="bottomTotalPrice">${formatWon(getCartSummary().totalPrice)}</span>)`;
+    els.bottomTotalPrice = document.getElementById('bottomTotalPrice');
+  }
+  if (els.btnModalOrder) {
+    els.btnModalOrder.disabled = busy;
+    els.btnModalOrder.textContent = busy ? '처리중...' : '주문하기';
+  }
+}
+
 async function handleGoOrder() {
   const { items } = getCartSummary();
   if (items.length < 1) {
@@ -1312,22 +1332,11 @@ async function handleGoOrder() {
     return;
   }
 
-  if (els.btnGoOrder) {
-    els.btnGoOrder.disabled = true;
-    els.btnGoOrder.textContent = '처리중...';
-  }
-  if (els.btnModalOrder) {
-    els.btnModalOrder.disabled = true;
-    els.btnModalOrder.textContent = '처리중...';
-  }
+  setOrderButtonsBusy(true);
 
   try {
-    await fetchCampaignsAndProducts({ silent: true });
-    loadCartState();
-    renderDateTabs();
-    renderCategoryTabs();
-    renderProducts();
-    updateBottomBar();
+    await fetchCampaignsAndProducts({ silent: true, forceRefresh: true });
+    renderAllStorefront();
 
     const { items: latestItems, totalQty: latestQty, totalPrice: latestPrice } = getCartSummary();
     if (latestQty < 1 || latestItems.length === 0) {
@@ -1419,17 +1428,8 @@ async function handleGoOrder() {
     els.cartModal?.classList.add('hidden');
     els.optionModal?.classList.add('hidden');
 
-    fetchCampaignsAndProducts({ silent: true }).then(() => {
-      loadCartState();
-      renderDateTabs();
-      renderCategoryTabs();
-      renderProducts();
-      updateBottomBar();
-    });
-    renderDateTabs();
-    renderCategoryTabs();
-    renderProducts();
-    updateBottomBar();
+    await fetchCampaignsAndProducts({ silent: true, forceRefresh: true });
+    renderAllStorefront();
 
     if (els.completeOrderSub) {
       els.completeOrderSub.textContent = `주문번호 ${orderId} · 총 ${formatWon(latestPrice)}`;
@@ -1437,12 +1437,8 @@ async function handleGoOrder() {
     els.orderCompleteModal?.classList.remove('hidden');
   } catch (err) {
     console.error('Firestore 주문 접수 오류:', err);
-    await fetchCampaignsAndProducts({ silent: true });
-    loadCartState();
-    renderDateTabs();
-    renderCategoryTabs();
-    renderProducts();
-    updateBottomBar();
+    await fetchCampaignsAndProducts({ silent: true, forceRefresh: true });
+    renderAllStorefront();
 
     await openCustomPopup({
       title: '주문 안내',
@@ -1450,15 +1446,7 @@ async function handleGoOrder() {
       confirmText: '확인'
     });
   } finally {
-    if (els.btnGoOrder) {
-      els.btnGoOrder.disabled = false;
-      els.btnGoOrder.innerHTML = `주문하기 (<span id="bottomTotalPrice">${formatWon(getCartSummary().totalPrice)}</span>)`;
-      els.bottomTotalPrice = document.getElementById('bottomTotalPrice');
-    }
-    if (els.btnModalOrder) {
-      els.btnModalOrder.disabled = false;
-      els.btnModalOrder.textContent = '주문하기';
-    }
+    setOrderButtonsBusy(false);
   }
 }
 
@@ -1537,9 +1525,7 @@ function bindEvents() {
     refreshBtn.classList.add('is-spinning');
 
     try {
-      if (typeof refreshCampaignsNow === 'function') {
-        await refreshCampaignsNow();
-      }
+      await refreshCampaignsNow();
     } finally {
       setTimeout(() => {
         isRefreshingCampaigns = false;
@@ -1693,6 +1679,8 @@ function bindEvents() {
   syncViewToggleButton();
 
   const cached = readCachedCampaigns();
+  const isCacheFresh = cached && (Date.now() - Number(cached.savedAt || 0)) < LOCAL_CACHE_MAX_AGE_MS;
+
   if (cached && cached.dates.length > 0) {
     state.dates = cached.dates;
     state.products = cached.products;
@@ -1701,30 +1689,12 @@ function bindEvents() {
     if (!state.dates.some((d) => d.id === state.selectedDateId)) {
       state.selectedDateId = state.dates[0].id;
     }
-    loadCartState();
-    renderDateTabs();
-    renderCategoryTabs();
-    renderProducts();
-    updateBottomBar();
-
-    await fetchCampaignsAndProducts({ silent: true });
-    loadCartState();
-    renderDateTabs();
-    renderCategoryTabs();
-    renderProducts();
-    updateBottomBar();
-    return;
+    renderAllStorefront();
+    if (isCacheFresh) {
+      return;
+    }
   }
 
-  renderDateTabs();
-  renderCategoryTabs();
-  renderProducts();
-  updateBottomBar();
-
-  await fetchCampaignsAndProducts();
-  loadCartState();
-  renderDateTabs();
-  renderCategoryTabs();
-  renderProducts();
-  updateBottomBar();
+  await fetchCampaignsAndProducts({ silent: Boolean(cached && cached.dates.length > 0) });
+  renderAllStorefront();
 })();

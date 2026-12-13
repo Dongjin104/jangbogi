@@ -1,6 +1,6 @@
 import {
   fetchAllOrders,
-  fetchCampaignsWithProducts,
+  fetchOrdersByCustomer,
   updateOrderTransaction
 } from './firestore-store.js';
 
@@ -102,17 +102,16 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
 function formatOrderDate(isoStr) {
   if (!isoStr) return '-';
   const d = new Date(isoStr);
   if (Number.isNaN(d.getTime())) return isoStr;
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  const hours = String(d.getHours()).padStart(2, '0');
-  const mins = String(d.getMinutes()).padStart(2, '0');
   const weeks = ['일', '월', '화', '수', '목', '금', '토'];
-  return `${year}-${month}-${day} (${weeks[d.getDay()]}) ${hours}:${mins}`;
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} (${weeks[d.getDay()]}) ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
 
 function formatPickupDateLabel(dateId) {
@@ -121,18 +120,13 @@ function formatPickupDateLabel(dateId) {
   if (!m) return dateId;
   const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   const weeks = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
   const wShort = ['일', '월', '화', '수', '목', '금', '토'][d.getDay()];
-  return `${mm}.${dd}(${wShort}) · ${Number(m[2])}월${Number(m[3])}일 ${weeks[d.getDay()]} 픽업`;
+  return `${pad2(d.getMonth() + 1)}.${pad2(d.getDate())}(${wShort}) · ${Number(m[2])}월${Number(m[3])}일 ${weeks[d.getDay()]} 픽업`;
 }
 
 function getTodayYmd() {
   const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
 }
 
 function getCleanOptionName(item) {
@@ -181,6 +175,18 @@ function saveLocalOrders(orders) {
   try {
     localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(orders));
   } catch (e) {}
+}
+
+function getWorkingOrders() {
+  return normalizeOrdersList(
+    mypageFilterState.allOrdersCache.length > 0 ? mypageFilterState.allOrdersCache : getLocalOrders()
+  );
+}
+
+function commitOrdersState(orders) {
+  saveLocalOrders(orders);
+  mypageFilterState.allOrdersCache = orders;
+  renderMyOrders(orders);
 }
 
 function findOrderById(orderId) {
@@ -300,8 +306,6 @@ function buildReceiptKakaoText(order) {
   ].join('\n');
 }
 
-const KAKAO_CUSTOM_TEMPLATE_ID = 139602;
-
 function sendReceiptAsTextFallback(shareText, mypageUrl) {
   Kakao.Share.sendDefault({
     objectType: 'text',
@@ -314,6 +318,22 @@ function sendReceiptAsTextFallback(shareText, mypageUrl) {
   });
 }
 
+async function copyTextToClipboard(text) {
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.select();
+  document.execCommand('copy');
+  document.body.removeChild(textarea);
+}
+
 async function handleShareReceiptToKakao(orderId) {
   const lockKey = `share:${orderId}`;
   if (mypageFilterState.busyActions.has(lockKey)) return;
@@ -323,20 +343,9 @@ async function handleShareReceiptToKakao(orderId) {
     const order = findOrderById(orderId);
     if (!order) return;
 
-    const { pickupText, deliveryLabel } = getOrderSummaryMetrics(order);
-    const customerName = order.customerName || currentUser?.name || '고객';
     const shareText = buildReceiptKakaoText(order);
     const mypageUrl = `${window.location.origin}/mypage`;
-    const thumbUrl = `${window.location.origin}/public/jangbogi-thumb.png`;
     const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
-
-    const itemSummaryText = (order.items || [])
-      .map((item) => {
-        const itemCanceled = item.itemStatus === '취소됨' || order.status === '전체취소';
-        const optionPart = formatOptionSuffix(item);
-        return `- ${item.productTitle}${optionPart}, ${item.qty}개${itemCanceled ? ' (취소됨)' : ''}`;
-      })
-      .join('\n');
 
     if (isMobile && window.Kakao && Kakao.isInitialized() && Kakao.Share) {
       try {
@@ -357,21 +366,7 @@ async function handleShareReceiptToKakao(orderId) {
       }
     }
 
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-      await navigator.clipboard.writeText(shareText);
-      UI.toast('주문서가 복사되었습니다. 카톡 채팅방에 붙여넣어 보관해 주세요.', 'success', 2800);
-      return;
-    }
-
-    const textarea = document.createElement('textarea');
-    textarea.value = shareText;
-    textarea.setAttribute('readonly', '');
-    textarea.style.position = 'fixed';
-    textarea.style.opacity = '0';
-    document.body.appendChild(textarea);
-    textarea.select();
-    document.execCommand('copy');
-    document.body.removeChild(textarea);
+    await copyTextToClipboard(shareText);
     UI.toast('주문서가 복사되었습니다. 카톡 채팅방에 붙여넣어 보관해 주세요.', 'success', 2800);
   } catch (err) {
     UI.toast('공유/복사 중 문제가 발생했습니다. [영수증 저장]을 이용해 주세요.', 'error');
@@ -557,15 +552,22 @@ function getOrderItemImageSrc(item) {
   return '';
 }
 
+function parseOrderItemsSafe(rawOrder, fallbackItems = []) {
+  if (Array.isArray(rawOrder?.items) && rawOrder.items.length > 0) return rawOrder.items;
+  if (rawOrder?.itemsJson) {
+    try {
+      const j = typeof rawOrder.itemsJson === 'string'
+        ? JSON.parse(rawOrder.itemsJson)
+        : rawOrder.itemsJson;
+      if (Array.isArray(j)) return j;
+    } catch (e) {}
+  }
+  return Array.isArray(fallbackItems) ? fallbackItems : [];
+}
+
 function normalizeOrdersList(orders) {
   return (orders || []).map((o) => {
-    let parsedItems = Array.isArray(o.items) ? o.items : [];
-    if (parsedItems.length === 0 && o.itemsJson) {
-      try {
-        const j = typeof o.itemsJson === 'string' ? JSON.parse(o.itemsJson) : o.itemsJson;
-        if (Array.isArray(j)) parsedItems = j;
-      } catch (e) {}
-    }
+    const parsedItems = parseOrderItemsSafe(o, []);
     const enrichedItems = parsedItems.map((it) => {
       const resolvedImg = extractImageUrl(it) || getOrderItemImageSrc(it);
       return {
@@ -587,18 +589,7 @@ function mergeServerAndLocalOrders(serverOrders, localOrders) {
 
   return (serverOrders || []).map((sheetOrder) => {
     const localMatch = localMap.get(String(sheetOrder.orderId));
-    let parsedItems = Array.isArray(sheetOrder.items) ? sheetOrder.items : [];
-
-    if (parsedItems.length === 0 && sheetOrder.itemsJson) {
-      try {
-        const j = typeof sheetOrder.itemsJson === 'string'
-          ? JSON.parse(sheetOrder.itemsJson)
-          : sheetOrder.itemsJson;
-        if (Array.isArray(j)) parsedItems = j;
-      } catch (e) {
-        parsedItems = localMatch?.items || [];
-      }
-    }
+    const parsedItems = parseOrderItemsSafe(sheetOrder, localMatch?.items || []);
 
     const sheetStatus = String(sheetOrder.status || '').trim();
     const sheetFullCanceled = sheetStatus === '전체취소' || sheetStatus === '취소(매장)' || sheetStatus === '취소(고객)';
@@ -658,59 +649,27 @@ function mergeServerAndLocalOrders(serverOrders, localOrders) {
   });
 }
 
+async function fetchCustomerOrdersScoped() {
+  const uid = String(currentUser?.id || '').trim();
+  const phone = String(currentUser?.phone || '').trim();
+  if (!uid && !phone) {
+    return await fetchAllOrders();
+  }
+  const rows = await fetchOrdersByCustomer({ userId: uid, customerPhone: phone });
+  return Array.isArray(rows) ? rows : [];
+}
+
 async function syncOrdersFromFirestoreInBackground() {
   try {
-    const [campaignsData, remoteOrders] = await Promise.all([
-      fetchCampaignsWithProducts().catch(() => ({ campaigns: [] })),
-      fetchAllOrders().catch(() => null)
-    ]);
-
-    const nextMap = { ...(mypageFilterState.productImageMap || {}) };
-    const collectedProducts = [];
-
-    const registerProd = (p) => {
-      if (!p || typeof p !== 'object') return;
-      const img = extractImageUrl(p);
-      if (!img) return;
-      const id = String(p.productId || p.id || p.dealId || p.itemId || p.code || '').trim();
-      const name = String(p.productTitle || p.name || p.title || p.productName || p.itemName || '').trim();
-      if (id) nextMap[`id:${id}`] = img;
-      if (name) {
-        nextMap[`name:${name}`] = img;
-        const cleanName = name.replace(/\s*\[[^\]]*\]\s*$/g, '').replace(/\s*\([^)]*\)\s*$/g, '').trim();
-        if (cleanName) {
-          nextMap[`name:${cleanName}`] = img;
-          nextMap[`name:${cleanName.replace(/\s+/g, '')}`] = img;
-        }
-      }
-      collectedProducts.push(p);
-    };
-
-    collectProductsFromAny(campaignsData?.campaigns || [], registerProd);
-    mypageFilterState.productImageMap = nextMap;
-
-    if (collectedProducts.length > 0) {
-      try {
-        localStorage.setItem('gonggu_products', JSON.stringify(collectedProducts));
-      } catch (e) {}
-    }
-
+    const remoteOrders = await fetchCustomerOrdersScoped().catch(() => null);
     if (!Array.isArray(remoteOrders)) return;
 
     const localOrders = getLocalOrders();
-    const merged = mergeServerAndLocalOrders(remoteOrders, localOrders).map((ord) => ({
-      ...ord,
-      items: (ord.items || []).map((it) => {
-        const resolvedImg = getOrderItemImageSrc(it);
-        return resolvedImg ? { ...it, image: resolvedImg, imageUrl: resolvedImg } : it;
-      })
-    }));
+    const merged = mergeServerAndLocalOrders(remoteOrders, localOrders);
 
     if (mypageFilterState.busyOrderKeys.size > 0 || mypageFilterState.isModalOpen) return;
 
-    saveLocalOrders(merged);
-    mypageFilterState.allOrdersCache = merged;
-    renderMyOrders(merged);
+    commitOrdersState(merged);
   } catch (err) {
     console.warn('Firestore 주문 동기화 실패:', err);
   }
@@ -941,9 +900,7 @@ function openMemoEditModal(orderId) {
     mypageFilterState.busyOrderKeys.add(orderKey);
     if (saveBtn) saveBtn.disabled = true;
 
-    const orders = normalizeOrdersList(
-      mypageFilterState.allOrdersCache.length > 0 ? mypageFilterState.allOrdersCache : getLocalOrders()
-    );
+    const orders = getWorkingOrders();
     const targetOrder = orders.find((o) => String(o.orderId) === orderKey);
 
     if (targetOrder) {
@@ -1392,9 +1349,7 @@ async function handlePartialCancel(orderId, itemIndex) {
     return;
   }
 
-  const orders = normalizeOrdersList(
-    mypageFilterState.allOrdersCache.length > 0 ? mypageFilterState.allOrdersCache : getLocalOrders()
-  );
+  const orders = getWorkingOrders();
   const order = orders.find((o) => String(o.orderId) === orderKey);
   if (!order) return;
 
@@ -1447,8 +1402,7 @@ async function handlePartialCancel(orderId, itemIndex) {
 
   try {
     await pushOrderUpdateToFirestore(order);
-    saveLocalOrders(orders);
-    mypageFilterState.allOrdersCache = orders;
+    commitOrdersState(orders);
     notifyUser('선택하신 상품이 취소 되었습니다.', 'success');
   } catch (err) {
     targetItem.itemStatus = prevItemStatus;
@@ -1466,9 +1420,7 @@ async function handleFullCancel(orderId) {
   const orderKey = String(orderId);
   if (mypageFilterState.busyOrderKeys.has(orderKey)) return;
 
-  const orders = normalizeOrdersList(
-    mypageFilterState.allOrdersCache.length > 0 ? mypageFilterState.allOrdersCache : getLocalOrders()
-  );
+  const orders = getWorkingOrders();
   const order = orders.find((o) => String(o.orderId) === orderKey);
   if (!order) return;
 
@@ -1505,8 +1457,7 @@ async function handleFullCancel(orderId) {
 
   try {
     await pushOrderUpdateToFirestore(order);
-    saveLocalOrders(orders);
-    mypageFilterState.allOrdersCache = orders;
+    commitOrdersState(orders);
     notifyUser('주문이 전체 취소 되었습니다.', 'success');
   } catch (err) {
     order.status = prevStatus;

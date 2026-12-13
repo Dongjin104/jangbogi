@@ -1,20 +1,16 @@
 import {
   fetchAllOrders,
-  saveLiveConfirmedOrderIds,
-  db
+  saveLiveConfirmedOrderIds
 } from './firestore-store.js';
-import {
-  collection,
-  getDocs
-} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
 const AdminLiveOrders = (() => {
   const LOCAL_CONFIRMED_KEY = 'admin_live_confirmed_ids_v1';
   const LOCAL_SOUND_KEY = 'admin_live_sound_enabled_v1';
   const SOUND_FILE_PATH = './sound/live-orders.mp3';
   const AUTO_REFRESH_MS = 15000;
+  const RECENT_WINDOW_MS = 72 * 60 * 60 * 1000;
 
-  let state = {
+  const state = {
     orders: [],
     confirmedSet: new Set(),
     soundEnabled: false,
@@ -47,10 +43,13 @@ const AdminLiveOrders = (() => {
     document.head.appendChild(link);
   }
 
+  function pad2(n) {
+    return String(n).padStart(2, '0');
+  }
+
   function formatNowTime() {
     const d = new Date();
-    const pad = (n) => String(n).padStart(2, '0');
-    return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
   }
 
   function getOrdersSafe() {
@@ -65,19 +64,33 @@ const AdminLiveOrders = (() => {
     return [];
   }
 
-  function loadConfirmedFromLocal() {
+  function readStorageJson(key, fallback) {
     try {
-      const raw = JSON.parse(localStorage.getItem(LOCAL_CONFIRMED_KEY) || '[]');
-      if (Array.isArray(raw)) {
-        raw.forEach((id) => state.confirmedSet.add(String(id)));
-      }
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function writeStorageJson(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
     } catch (e) {}
   }
 
+  function loadConfirmedFromLocal() {
+    const raw = readStorageJson(LOCAL_CONFIRMED_KEY, []);
+    if (Array.isArray(raw)) {
+      raw.forEach((id) => {
+        const cleanId = String(id || '').trim();
+        if (cleanId) state.confirmedSet.add(cleanId);
+      });
+    }
+  }
+
   function saveConfirmedToLocal() {
-    try {
-      localStorage.setItem(LOCAL_CONFIRMED_KEY, JSON.stringify(Array.from(state.confirmedSet)));
-    } catch (e) {}
+    writeStorageJson(LOCAL_CONFIRMED_KEY, Array.from(state.confirmedSet));
   }
 
   function loadSoundPref() {
@@ -135,27 +148,27 @@ const AdminLiveOrders = (() => {
     }
   }
 
-  async function syncConfirmedFromFirestore() {
-    try {
-      const snap = await getDocs(collection(db, 'live_confirmed_orders'));
-      snap.forEach((d) => {
-        const raw = d.data() || {};
-        const id = String(raw.orderId || d.id || '').trim();
-        if (id) state.confirmedSet.add(id);
-      });
-      saveConfirmedToLocal();
-    } catch (e) {}
-  }
-
   async function persistConfirmedToFirestore(orderIds) {
     if (!Array.isArray(orderIds) || !orderIds.length) return;
     try {
       await saveLiveConfirmedOrderIds(orderIds);
-    } catch (e) {}
+    } catch (e) {
+      console.warn('[persistConfirmedToFirestore] 확인 상태 저장 실패:', e);
+    }
   }
 
-  async function refreshOrdersSilent() {
+  function isLiveViewVisible() {
+    if (document.hidden) return false;
+    const view = document.getElementById('view-live-orders');
+    if (!view) return false;
+    return window.getComputedStyle(view).display !== 'none';
+  }
+
+  async function refreshOrdersSilent(options = {}) {
+    const { force = false } = options;
     if (state.refreshing) return;
+    if (!force && !isLiveViewVisible()) return;
+
     state.refreshing = true;
     try {
       const fetched = await fetchAllOrders();
@@ -166,12 +179,9 @@ const AdminLiveOrders = (() => {
         }
       }
 
-      await syncConfirmedFromFirestore();
-
       state.lastUpdatedText = formatNowTime();
 
-      const view = document.getElementById('view-live-orders');
-      if (view && window.getComputedStyle(view).display !== 'none') {
+      if (isLiveViewVisible()) {
         render();
       }
 
@@ -188,10 +198,7 @@ const AdminLiveOrders = (() => {
   function startAutoRefresh() {
     if (state.timerId) return;
     state.timerId = setInterval(() => {
-      const view = document.getElementById('view-live-orders');
-      if (view && window.getComputedStyle(view).display !== 'none') {
-        refreshOrdersSilent();
-      }
+      refreshOrdersSilent();
     }, AUTO_REFRESH_MS);
   }
 
@@ -214,12 +221,16 @@ const AdminLiveOrders = (() => {
     return null;
   }
 
+  function getOrderTimestamp(o) {
+    const d = parseOrderDate(o.createdAt || o.orderDate || o.date || o.timestamp);
+    return d ? d.getTime() : 0;
+  }
+
   function formatOrderDateLabel(raw) {
     const d = parseOrderDate(raw);
     if (!d) return String(raw || '-');
-    const pad = (n) => String(n).padStart(2, '0');
     const yy = String(d.getFullYear()).slice(-2);
-    return `${yy}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    return `${yy}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
   }
 
   function formatPickupSub(o) {
@@ -227,15 +238,13 @@ const AdminLiveOrders = (() => {
     if (direct) return String(direct);
 
     const weekdays = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
-    const pad = (n) => String(n).padStart(2, '0');
-
     const formatWithDateObj = (d, method = '픽업') => {
       if (!d || Number.isNaN(d.getTime())) return '';
       const yy = String(d.getFullYear()).slice(-2);
       const mm = d.getMonth() + 1;
       const dd = d.getDate();
       const wk = weekdays[d.getDay()];
-      return `${method} · (${yy}-${pad(mm)}-${pad(dd)}), ${mm}월${dd}일 ${wk} ${method}`;
+      return `${method} · (${yy}-${pad2(mm)}-${pad2(dd)}), ${mm}월${dd}일 ${wk} ${method}`;
     };
 
     const method = String(o.pickupType || o.fulfillmentType || o.orderType || '픽업').trim() || '픽업';
@@ -248,8 +257,7 @@ const AdminLiveOrders = (() => {
       '';
 
     if (rawPickupDate) {
-      const d = parseOrderDate(rawPickupDate);
-      const formatted = formatWithDateObj(d, method);
+      const formatted = formatWithDateObj(parseOrderDate(rawPickupDate), method);
       if (formatted) return formatted;
     }
 
@@ -284,17 +292,13 @@ const AdminLiveOrders = (() => {
 
   function getRecentOrders() {
     const all = getOrdersSafe();
-    const threeDaysAgo = Date.now() - 72 * 60 * 60 * 1000;
-    const filtered = all.filter((o) => {
-      const d = parseOrderDate(o.createdAt || o.orderDate || o.date || o.timestamp);
-      if (!d) return true;
-      return d.getTime() >= threeDaysAgo;
-    });
-    return filtered.sort((a, b) => {
-      const da = parseOrderDate(a.createdAt || a.orderDate || a.date || a.timestamp);
-      const db = parseOrderDate(b.createdAt || b.orderDate || b.date || b.timestamp);
-      return (db ? db.getTime() : 0) - (da ? da.getTime() : 0);
-    });
+    const cutoff = Date.now() - RECENT_WINDOW_MS;
+    return all
+      .filter((o) => {
+        const ts = getOrderTimestamp(o);
+        return !ts || ts >= cutoff;
+      })
+      .sort((a, b) => getOrderTimestamp(b) - getOrderTimestamp(a));
   }
 
   function formatOrderItems(o) {
@@ -343,6 +347,72 @@ const AdminLiveOrders = (() => {
     return view;
   }
 
+  function notifyIfNewOrderArrived(list) {
+    const currentIds = new Set(
+      list.map((o) => String(o.orderId || o.id || '').trim()).filter(Boolean)
+    );
+
+    if (state.hasInitializedOrderBaseline && state.soundEnabled) {
+      const hasNew = Array.from(currentIds).some((id) => !state.lastOrderIds.has(id));
+      if (hasNew) {
+        playOrderAlertSound();
+      }
+    }
+
+    state.lastOrderIds = currentIds;
+    if (currentIds.size > 0 || list.length > 0) {
+      state.hasInitializedOrderBaseline = true;
+    }
+  }
+
+  function renderOrderCard(o) {
+    const oid = String(o.orderId || o.id || '').trim();
+    const st = String(o.status || '');
+    const isCancelled = st.includes('취소');
+    const isUnconf = Boolean(oid) && !state.confirmedSet.has(oid) && !isCancelled;
+    const itemInfo = formatOrderItems(o);
+    const dtLabel = formatOrderDateLabel(o.createdAt || o.orderDate || o.date || o.timestamp);
+    const buyer = o.customerName || o.buyerName || o.nickname || '고객';
+    const priceText = `${Number(o.totalPrice || o.amount || 0).toLocaleString()}원`;
+    const pickupSub = formatPickupSub(o);
+    const strike = isCancelled ? 'text-decoration:line-through;color:#8f897e;' : '';
+
+    const cardBg = isCancelled ? '#f7f5f0' : isUnconf ? '#fffdf8' : '#fcfaf6';
+    const cardBorder = isCancelled
+      ? 'rgba(24,20,18,0.08)'
+      : isUnconf
+      ? 'rgba(180,115,24,0.55)'
+      : 'rgba(24,20,18,0.11)';
+
+    const badgeHtml = isCancelled
+      ? `<span style="padding:2px 6px;border-radius:6px;background:#fee2e2;color:#991b1b;font-size:10.5px;font-weight:800;">취소</span>`
+      : isUnconf
+      ? `<span style="padding:2px 6px;border-radius:6px;background:#fef3c7;color:#92400e;font-size:10.5px;font-weight:800;">NEW</span>`
+      : `<span style="padding:2px 6px;border-radius:6px;background:#efeae0;color:#6b6359;font-size:10.5px;font-weight:700;">확인됨</span>`;
+
+    return `
+      <article style="background:${cardBg};border:1px solid ${cardBorder};border-radius:14px;padding:11px 13px;box-shadow:0 2px 8px rgba(24,20,18,0.03);${isCancelled ? 'opacity:0.62;' : ''}">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:7px;border-bottom:1px solid rgba(24,20,18,0.06);">
+          <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+            ${badgeHtml}
+            <span style="font-size:13.5px;font-weight:800;color:#181412;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${strike}">${escapeHtml(buyer)}</span>
+          </div>
+          <span style="font-size:15.5px;font-weight:900;color:#181412;white-space:nowrap;flex-shrink:0;${strike}">${escapeHtml(priceText)}</span>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;">
+          <div style="font-size:14px;font-weight:700;color:#241c17;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${strike}">${escapeHtml(itemInfo.title)}</div>
+          <span style="font-size:11.5px;font-weight:800;color:#575046;background:#f1ece2;padding:2px 7px;border-radius:6px;white-space:nowrap;flex-shrink:0;${strike}">${escapeHtml(itemInfo.qtyText)}</span>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;font-size:11.5px;color:#78716c;">
+          <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${strike}">${escapeHtml(pickupSub)}</span>
+          <span style="white-space:nowrap;flex-shrink:0;${strike}">${escapeHtml(dtLabel)}</span>
+        </div>
+      </article>
+    `;
+  }
+
   function render() {
     ensureLiveFonts();
     const view = ensureContainer();
@@ -352,30 +422,21 @@ const AdminLiveOrders = (() => {
     }
 
     const unconfirmed = list.filter((o) => {
-      const oid = String(o.orderId || o.id || '');
+      const oid = String(o.orderId || o.id || '').trim();
       const st = String(o.status || '');
-      const isCancelled = st.includes('취소');
-      return oid && !state.confirmedSet.has(oid) && !isCancelled;
+      return oid && !state.confirmedSet.has(oid) && !st.includes('취소');
     });
 
-    const currentIds = new Set(list.map((o) => String(o.orderId || o.id || '')).filter(Boolean));
-    if (state.hasInitializedOrderBaseline && state.soundEnabled) {
-      const hasNew = Array.from(currentIds).some((id) => !state.lastOrderIds.has(id));
-      if (hasNew) {
-        playOrderAlertSound();
-      }
-    }
-    state.lastOrderIds = currentIds;
-    if (currentIds.size > 0 || list.length > 0) {
-      state.hasInitializedOrderBaseline = true;
-    }
+    notifyIfNewOrderArrived(list);
 
     const hasUnconf = unconfirmed.length > 0;
+    const feedHtml = list.length
+      ? list.map(renderOrderCard).join('')
+      : `<div style="background:#fcfaf6;border:1px solid rgba(24,20,18,0.1);border-radius:14px;padding:30px 16px;text-align:center;color:#78716c;font-size:13px;">최근 3일 접수된 주문이 없습니다.</div>`;
 
     view.innerHTML = `
       <div style="padding:14px 14px 40px;max-width:560px;margin:0 auto;background:#f4efe6;min-height:100%;font-family:'Pretendard','Noto Sans KR',sans-serif;font-variant-numeric:tabular-nums;color:#181412;">
 
-        <!-- 1. 상단 타이틀 + 2분할 요약 스트립 -->
         <div style="background:#181412;color:#fbf8f3;border-radius:16px;padding:14px 15px;margin-bottom:10px;border:1px solid rgba(228,183,117,0.22);">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;">
             <div style="display:flex;align-items:baseline;gap:8px;min-width:0;">
@@ -400,7 +461,6 @@ const AdminLiveOrders = (() => {
           </div>
         </div>
 
-        <!-- 2. 조작 바 (소리 알림 + 일괄 확인) -->
         <div style="background:#fcfaf6;border:1px solid rgba(24,20,18,0.12);border-radius:14px;padding:10px 12px;margin-bottom:12px;">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
             <div style="display:flex;align-items:center;gap:8px;min-width:0;">
@@ -430,64 +490,8 @@ const AdminLiveOrders = (() => {
           }
         </div>
 
-        <!-- 3. 주문 피드 (고객·금액 상단 / 상품·수량 중단 / 픽업·시각 하단) -->
         <div style="display:flex;flex-direction:column;gap:8px;">
-          ${
-            list.length
-              ? list
-                  .map((o) => {
-                    const oid = String(o.orderId || o.id || '');
-                    const st = String(o.status || '');
-                    const isCancelled = st.includes('취소');
-                    const isUnconf = oid && !state.confirmedSet.has(oid) && !isCancelled;
-                    const itemInfo = formatOrderItems(o);
-                    const dtLabel = formatOrderDateLabel(o.createdAt || o.orderDate || o.date || o.timestamp);
-                    const buyer = o.customerName || o.buyerName || o.nickname || '고객';
-                    const priceText = `${Number(o.totalPrice || o.amount || 0).toLocaleString()}원`;
-                    const pickupSub = formatPickupSub(o);
-                    const strike = isCancelled ? 'text-decoration:line-through;color:#8f897e;' : '';
-
-                    const cardBg = isCancelled ? '#f7f5f0' : isUnconf ? '#fffdf8' : '#fcfaf6';
-                    const cardBorder = isCancelled
-                      ? 'rgba(24,20,18,0.08)'
-                      : isUnconf
-                      ? 'rgba(180,115,24,0.55)'
-                      : 'rgba(24,20,18,0.11)';
-
-                    const badgeHtml = isCancelled
-                      ? `<span style="padding:2px 6px;border-radius:6px;background:#fee2e2;color:#991b1b;font-size:10.5px;font-weight:800;">취소</span>`
-                      : isUnconf
-                      ? `<span style="padding:2px 6px;border-radius:6px;background:#fef3c7;color:#92400e;font-size:10.5px;font-weight:800;">NEW</span>`
-                      : `<span style="padding:2px 6px;border-radius:6px;background:#efeae0;color:#6b6359;font-size:10.5px;font-weight:700;">확인됨</span>`;
-
-                    return `
-                      <article style="background:${cardBg};border:1px solid ${cardBorder};border-radius:14px;padding:11px 13px;box-shadow:0 2px 8px rgba(24,20,18,0.03);${isCancelled ? 'opacity:0.62;' : ''}">
-                        <!-- 상단: 뱃지 + 고객명 | 결제금액 -->
-                        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:7px;border-bottom:1px solid rgba(24,20,18,0.06);">
-                          <div style="display:flex;align-items:center;gap:6px;min-width:0;">
-                            ${badgeHtml}
-                            <span style="font-size:13.5px;font-weight:800;color:#181412;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${strike}">${escapeHtml(buyer)}</span>
-                          </div>
-                          <span style="font-size:15.5px;font-weight:900;color:#181412;white-space:nowrap;flex-shrink:0;${strike}">${escapeHtml(priceText)}</span>
-                        </div>
-
-                        <!-- 중단: 상품명 + 수량 -->
-                        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;">
-                          <div style="font-size:14px;font-weight:700;color:#241c17;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${strike}">${escapeHtml(itemInfo.title)}</div>
-                          <span style="font-size:11.5px;font-weight:800;color:#575046;background:#f1ece2;padding:2px 7px;border-radius:6px;white-space:nowrap;flex-shrink:0;${strike}">${escapeHtml(itemInfo.qtyText)}</span>
-                        </div>
-
-                        <!-- 하단: 픽업 정보 | 접수 일시 -->
-                        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;font-size:11.5px;color:#78716c;">
-                          <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${strike}">${escapeHtml(pickupSub)}</span>
-                          <span style="white-space:nowrap;flex-shrink:0;${strike}">${escapeHtml(dtLabel)}</span>
-                        </div>
-                      </article>
-                    `;
-                  })
-                  .join('')
-              : `<div style="background:#fcfaf6;border:1px solid rgba(24,20,18,0.1);border-radius:14px;padding:30px 16px;text-align:center;color:#78716c;font-size:13px;">최근 3일 접수된 주문이 없습니다.</div>`
-          }
+          ${feedHtml}
         </div>
       </div>
     `;
@@ -508,7 +512,7 @@ const AdminLiveOrders = (() => {
     });
 
     view.querySelector('#btnConfirmLiveOrders')?.addEventListener('click', async () => {
-      const targetIds = unconfirmed.map((o) => String(o.orderId || o.id || '')).filter(Boolean);
+      const targetIds = unconfirmed.map((o) => String(o.orderId || o.id || '').trim()).filter(Boolean);
       if (!targetIds.length) {
         if (typeof UI !== 'undefined' && UI.toast) {
           UI.toast('확인할 미확인 주문이 없습니다.', 'info');
@@ -531,7 +535,7 @@ const AdminLiveOrders = (() => {
       loadConfirmedFromLocal();
       loadSoundPref();
       startAutoRefresh();
-      refreshOrdersSilent();
+      refreshOrdersSilent({ force: true });
       state.initialized = true;
     }
     if (Array.isArray(orders) && orders.length) {
@@ -547,5 +551,5 @@ const AdminLiveOrders = (() => {
     render();
   }
 
-  return { init, setOrders, render, refresh: refreshOrdersSilent };
+  return { init, setOrders, render, refresh: (opts) => refreshOrdersSilent({ force: true, ...(opts || {}) }) };
 })();

@@ -33,8 +33,19 @@ export const CAMPAIGN_PRODUCTS_COLLECTION = "campaign_products";
 export const ORDERS_COLLECTION = "orders";
 export const LOADING_TIPS_COLLECTION = "loading_tips";
 export const LIVE_CONFIRMED_COLLECTION = "live_confirmed_orders";
+export const ORDER_OPTION_PRESETS_COLLECTION = "order_option_presets";
 
 const CANCELED_ITEM_STATUSES = new Set(["취소됨", "고객취소", "매장취소"]);
+const LOCAL_ORDER_OPTIONS_KEY = "jangbogi_order_option_presets_v1";
+const CACHE_TTL_MS = 30 * 1000;
+
+let campaignBundleCache = { data: null, expiresAt: 0, inFlight: null };
+const customerOrdersCache = new Map();
+
+export function invalidateCampaignCache() {
+  campaignBundleCache.expiresAt = 0;
+  campaignBundleCache.data = null;
+}
 
 export function isCanceledItem(item) {
   return Boolean(item && CANCELED_ITEM_STATUSES.has(String(item.itemStatus || "").trim()));
@@ -98,64 +109,85 @@ function normalizeCampaignDoc(raw = {}, fallbackId = "", products = []) {
   };
 }
 
-// 1) 행사 + 상품 + 팁 조회
-export async function fetchCampaignsWithProducts() {
-  const [campSnap, prodSnap, tipSnap] = await Promise.all([
-    getDocs(collection(db, CAMPAIGNS_COLLECTION)),
-    getDocs(collection(db, CAMPAIGN_PRODUCTS_COLLECTION)),
-    getDocs(collection(db, LOADING_TIPS_COLLECTION))
-  ]);
+// 1) 행사 + 상품 + 팁 조회 (메모리 캐시 + 중복 요청 합치기)
+export async function fetchCampaignsWithProducts(options = {}) {
+  const forceRefresh = Boolean(options && options.forceRefresh);
+  const now = Date.now();
 
-  const productsByCampaign = {};
-  prodSnap.forEach((d) => {
-    const item = normalizeProductDoc(d.data() || {}, d.id);
-    if (!item.productId || !item.campaignId) return;
-    if (!productsByCampaign[item.campaignId]) productsByCampaign[item.campaignId] = [];
-    productsByCampaign[item.campaignId].push(item);
-  });
+  if (!forceRefresh && campaignBundleCache.data && now < campaignBundleCache.expiresAt) {
+    return campaignBundleCache.data;
+  }
+  if (!forceRefresh && campaignBundleCache.inFlight) {
+    return await campaignBundleCache.inFlight;
+  }
 
-  Object.keys(productsByCampaign).forEach((cid) => {
-    productsByCampaign[cid].sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0));
-  });
+  campaignBundleCache.inFlight = (async () => {
+    const [campSnap, prodSnap, tipSnap] = await Promise.all([
+      getDocs(collection(db, CAMPAIGNS_COLLECTION)),
+      getDocs(collection(db, CAMPAIGN_PRODUCTS_COLLECTION)),
+      getDocs(collection(db, LOADING_TIPS_COLLECTION))
+    ]);
 
-  const campaigns = [];
-  campSnap.forEach((d) => {
-    const raw = d.data() || {};
-    const campaignId = String(raw.campaignId || d.id).trim();
-    if (!campaignId) return;
-    const embeddedProds = Array.isArray(raw.products)
-      ? raw.products.map((p, idx) => normalizeProductDoc({ sortOrder: idx, ...p }, p?.id || `p-${idx}`, campaignId))
-      : [];
-    const mergedMap = new Map();
-    embeddedProds.forEach((p) => { if (p.productId) mergedMap.set(p.productId, p); });
-    (productsByCampaign[campaignId] || []).forEach((p) => {
-      if (p.productId) mergedMap.set(p.productId, { ...(mergedMap.get(p.productId) || {}), ...p });
+    const productsByCampaign = {};
+    prodSnap.forEach((d) => {
+      const item = normalizeProductDoc(d.data() || {}, d.id);
+      if (!item.productId || !item.campaignId) return;
+      if (!productsByCampaign[item.campaignId]) productsByCampaign[item.campaignId] = [];
+      productsByCampaign[item.campaignId].push(item);
     });
-    const mergedProds = Array.from(mergedMap.values()).sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0));
-    campaigns.push(normalizeCampaignDoc(raw, d.id, mergedProds));
-  });
 
-  campaigns.sort((a, b) => {
-    if (a.manualSortEnabled || b.manualSortEnabled) {
-      const moDiff = Number(a.manualOrder || 999999) - Number(b.manualOrder || 999999);
-      if (moDiff !== 0) return moDiff;
-    }
-    return String(a.pickupDate || "").localeCompare(String(b.pickupDate || ""));
-  });
+    Object.keys(productsByCampaign).forEach((cid) => {
+      productsByCampaign[cid].sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0));
+    });
 
-  const tips = [];
-  tipSnap.forEach((d) => {
-    const t = d.data() || {};
-    if (t.title || t.sub) {
-      tips.push({ title: String(t.title || "").trim(), sub: String(t.sub || "").trim() });
-    }
-  });
+    const campaigns = [];
+    campSnap.forEach((d) => {
+      const raw = d.data() || {};
+      const campaignId = String(raw.campaignId || d.id).trim();
+      if (!campaignId) return;
+      const embeddedProds = Array.isArray(raw.products)
+        ? raw.products.map((p, idx) => normalizeProductDoc({ sortOrder: idx, ...p }, p?.id || `p-${idx}`, campaignId))
+        : [];
+      const mergedMap = new Map();
+      embeddedProds.forEach((p) => { if (p.productId) mergedMap.set(p.productId, p); });
+      (productsByCampaign[campaignId] || []).forEach((p) => {
+        if (p.productId) mergedMap.set(p.productId, { ...(mergedMap.get(p.productId) || {}), ...p });
+      });
+      const mergedProds = Array.from(mergedMap.values()).sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0));
+      campaigns.push(normalizeCampaignDoc(raw, d.id, mergedProds));
+    });
 
-  return { campaigns, tips };
+    campaigns.sort((a, b) => {
+      if (a.manualSortEnabled || b.manualSortEnabled) {
+        const moDiff = Number(a.manualOrder || 999999) - Number(b.manualOrder || 999999);
+        if (moDiff !== 0) return moDiff;
+      }
+      return String(a.pickupDate || "").localeCompare(String(b.pickupDate || ""));
+    });
+
+    const tips = [];
+    tipSnap.forEach((d) => {
+      const t = d.data() || {};
+      if (t.title || t.sub) {
+        tips.push({ title: String(t.title || "").trim(), sub: String(t.sub || "").trim() });
+      }
+    });
+
+    const result = { campaigns, tips };
+    campaignBundleCache.data = result;
+    campaignBundleCache.expiresAt = Date.now() + CACHE_TTL_MS;
+    return result;
+  })();
+
+  try {
+    return await campaignBundleCache.inFlight;
+  } finally {
+    campaignBundleCache.inFlight = null;
+  }
 }
 
-export async function getCampaigns() {
-  const { campaigns } = await fetchCampaignsWithProducts();
+export async function getCampaigns(options = {}) {
+  const { campaigns } = await fetchCampaignsWithProducts(options);
   return campaigns;
 }
 
@@ -176,25 +208,25 @@ export async function saveCampaign(campInput) {
     updatedAt: nowIso
   };
 
-  await setDoc(doc(db, CAMPAIGNS_COLLECTION, campaignId), payload, { merge: true });
-
-  if (normProds.length) {
-    const batch = writeBatch(db);
-    normProds.forEach((p, idx) => {
-      const pid = String(p.productId || p.id || `p-${campaignId}-${idx}`).trim();
-      const prodDoc = {
+  const batch = writeBatch(db);
+  batch.set(doc(db, CAMPAIGNS_COLLECTION, campaignId), payload, { merge: true });
+  normProds.forEach((p, idx) => {
+    const pid = String(p.productId || p.id || `p-${campaignId}-${idx}`).trim();
+    batch.set(
+      doc(db, CAMPAIGN_PRODUCTS_COLLECTION, pid),
+      {
         ...p,
         id: pid,
         productId: pid,
         campaignId,
         sortOrder: idx,
         updatedAt: nowIso
-      };
-      batch.set(doc(db, CAMPAIGN_PRODUCTS_COLLECTION, pid), prodDoc, { merge: true });
-    });
-    await batch.commit();
-  }
-
+      },
+      { merge: true }
+    );
+  });
+  await batch.commit();
+  invalidateCampaignCache();
   return payload;
 }
 
@@ -207,6 +239,7 @@ export async function deleteCampaign(campaignId) {
   prodSnap.forEach((d) => batch.delete(d.ref));
   batch.delete(doc(db, CAMPAIGNS_COLLECTION, cid));
   await batch.commit();
+  invalidateCampaignCache();
   return { ok: true };
 }
 
@@ -225,18 +258,7 @@ export async function saveCampaignProduct(campaignId, prodInput) {
   };
 
   await setDoc(doc(db, CAMPAIGN_PRODUCTS_COLLECTION, pid), payload, { merge: true });
-
-  const campRef = doc(db, CAMPAIGNS_COLLECTION, cid);
-  const campSnap = await getDoc(campRef);
-  if (campSnap.exists()) {
-    const campData = campSnap.data() || {};
-    const existingList = Array.isArray(campData.products) ? [...campData.products] : [];
-    const idx = existingList.findIndex((x) => String(x?.productId || x?.id || "") === pid);
-    if (idx >= 0) existingList[idx] = { ...existingList[idx], ...payload };
-    else existingList.unshift(payload);
-    await setDoc(campRef, { products: existingList, updatedAt: nowIso }, { merge: true });
-  }
-
+  invalidateCampaignCache();
   return payload;
 }
 
@@ -246,18 +268,7 @@ export async function deleteCampaignProduct(campaignId, productId) {
   if (!pid) return { ok: false };
 
   await deleteDoc(doc(db, CAMPAIGN_PRODUCTS_COLLECTION, pid));
-
-  if (cid) {
-    const campRef = doc(db, CAMPAIGNS_COLLECTION, cid);
-    const campSnap = await getDoc(campRef);
-    if (campSnap.exists()) {
-      const campData = campSnap.data() || {};
-      const existingList = Array.isArray(campData.products) ? campData.products : [];
-      const filtered = existingList.filter((x) => String(x?.productId || x?.id || "") !== pid);
-      await setDoc(campRef, { products: filtered, updatedAt: new Date().toISOString() }, { merge: true });
-    }
-  }
-
+  invalidateCampaignCache();
   return { ok: true };
 }
 
@@ -281,7 +292,7 @@ export async function createOrderTransaction(orderInput) {
     deltaByProductId.set(pid, (deltaByProductId.get(pid) || 0) + qty);
   }
 
-  return await runTransaction(db, async (tx) => {
+  const created = await runTransaction(db, async (tx) => {
     const productEntries = [];
     for (const [pid, deltaQty] of deltaByProductId.entries()) {
       const prodRef = doc(db, CAMPAIGN_PRODUCTS_COLLECTION, pid);
@@ -339,6 +350,10 @@ export async function createOrderTransaction(orderInput) {
     tx.set(orderRef, orderDoc);
     return orderDoc;
   });
+
+  invalidateCampaignCache();
+  customerOrdersCache.clear();
+  return created;
 }
 
 // 3) 주문 수정/취소 + 재고 트랜잭션 증감
@@ -346,7 +361,7 @@ export async function updateOrderTransaction(patchInput) {
   const orderId = String((patchInput && patchInput.orderId) || "").trim();
   if (!orderId) throw new Error("orderId가 필요합니다.");
 
-  return await runTransaction(db, async (tx) => {
+  const updated = await runTransaction(db, async (tx) => {
     const orderRef = doc(db, ORDERS_COLLECTION, orderId);
     const orderSnap = await tx.get(orderRef);
     if (!orderSnap.exists()) throw new Error("해당 주문을 찾을 수 없습니다.");
@@ -427,10 +442,21 @@ export async function updateOrderTransaction(patchInput) {
 
     return { orderId, ...orderUpdate };
   });
+
+  invalidateCampaignCache();
+  customerOrdersCache.clear();
+  return updated;
 }
 
-// 4) 내 주문 조회(전화번호 또는 userId 기준)
-export async function fetchOrdersByCustomer({ customerPhone = "", userId = "" }) {
+// 4) 내 주문 조회(전화번호 또는 userId 기준 - 20초 캐시)
+export async function fetchOrdersByCustomer({ customerPhone = "", userId = "", forceRefresh = false }) {
+  const key = `${String(userId || "").trim()}|${String(customerPhone || "").trim()}`;
+  const now = Date.now();
+  const cached = customerOrdersCache.get(key);
+  if (!forceRefresh && cached && now < cached.expiresAt) {
+    return cached.rows;
+  }
+
   const ordersCol = collection(db, ORDERS_COLLECTION);
   let q = null;
   if (userId) {
@@ -441,15 +467,21 @@ export async function fetchOrdersByCustomer({ customerPhone = "", userId = "" })
     q = query(ordersCol, orderBy("createdAt", "desc"));
   }
   const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ orderId: d.id, ...(d.data() || {}) }));
+  const rows = snap.docs.map((d) => ({ orderId: d.id, ...(d.data() || {}) }));
+  customerOrdersCache.set(key, { rows, expiresAt: now + 20 * 1000 });
+  return rows;
 }
 
 export async function saveLiveConfirmedOrderIds(orderIds = []) {
   const nowIso = new Date().toISOString();
   const list = Array.from(new Set((orderIds || []).map((x) => String(x || "").trim()).filter(Boolean)));
-  await Promise.all(
-    list.map((id) => setDoc(doc(db, LIVE_CONFIRMED_COLLECTION, id), { orderId: id, confirmedAt: nowIso }, { merge: true }))
-  );
+  if (!list.length) return [];
+
+  const batch = writeBatch(db);
+  list.forEach((id) => {
+    batch.set(doc(db, LIVE_CONFIRMED_COLLECTION, id), { orderId: id, confirmedAt: nowIso }, { merge: true });
+  });
+  await batch.commit();
   return list;
 }
 
@@ -459,29 +491,6 @@ export async function fetchAllOrders() {
   list.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
   return list;
 }
-
-export const storeApi = {
-  db,
-  isCanceledItem,
-  isOrderCanceledStatus,
-  formatOrderSummary,
-  fetchCampaignsWithProducts,
-  getCampaigns,
-  saveCampaign,
-  deleteCampaign,
-  saveCampaignProduct,
-  deleteCampaignProduct,
-  createOrderTransaction,
-  updateOrderTransaction,
-  fetchOrdersByCustomer,
-  saveLiveConfirmedOrderIds,
-  fetchAllOrders,
-  fetchOrderOptionPresets,
-  saveOrderOptionPresets
-};
-
-export const ORDER_OPTION_PRESETS_COLLECTION = "order_option_presets";
-const LOCAL_ORDER_OPTIONS_KEY = "jangbogi_order_option_presets_v1";
 
 function readLocalOrderOptionPresets() {
   try {
@@ -577,8 +586,28 @@ export async function saveOrderOptionPresets(presets = []) {
   return normalized;
 }
 
+export const storeApi = {
+  db,
+  isCanceledItem,
+  isOrderCanceledStatus,
+  formatOrderSummary,
+  invalidateCampaignCache,
+  fetchCampaignsWithProducts,
+  getCampaigns,
+  saveCampaign,
+  deleteCampaign,
+  saveCampaignProduct,
+  deleteCampaignProduct,
+  createOrderTransaction,
+  updateOrderTransaction,
+  fetchOrdersByCustomer,
+  saveLiveConfirmedOrderIds,
+  fetchAllOrders,
+  fetchOrderOptionPresets,
+  saveOrderOptionPresets
+};
+
 if (typeof window !== "undefined") {
   window.FirestoreStore = Object.assign(window.FirestoreStore || {}, storeApi);
   window.CampaignsStore = Object.assign(window.CampaignsStore || {}, storeApi);
 }
-

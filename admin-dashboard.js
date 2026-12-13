@@ -401,76 +401,76 @@ window.AdminDashboard = (() => {
   }
 
   function placeDashboardBelowHeader(container, host) {
-  if (!container || !host) return;
-  const headerEl =
-    host.querySelector(':scope > header, :scope > .topbar, :scope > .admin-header') ||
-    document.querySelector('header, .topbar, .admin-header');
+    if (!container || !host) return;
+    const headerEl =
+      host.querySelector(':scope > header, :scope > .topbar, :scope > .admin-header') ||
+      document.querySelector('header, .topbar, .admin-header');
 
-  if (headerEl && headerEl.parentElement === host) {
-    if (container.parentElement !== host || container.previousElementSibling !== headerEl) {
-      headerEl.insertAdjacentElement('afterend', container);
+    if (headerEl && headerEl.parentElement === host) {
+      if (container.parentElement !== host || container.previousElementSibling !== headerEl) {
+        headerEl.insertAdjacentElement('afterend', container);
+      }
+      return;
     }
-    return;
-  }
 
-  if (container.parentElement !== host) {
-    host.prepend(container);
-  }
-}
-
-function ensureDashboardContainer() {
-  let container = document.getElementById('view-dashboard');
-  const host = findContentHost();
-
-  if (!container) {
-    container = document.createElement('section');
-    container.id = 'view-dashboard';
-    container.className = 'admin-view-section dash-active';
-    placeDashboardBelowHeader(container, host);
-  } else {
-    placeDashboardBelowHeader(container, host);
-  }
-
-  let anc = container.parentElement;
-  while (anc && anc !== document.body && anc !== document.documentElement) {
-    anc.classList.remove('hidden');
-    const st = window.getComputedStyle(anc);
-    if (st.display === 'none') {
-      anc.style.setProperty('display', 'block', 'important');
-    }
-    anc = anc.parentElement;
-  }
-
-  const hashKey = String(window.location.hash || '').replace(/^#/, '').trim();
-  const activeViewKey =
-    (typeof currentActiveAdminView === 'string' && currentActiveAdminView.trim()) ||
-    hashKey ||
-    'dashboard';
-  const shouldKeepDashboardVisible =
-    activeViewKey === 'dashboard' || !document.getElementById(`view-${activeViewKey}`);
-
-  if (shouldKeepDashboardVisible) {
-    container.classList.remove('hidden');
-    container.classList.add('dash-active');
-    if (container.style.getPropertyValue('display') !== 'block') {
-      container.style.setProperty('display', 'block', 'important');
-    }
-    if (container.style.getPropertyValue('visibility') !== 'visible') {
-      container.style.setProperty('visibility', 'visible', 'important');
-    }
-    if (container.style.getPropertyValue('opacity') !== '1') {
-      container.style.setProperty('opacity', '1', 'important');
-    }
-    if (container.style.getPropertyValue('width') !== '100%') {
-      container.style.setProperty('width', '100%', 'important');
-    }
-    if (container.style.getPropertyValue('min-height') !== '600px') {
-      container.style.setProperty('min-height', '600px', 'important');
+    if (container.parentElement !== host) {
+      host.prepend(container);
     }
   }
 
-  return container;
-}
+  function ensureDashboardContainer() {
+    let container = document.getElementById('view-dashboard');
+    const host = findContentHost();
+
+    if (!container) {
+      container = document.createElement('section');
+      container.id = 'view-dashboard';
+      container.className = 'admin-view-section dash-active';
+      placeDashboardBelowHeader(container, host);
+    } else {
+      placeDashboardBelowHeader(container, host);
+    }
+
+    let anc = container.parentElement;
+    while (anc && anc !== document.body && anc !== document.documentElement) {
+      anc.classList.remove('hidden');
+      const st = window.getComputedStyle(anc);
+      if (st.display === 'none') {
+        anc.style.setProperty('display', 'block', 'important');
+      }
+      anc = anc.parentElement;
+    }
+
+    const hashKey = String(window.location.hash || '').replace(/^#/, '').trim();
+    const activeViewKey =
+      (typeof currentActiveAdminView === 'string' && currentActiveAdminView.trim()) ||
+      hashKey ||
+      'dashboard';
+    const shouldKeepDashboardVisible =
+      activeViewKey === 'dashboard' || !document.getElementById(`view-${activeViewKey}`);
+
+    if (shouldKeepDashboardVisible) {
+      container.classList.remove('hidden');
+      container.classList.add('dash-active');
+      if (container.style.getPropertyValue('display') !== 'block') {
+        container.style.setProperty('display', 'block', 'important');
+      }
+      if (container.style.getPropertyValue('visibility') !== 'visible') {
+        container.style.setProperty('visibility', 'visible', 'important');
+      }
+      if (container.style.getPropertyValue('opacity') !== '1') {
+        container.style.setProperty('opacity', '1', 'important');
+      }
+      if (container.style.getPropertyValue('width') !== '100%') {
+        container.style.setProperty('width', '100%', 'important');
+      }
+      if (container.style.getPropertyValue('min-height') !== '600px') {
+        container.style.setProperty('min-height', '600px', 'important');
+      }
+    }
+
+    return container;
+  }
 
   function injectDashboardStyles() {
     const styleId = 'd2-admin-dashboard-styles';
@@ -1750,7 +1750,7 @@ function ensureDashboardContainer() {
     ) {
       return '';
     }
-    return ' [' + opt + ']';
+    return ` [${opt}]`;
   }
 
   function getCancelSourceLabel(it, ord) {
@@ -2237,11 +2237,17 @@ function ensureDashboardContainer() {
 
     if (forceSync) {
       try {
-        const fetched = await fetchAllOrders();
-        if (Array.isArray(fetched)) {
-          latestOrders = fetched;
-          if (typeof cachedOrders !== 'undefined') {
-            cachedOrders = fetched;
+        const usedExternalRefresh = typeof refreshLookupOrdersFromServer === 'function'
+          ? await refreshLookupOrdersFromServer()
+          : false;
+
+        if (!usedExternalRefresh) {
+          const fetched = await fetchAllOrders();
+          if (Array.isArray(fetched)) {
+            latestOrders = fetched;
+            if (typeof window.cachedOrders !== 'undefined') {
+              window.cachedOrders = fetched;
+            }
           }
         }
       } catch (err) {
@@ -2410,6 +2416,14 @@ function ensureDashboardContainer() {
   }
 
   async function refreshLookupOrdersFromServer() {
+    if (typeof window.fetchOrdersFromSheet === 'function') {
+      const res = await Promise.resolve(window.fetchOrdersFromSheet(false, { force: true }));
+      if (Array.isArray(res)) {
+        latestOrders = res;
+      }
+      return true;
+    }
+
     const fns = [
       window.loadOrders,
       window.fetchOrders,
@@ -2592,7 +2606,7 @@ function ensureDashboardContainer() {
           if (typeof refreshLookupOrdersFromServer === 'function') {
             await refreshLookupOrdersFromServer();
           }
-          await refreshLookupModalList({ forceSync: true });
+          await refreshLookupModalList({ forceSync: false });
         } finally {
           refreshBtn.disabled = false;
           refreshBtn.textContent = origText;
@@ -2907,15 +2921,11 @@ function ensureDashboardContainer() {
       }
     });
 
-    try {
-      await refreshLookupOrdersFromServer();
-    } finally {
-      refreshLookupModalList();
-      if (searchInput) {
-        searchInput.focus();
-        const len = searchInput.value.length;
-        searchInput.setSelectionRange(len, len);
-      }
+    refreshLookupModalList();
+    if (searchInput) {
+      searchInput.focus();
+      const len = searchInput.value.length;
+      searchInput.setSelectionRange(len, len);
     }
   }
 
@@ -3246,15 +3256,22 @@ function ensureDashboardContainer() {
     }
   }
 
+  let dashboardInitScheduled = false;
+
   function init() {
     render();
-    setTimeout(() => {
-      if (!document.querySelector('#view-dashboard .d2-shell')) render();
-      else {
-        ensureDashboardContainer();
-        applyActiveTab(document.getElementById('view-dashboard'));
-      }
-    }, 250);
+    if (!dashboardInitScheduled) {
+      dashboardInitScheduled = true;
+      setTimeout(() => {
+        dashboardInitScheduled = false;
+        if (!document.querySelector('#view-dashboard .d2-shell')) {
+          render();
+        } else {
+          ensureDashboardContainer();
+          applyActiveTab(document.getElementById('view-dashboard'));
+        }
+      }, 200);
+    }
   }
 
   function setOrders(orders) {
@@ -3293,6 +3310,13 @@ function ensureDashboardContainer() {
   let activeSettingsTab = 'accounts';
   let adminAccountsCache = [];
   let isLoadingAdminAccounts = false;
+
+  function isSettingsViewActive() {
+    const sec = document.getElementById('view-settings');
+    if (!sec) return false;
+    if (sec.classList.contains('hidden')) return false;
+    return window.getComputedStyle(sec).display !== 'none';
+  }
 
   async function hashPasswordSha256(plainText) {
     const input = String(plainText || '');
@@ -3747,12 +3771,7 @@ function ensureDashboardContainer() {
   }
 
   function syncSettingsIfVisible() {
-    const sec = document.getElementById('view-settings');
-    if (!sec) return;
-    const isHidden =
-      sec.classList.contains('hidden') ||
-      window.getComputedStyle(sec).display === 'none';
-    if (!isHidden) {
+    if (isSettingsViewActive()) {
       renderSettingsView();
     }
   }
@@ -4117,7 +4136,11 @@ function ensureDashboardContainer() {
     });
 
     if (canAccessAccountsTab && activeSettingsTab === 'accounts') {
-      loadAdminAccountsList();
+      if (adminAccountsCache.length > 0) {
+        renderAdminAccountsListHtml();
+      } else {
+        loadAdminAccountsList();
+      }
     }
   }
 
@@ -4151,6 +4174,7 @@ function ensureDashboardContainer() {
       const data = snap.data() || {};
       const st = String(data.status || '').trim();
       const nextMaster = Boolean(data.isMaster);
+      const prevMaster = isCurrentAdminMaster();
       syncCurrentSessionMasterFlag(nextMaster);
 
       if (st !== '승인') {
@@ -4162,7 +4186,9 @@ function ensureDashboardContainer() {
         return;
       }
 
-      syncSettingsIfVisible();
+      if (prevMaster !== nextMaster && isSettingsViewActive()) {
+        renderSettingsView();
+      }
     }, (err) => {
       console.warn('[watchCurrentAdminSession]', err);
     });

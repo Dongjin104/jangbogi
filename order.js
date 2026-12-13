@@ -33,19 +33,42 @@ function formatWon(num) {
   return `${Number(num || 0).toLocaleString('ko-KR')}원`;
 }
 
-function loadCartItems() {
-  try {
-    const raw = localStorage.getItem(CART_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (e) {
-    return [];
+function calcLineItemTotal(unitPrice, qty, qd) {
+  const baseTotal = Number(unitPrice || 0) * Number(qty || 0);
+  if (!qd || typeof qd !== 'object' || Number(qty || 0) < Number(qd.minQty || 0)) {
+    return baseTotal;
   }
+  const rate = Number(qd.discountRate || 0);
+  const unitDiscount = Number(qd.unitDiscount || 0);
+  if (rate > 0) {
+    const discountedUnit = Math.max(0, Math.round(Number(unitPrice || 0) * (1 - rate / 100)));
+    return discountedUnit * Number(qty || 0);
+  }
+  if (unitDiscount > 0) {
+    const discountedUnit = Math.max(0, Number(unitPrice || 0) - unitDiscount);
+    return discountedUnit * Number(qty || 0);
+  }
+  return baseTotal;
 }
 
-function getSavedOrders() {
+function getOrderTotalPrice(items) {
+  return (Array.isArray(items) ? items : []).reduce(
+    (sum, item) => sum + calcLineItemTotal(item.price, item.qty, item.qtyDiscount),
+    0
+  );
+}
+
+function generateOrderId(now = new Date()) {
+  const yy = now.getFullYear().toString().slice(-2);
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  const rand = Math.floor(1000 + Math.random() * 9000);
+  return `ORD-${yy}${mm}${dd}-${rand}`;
+}
+
+function readJsonArray(key) {
   try {
-    const raw = localStorage.getItem(ORDERS_STORAGE_KEY);
+    const raw = localStorage.getItem(key);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed : [];
   } catch (e) {
@@ -54,7 +77,7 @@ function getSavedOrders() {
 }
 
 function saveOrderRecord(orderObj) {
-  const list = getSavedOrders();
+  const list = readJsonArray(ORDERS_STORAGE_KEY);
   list.unshift(orderObj);
   localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(list));
 }
@@ -77,6 +100,21 @@ function fillInitialUserInfo() {
   }
 }
 
+function renderItemRowsHtml(items) {
+  return items.map((item) => {
+    const lineTotal = calcLineItemTotal(item.price, item.qty, item.qtyDiscount);
+    return `
+      <div class="order-item-row">
+        <div>
+          <div class="order-item-name">${item.productTitle}</div>
+          <div class="order-item-sub">${item.optionName} · ${item.qty}개 (픽업일: ${item.dateId})</div>
+        </div>
+        <div class="order-item-price">${formatWon(lineTotal)}</div>
+      </div>
+    `;
+  }).join('');
+}
+
 function renderOrderItems() {
   if (orderState.items.length === 0) {
     orderEls.orderItemList.innerHTML = `<div class="empty-state">담긴 상품이 없습니다. 목록에서 상품을 먼저 담아주세요.</div>`;
@@ -86,18 +124,8 @@ function renderOrderItems() {
   }
 
   orderEls.btnSubmitOrder.disabled = false;
-  orderEls.orderItemList.innerHTML = orderState.items.map((item) => `
-    <div class="order-item-row">
-      <div>
-        <div class="order-item-name">${item.productTitle}</div>
-        <div class="order-item-sub">${item.optionName} · ${item.qty}개 (픽업일: ${item.dateId})</div>
-      </div>
-      <div class="order-item-price">${formatWon(item.price * item.qty)}</div>
-    </div>
-  `).join('');
-
-  const total = orderState.items.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.qty || 0), 0);
-  orderEls.orderTotalPrice.textContent = formatWon(total);
+  orderEls.orderItemList.innerHTML = renderItemRowsHtml(orderState.items);
+  orderEls.orderTotalPrice.textContent = formatWon(getOrderTotalPrice(orderState.items));
 }
 
 function buildOrderSummaryText(order) {
@@ -106,7 +134,10 @@ function buildOrderSummaryText(order) {
     `주문번호: ${order.orderId}`,
     `주문자: ${order.customerName} (${order.customerPhone})`,
     `수령방식: 매장 직접 픽업`,
-    ...order.items.map((it) => `- ${it.productTitle} / ${it.optionName} x ${it.qty}개 (${formatWon(it.price * it.qty)})`),
+    ...order.items.map((it) => {
+      const lineTotal = calcLineItemTotal(it.price, it.qty, it.qtyDiscount);
+      return `- ${it.productTitle} / ${it.optionName} x ${it.qty}개 (${formatWon(lineTotal)})`;
+    }),
     `총 금액: ${formatWon(order.totalPrice)}`
   ];
   if (order.memo) {
@@ -124,17 +155,7 @@ function renderReceipt(order) {
   orderEls.receiptCustomer.textContent = `${order.customerName} (${order.customerPhone})`;
   orderEls.receiptDelivery.textContent = order.deliveryType === 'delivery' ? '배송' : '매장 직접 픽업';
   orderEls.receiptMemo.textContent = order.memo || '-';
-
-  orderEls.receiptItemList.innerHTML = order.items.map((item) => `
-    <div class="order-item-row">
-      <div>
-        <div class="order-item-name">${item.productTitle}</div>
-        <div class="order-item-sub">${item.optionName} · ${item.qty}개 (픽업일: ${item.dateId})</div>
-      </div>
-      <div class="order-item-price">${formatWon(item.price * item.qty)}</div>
-    </div>
-  `).join('');
-
+  orderEls.receiptItemList.innerHTML = renderItemRowsHtml(order.items);
   orderEls.receiptTotalPrice.textContent = formatWon(order.totalPrice);
 }
 
@@ -161,11 +182,11 @@ async function handleSubmitOrder() {
     phone: customerPhone
   });
 
-  const totalPrice = orderState.items.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.qty || 0), 0);
+  const totalPrice = getOrderTotalPrice(orderState.items);
   const now = new Date();
-  const orderId = `ORD-${now.getFullYear().toString().slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${Math.floor(1000 + Math.random() * 9000)}`;
-
+  const orderId = generateOrderId(now);
   const firstItem = orderState.items[0] || {};
+
   const newOrder = {
     orderId,
     userId: currentUser?.id || customerName,
@@ -196,6 +217,7 @@ async function handleSubmitOrder() {
     const finalOrder = savedOrder || newOrder;
     saveOrderRecord(finalOrder);
     localStorage.removeItem(CART_STORAGE_KEY);
+    orderState.items = [];
     renderReceipt(finalOrder);
     UI.toast('주문이 정상 접수되었습니다.', 'success');
   } catch (err) {
@@ -252,7 +274,7 @@ function copyOrderTextFallback(text) {
 }
 
 function initOrderPage() {
-  orderState.items = loadCartItems();
+  orderState.items = readJsonArray(CART_STORAGE_KEY);
   fillInitialUserInfo();
   renderOrderItems();
 
