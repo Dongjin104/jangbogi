@@ -2412,43 +2412,78 @@
 
       const mergedMap = new Map();
 
+      function findExistingMerged(candidates) {
+        for (const k of candidates) {
+          const clean = String(k || "").trim().toLowerCase();
+          if (clean && mergedMap.has(clean)) {
+            return mergedMap.get(clean);
+          }
+        }
+        return null;
+      }
+
+      function registerKeys(targetObj, candidates) {
+        for (const k of candidates) {
+          const clean = String(k || "").trim().toLowerCase();
+          if (clean) {
+            mergedMap.set(clean, targetObj);
+          }
+        }
+      }
+
       donkasRows.forEach((r) => {
-        const key = String(r.customerKey || r.kakaoId || r._id || "").trim();
-        mergedMap.set(key || r._id, {
+        const docId = String(r._id || "").trim();
+        const custKey = String(r.customerKey || "").trim();
+        const kakId = String(r.kakaoId || "").trim();
+        const nick = String(r.nickname || r.kakaoNickname || "").trim();
+
+        const item = {
           ...r,
+          _id: docId,
+          customerKey: custKey || docId || nick,
+          nickname: nick || docId,
           _source: "donkas_members"
-        });
+        };
+
+        registerKeys(item, [docId, custKey, kakId, nick]);
       });
 
       usersRows.forEach((u) => {
-        const docId = String(u._id || u.id || "").trim();
+        const docId = String(u._id || "").trim();
+        const userId = String(u.id || "").trim();
+        const kakId = String(u.kakaoId || "").trim();
         const rawPhone = String(u.phone || "").replace(/[^0-9]/g, "");
         const phone4 = String(u.phone4 || rawPhone.slice(-4) || "").trim();
-        const displayNick = String(u.name || u.kakaoNickname || docId || "회원").trim();
-        const key = String(u.kakaoId || docId || displayNick).trim();
+        const displayNick = String(u.name || u.kakaoNickname || userId || docId || "회원").trim();
+        const userTime = String(u.lastLoginAt || u.updatedAt || "").trim();
 
-        const existing = mergedMap.get(key) || mergedMap.get(displayNick);
+        const existing = findExistingMerged([docId, userId, kakId, displayNick]);
         if (existing) {
-          mergedMap.set(key, {
-            ...existing,
-            nickname: existing.nickname || displayNick,
-            phone4: existing.phone4 || phone4,
-            lastReservationAt: existing.lastReservationAt || u.lastLoginAt || u.updatedAt || "-"
-          });
+          const prevTime = String(existing.lastReservationAt || "").trim();
+          const useNewerTime =
+            userTime && (!prevTime || new Date(userTime).getTime() >= new Date(prevTime).getTime());
+
+          existing.nickname = existing.nickname || displayNick;
+          existing.phone4 = existing.phone4 || phone4;
+          if (useNewerTime) {
+            existing.lastReservationAt = userTime;
+          }
+          registerKeys(existing, [docId, userId, kakId, displayNick, existing.customerKey, existing._id]);
         } else {
-          mergedMap.set(key || docId, {
-            _id: docId,
+          const newItem = {
+            _id: docId || userId,
             nickname: displayNick,
             phone4,
-            customerKey: docId || rawPhone || displayNick,
-            lastReservationAt: u.lastLoginAt || u.updatedAt || "-",
+            customerKey: userId || docId || rawPhone || displayNick,
+            lastReservationAt: userTime || "-",
             provider: u.provider || "phone",
             _source: "users"
-          });
+          };
+          registerKeys(newItem, [docId, userId, kakId, displayNick, newItem.customerKey]);
         }
       });
 
-      const rows = Array.from(mergedMap.values());
+      const rows = Array.from(new Set(mergedMap.values()));
       const html = rows.length === 0
         ? '<div class="empty-box">등록된 회원이 없습니다. [기본값 이관]을 눌러보세요.</div>'
         : rows.map((r) => {
