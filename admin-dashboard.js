@@ -423,7 +423,6 @@ window.AdminDashboard = (() => {
     anc = anc.parentElement;
   }
 
-  // 다른 뷰가 열려 있을 때 대시보드가 덮어쓰지 못하도록 현재 활성 뷰를 확인
   const hashKey = String(window.location.hash || '').replace(/^#/, '').trim();
   const activeViewKey =
     (typeof currentActiveAdminView === 'string' && currentActiveAdminView.trim()) ||
@@ -3033,8 +3032,8 @@ window.AdminDashboard = (() => {
             <button type="button" class="d2-nav-tile" data-dash-nav="products">상품 관리</button>
             <button type="button" class="d2-nav-tile" data-dash-nav="category">카테고리</button>
             <button type="button" class="d2-nav-tile" data-dash-nav="phrases">판매문구</button>
-            <button type="button" class="d2-nav-tile" data-dash-nav="notices">공지사항</button>
-            <button type="button" class="d2-nav-tile" data-dash-nav="billings">요금</button>
+            <button type="button" class="d2-nav-tile" data-dash-nav="orderOptions">주문서 선택옵션</button>
+            <button type="button" class="d2-nav-tile" data-dash-nav="donkas-settings">돈가스 예약 설정</button>
             <button type="button" class="d2-nav-tile" data-dash-nav="settings">설정</button>
           </div>
         </div>
@@ -3198,10 +3197,17 @@ window.AdminDashboard = (() => {
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
           const target = btn.dataset.dashNav;
+          if (!target) return;
+
+          if (target === 'donkas-settings') {
+            window.location.href = 'donkas/donkas-settings.html';
+            return;
+          }
+
           const navFn = typeof window.switchMenu === 'function'
             ? window.switchMenu
             : (typeof switchMenu === 'function' ? switchMenu : null);
-          if (target && navFn) navFn(target);
+          if (navFn) navFn(target);
         });
       });
 
@@ -3264,7 +3270,6 @@ window.AdminDashboard = (() => {
   // =========================================================================
   const SETTINGS_TABS = [
     { id: 'accounts', label: '계정 승인' }
-    // 나중에 탭 추가 시 예: { id: 'store', label: '매장 기본' }
   ];
 
   let activeSettingsTab = 'accounts';

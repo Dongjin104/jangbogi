@@ -55,6 +55,7 @@ const dom = {
   drawerPanel: document.getElementById('drawerPanel'),
   btnAdminLogout: document.getElementById('btnAdminLogout'),
   navButtons: Array.from(document.querySelectorAll('.drawer-nav-btn')),
+  // 👇 기존 views: { ... } 블록을 아래처럼 교체
   views: {
     campaigns: document.getElementById('view-campaigns'),
     products: document.getElementById('view-products'),
@@ -62,13 +63,8 @@ const dom = {
     dashboard: document.getElementById('view-dashboard'),
     phrases: document.getElementById('view-phrases'),
     templates: document.getElementById('view-templates'),
-    notices: document.getElementById('view-notices'),
     category: document.getElementById('view-category'),
     orderOptions: document.getElementById('view-order-options'),
-    billings: document.getElementById('view-billings'),
-    customers: document.getElementById('view-customers'),
-    alimtalk: document.getElementById('view-alimtalk'),
-    kakaoChat: document.getElementById('view-kakao-chat'),
     sales: document.getElementById('view-sales'),
     settings: document.getElementById('view-settings')
   },
