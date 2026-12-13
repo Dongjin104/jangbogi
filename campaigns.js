@@ -6487,26 +6487,55 @@
 })();
 
 /* ============================================================================
- * [FINAL PATCH v13] 행사 삭제 / 행사 복제 즉시 화면 반영 + Firestore 동기화
+ * [FINAL PATCH v14] 복제 새로고침 유지(localStorage + Firestore 병합) + 삭제/즉시반영
  * - MutationObserver 미사용 (무한로딩/수정진입 꼬임 방지)
- * - 삭제: 노출중 차단 + 화면 즉시 제거 + Firestore 영구 삭제
- * - 복제: 상품포함 선택 + 옵션 복사(미노출) + 화면 즉시 추가 + Firestore 저장
  * ============================================================================ */
 (function () {
-  if (window.__jbFinalPatchV13) return;
-  window.__jbFinalPatchV13 = true;
+  if (window.__jbFinalPatchV14) return;
+  window.__jbFinalPatchV14 = true;
 
-  function ensureStyleV13() {
-    if (document.getElementById("jbStyleV13")) return;
+  const CLONE_CACHE_KEY = "jangbogi_cloned_campaigns_v14";
+
+  function readClonedCache() {
+    try {
+      const raw = localStorage.getItem(CLONE_CACHE_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function writeClonedCache(list) {
+    try {
+      localStorage.setItem(CLONE_CACHE_KEY, JSON.stringify((list || []).slice(0, 60)));
+    } catch (_) {}
+  }
+
+  function upsertClonedCache(camp) {
+    if (!camp || !camp.id) return;
+    const list = readClonedCache().filter((c) => String(c.id) !== String(camp.id));
+    list.unshift(camp);
+    writeClonedCache(list);
+  }
+
+  function removeFromClonedCache(id) {
+    if (!id) return;
+    const list = readClonedCache().filter((c) => String(c.id) !== String(id));
+    writeClonedCache(list);
+  }
+
+  function ensureStyleV14() {
+    if (document.getElementById("jbStyleV14")) return;
     const style = document.createElement("style");
-    style.id = "jbStyleV13";
+    style.id = "jbStyleV14";
     style.textContent = `
       #camp-pagination,
       .camp-pagination {
         display: none !important;
       }
 
-      #camp-list-view .jb13-badge-active {
+      #camp-list-view .jb14-badge-active {
         background: #fef3c7 !important;
         color: #92400e !important;
         border: 1px solid #fde68a !important;
@@ -6517,7 +6546,7 @@
         line-height: 1.4 !important;
       }
 
-      #camp-list-view .jb13-badge-hidden {
+      #camp-list-view .jb14-badge-hidden {
         background: #f1f5f9 !important;
         color: #475569 !important;
         border: 1px solid #e2e8f0 !important;
@@ -6528,7 +6557,7 @@
         line-height: 1.4 !important;
       }
 
-      .jb13-backdrop {
+      .jb14-backdrop {
         position: fixed;
         inset: 0;
         z-index: 2147483647;
@@ -6541,7 +6570,7 @@
         font-family: "Pretendard", "Noto Sans KR", -apple-system, BlinkMacSystemFont, sans-serif;
       }
 
-      .jb13-box {
+      .jb14-box {
         width: 100%;
         max-width: 390px;
         background: #ffffff;
@@ -6549,29 +6578,29 @@
         border-radius: 22px;
         box-shadow: 0 26px 64px rgba(15, 23, 42, 0.28);
         overflow: hidden;
-        animation: jb13Pop 0.15s ease-out;
+        animation: jb14Pop 0.15s ease-out;
       }
 
-      @keyframes jb13Pop {
+      @keyframes jb14Pop {
         from { opacity: 0; transform: translateY(8px) scale(0.98); }
         to { opacity: 1; transform: translateY(0) scale(1); }
       }
 
-      .jb13-head {
+      .jb14-head {
         padding: 18px 20px 8px;
         display: flex;
         align-items: center;
         justify-content: space-between;
       }
 
-      .jb13-title {
+      .jb14-title {
         margin: 0;
         font-size: 17px;
         font-weight: 800;
         color: #0f172a;
       }
 
-      .jb13-close {
+      .jb14-close {
         width: 32px;
         height: 32px;
         border-radius: 999px;
@@ -6586,19 +6615,19 @@
         justify-content: center;
       }
 
-      .jb13-body {
+      .jb14-body {
         padding: 6px 20px 18px;
         font-size: 14px;
         line-height: 1.55;
         color: #475569;
       }
 
-      .jb13-body.center {
+      .jb14-body.center {
         text-align: center;
         white-space: pre-line;
       }
 
-      .jb13-name-box {
+      .jb14-name-box {
         margin-top: 10px;
         padding: 10px 12px;
         border-radius: 12px;
@@ -6611,7 +6640,7 @@
         word-break: break-all;
       }
 
-      .jb13-check-card {
+      .jb14-check-card {
         margin-top: 12px;
         padding: 12px 14px;
         border-radius: 14px;
@@ -6624,7 +6653,7 @@
         user-select: none;
       }
 
-      .jb13-check-card input[type="checkbox"] {
+      .jb14-check-card input[type="checkbox"] {
         width: 18px;
         height: 18px;
         accent-color: #0f172a;
@@ -6632,30 +6661,30 @@
         flex-shrink: 0;
       }
 
-      .jb13-check-label {
+      .jb14-check-label {
         font-size: 14px;
         font-weight: 800;
         color: #0f172a;
       }
 
-      .jb13-check-desc {
+      .jb14-check-desc {
         font-size: 12px;
         color: #64748b;
         margin-top: 2px;
       }
 
-      .jb13-foot {
+      .jb14-foot {
         padding: 0 20px 20px;
         display: grid;
         grid-template-columns: 1fr 1fr;
         gap: 10px;
       }
 
-      .jb13-foot.one {
+      .jb14-foot.one {
         grid-template-columns: 1fr;
       }
 
-      .jb13-btn {
+      .jb14-btn {
         height: 44px;
         border-radius: 13px;
         border: none;
@@ -6664,17 +6693,17 @@
         cursor: pointer;
       }
 
-      .jb13-cancel {
+      .jb14-cancel {
         background: #f1f5f9;
         color: #334155;
       }
 
-      .jb13-ok {
+      .jb14-ok {
         background: #0f172a;
         color: #ffffff;
       }
 
-      .jb13-danger {
+      .jb14-danger {
         background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
         color: #ffffff;
         box-shadow: 0 8px 20px rgba(225, 29, 72, 0.25);
@@ -6683,20 +6712,20 @@
     document.head.appendChild(style);
   }
 
-  function noticeV13(title, message) {
-    ensureStyleV13();
+  function noticeV14(title, message) {
+    ensureStyleV14();
     return new Promise((resolve) => {
       const wrap = document.createElement("div");
-      wrap.className = "jb13-backdrop";
+      wrap.className = "jb14-backdrop";
       wrap.innerHTML = `
-        <div class="jb13-box" role="dialog" aria-modal="true">
-          <div class="jb13-head">
-            <h4 class="jb13-title">${title}</h4>
-            <button type="button" class="jb13-close" id="jb13X">&times;</button>
+        <div class="jb14-box" role="dialog" aria-modal="true">
+          <div class="jb14-head">
+            <h4 class="jb14-title">${title}</h4>
+            <button type="button" class="jb14-close" id="jb14X">&times;</button>
           </div>
-          <div class="jb13-body center">${message}</div>
-          <div class="jb13-foot one">
-            <button type="button" class="jb13-btn jb13-ok" id="jb13Ok">확인</button>
+          <div class="jb14-body center">${message}</div>
+          <div class="jb14-foot one">
+            <button type="button" class="jb14-btn jb14-ok" id="jb14Ok">확인</button>
           </div>
         </div>
       `;
@@ -6705,29 +6734,29 @@
         wrap.remove();
         resolve();
       };
-      wrap.querySelector("#jb13Ok").addEventListener("click", close);
-      wrap.querySelector("#jb13X").addEventListener("click", close);
+      wrap.querySelector("#jb14Ok").addEventListener("click", close);
+      wrap.querySelector("#jb14X").addEventListener("click", close);
       wrap.addEventListener("click", (e) => {
         if (e.target === wrap) close();
       });
     });
   }
 
-  function confirmDeleteV13(title, message) {
-    ensureStyleV13();
+  function confirmDeleteV14(title, message) {
+    ensureStyleV14();
     return new Promise((resolve) => {
       const wrap = document.createElement("div");
-      wrap.className = "jb13-backdrop";
+      wrap.className = "jb14-backdrop";
       wrap.innerHTML = `
-        <div class="jb13-box" role="dialog" aria-modal="true">
-          <div class="jb13-head">
-            <h4 class="jb13-title">${title}</h4>
-            <button type="button" class="jb13-close" id="jb13X">&times;</button>
+        <div class="jb14-box" role="dialog" aria-modal="true">
+          <div class="jb14-head">
+            <h4 class="jb14-title">${title}</h4>
+            <button type="button" class="jb14-close" id="jb14X">&times;</button>
           </div>
-          <div class="jb13-body center">${message}</div>
-          <div class="jb13-foot">
-            <button type="button" class="jb13-btn jb13-cancel" id="jb13Cancel">취소</button>
-            <button type="button" class="jb13-btn jb13-danger" id="jb13Yes">삭제</button>
+          <div class="jb14-body center">${message}</div>
+          <div class="jb14-foot">
+            <button type="button" class="jb14-btn jb14-cancel" id="jb14Cancel">취소</button>
+            <button type="button" class="jb14-btn jb14-danger" id="jb14Yes">삭제</button>
           </div>
         </div>
       `;
@@ -6736,71 +6765,71 @@
         wrap.remove();
         resolve(v);
       };
-      wrap.querySelector("#jb13Yes").addEventListener("click", () => done(true));
-      wrap.querySelector("#jb13Cancel").addEventListener("click", () => done(false));
-      wrap.querySelector("#jb13X").addEventListener("click", () => done(false));
+      wrap.querySelector("#jb14Yes").addEventListener("click", () => done(true));
+      wrap.querySelector("#jb14Cancel").addEventListener("click", () => done(false));
+      wrap.querySelector("#jb14X").addEventListener("click", () => done(false));
       wrap.addEventListener("click", (e) => {
         if (e.target === wrap) done(false);
       });
     });
   }
 
-  function cloneModalV13(clonedTitle) {
-    ensureStyleV13();
+  function cloneModalV14(clonedTitle) {
+    ensureStyleV14();
     return new Promise((resolve) => {
       const wrap = document.createElement("div");
-      wrap.className = "jb13-backdrop";
+      wrap.className = "jb14-backdrop";
       wrap.innerHTML = `
-        <div class="jb13-box" role="dialog" aria-modal="true">
-          <div class="jb13-head">
-            <h4 class="jb13-title">행사 복제</h4>
-            <button type="button" class="jb13-close" id="jb13X">&times;</button>
+        <div class="jb14-box" role="dialog" aria-modal="true">
+          <div class="jb14-head">
+            <h4 class="jb14-title">행사 복제</h4>
+            <button type="button" class="jb14-close" id="jb14X">&times;</button>
           </div>
-          <div class="jb13-body">
+          <div class="jb14-body">
             <div>체크 및 옵션 설정값은 미노출 상태로 복제됩니다.</div>
-            <div class="jb13-name-box">${clonedTitle}</div>
-            <label class="jb13-check-card" for="jb13IncludeProds">
-              <input type="checkbox" id="jb13IncludeProds" />
+            <div class="jb14-name-box">${clonedTitle}</div>
+            <label class="jb14-check-card" for="jb14IncludeProds">
+              <input type="checkbox" id="jb14IncludeProds" />
               <div>
-                <div class="jb13-check-label">상품까지 복제하기</div>
-                <div class="jb13-check-desc">체크 시 등록된 상품도 함께 복사, 해제 시 옵션만 복사</div>
+                <div class="jb14-check-label">상품까지 복제하기</div>
+                <div class="jb14-check-desc">체크 시 등록된 상품도 함께 복사, 해제 시 옵션만 복사</div>
               </div>
             </label>
           </div>
-          <div class="jb13-foot">
-            <button type="button" class="jb13-btn jb13-cancel" id="jb13Cancel">취소</button>
-            <button type="button" class="jb13-btn jb13-ok" id="jb13Ok">복제</button>
+          <div class="jb14-foot">
+            <button type="button" class="jb14-btn jb14-cancel" id="jb14Cancel">취소</button>
+            <button type="button" class="jb14-btn jb14-ok" id="jb14Ok">복제</button>
           </div>
         </div>
       `;
       document.body.appendChild(wrap);
       const done = (confirmed) => {
-        const includeProducts = Boolean(wrap.querySelector("#jb13IncludeProds")?.checked);
+        const includeProducts = Boolean(wrap.querySelector("#jb14IncludeProds")?.checked);
         wrap.remove();
         resolve({ confirmed, includeProducts });
       };
-      wrap.querySelector("#jb13Ok").addEventListener("click", () => done(true));
-      wrap.querySelector("#jb13Cancel").addEventListener("click", () => done(false));
-      wrap.querySelector("#jb13X").addEventListener("click", () => done(false));
+      wrap.querySelector("#jb14Ok").addEventListener("click", () => done(true));
+      wrap.querySelector("#jb14Cancel").addEventListener("click", () => done(false));
+      wrap.querySelector("#jb14X").addEventListener("click", () => done(false));
       wrap.addEventListener("click", (e) => {
         if (e.target === wrap) done(false);
       });
     });
   }
 
-  function styleBadgesOnceV13() {
-    ensureStyleV13();
+  function styleBadgesOnceV14() {
+    ensureStyleV14();
     const listView = document.getElementById("camp-list-view");
     if (!listView) return;
     listView.querySelectorAll(".camp-card span, .camp-card div").forEach((el) => {
       if (el.children.length > 0) return;
       const t = (el.textContent || "").replace(/\s+/g, "");
-      if (t === "행사중") el.classList.add("jb13-badge-active");
-      else if (t === "미노출") el.classList.add("jb13-badge-hidden");
+      if (t === "행사중") el.classList.add("jb14-badge-active");
+      else if (t === "미노출") el.classList.add("jb14-badge-hidden");
     });
   }
 
-  function syncResultCountV13() {
+  function syncResultCountV14() {
     const listView = document.getElementById("camp-list-view");
     if (!listView) return;
     const count = listView.querySelectorAll(".camp-card, [data-open-camp], [data-camp-id]").length;
@@ -6821,7 +6850,7 @@
     return ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"][d.getDay()];
   }
 
-  function buildCardV13(camp) {
+  function buildCardV14(camp) {
     const rawDate = String(camp.pickupDate || "2026-12-23");
     const shortDate = rawDate.length >= 10 ? rawDate.slice(5).replace("-", "/") : rawDate;
     const weekday = formatWeekdayKo(rawDate);
@@ -6840,8 +6869,8 @@
         </div>
         <div style="min-width:0;">
           <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
-            <span class="jb13-badge-active">행사중</span>
-            <span class="jb13-badge-hidden">미노출</span>
+            <span class="jb14-badge-active">행사중</span>
+            <span class="jb14-badge-hidden">미노출</span>
           </div>
           <div style="font-size:15px;font-weight:800;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${camp.name || "행사 (복사)"}</div>
           <div style="font-size:12px;color:#64748b;margin-top:2px;">상품 ${prodCount}개 · 주문 0건(0개)</div>
@@ -6855,7 +6884,31 @@
     return card;
   }
 
-  function showListScreenV13() {
+  // 새로고침/목록 로딩 후 복제 캐시 카드가 누락되어 있으면 복원
+  function restoreCachedClonesToDOMV14() {
+    const listView = document.getElementById("camp-list-view");
+    if (!listView) return;
+    const feedList = listView.querySelector(".camp-feed-list, #camp-card-list");
+    if (!feedList) return;
+
+    const cached = readClonedCache();
+    if (!cached.length) return;
+
+    let added = 0;
+    [...cached].reverse().forEach((camp) => {
+      if (camp && camp.id && !listView.querySelector(`[data-open-camp="${camp.id}"]`)) {
+        feedList.prepend(buildCardV14(camp));
+        added += 1;
+      }
+    });
+
+    if (added > 0) {
+      syncResultCountV14();
+      styleBadgesOnceV14();
+    }
+  }
+
+  function showListScreenV14() {
     const formView = document.getElementById("camp-form-view");
     const listView = document.getElementById("camp-list-view");
     if (formView) {
@@ -6868,7 +6921,7 @@
     }
   }
 
-  function isExposedNowV13(deleteBtn) {
+  function isExposedNowV14(deleteBtn) {
     const pubBtn = document.getElementById("btn-act-publish");
     if (pubBtn) {
       const txt = (pubBtn.textContent || "").replace(/\s+/g, "");
@@ -6899,7 +6952,7 @@
     });
   }
 
-  function getEnteredCampaignIdV13(deleteBtn) {
+  function getEnteredCampaignIdV14(deleteBtn) {
     const formView = deleteBtn.closest("#camp-form-view") || document.getElementById("camp-form-view");
     const nameInput = formView?.querySelector('input[type="text"]');
     const formName = (nameInput?.value || "").trim();
@@ -6931,7 +6984,7 @@
     return String(id || "").trim();
   }
 
-  function snapshotFormOptionsV13() {
+  function snapshotFormOptionsV14() {
     const form = document.getElementById("camp-form-view");
     if (!form) return {};
 
@@ -6962,7 +7015,7 @@
     };
   }
 
-  function getBaseCampaignV13() {
+  function getBaseCampaignV14() {
     const pools = [
       window.currentCampaign,
       window.editingCampaign,
@@ -6986,29 +7039,31 @@
         e.preventDefault();
         e.stopPropagation();
         if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
-        if (delBtn.dataset.jb13Busy === "1") return;
-        delBtn.dataset.jb13Busy = "1";
+        if (delBtn.dataset.jb14Busy === "1") return;
+        delBtn.dataset.jb14Busy = "1";
 
         try {
-          if (isExposedNowV13(delBtn)) {
-            await noticeV13(
+          if (isExposedNowV14(delBtn)) {
+            await noticeV14(
               "삭제 불가 (노출 중)",
               "현재 노출 중인 행사는 삭제할 수 없습니다.\n먼저 행사를 미노출 상태로 전환한 뒤 삭제해 주세요."
             );
             return;
           }
 
-          const ok = await confirmDeleteV13(
+          const ok = await confirmDeleteV14(
             "행사 삭제",
             "정말 삭제하시겠습니까?\n삭제된 행사와 등록된 상품은 복구할 수 없습니다."
           );
           if (!ok) return;
 
-          const cid = getEnteredCampaignIdV13(delBtn);
+          const cid = getEnteredCampaignIdV14(delBtn);
           if (!cid) {
-            await noticeV13("삭제 오류", "삭제할 행사 ID를 찾지 못했습니다.");
+            await noticeV14("삭제 오류", "삭제할 행사 ID를 찾지 못했습니다.");
             return;
           }
+
+          removeFromClonedCache(cid);
 
           const listView = document.getElementById("camp-list-view");
           if (listView) {
@@ -7023,17 +7078,17 @@
             }
           }
 
-          showListScreenV13();
-          syncResultCountV13();
-          styleBadgesOnceV13();
+          showListScreenV14();
+          syncResultCountV14();
+          styleBadgesOnceV14();
 
           if (store && typeof store.deleteCampaign === "function") {
             await store.deleteCampaign(cid);
           }
 
-          await noticeV13("삭제 완료", "선택한 행사 1건과 등록된 상품이 삭제되었습니다.");
+          await noticeV14("삭제 완료", "선택한 행사 1건과 등록된 상품이 삭제되었습니다.");
         } finally {
-          delete delBtn.dataset.jb13Busy;
+          delete delBtn.dataset.jb14Busy;
         }
         return;
       }
@@ -7044,17 +7099,17 @@
         e.preventDefault();
         e.stopPropagation();
         if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
-        if (cloneBtn.dataset.jb13Busy === "1") return;
-        cloneBtn.dataset.jb13Busy = "1";
+        if (cloneBtn.dataset.jb14Busy === "1") return;
+        cloneBtn.dataset.jb14Busy = "1";
 
         try {
-          const baseObj = getBaseCampaignV13();
-          const formSnap = snapshotFormOptionsV13();
+          const baseObj = getBaseCampaignV14();
+          const formSnap = snapshotFormOptionsV14();
           const rawTitle = (formSnap.name || baseObj.name || "행사").trim();
           const cleanTitle = rawTitle.replace(/(\s*\(복사\))+$/g, "").trim() || "행사";
           const clonedTitle = `${cleanTitle} (복사)`;
 
-          const { confirmed, includeProducts } = await cloneModalV13(clonedTitle);
+          const { confirmed, includeProducts } = await cloneModalV14(clonedTitle);
           if (!confirmed) return;
 
           const newId = `camp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -7081,6 +7136,8 @@
             createdAt: new Date().toISOString(),
           });
 
+          upsertClonedCache(newCampPayload);
+
           for (const arr of [window.campaigns, window.campaignList, window.state?.campaigns]) {
             if (Array.isArray(arr) && !arr.some((x) => String(x.id || x.campaignId) === newId)) {
               arr.unshift(newCampPayload);
@@ -7091,20 +7148,24 @@
             await store.saveCampaign(newCampPayload);
           }
 
-          showListScreenV13();
+          showListScreenV14();
           const feedList = document.querySelector("#camp-list-view .camp-feed-list, #camp-list-view #camp-card-list");
           if (feedList && !feedList.querySelector(`[data-open-camp="${newId}"]`)) {
-            feedList.prepend(buildCardV13(newCampPayload));
+            feedList.prepend(buildCardV14(newCampPayload));
           }
-          syncResultCountV13();
-          styleBadgesOnceV13();
+          syncResultCountV14();
+          styleBadgesOnceV14();
         } finally {
-          delete cloneBtn.dataset.jb13Busy;
+          delete cloneBtn.dataset.jb14Busy;
         }
       }
     },
     true
   );
 
-  setTimeout(styleBadgesOnceV13, 300);
+  // 페이지 로드 완료 시 1회 복제 캐시 및 뱃지 반영
+  setTimeout(() => {
+    restoreCachedClonesToDOMV14();
+    styleBadgesOnceV14();
+  }, 600);
 })();
