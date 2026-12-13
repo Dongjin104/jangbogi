@@ -319,6 +319,7 @@ async function switchMenu(menuKey) {
     if (dom.views) {
       dom.views.dashboard = document.getElementById('view-dashboard') || dom.views.dashboard;
       dom.views.promo = document.getElementById('view-promo') || dom.views.promo;
+      dom.views.orderOptions = document.getElementById('view-order-options') || dom.views.orderOptions;
     }
 
     dom.navButtons.forEach((btn) => {
@@ -342,6 +343,15 @@ async function switchMenu(menuKey) {
       promoSection.classList.toggle('hidden', !showPromo);
       promoSection.style.setProperty('display', showPromo ? 'block' : 'none', 'important');
       promoSection.style.setProperty('visibility', showPromo ? 'visible' : 'hidden', 'important');
+    }
+
+    const optSection = document.getElementById('view-order-options');
+    if (optSection) {
+      const showOpt = targetKey === 'order-options' || targetKey === 'orderOptions';
+      optSection.classList.toggle('hidden', !showOpt);
+      optSection.style.setProperty('display', showOpt ? 'block' : 'none', 'important');
+      optSection.style.setProperty('visibility', showOpt ? 'visible' : 'hidden', 'important');
+      optSection.style.setProperty('opacity', showOpt ? '1' : '0', 'important');
     }
 
     const campSection = document.getElementById('view-campaigns');
@@ -385,8 +395,15 @@ async function switchMenu(menuKey) {
 
     Object.entries(dom.views || {}).forEach(([key, el]) => {
       if (!el) return;
-      const normKey = key === 'realtime' ? 'live-orders' : key;
-      const shouldShow = normKey === targetKey;
+      const normKey =
+        key === 'realtime'
+          ? 'live-orders'
+          : (key === 'orderOptions' ? 'order-options' : key);
+      const isOrderOptMatch =
+        normKey === 'order-options' &&
+        (targetKey === 'order-options' || targetKey === 'orderOptions');
+      const shouldShow = normKey === targetKey || isOrderOptMatch;
+
       el.classList.toggle('hidden', !shouldShow);
       if (shouldShow) {
         el.style.setProperty('display', 'block', 'important');
@@ -448,6 +465,10 @@ async function switchMenu(menuKey) {
     } else if (targetKey === 'promo') {
       if (typeof window.renderPromoReservations === 'function') {
         window.renderPromoReservations();
+      }
+    } else if (targetKey === 'order-options' || targetKey === 'orderOptions') {
+      if (window.AdminOrderOptions && typeof window.AdminOrderOptions.init === 'function') {
+        await window.AdminOrderOptions.init();
       }
     }
 

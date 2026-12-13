@@ -478,7 +478,105 @@ export const storeApi = {
   fetchAllOrders
 };
 
+export const ORDER_OPTION_PRESETS_COLLECTION = "order_option_presets";
+const LOCAL_ORDER_OPTIONS_KEY = "jangbogi_order_option_presets_v1";
+
+function readLocalOrderOptionPresets() {
+  try {
+    const raw = localStorage.getItem(LOCAL_ORDER_OPTIONS_KEY);
+    const parsed = JSON.parse(raw || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function writeLocalOrderOptionPresets(list) {
+  try {
+    localStorage.setItem(LOCAL_ORDER_OPTIONS_KEY, JSON.stringify(Array.isArray(list) ? list : []));
+  } catch (_) {}
+}
+
+export async function fetchOrderOptionPresets() {
+  const localList = readLocalOrderOptionPresets();
+  try {
+    const snap = await getDocs(collection(db, ORDER_OPTION_PRESETS_COLLECTION));
+    if (snap.empty) return localList;
+
+    const list = [];
+    snap.forEach((d) => {
+      const raw = d.data() || {};
+      const id = String(raw.id || d.id || "").trim();
+      if (!id) return;
+      const items = Array.isArray(raw.items)
+        ? raw.items.map((it, idx) => ({
+            id: String(it?.id || `opt_item_${idx}`),
+            name: String(it?.name || "").trim(),
+            sortOrder: Number(it?.sortOrder ?? idx)
+          }))
+        : [];
+      items.sort((a, b) => a.sortOrder - b.sortOrder);
+      list.push({
+        id,
+        name: String(raw.name || "새 선택옵션").trim() || "새 선택옵션",
+        sortOrder: Number(raw.sortOrder ?? 0),
+        items
+      });
+    });
+
+    list.sort((a, b) => a.sortOrder - b.sortOrder);
+    writeLocalOrderOptionPresets(list);
+    return list;
+  } catch (err) {
+    console.warn("[fetchOrderOptionPresets] Firestore 조회 실패, 로컬 사용:", err);
+    return localList;
+  }
+}
+
+export async function saveOrderOptionPresets(presets = []) {
+  const normalized = (Array.isArray(presets) ? presets : []).map((p, idx) => {
+    const id = String(p?.id || `preset_${Date.now()}_${idx}`).trim();
+    const items = (Array.isArray(p?.items) ? p.items : []).map((it, itemIdx) => ({
+      id: String(it?.id || `item_${Date.now()}_${idx}_${itemIdx}`).trim(),
+      name: String(it?.name || "").trim(),
+      sortOrder: itemIdx
+    }));
+    return {
+      id,
+      name: String(p?.name || "새 선택옵션").trim() || "새 선택옵션",
+      sortOrder: idx,
+      items,
+      updatedAt: new Date().toISOString()
+    };
+  });
+
+  writeLocalOrderOptionPresets(normalized);
+
+  try {
+    const existingSnap = await getDocs(collection(db, ORDER_OPTION_PRESETS_COLLECTION));
+    const batch = writeBatch(db);
+    const keepIds = new Set(normalized.map((p) => p.id));
+
+    existingSnap.forEach((d) => {
+      if (!keepIds.has(d.id)) {
+        batch.delete(d.ref);
+      }
+    });
+
+    normalized.forEach((p) => {
+      batch.set(doc(db, ORDER_OPTION_PRESETS_COLLECTION, p.id), p, { merge: true });
+    });
+
+    await batch.commit();
+  } catch (err) {
+    console.warn("[saveOrderOptionPresets] Firestore 저장 실패, 로컬에만 반영됨:", err);
+  }
+
+  return normalized;
+}
+
 if (typeof window !== "undefined") {
   window.FirestoreStore = Object.assign(window.FirestoreStore || {}, storeApi);
   window.CampaignsStore = Object.assign(window.CampaignsStore || {}, storeApi);
 }
+
