@@ -7247,49 +7247,35 @@
 })();
 
 /* ==========================================================================
-   [PATCH] 주문서 노출 설정 & 추가 선택옵션 그룹 선택/저장 연동
+   [PATCH] 주문서 노출 설정 & 추가 선택옵션 그룹 선택/저장 연동 (admin-order-options 연동)
    ========================================================================== */
 (function () {
-  const OPTION_GROUPS_STORAGE_KEYS = [
-    'jangbogi_order_option_groups_v1',
-    'jangbogi_extra_option_groups_v1',
-    'orderOptionGroups',
-    'optionGroups'
-  ];
+  const PRESET_STORAGE_KEY = 'jangbogi_order_option_presets_v1';
   const CAMPAIGN_EXTRA_CFG_KEY = 'jangbogi_campaign_order_cfg_v1';
+  let cachedPresets = [];
 
-  function loadOptionGroups() {
-    const names = new Set();
+  function readPresetsFromLocal() {
+    try {
+      const raw = localStorage.getItem(PRESET_STORAGE_KEY);
+      const parsed = JSON.parse(raw || '[]');
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  }
 
-    // 1. 저장된 선택옵션 그룹 목록 조회
-    for (const key of OPTION_GROUPS_STORAGE_KEYS) {
+  async function refreshPresetsCache() {
+    let list = readPresetsFromLocal();
+    if (window.FirestoreStore && typeof window.FirestoreStore.fetchOrderOptionPresets === 'function') {
       try {
-        const raw = localStorage.getItem(key);
-        if (!raw) continue;
-        const parsed = JSON.parse(raw);
-        const arr = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.groups) ? parsed.groups : []);
-        arr.forEach((item) => {
-          if (typeof item === 'string' && item.trim()) names.add(item.trim());
-          else if (item && typeof item === 'object') {
-            const label = String(item.name || item.title || item.groupName || item.label || '').trim();
-            if (label) names.add(label);
-          }
-        });
+        const remote = await window.FirestoreStore.fetchOrderOptionPresets();
+        if (Array.isArray(remote) && remote.length > 0) {
+          list = remote;
+        }
       } catch (_) {}
     }
-
-    // 2. DOM에 이미 렌더링된 그룹 요소가 있으면 수집
-    document.querySelectorAll('[data-option-group-name], .option-group-name, .order-option-group-title').forEach((el) => {
-      const t = (el.dataset.optionGroupName || el.textContent || '').trim();
-      if (t) names.add(t);
-    });
-
-    // 3. 기본값 fallback (등록된 그룹이 없을 때도 선택 테스트 가능하도록 11, 22 제공)
-    if (names.size === 0) {
-      names.add('11');
-      names.add('22');
-    }
-    return Array.from(names);
+    cachedPresets = list;
+    return list;
   }
 
   function getActiveCampaignId() {
@@ -7320,7 +7306,6 @@
       localStorage.setItem(CAMPAIGN_EXTRA_CFG_KEY, JSON.stringify(map));
     } catch (_) {}
 
-    // 전역 campaigns 배열이 있으면 해당 행사 객체에도 반영
     if (Array.isArray(window.campaigns)) {
       const target = window.campaigns.find(
         (c) => String(c.id || c.campaignId || c._id || '') === String(campId)
@@ -7330,7 +7315,9 @@
         target.showStockQty = cfg.showStockQty;
         target.showSoldQty = cfg.showSoldQty;
         target.useExtraOption = cfg.useExtraOption;
-        target.extraOptionGroup = cfg.extraOptionGroup;
+        target.extraOptionGroupId = cfg.extraOptionGroupId;
+        target.extraOptionGroupName = cfg.extraOptionGroupName;
+        target.extraOptionItems = cfg.extraOptionItems;
       }
     }
   }
@@ -7406,21 +7393,28 @@
     const arrowEl = section.querySelector('#camp-extra-option-arrow');
     const helpEl = section.querySelector('#camp-extra-option-help');
 
+    function getPresetsNow() {
+      const localList = readPresetsFromLocal();
+      return localList.length ? localList : cachedPresets;
+    }
+
     function refreshGroupOptions(keepValue) {
       if (!selectEl) return;
-      const groups = loadOptionGroups();
-      const prev = keepValue !== undefined ? keepValue : selectEl.value;
+      const list = getPresetsNow();
+      const prev = keepValue !== undefined ? String(keepValue) : String(selectEl.value || '');
       selectEl.innerHTML = '';
 
       const emptyOpt = document.createElement('option');
       emptyOpt.value = '';
-      emptyOpt.textContent = '선택 필요';
+      emptyOpt.textContent = list.length ? '선택 필요' : '[주문서 선택옵션] 메뉴에서 등록 후 선택해주세요.';
       selectEl.appendChild(emptyOpt);
 
-      groups.forEach((g) => {
+      list.forEach((p) => {
         const opt = document.createElement('option');
-        opt.value = g;
-        opt.textContent = g;
+        opt.value = String(p.id);
+        const itemCnt = Array.isArray(p.items) ? p.items.length : 0;
+        opt.textContent = `${p.name || '이름 없음'} (항목 ${itemCnt}개)`;
+        opt.dataset.presetName = String(p.name || '');
         selectEl.appendChild(opt);
       });
 
@@ -7439,9 +7433,11 @@
       pickerWrap.style.display = checked ? 'block' : 'none';
       if (!checked) return;
 
+      const selectedOpt = selectEl.options[selectEl.selectedIndex];
       const val = selectEl.value;
-      if (val) {
-        selectedTextEl.textContent = val;
+      if (val && selectedOpt) {
+        const labelText = selectedOpt.dataset.presetName || selectedOpt.textContent || val;
+        selectedTextEl.textContent = labelText;
         selectedTextEl.style.color = '#111827';
         boxEl.style.border = '1.5px solid #1d70f5';
         boxEl.style.background = '#ffffff';
@@ -7462,20 +7458,23 @@
       selectEl.addEventListener('change', () => {
         syncVisualState();
       });
-      selectEl.addEventListener('mousedown', () => {
-        refreshGroupOptions(selectEl.value);
+      selectEl.addEventListener('mousedown', async () => {
+        const curVal = selectEl.value;
+        await refreshPresetsCache();
+        refreshGroupOptions(curVal);
       });
     }
 
     if (extraOptCb && !extraOptCb.dataset.bound) {
       extraOptCb.dataset.bound = '1';
-      extraOptCb.addEventListener('change', () => {
-        refreshGroupOptions(selectEl ? selectEl.value : '');
+      extraOptCb.addEventListener('change', async () => {
+        const curVal = selectEl ? selectEl.value : '';
+        await refreshPresetsCache();
+        refreshGroupOptions(curVal);
         syncVisualState();
       });
     }
 
-    // 현재 캠페인 저장값 불러오기
     const campId = getActiveCampaignId();
     const saved = loadSavedCampaignCfg(campId);
     if (saved) {
@@ -7485,7 +7484,7 @@
       if (stockCb && typeof saved.showStockQty === 'boolean') stockCb.checked = saved.showStockQty;
       if (soldCb && typeof saved.showSoldQty === 'boolean') soldCb.checked = saved.showSoldQty;
       if (extraOptCb && typeof saved.useExtraOption === 'boolean') extraOptCb.checked = saved.useExtraOption;
-      refreshGroupOptions(saved.extraOptionGroup || '');
+      refreshGroupOptions(saved.extraOptionGroupId || '');
     } else {
       refreshGroupOptions('');
     }
@@ -7517,9 +7516,9 @@
         if (!ui) return;
 
         const useExtraOption = !!(ui.extraOptCb && ui.extraOptCb.checked);
-        const extraOptionGroup = ui.selectEl ? ui.selectEl.value : '';
+        const extraOptionGroupId = ui.selectEl ? ui.selectEl.value : '';
 
-        if (useExtraOption && !extraOptionGroup) {
+        if (useExtraOption && !extraOptionGroupId) {
           ui.syncVisualState();
           e.preventDefault();
           e.stopPropagation();
@@ -7527,13 +7526,16 @@
           return;
         }
 
+        const matchedPreset = getPresetsNow().find((p) => String(p.id) === String(extraOptionGroupId));
         const campId = getActiveCampaignId();
         const cfg = {
           orderDisplayEnabled: ui.masterToggle ? !!ui.masterToggle.checked : true,
           showStockQty: ui.stockCb ? !!ui.stockCb.checked : false,
           showSoldQty: ui.soldCb ? !!ui.soldCb.checked : false,
           useExtraOption,
-          extraOptionGroup
+          extraOptionGroupId,
+          extraOptionGroupName: matchedPreset ? matchedPreset.name : '',
+          extraOptionItems: matchedPreset && Array.isArray(matchedPreset.items) ? matchedPreset.items : []
         };
         saveCampaignCfgToStorage(campId, cfg);
       },
@@ -7541,8 +7543,15 @@
     );
   }
 
-  function init() {
+  function getPresetsNow() {
+    const localList = readPresetsFromLocal();
+    return localList.length ? localList : cachedPresets;
+  }
+
+  async function init() {
     bindSaveButton();
+    await refreshPresetsCache();
+
     const observer = new MutationObserver(() => {
       const section = findOrderSettingSection();
       if (section) ensureOptionGroupUI(section);

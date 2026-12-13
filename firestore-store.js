@@ -475,7 +475,9 @@ export const storeApi = {
   updateOrderTransaction,
   fetchOrdersByCustomer,
   saveLiveConfirmedOrderIds,
-  fetchAllOrders
+  fetchAllOrders,
+  fetchOrderOptionPresets,
+  saveOrderOptionPresets
 };
 
 export const ORDER_OPTION_PRESETS_COLLECTION = "order_option_presets";
