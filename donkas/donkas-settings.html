@@ -2528,9 +2528,105 @@
       $("refreshTabBtn")?.addEventListener("click", () => renderTab("members"));
       bindGenericTabDeleteButtons("members");
     }
-    
+
     async function renderAccessTab() {
-      const rows = await fetchCollectionRows(TAB_COLS.access);
+      const [accessRows, donkasMembers, usersRows] = await Promise.all([
+        fetchCollectionRows(TAB_COLS.access),
+        fetchCollectionRows(TAB_COLS.members).catch(() => []),
+        fetchCollectionRows("users").catch(() => [])
+      ]);
+
+      const mergedMap = new Map();
+
+      function findExistingAccess(keys) {
+        for (const k of keys) {
+          const clean = String(k || "").trim().toLowerCase();
+          if (clean && mergedMap.has(clean)) {
+            return mergedMap.get(clean);
+          }
+        }
+        return null;
+      }
+
+      function registerAccessKeys(entry, keys) {
+        for (const k of keys) {
+          const clean = String(k || "").trim().toLowerCase();
+          if (clean) {
+            mergedMap.set(clean, entry);
+          }
+        }
+      }
+
+      // 1. 기존 접속제한관리 문서 먼저 등록
+      accessRows.forEach((r) => {
+        const docId = String(r._id || "").trim();
+        const kakId = String(r.kakaoId || "").trim();
+        const nick = String(r.nickname || r.name || docId).trim();
+        const entry = {
+          ...r,
+          _id: docId,
+          nickname: nick,
+          accessStatus: r.accessStatus || "시스템 허용",
+          exceptionApproved: Boolean(r.exceptionApproved),
+          ownerMemo: r.ownerMemo || r.memo || "",
+          _hasAccessDoc: true
+        };
+        registerAccessKeys(entry, [docId, kakId, nick]);
+      });
+
+      // 2. 돈가스 회원명단과 매칭
+      donkasMembers.forEach((m) => {
+        const docId = String(m._id || "").trim();
+        const custKey = String(m.customerKey || "").trim();
+        const kakId = String(m.kakaoId || "").trim();
+        const nick = String(m.nickname || m.kakaoNickname || custKey || docId).trim();
+
+        const existing = findExistingAccess([docId, custKey, kakId, nick]);
+        if (existing) {
+          existing.nickname = existing.nickname || nick;
+          registerAccessKeys(existing, [docId, custKey, kakId, nick]);
+        } else {
+          const targetId = custKey || kakId || docId || nick;
+          const entry = {
+            _id: targetId,
+            nickname: nick,
+            kakaoId: kakId,
+            accessStatus: "미기록(회원연동)",
+            exceptionApproved: false,
+            ownerMemo: "",
+            _hasAccessDoc: false
+          };
+          registerAccessKeys(entry, [docId, custKey, kakId, nick, targetId]);
+        }
+      });
+
+      // 3. 통합 users 컬렉션 회원과 매칭 (전화번호 로그인 포함)
+      usersRows.forEach((u) => {
+        const docId = String(u._id || "").trim();
+        const userId = String(u.id || "").trim();
+        const kakId = String(u.kakaoId || "").trim();
+        const nick = String(u.name || u.kakaoNickname || userId || docId).trim();
+
+        const existing = findExistingAccess([docId, userId, kakId, nick]);
+        if (existing) {
+          existing.nickname = existing.nickname || nick;
+          registerAccessKeys(existing, [docId, userId, kakId, nick]);
+        } else {
+          const targetId = userId || docId || nick;
+          const entry = {
+            _id: targetId,
+            nickname: nick,
+            kakaoId: kakId,
+            accessStatus: u.provider === "phone" ? "전화번호 회원" : "미기록(회원연동)",
+            exceptionApproved: false,
+            ownerMemo: "",
+            _hasAccessDoc: false
+          };
+          registerAccessKeys(entry, [docId, userId, kakId, nick, targetId]);
+        }
+      });
+
+      const rows = Array.from(new Set(mergedMap.values()));
       const html = rows.length === 0
         ? '<div class="empty-box">접속제한관리 데이터가 없습니다. [기본값 이관]을 눌러보세요.</div>'
         : rows.map((r) => {
@@ -2551,14 +2647,15 @@
                   >삭제</button>
                 </div>
               </div>
+              <div style="font-size:12px; color:#64748b;">식별값: ${escapeHtml(r._id)}</div>
               <div class="mini-checks">
-                <label><input type="checkbox" class="acc-exc-chk" data-id="${escapeHtml(r._id)}" ${r.exceptionApproved ? "checked" : ""} /> 사장님 예외 승인</label>
+                <label><input type="checkbox" class="acc-exc-chk" data-id="${escapeHtml(r._id)}" data-nick="${escapeHtml(label)}" ${r.exceptionApproved ? "checked" : ""} /> 사장님 예외 승인</label>
               </div>
               <div class="field-box">
                 <label class="field-label">사장님 메모</label>
                 <input type="text" class="acc-memo-inp" data-id="${escapeHtml(r._id)}" value="${escapeHtml(r.ownerMemo || r.memo || "")}" placeholder="메모 입력" />
               </div>
-              <button type="button" class="btn-sm-primary" data-save-acc="${escapeHtml(r._id)}">메모·승인 저장</button>
+              <button type="button" class="btn-sm-primary" data-save-acc="${escapeHtml(r._id)}" data-nick="${escapeHtml(label)}">메모·승인 저장</button>
             </div>
           `;
         }).join("");
@@ -2583,15 +2680,23 @@
       document.querySelectorAll("[data-save-acc]").forEach((btn) => {
         btn.addEventListener("click", async () => {
           const id = btn.getAttribute("data-save-acc");
+          const nick = btn.getAttribute("data-nick") || id;
           const chk = document.querySelector(`.acc-exc-chk[data-id="${CSS.escape(id)}"]`);
           const inp = document.querySelector(`.acc-memo-inp[data-id="${CSS.escape(id)}"]`);
           try {
-            await updateDoc(doc(db, TAB_COLS.access, id), {
-              exceptionApproved: Boolean(chk?.checked),
-              ownerMemo: String(inp?.value || "").trim(),
-              updatedAt: new Date().toISOString()
-            });
+            await setDoc(
+              doc(db, TAB_COLS.access, id),
+              {
+                nickname: nick,
+                exceptionApproved: Boolean(chk?.checked),
+                ownerMemo: String(inp?.value || "").trim(),
+                accessStatus: chk?.checked ? "예외 승인" : "시스템 허용",
+                updatedAt: new Date().toISOString()
+              },
+              { merge: true }
+            );
             showToast("접속제한 정보가 저장되었습니다.");
+            await renderTab("access");
           } catch (err) {
             console.error(err);
             showToast("저장에 실패했습니다.");
@@ -2599,7 +2704,6 @@
         });
       });
     }
-
     async function renderHistoryTab() {
       const rows = await fetchCollectionRows(TAB_COLS.history);
       const html = rows.length === 0
