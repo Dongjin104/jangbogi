@@ -7245,3 +7245,317 @@
   // 초기 로드 1회 반영
   setTimeout(reconcileListStateV17, 600);
 })();
+
+/* ==========================================================================
+   [PATCH] 주문서 노출 설정 & 추가 선택옵션 그룹 선택/저장 연동
+   ========================================================================== */
+(function () {
+  const OPTION_GROUPS_STORAGE_KEYS = [
+    'jangbogi_order_option_groups_v1',
+    'jangbogi_extra_option_groups_v1',
+    'orderOptionGroups',
+    'optionGroups'
+  ];
+  const CAMPAIGN_EXTRA_CFG_KEY = 'jangbogi_campaign_order_cfg_v1';
+
+  function loadOptionGroups() {
+    const names = new Set();
+
+    // 1. 저장된 선택옵션 그룹 목록 조회
+    for (const key of OPTION_GROUPS_STORAGE_KEYS) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        const arr = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.groups) ? parsed.groups : []);
+        arr.forEach((item) => {
+          if (typeof item === 'string' && item.trim()) names.add(item.trim());
+          else if (item && typeof item === 'object') {
+            const label = String(item.name || item.title || item.groupName || item.label || '').trim();
+            if (label) names.add(label);
+          }
+        });
+      } catch (_) {}
+    }
+
+    // 2. DOM에 이미 렌더링된 그룹 요소가 있으면 수집
+    document.querySelectorAll('[data-option-group-name], .option-group-name, .order-option-group-title').forEach((el) => {
+      const t = (el.dataset.optionGroupName || el.textContent || '').trim();
+      if (t) names.add(t);
+    });
+
+    // 3. 기본값 fallback (등록된 그룹이 없을 때도 선택 테스트 가능하도록 11, 22 제공)
+    if (names.size === 0) {
+      names.add('11');
+      names.add('22');
+    }
+    return Array.from(names);
+  }
+
+  function getActiveCampaignId() {
+    if (window.currentEditingCampaignId) return String(window.currentEditingCampaignId);
+    if (window.activeCampaignId) return String(window.activeCampaignId);
+    const hiddenId = document.querySelector('#camp-id, [name="campaignId"], [data-campaign-id]');
+    if (hiddenId) {
+      const val = hiddenId.value || hiddenId.dataset.campaignId || '';
+      if (val) return String(val);
+    }
+    const titleEl = document.querySelector('#camp-form-title, #camp-detail-title, .camp-detail-title');
+    return titleEl ? `title:${titleEl.textContent.trim()}` : 'default_campaign';
+  }
+
+  function loadSavedCampaignCfg(campId) {
+    try {
+      const map = JSON.parse(localStorage.getItem(CAMPAIGN_EXTRA_CFG_KEY) || '{}');
+      return map[campId] || null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function saveCampaignCfgToStorage(campId, cfg) {
+    try {
+      const map = JSON.parse(localStorage.getItem(CAMPAIGN_EXTRA_CFG_KEY) || '{}');
+      map[campId] = cfg;
+      localStorage.setItem(CAMPAIGN_EXTRA_CFG_KEY, JSON.stringify(map));
+    } catch (_) {}
+
+    // 전역 campaigns 배열이 있으면 해당 행사 객체에도 반영
+    if (Array.isArray(window.campaigns)) {
+      const target = window.campaigns.find(
+        (c) => String(c.id || c.campaignId || c._id || '') === String(campId)
+      );
+      if (target) {
+        target.orderDisplayEnabled = cfg.orderDisplayEnabled;
+        target.showStockQty = cfg.showStockQty;
+        target.showSoldQty = cfg.showSoldQty;
+        target.useExtraOption = cfg.useExtraOption;
+        target.extraOptionGroup = cfg.extraOptionGroup;
+      }
+    }
+  }
+
+  function findOrderSettingSection() {
+    const headings = Array.from(document.querySelectorAll('h1, h2, h3, h4, div, span, strong, label'));
+    const titleEl = headings.find((el) => {
+      const txt = (el.textContent || '').trim();
+      return txt === '주문서 노출 설정' && el.children.length === 0;
+    });
+    if (!titleEl) return null;
+    return titleEl.closest('section, .admin-card, .card, .camp-card, .box, form, div') || titleEl.parentElement;
+  }
+
+  function ensureOptionGroupUI(section) {
+    if (!section) return null;
+
+    const labels = Array.from(section.querySelectorAll('label'));
+    const stockLabel = labels.find((l) => l.textContent.includes('재고 수량 표시'));
+    const soldLabel = labels.find((l) => l.textContent.includes('판매 수량 표시'));
+    const extraOptLabel = labels.find((l) => l.textContent.includes('주문서 추가 선택옵션 사용'));
+
+    const stockCb = stockLabel ? stockLabel.querySelector('input[type="checkbox"]') : null;
+    const soldCb = soldLabel ? soldLabel.querySelector('input[type="checkbox"]') : null;
+    const extraOptCb = extraOptLabel ? extraOptLabel.querySelector('input[type="checkbox"]') : null;
+
+    const masterToggle = section.querySelector('input[type="checkbox"]:not([data-sub-cb])');
+    if (stockCb) stockCb.dataset.subCb = '1';
+    if (soldCb) soldCb.dataset.subCb = '1';
+    if (extraOptCb) extraOptCb.dataset.subCb = '1';
+
+    let pickerWrap = section.querySelector('#camp-extra-option-group-wrap');
+    if (!pickerWrap && extraOptLabel) {
+      pickerWrap = document.createElement('div');
+      pickerWrap.id = 'camp-extra-option-group-wrap';
+      pickerWrap.style.cssText = 'margin-top: 10px; display: none;';
+      pickerWrap.innerHTML = `
+        <div id="camp-extra-option-box" style="
+          border: 1.5px solid #1d70f5;
+          border-radius: 10px;
+          padding: 10px 14px;
+          background: #ffffff;
+          cursor: pointer;
+          position: relative;
+        ">
+          <div style="font-size: 12px; color: #1d70f5; font-weight: 600; margin-bottom: 2px;">선택옵션 그룹</div>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+            <span id="camp-extra-option-selected-text" style="font-size: 15px; font-weight: 600; color: #111827;">선택 필요</span>
+            <span id="camp-extra-option-arrow" style="font-size: 13px; color: #1d70f5;">⌄</span>
+          </div>
+          <select id="camp-extra-option-group-select" style="
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            cursor: pointer;
+          "></select>
+        </div>
+        <div id="camp-extra-option-help" style="
+          margin-top: 6px;
+          font-size: 12px;
+          color: #e11d48;
+          display: none;
+        ">[주문서 선택옵션] 메뉴에서 등록 후 선택해주세요.</div>
+      `;
+      extraOptLabel.insertAdjacentElement('afterend', pickerWrap);
+    }
+
+    const selectEl = section.querySelector('#camp-extra-option-group-select');
+    const selectedTextEl = section.querySelector('#camp-extra-option-selected-text');
+    const boxEl = section.querySelector('#camp-extra-option-box');
+    const arrowEl = section.querySelector('#camp-extra-option-arrow');
+    const helpEl = section.querySelector('#camp-extra-option-help');
+
+    function refreshGroupOptions(keepValue) {
+      if (!selectEl) return;
+      const groups = loadOptionGroups();
+      const prev = keepValue !== undefined ? keepValue : selectEl.value;
+      selectEl.innerHTML = '';
+
+      const emptyOpt = document.createElement('option');
+      emptyOpt.value = '';
+      emptyOpt.textContent = '선택 필요';
+      selectEl.appendChild(emptyOpt);
+
+      groups.forEach((g) => {
+        const opt = document.createElement('option');
+        opt.value = g;
+        opt.textContent = g;
+        selectEl.appendChild(opt);
+      });
+
+      if (prev && Array.from(selectEl.options).some((o) => o.value === prev)) {
+        selectEl.value = prev;
+      } else {
+        selectEl.value = '';
+      }
+      syncVisualState();
+    }
+
+    function syncVisualState() {
+      const checked = !!(extraOptCb && extraOptCb.checked);
+      if (!pickerWrap || !selectEl || !selectedTextEl || !boxEl) return;
+
+      pickerWrap.style.display = checked ? 'block' : 'none';
+      if (!checked) return;
+
+      const val = selectEl.value;
+      if (val) {
+        selectedTextEl.textContent = val;
+        selectedTextEl.style.color = '#111827';
+        boxEl.style.border = '1.5px solid #1d70f5';
+        boxEl.style.background = '#ffffff';
+        if (arrowEl) arrowEl.style.color = '#1d70f5';
+        if (helpEl) helpEl.style.display = 'none';
+      } else {
+        selectedTextEl.textContent = '선택 필요';
+        selectedTextEl.style.color = '#e11d48';
+        boxEl.style.border = '1.5px solid #fbcfe8';
+        boxEl.style.background = '#fdf2f8';
+        if (arrowEl) arrowEl.style.color = '#e11d48';
+        if (helpEl) helpEl.style.display = 'block';
+      }
+    }
+
+    if (selectEl && !selectEl.dataset.bound) {
+      selectEl.dataset.bound = '1';
+      selectEl.addEventListener('change', () => {
+        syncVisualState();
+      });
+      selectEl.addEventListener('mousedown', () => {
+        refreshGroupOptions(selectEl.value);
+      });
+    }
+
+    if (extraOptCb && !extraOptCb.dataset.bound) {
+      extraOptCb.dataset.bound = '1';
+      extraOptCb.addEventListener('change', () => {
+        refreshGroupOptions(selectEl ? selectEl.value : '');
+        syncVisualState();
+      });
+    }
+
+    // 현재 캠페인 저장값 불러오기
+    const campId = getActiveCampaignId();
+    const saved = loadSavedCampaignCfg(campId);
+    if (saved) {
+      if (masterToggle && typeof saved.orderDisplayEnabled === 'boolean') {
+        masterToggle.checked = saved.orderDisplayEnabled;
+      }
+      if (stockCb && typeof saved.showStockQty === 'boolean') stockCb.checked = saved.showStockQty;
+      if (soldCb && typeof saved.showSoldQty === 'boolean') soldCb.checked = saved.showSoldQty;
+      if (extraOptCb && typeof saved.useExtraOption === 'boolean') extraOptCb.checked = saved.useExtraOption;
+      refreshGroupOptions(saved.extraOptionGroup || '');
+    } else {
+      refreshGroupOptions('');
+    }
+
+    return {
+      section,
+      masterToggle,
+      stockCb,
+      soldCb,
+      extraOptCb,
+      selectEl,
+      syncVisualState
+    };
+  }
+
+  function bindSaveButton() {
+    document.addEventListener(
+      'click',
+      (e) => {
+        const btn = e.target.closest('button, [role="button"], input[type="submit"]');
+        if (!btn) return;
+        const text = (btn.textContent || btn.value || '').trim();
+        if (text !== '저장') return;
+
+        const section = findOrderSettingSection();
+        if (!section) return;
+
+        const ui = ensureOptionGroupUI(section);
+        if (!ui) return;
+
+        const useExtraOption = !!(ui.extraOptCb && ui.extraOptCb.checked);
+        const extraOptionGroup = ui.selectEl ? ui.selectEl.value : '';
+
+        if (useExtraOption && !extraOptionGroup) {
+          ui.syncVisualState();
+          e.preventDefault();
+          e.stopPropagation();
+          alert('주문서 추가 선택옵션 사용을 체크한 경우 선택옵션 그룹을 선택해 주세요.');
+          return;
+        }
+
+        const campId = getActiveCampaignId();
+        const cfg = {
+          orderDisplayEnabled: ui.masterToggle ? !!ui.masterToggle.checked : true,
+          showStockQty: ui.stockCb ? !!ui.stockCb.checked : false,
+          showSoldQty: ui.soldCb ? !!ui.soldCb.checked : false,
+          useExtraOption,
+          extraOptionGroup
+        };
+        saveCampaignCfgToStorage(campId, cfg);
+      },
+      true
+    );
+  }
+
+  function init() {
+    bindSaveButton();
+    const observer = new MutationObserver(() => {
+      const section = findOrderSettingSection();
+      if (section) ensureOptionGroupUI(section);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+
+    const initialSection = findOrderSettingSection();
+    if (initialSection) ensureOptionGroupUI(initialSection);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
