@@ -4948,6 +4948,10 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
         badgeBox.style.border = "1px solid #A7F3D0";
       }
     }
+
+    if (typeof syncFortuneSectionForToday === "function") {
+      syncFortuneSectionForToday();
+    }
   }
 
   function renderCombinedCustomerState() {
