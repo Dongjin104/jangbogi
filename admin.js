@@ -430,7 +430,11 @@ async function switchMenu(menuKey) {
       }
     } else if (targetKey === 'products') {
       syncCategorySelects();
-      renderManageProducts();
+      if (typeof window.AdminProducts !== 'undefined' && typeof window.AdminProducts.init === 'function') {
+        window.AdminProducts.init();
+      } else if (typeof renderManageProducts === 'function') {
+        renderManageProducts();
+      }
     } else if (targetKey === 'category') {
       renderCategoryList();
     } else if (targetKey === 'promo') {
@@ -628,12 +632,23 @@ function syncCategorySelects() {
 }
 
 function renderManageProducts() {
-  const allProducts = getProducts();
+  if (typeof window.AdminProducts !== 'undefined') {
+    if (typeof window.AdminProducts.init === 'function') {
+      window.AdminProducts.init();
+    }
+    if (typeof window.AdminProducts.render === 'function') {
+      window.AdminProducts.render();
+    }
+    return;
+  }
+
+  const allProducts = getProducts().filter((p) => p && (p.name || p.title));
   const nameQ = (dom.prodSearchName?.value || '').trim().toLowerCase();
   const catQ = dom.prodSearchCat?.value || '전체';
 
   const list = allProducts.filter((p) => {
-    const matchName = !nameQ || (p.title || '').toLowerCase().includes(nameQ);
+    const titleText = String(p.name || p.title || '').toLowerCase();
+    const matchName = !nameQ || titleText.includes(nameQ);
     const matchCat = catQ === '전체' || p.category === catQ;
     return matchName && matchCat;
   });
@@ -647,16 +662,18 @@ function renderManageProducts() {
   }
 
   dom.manageProductList.innerHTML = list.map((p) => {
-    const firstOpt = (p.options && p.options[0]) || { price: 0, stock: 0 };
+    const titleText = p.name || p.title || '상품명 없음';
+    const firstOpt = (p.options && p.options[0]) || { price: p.price ?? 0, stock: p.stock ?? p.maxStock ?? 0 };
     const isHidden = p.isActive === false;
-    const imgHtml = p.image ? `<img src="${p.image}" alt="${p.title}" />` : `이미지`;
+    const imgSrc = p.image || p.imageUrl || '';
+    const imgHtml = imgSrc ? `<img src="${imgSrc}" alt="${titleText}" />` : `이미지`;
 
     return `
       <div class="prod-card-row">
         <div class="prod-thumb-box">${imgHtml}</div>
         <div style="flex:1; min-width:0;">
           <div style="font-size:14px; font-weight:800;">
-            ${p.title} ${isHidden ? '<span style="color:#dc2626; font-size:11px;">[숨김]</span>' : ''}
+            ${titleText} ${isHidden ? '<span style="color:#dc2626; font-size:11px;">[숨김]</span>' : ''}
           </div>
           <div style="font-size:12px; color:#64748b; margin-top:2px;">카테고리: ${p.category || '오늘공구'} · 픽업: ${p.dateId || '-'}</div>
           <div style="font-size:12px; color:#334155; margin-top:2px;">판매가: ${won(firstOpt.price)} · 재고: ${firstOpt.stock}개</div>
@@ -868,7 +885,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     UI.toast('모든 주문을 확인 처리했습니다.', 'success');
   });
 
-dom.btnRefreshOrdersView?.addEventListener('click', async () => {
+  dom.btnRefreshOrdersView?.addEventListener('click', async () => {
     const enforceOrdersOnly = () => {
       document.querySelectorAll('main.admin-body > section[id^="view-"], [id^="view-"]').forEach((sec) => {
         const isOrders = sec.id === 'view-orders';
@@ -1036,10 +1053,10 @@ dom.btnRefreshOrdersView?.addEventListener('click', async () => {
   } else if (initialSavedView === 'orders') {
     await switchMenu('orders');
   } else if (initialSavedView === 'products') {
+    await switchMenu('products');
     if (typeof window.AdminProducts !== 'undefined' && typeof window.AdminProducts.init === 'function') {
       window.AdminProducts.init();
     }
-    await switchMenu('products');
   } else if (initialSavedView === 'campaigns') {
     await switchMenu('campaigns');
   } else {
@@ -1069,12 +1086,12 @@ dom.btnRefreshOrdersView?.addEventListener('click', async () => {
         typeof AdminLiveOrders.setOrders === 'function'
       ) {
         AdminLiveOrders.setOrders(cachedOrders);
-      } else if (
-        currentActiveAdminView === 'products' &&
-        typeof window.AdminProducts !== 'undefined' &&
-        typeof window.AdminProducts.render === 'function'
-      ) {
-        window.AdminProducts.render();
+      } else if (currentActiveAdminView === 'products') {
+        if (typeof window.AdminProducts !== 'undefined' && typeof window.AdminProducts.init === 'function') {
+          window.AdminProducts.init();
+        } else if (typeof renderManageProducts === 'function') {
+          renderManageProducts();
+        }
       }
     })
     .catch(function () {
