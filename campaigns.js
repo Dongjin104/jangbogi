@@ -6487,28 +6487,80 @@
 })();
 
 /* ============================================================================
- * [PATCH v4.3] 진입한 행사 1개만 확실히 삭제 + 새로고침 시 재노출 방지
+ * [PATCH v4.4] 진입 행사 1건 삭제 + 새로고침 시 재노출 원천 차단
  * ============================================================================ */
 (function () {
   const BACKUP_KEY = "jangbogi_campaigns_backup_v1";
   const DELETED_IDS_KEY = "jangbogi_deleted_campaign_ids_v1";
 
-  function getDeletedIds() {
+  function getDeletedIdSet() {
     try {
       const raw = localStorage.getItem(DELETED_IDS_KEY);
-      return raw ? JSON.parse(raw) : [];
+      const arr = raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(arr) ? arr.map(String) : []);
     } catch (_) {
-      return [];
+      return new Set();
     }
   }
 
-  function addDeletedId(id) {
+  function recordDeletedId(id) {
     if (!id) return;
     try {
-      const list = new Set(getDeletedIds());
-      list.add(String(id));
-      localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(Array.from(list)));
+      const set = getDeletedIdSet();
+      set.add(String(id));
+      localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(Array.from(set)));
     } catch (_) {}
+  }
+
+  function pruneDeletedFromArraysAndDOM() {
+    const deletedSet = getDeletedIdSet();
+    if (!deletedSet.size) return;
+
+    const matchDeleted = (obj) => {
+      if (!obj) return false;
+      const cid = String(obj.id || obj.campaignId || "");
+      return Boolean(cid && deletedSet.has(cid));
+    };
+
+    for (const key of ["campaigns", "campaignList"]) {
+      if (Array.isArray(window[key])) {
+        window[key] = window[key].filter((c) => !matchDeleted(c));
+      }
+    }
+    if (window.state) {
+      if (Array.isArray(window.state.campaigns)) {
+        window.state.campaigns = window.state.campaigns.filter((c) => !matchDeleted(c));
+      }
+      if (Array.isArray(window.state.campaignProducts)) {
+        window.state.campaignProducts = window.state.campaignProducts.filter((p) => {
+          const pid = String(p.campaignId || p.campId || "");
+          return !(pid && deletedSet.has(pid));
+        });
+      }
+    }
+
+    const listView = document.getElementById("camp-list-view");
+    if (listView) {
+      let removedNow = 0;
+      listView.querySelectorAll(".camp-card, [data-open-camp], [data-camp-id]").forEach((card) => {
+        const cid = String(card.getAttribute("data-open-camp") || card.getAttribute("data-camp-id") || "");
+        if (cid && deletedSet.has(cid)) {
+          card.remove();
+          removedNow += 1;
+        }
+      });
+      if (removedNow > 0) {
+        const curCount = listView.querySelectorAll(".camp-card, [data-open-camp], [data-camp-id]").length;
+        listView.querySelectorAll("span, div, p, strong").forEach((el) => {
+          if (el.children.length === 0) {
+            const t = (el.textContent || "").trim();
+            if (/^검색결과\s*\d+$/.test(t)) {
+              el.textContent = `검색결과 ${curCount}`;
+            }
+          }
+        });
+      }
+    }
   }
 
   function ensureCampDeleteModalStyle() {
@@ -6680,7 +6732,7 @@
     const formName = (nameInput?.value || "").trim();
     const formDate = (dateInput?.value || "").trim();
 
-    const id =
+    let id =
       deleteBtn.getAttribute("data-camp-id") ||
       deleteBtn.getAttribute("data-campaign-id") ||
       formView?.getAttribute("data-camp-id") ||
@@ -6700,112 +6752,27 @@
       window.state?.currentCampaign?.name ||
       "";
 
+    // ID가 비어 있다면 목록 카드에서 이름/날짜로 첫 1건의 data-open-camp ID 추출
+    if (!id && name) {
+      const cards = Array.from(document.querySelectorAll("#camp-list-view .camp-card[data-open-camp]"));
+      const hit = cards.find((c) => (c.innerText || "").includes(name));
+      if (hit) id = hit.getAttribute("data-open-camp") || "";
+    }
+
     return { id: String(id || ""), name: String(name || ""), date: String(formDate || "") };
   }
 
-  // 진입한 행사 1건만 정확히 판별 (ID 우선, ID가 없으면 이름+날짜 또는 첫 1건만 매칭)
-  function createSingleMatcher(info) {
-    const { id, name, date } = info;
-    let matchedOnce = false;
-
-    return function isSameSingleCampaign(item, itemIdAttr = "", itemText = "") {
-      if (matchedOnce && !id) return false;
-      const itemId = String(item?.id || item?.campaignId || itemIdAttr || "");
-      if (id && itemId && itemId === id) {
-        return true;
-      }
-      if (!id) {
-        const itemName = String(item?.name || item?.title || "").trim();
-        const itemDate = String(item?.pickupDate || item?.date || "").trim();
-        const nameHit = name && (itemName === name || itemText.includes(name));
-        const dateHit = !date || !itemDate || itemDate === date || itemText.includes(date.slice(5).replace("-", "/"));
-        if (nameHit && dateHit) {
-          matchedOnce = true;
-          return true;
-        }
-      }
-      return false;
-    };
-  }
-
-  function removeSingleCardFromListDOM(info) {
-    const listView = document.getElementById("camp-list-view");
-    if (!listView) return;
-
-    const isMatch = createSingleMatcher(info);
-    const cards = Array.from(listView.querySelectorAll(".camp-card, [data-open-camp], [data-camp-id]"));
-    let removed = false;
-
-    for (const card of cards) {
-      if (removed) break;
-      const openVal = card.getAttribute("data-open-camp") || card.getAttribute("data-camp-id") || "";
-      const cardText = (card.innerText || "").trim();
-      if (isMatch(null, openVal, cardText)) {
-        card.remove();
-        removed = true;
-      }
-    }
-
-    if (removed) {
-      Array.from(listView.querySelectorAll("span, div, p, strong")).forEach((el) => {
-        if (el.children.length === 0) {
-          const txt = (el.textContent || "").trim();
-          const m = txt.match(/^검색결과\s*(\d+)$/);
-          if (m) {
-            el.textContent = `검색결과 ${Math.max(0, Number(m[1]) - 1)}`;
-          }
-        }
-      });
-    }
-  }
-
   async function deleteSingleCampaignEverywhere(info, deleteBtn) {
-    const isMatch = createSingleMatcher(info);
+    if (info.id) recordDeletedId(info.id);
 
-    // 삭제된 ID 기록 (기존 배열/백업에서 재노출 방지)
-    if (info.id) addDeletedId(info.id);
-
-    // 1) 전역 배열에서 해당 1건만 제거
-    for (const key of ["campaigns", "campaignList"]) {
-      if (Array.isArray(window[key])) {
-        let removedOne = false;
-        window[key] = window[key].filter((c) => {
-          if (!removedOne && isMatch(c)) {
-            removedOne = true;
-            return false;
-          }
-          return true;
-        });
-      }
-    }
-    if (window.state && Array.isArray(window.state.campaigns)) {
-      let removedOne = false;
-      window.state.campaigns = window.state.campaigns.filter((c) => {
-        if (!removedOne && isMatch(c)) {
-          removedOne = true;
-          return false;
-        }
-        return true;
-      });
-    }
-    if (window.state && Array.isArray(window.state.campaignProducts) && info.id) {
-      window.state.campaignProducts = window.state.campaignProducts.filter(
-        (p) => String(p.campaignId || p.campId || "") !== info.id
-      );
-    }
-
-    // 2) 로컬 백업 스토리지에서 해당 1건만 제거
+    // 1) 로컬 백업 스토리지에서 해당 1건 제거
     try {
       const raw = localStorage.getItem(BACKUP_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.campaigns)) {
-          let removedOne = false;
           parsed.campaigns = parsed.campaigns.filter((c) => {
-            if (!removedOne && isMatch(c)) {
-              removedOne = true;
-              return false;
-            }
+            if (info.id && String(c.id || c.campaignId || "") === info.id) return false;
             return true;
           });
           if (info.id && Array.isArray(parsed.products)) {
@@ -6818,23 +6785,21 @@
       }
     } catch (_) {}
 
-    // 3) 기존 삭제 함수 호출
+    // 2) 기존 삭제 함수 호출
     for (const fn of ["deleteCampaign", "removeCampaign", "handleDeleteCampaign"]) {
       if (typeof window[fn] === "function" && info.id) {
         try { await window[fn](info.id); } catch (_) {}
       }
     }
 
-    // 4) Firestore 주요 컬렉션에서 해당 문서/소속 상품 삭제 시도
+    // 3) Firestore 주요 컬렉션에서 해당 문서/소속 상품 삭제
     try {
       if (window.db && info.id) {
         const fs = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
         const { doc, deleteDoc, collection, query, where, getDocs } = fs;
 
         for (const campCol of ["campaigns", "gonggu_campaigns", "events", "promotions"]) {
-          try {
-            await deleteDoc(doc(window.db, campCol, info.id));
-          } catch (_) {}
+          try { await deleteDoc(doc(window.db, campCol, info.id)); } catch (_) {}
         }
 
         for (const prodCol of ["campaign_products", "campaignProducts", "gonggu_campaign_products", "products"]) {
@@ -6848,7 +6813,9 @@
       }
     } catch (_) {}
 
-    // 5) 폼 닫고 목록 갱신
+    // 4) 배열 & DOM 정리
+    pruneDeletedFromArraysAndDOM();
+
     const formView = deleteBtn.closest("#camp-form-view") || document.getElementById("camp-form-view");
     if (formView) {
       formView.classList.add("hidden");
@@ -6862,8 +6829,16 @@
     if (typeof window.renderCampaigns === "function") {
       try { window.renderCampaigns(); } catch (_) {}
     }
-    removeSingleCardFromListDOM(info);
+    pruneDeletedFromArraysAndDOM();
   }
+
+  // 페이지 로드 및 목록 갱신 시 삭제된 ID가 다시 렌더되지 않도록 정리
+  const listObserver = new MutationObserver(() => {
+    pruneDeletedFromArraysAndDOM();
+  });
+  listObserver.observe(document.body, { childList: true, subtree: true });
+  setTimeout(pruneDeletedFromArraysAndDOM, 500);
+  setTimeout(pruneDeletedFromArraysAndDOM, 1500);
 
   window.addEventListener(
     "click",
