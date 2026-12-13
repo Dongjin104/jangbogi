@@ -2237,6 +2237,9 @@ function renderActiveReservationNotice(resObj) {
   show("topNoticeBox", "none");
   show("closedNotice", "none");
   show("pickupCompletedNotice", "none");
+  if (typeof syncFortuneSectionForToday === "function") {
+    syncFortuneSectionForToday();
+  }
   setLoadingSkeletonVisible(false);
 }
 
@@ -2700,17 +2703,112 @@ function openEventWinModal(menuArr) {
   showModal("eventWinModal");
 }
 
+function getTodayFortuneDateKey() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function getFortuneCustomerStorageKey() {
+  const activeAuth =
+    (typeof window !== "undefined" && window.KakaoAuthManager) ||
+    (typeof KakaoAuthManager !== "undefined" ? KakaoAuthManager : null);
+  const sess = activeAuth && activeAuth.session ? activeAuth.session : {};
+  const idPart =
+    String(sess.kakaoId || sess.identifier || globalUserNickname || "guest").trim() || "guest";
+  return `donkas_daily_fortune_${getTodayFortuneDateKey()}_${idPart}`;
+}
+
+function getFortunePool() {
+  if (Array.isArray(globalFortuneList) && globalFortuneList.length > 0) {
+    return globalFortuneList;
+  }
+  return [
+    "오늘 하루 예상치 못한 기분 좋은 소식이 찾아옵니다! ✨",
+    "바삭한 돈가스 한 입처럼 오늘 일도 시원하게 풀릴 거예요!"
+  ];
+}
+
+function applyFortuneCardState(formattedText, alreadyOpened) {
+  const section = document.getElementById("fortuneSection");
+  const btn = document.getElementById("fortuneOpenBtn");
+  const card = document.getElementById("fortuneCard");
+  const textEl = document.getElementById("fortuneText");
+  if (!section || !card || !textEl) return;
+
+  section.style.display = "block";
+  textEl.innerText = formattedText;
+
+  if (alreadyOpened) {
+    if (btn) btn.style.display = "none";
+    card.style.display = "block";
+    card.style.opacity = "1";
+    card.style.transform = "scale(1)";
+  } else {
+    if (btn) btn.style.display = "block";
+    card.style.display = "none";
+  }
+}
+
+function syncFortuneSectionForToday() {
+  const section = document.getElementById("fortuneSection");
+  const btn = document.getElementById("fortuneOpenBtn");
+  const card = document.getElementById("fortuneCard");
+  const textEl = document.getElementById("fortuneText");
+  if (!section || !textEl) return;
+
+  if (typeof globalFortuneEnabled !== "undefined" && globalFortuneEnabled === false) {
+    section.style.display = "none";
+    return;
+  }
+
+  section.style.display = "block";
+  const storageKey = getFortuneCustomerStorageKey();
+  let savedText = "";
+  try {
+    savedText = localStorage.getItem(storageKey) || "";
+  } catch (e) {}
+
+  if (savedText) {
+    applyFortuneCardState(savedText, true);
+  } else {
+    if (btn) btn.style.display = "block";
+    if (card) card.style.display = "none";
+  }
+}
+
 function openFortuneCookie() {
   const btn = document.getElementById("fortuneOpenBtn");
   const card = document.getElementById("fortuneCard");
   const textEl = document.getElementById("fortuneText");
   if (!card || !textEl) return;
-  const pool = Array.isArray(globalFortuneList) && globalFortuneList.length > 0
-    ? globalFortuneList
-    : ["오늘 하루 예상치 못한 기분 좋은 소식이 찾아옵니다! ✨", "바삭한 돈가스 한 입처럼 오늘 일도 시원하게 풀릴 거예요!"];
-  textEl.innerText = `"${pool[Math.floor(Math.random() * pool.length)]}"`;
+
+  const storageKey = getFortuneCustomerStorageKey();
+  try {
+    const existing = localStorage.getItem(storageKey);
+    if (existing) {
+      applyFortuneCardState(existing, true);
+      return;
+    }
+  } catch (e) {}
+
+  const pool = getFortunePool();
+  const picked = pool[Math.floor(Math.random() * pool.length)];
+  const formatted = `"${picked}"`;
+
+  try {
+    localStorage.setItem(storageKey, formatted);
+  } catch (e) {}
+
   if (btn) btn.style.display = "none";
   card.style.display = "block";
+  textEl.innerText = formatted;
+  requestAnimationFrame(() => {
+    card.style.opacity = "1";
+    card.style.transform = "scale(1)";
+  });
 }
 
 function toggleEditDiffChips() {
