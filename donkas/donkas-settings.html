@@ -2752,7 +2752,102 @@
     }
 
     async function renderRegularsTab() {
-      const rows = await fetchCollectionRows(TAB_COLS.regulars);
+      const [regularRows, donkasMembers, usersRows] = await Promise.all([
+        fetchCollectionRows(TAB_COLS.regulars),
+        fetchCollectionRows(TAB_COLS.members).catch(() => []),
+        fetchCollectionRows("users").catch(() => [])
+      ]);
+
+      const mergedMap = new Map();
+
+      function findExistingRegular(keys) {
+        for (const k of keys) {
+          const clean = String(k || "").trim().toLowerCase();
+          if (clean && mergedMap.has(clean)) {
+            return mergedMap.get(clean);
+          }
+        }
+        return null;
+      }
+
+      function registerRegularKeys(entry, keys) {
+        for (const k of keys) {
+          const clean = String(k || "").trim().toLowerCase();
+          if (clean) {
+            mergedMap.set(clean, entry);
+          }
+        }
+      }
+
+      // 1. 기존 단골장부 기록 먼저 등록
+      regularRows.forEach((r) => {
+        const docId = String(r._id || "").trim();
+        const custKey = String(r.customerKey || r.nickname || docId).trim();
+        const kakId = String(r.kakaoId || "").trim();
+        const entry = {
+          ...r,
+          _id: docId,
+          customerKey: custKey,
+          visitCount: Number(r.visitCount || 0),
+          totalSpent: Number(r.totalSpent || 0),
+          avgOrderAmount: Number(r.avgOrderAmount || 0),
+          grade: r.grade || "🌱 새싹손님",
+          memo: r.memo || ""
+        };
+        registerRegularKeys(entry, [docId, custKey, kakId]);
+      });
+
+      // 2. 돈가스 회원명단과 매칭 (방문 기록 0회 회원도 표시)
+      donkasMembers.forEach((m) => {
+        const docId = String(m._id || "").trim();
+        const custKey = String(m.customerKey || "").trim();
+        const kakId = String(m.kakaoId || "").trim();
+        const nick = String(m.nickname || m.kakaoNickname || custKey || docId).trim();
+
+        const existing = findExistingRegular([docId, custKey, kakId, nick]);
+        if (existing) {
+          registerRegularKeys(existing, [docId, custKey, kakId, nick]);
+        } else {
+          const targetId = custKey || kakId || docId || nick;
+          const entry = {
+            _id: targetId,
+            customerKey: nick || targetId,
+            visitCount: 0,
+            totalSpent: 0,
+            avgOrderAmount: 0,
+            grade: "신규회원",
+            memo: ""
+          };
+          registerRegularKeys(entry, [docId, custKey, kakId, nick, targetId]);
+        }
+      });
+
+      // 3. 통합 users 컬렉션 회원과 매칭 (전화번호 로그인 포함)
+      usersRows.forEach((u) => {
+        const docId = String(u._id || "").trim();
+        const userId = String(u.id || "").trim();
+        const kakId = String(u.kakaoId || "").trim();
+        const nick = String(u.name || u.kakaoNickname || userId || docId).trim();
+
+        const existing = findExistingRegular([docId, userId, kakId, nick]);
+        if (existing) {
+          registerRegularKeys(existing, [docId, userId, kakId, nick]);
+        } else {
+          const targetId = userId || docId || nick;
+          const entry = {
+            _id: targetId,
+            customerKey: nick || targetId,
+            visitCount: 0,
+            totalSpent: 0,
+            avgOrderAmount: 0,
+            grade: "신규회원",
+            memo: ""
+          };
+          registerRegularKeys(entry, [docId, userId, kakId, nick, targetId]);
+        }
+      });
+
+      const rows = Array.from(new Set(mergedMap.values()));
       const html = rows.length === 0
         ? '<div class="empty-box">단골장부 데이터가 없습니다. [기본값 이관]을 눌러보세요.</div>'
         : rows.map((r) => {
@@ -2807,10 +2902,15 @@
           const id = btn.getAttribute("data-save-reg");
           const inp = document.querySelector(`.reg-memo-inp[data-id="${CSS.escape(id)}"]`);
           try {
-            await updateDoc(doc(db, TAB_COLS.regulars, id), {
-              memo: String(inp?.value || "").trim(),
-              updatedAt: new Date().toISOString()
-            });
+            await setDoc(
+              doc(db, TAB_COLS.regulars, id),
+              {
+                customerKey: id,
+                memo: String(inp?.value || "").trim(),
+                updatedAt: new Date().toISOString()
+              },
+              { merge: true }
+            );
             showToast("단골 메모가 저장되었습니다.");
           } catch (err) {
             console.error(err);
@@ -2819,7 +2919,7 @@
         });
       });
     }
-
+    
     async function renderFortuneTab() {
       const rows = await fetchCollectionRows(TAB_COLS.fortune);
       const listHtml = rows.length === 0
