@@ -633,10 +633,10 @@ function rebuildMergedDonkasMenuImages() {
     if (!cleanKey) return;
     const docItems = Array.isArray(latestMenuImageDocEntriesByMenu[cleanKey])
       ? latestMenuImageDocEntriesByMenu[cleanKey]
-        .slice()
-        .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")))
-        .map((x) => x.src)
-        .filter(Boolean)
+          .slice()
+          .sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")))
+          .map((x) => x.src)
+          .filter(Boolean)
       : [];
     const legacyItems = Array.isArray(latestSettingsMenuImagesMap[cleanKey])
       ? latestSettingsMenuImagesMap[cleanKey].filter(Boolean)
@@ -649,7 +649,7 @@ function rebuildMergedDonkasMenuImages() {
 
 function startMenuImagesCollectionSync() {
   if (typeof unsubscribeMenuImagesDocs === "function") {
-    try { unsubscribeMenuImagesDocs(); } catch (e) { }
+    try { unsubscribeMenuImagesDocs(); } catch (e) {}
     unsubscribeMenuImagesDocs = null;
   }
 
@@ -680,8 +680,8 @@ function startMenuImagesCollectionSync() {
       if (typeof renderEditMenuAndSauceCards === "function") {
         renderEditMenuAndSauceCards();
       }
-    }, () => { });
-  } catch (e) { }
+    }, () => {});
+  } catch (e) {}
 }
 
 function startLiveCustomerSync() {
@@ -1783,6 +1783,21 @@ async function updateReservation() {
       if (typeof renderActiveReservationNotice === "function") {
         renderActiveReservationNotice(updatedObj);
       }
+
+      // 완료 화면(#alreadyOrderedNotice) 상단 제목에 수정 반영 표시
+      try {
+        const alreadyEl = document.getElementById("alreadyOrderedNotice");
+        if (alreadyEl) {
+          const headings = alreadyEl.querySelectorAll("h1, h2, h3, h4, p, div");
+          for (const el of headings) {
+            if (el.children.length === 0 && String(el.textContent || "").includes("예약이 완료")) {
+              if (!el.dataset.origTitle) el.dataset.origTitle = el.textContent;
+              el.textContent = "예약 내용이 수정되었습니다";
+              break;
+            }
+          }
+        }
+      } catch (_) { }
 
       window.localOptimisticLockUntil = Date.now() + 3000;
       window.lastLiveSnapshotSignature = "";
@@ -4553,7 +4568,7 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     try {
       const storeMod = await import("../firestore-store.js");
       if (storeMod && storeMod.db) return storeMod.db;
-    } catch (e) { }
+    } catch (e) {}
     return null;
   }
 
@@ -4581,8 +4596,8 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     });
 
     const storages = [];
-    try { storages.push(sessionStorage); } catch (e) { }
-    try { storages.push(localStorage); } catch (e) { }
+    try { storages.push(sessionStorage); } catch (e) {}
+    try { storages.push(localStorage); } catch (e) {}
 
     storages.forEach((st) => {
       try {
@@ -4607,7 +4622,7 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
             ids.add(val);
           }
         }
-      } catch (e) { }
+      } catch (e) {}
     });
 
     return Array.from(ids);
@@ -4910,11 +4925,11 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
     const fsMod = await getFirestoreMod();
 
     if (typeof unsubscribeActiveWatcher === "function") {
-      try { unsubscribeActiveWatcher(); } catch (e) { }
+      try { unsubscribeActiveWatcher(); } catch (e) {}
       unsubscribeActiveWatcher = null;
     }
     if (typeof unsubscribeAccessWatcher === "function") {
-      try { unsubscribeAccessWatcher(); } catch (e) { }
+      try { unsubscribeAccessWatcher(); } catch (e) {}
       unsubscribeAccessWatcher = null;
     }
 
@@ -4931,7 +4946,7 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
             const snap = await fsMod.getDocs(resCol);
             latestActiveDoc = pickActiveReservationFromSnapshot(snap, idList);
             renderCombinedCustomerState();
-          } catch (e) { }
+          } catch (e) {}
         }
       );
     } catch (e) {
@@ -4952,9 +4967,9 @@ window.applyPreOpenCountdownFromSettings = applyPreOpenCountdownFromSettings;
               renderCombinedCustomerState();
             }
           },
-          () => { }
+          () => {}
         );
-      } catch (e) { }
+      } catch (e) {}
     }
   }
 
