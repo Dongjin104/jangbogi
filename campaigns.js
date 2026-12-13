@@ -6847,176 +6847,152 @@
 })();
 
 /* ============================================================================
- * [PATCH v6] #btn-act-clone(행사복제) -> DB/스토리지 저장으로 새로고침 유지
+ * [PATCH v6.1] #btn-act-clone(행사복제) 클릭 시 확실한 커스텀 알림 + 목록 이동 선택
  * ============================================================================ */
 (function () {
-  const CLONE_STORE_KEY = "jangbogi_campaigns_backup_v1";
-
-  function readLocalStore() {
-    try {
-      const raw = localStorage.getItem(CLONE_STORE_KEY);
-      return raw ? JSON.parse(raw) : { campaigns: [], products: [] };
-    } catch (_) {
-      return { campaigns: [], products: [] };
-    }
+  function ensureCloneFeedbackStyle() {
+    if (document.getElementById("cloneFeedbackStyleV61")) return;
+    const style = document.createElement("style");
+    style.id = "cloneFeedbackStyleV61";
+    style.textContent = `
+      .cf61-backdrop {
+        position: fixed; inset: 0; z-index: 2147483647;
+        background: rgba(15, 23, 42, 0.54);
+        backdrop-filter: blur(4px);
+        display: flex; align-items: center; justify-content: center;
+        padding: 16px;
+        font-family: "Pretendard", "Noto Sans KR", -apple-system, BlinkMacSystemFont, sans-serif;
+      }
+      .cf61-box {
+        width: 100%; max-width: 390px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 22px;
+        box-shadow: 0 26px 64px rgba(15, 23, 42, 0.28);
+        overflow: hidden;
+        animation: cf61Pop 0.16s ease-out;
+      }
+      @keyframes cf61Pop {
+        from { opacity: 0; transform: translateY(8px) scale(0.98); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+      }
+      .cf61-head {
+        padding: 18px 20px 8px;
+        display: flex; align-items: center; justify-content: space-between;
+      }
+      .cf61-badge {
+        display: inline-flex; align-items: center; gap: 6px;
+        font-size: 16px; font-weight: 800; color: #0f172a; margin: 0;
+      }
+      .cf61-close {
+        width: 32px; height: 32px; border-radius: 999px;
+        border: 1px solid #e2e8f0; background: #f8fafc;
+        color: #475569; font-size: 18px; line-height: 1;
+        cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+      }
+      .cf61-body {
+        padding: 6px 20px 20px;
+        font-size: 14px; line-height: 1.6; color: #475569;
+        text-align: center;
+      }
+      .cf61-camp-pill {
+        margin-top: 10px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        font-size: 13px; font-weight: 800; color: #0f172a;
+        word-break: break-all;
+      }
+      .cf61-foot {
+        padding: 0 20px 20px;
+        display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+      }
+      .cf61-btn {
+        height: 44px; border-radius: 13px; border: none;
+        font-size: 14px; font-weight: 800; cursor: pointer;
+        transition: transform 0.12s ease;
+      }
+      .cf61-btn:active { transform: scale(0.98); }
+      .cf61-stay { background: #f1f5f9; color: #334155; }
+      .cf61-go {
+        background: #0f172a; color: #ffffff;
+        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.2);
+      }
+    `;
+    document.head.appendChild(style);
   }
 
-  function writeLocalStore(data) {
-    try {
-      localStorage.setItem(CLONE_STORE_KEY, JSON.stringify(data));
-    } catch (_) {}
-  }
+  function showCloneDonePopup(campTitle) {
+    ensureCloneFeedbackStyle();
+    const wrap = document.createElement("div");
+    wrap.className = "cf61-backdrop";
+    wrap.innerHTML = `
+      <div class="cf61-box" role="dialog" aria-modal="true">
+        <div class="cf61-head">
+          <h4 class="cf61-badge">✓ 행사 복제 완료</h4>
+          <button type="button" class="cf61-close" id="cf61X" aria-label="닫기">&times;</button>
+        </div>
+        <div class="cf61-body">
+          <div>선택한 행사가 미노출 상태로 복제되었습니다.</div>
+          <div class="cf61-camp-pill">${campTitle}</div>
+        </div>
+        <div class="cf61-foot">
+          <button type="button" class="cf61-btn cf61-stay" id="cf61Stay">계속 수정</button>
+          <button type="button" class="cf61-btn cf61-go" id="cf61GoList">행사 목록 보기</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(wrap);
 
-  function getSourceCampaignData() {
-    const pools = [
-      window.currentCampaign,
-      window.editingCampaign,
-      window.state?.currentCampaign,
-      window.state?.editingCampaign,
-    ];
-    for (const c of pools) {
-      if (c && typeof c === "object") return c;
-    }
+    const closePopup = () => wrap.remove();
+    wrap.querySelector("#cf61Stay").addEventListener("click", closePopup);
+    wrap.querySelector("#cf61X").addEventListener("click", closePopup);
+    wrap.addEventListener("click", (e) => {
+      if (e.target === wrap) closePopup();
+    });
 
-    const nameEl = document.querySelector('#camp-form-view input[type="text"]');
-    const dateEl = document.querySelector('#camp-form-view input[type="date"]');
-    return {
-      name: (nameEl?.value || "행사").trim(),
-      pickupDate: dateEl?.value || "",
-      date: dateEl?.value || "",
-    };
-  }
-
-  function getSourceProductsData(sourceCampId) {
-    const pools = [
-      window.campaignProducts,
-      window.state?.campaignProducts,
-      window.currentCampaign?.products,
-      window.state?.currentCampaign?.products,
-    ];
-    for (const arr of pools) {
-      if (!Array.isArray(arr) || !arr.length) continue;
-      if (!sourceCampId) return arr;
-      const hit = arr.filter((p) => String(p.campaignId || p.campId || "") === String(sourceCampId));
-      if (hit.length) return hit;
-    }
-    return [];
-  }
-
-  async function saveCloneEverywhere(newCamp, newProducts) {
-    // 1) 메모리 배열 반영
-    for (const arr of [window.campaigns, window.campaignList, window.state?.campaigns]) {
-      if (Array.isArray(arr) && !arr.some((x) => String(x.id) === String(newCamp.id))) {
-        arr.unshift(newCamp);
-      }
-    }
-    if (window.state && Array.isArray(window.state.campaignProducts) && newProducts.length) {
-      window.state.campaignProducts.push(...newProducts);
-    }
-
-    // 2) 로컬 백업 저장
-    const local = readLocalStore();
-    local.campaigns = [newCamp, ...local.campaigns.filter((c) => String(c.id) !== String(newCamp.id))];
-    local.products = [...local.products, ...newProducts];
-    writeLocalStore(local);
-
-    // 3) 기존 스토어 메서드 호출
-    for (const st of [window.CampaignsStore, window.FirestoreStore]) {
-      if (!st) continue;
-      for (const fn of ["createCampaign", "addCampaign", "saveCampaign", "upsertCampaign"]) {
-        if (typeof st[fn] === "function") {
-          try { await st[fn](newCamp); } catch (_) {}
-        }
-      }
-      for (const pfn of ["addProducts", "saveProducts", "addCampaignProducts"]) {
-        if (typeof st[pfn] === "function" && newProducts.length) {
-          try { await st[pfn](newCamp.id, newProducts); } catch (_) {}
-        }
-      }
-    }
-
-    // 4) Firestore campaigns / campaign_products 컬렉션 저장
-    try {
-      if (window.db) {
-        const fs = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
-        const { doc, setDoc, collection, addDoc, serverTimestamp } = fs;
-
-        await setDoc(
-          doc(window.db, "campaigns", String(newCamp.id)),
-          Object.assign({}, newCamp, {
-            updatedAt: new Date().toISOString(),
-            serverUpdatedAt: serverTimestamp(),
-          }),
-          { merge: true }
-        );
-
-        for (const prod of newProducts) {
-          await addDoc(
-            collection(window.db, "campaign_products"),
-            Object.assign({}, prod, {
-              campaignId: String(newCamp.id),
-              campId: String(newCamp.id),
-              serverCreatedAt: serverTimestamp(),
-            })
-          );
-        }
-      }
-    } catch (err) {
-      console.error("[saveCloneEverywhere]", err);
-    }
-  }
-
-  document.addEventListener(
-    "click",
-    async function (e) {
-      const cloneBtn = e.target.closest("#btn-act-clone");
-      if (!cloneBtn) return;
-
-      e.preventDefault();
-      e.stopPropagation();
-      if (typeof e.stopImmediatePropagation === "function") {
-        e.stopImmediatePropagation();
-      }
-
-      const srcCamp = getSourceCampaignData();
-      const srcCampId = srcCamp.id || srcCamp.campaignId || "";
-      const srcProds = getSourceProductsData(srcCampId);
-
-      const newId = `camp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      const cleanTitle = String(srcCamp.name || srcCamp.title || "행사")
-        .replace(/\s*\(복사\)\s*$/g, "")
-        .trim();
-
-      const clonedCamp = Object.assign({}, srcCamp, {
-        id: newId,
-        campaignId: newId,
-        name: `${cleanTitle} (복사)`,
-        title: `${cleanTitle} (복사)`,
-        isExposed: false,
-        exposed: false,
-        visible: false,
-        status: "hidden",
-        createdAt: new Date().toISOString(),
-      });
-
-      const clonedProducts = srcProds.map((p, i) =>
-        Object.assign({}, p, {
-          id: `${p.id || "prod"}_clone_${Date.now()}_${i}`,
-          campaignId: newId,
-          campId: newId,
-          createdAt: new Date().toISOString(),
-        })
+    wrap.querySelector("#cf61GoList").addEventListener("click", () => {
+      closePopup();
+      const backBtn = Array.from(document.querySelectorAll("button, a")).find(
+        (b) => (b.textContent || "").replace(/\s+/g, "") === "목록으로"
       );
-
-      await saveCloneEverywhere(clonedCamp, clonedProducts);
-
-      if (typeof window.loadCampaigns === "function") {
-        try { await window.loadCampaigns(); } catch (_) {}
+      if (backBtn) {
+        backBtn.click();
+        return;
+      }
+      const formView = document.getElementById("camp-form-view");
+      const listView = document.getElementById("camp-list-view");
+      if (formView) {
+        formView.classList.add("hidden");
+        formView.style.display = "none";
+      }
+      if (listView) {
+        listView.classList.remove("hidden");
+        listView.style.display = "";
       }
       if (typeof window.renderCampaigns === "function") {
         try { window.renderCampaigns(); } catch (_) {}
       }
+    });
+  }
+
+  // 기존 행사복제 핸들러가 먼저 실행되도록 버블/후순위 단계에서 피드백 팝업 표시
+  document.addEventListener(
+    "click",
+    function (e) {
+      const cloneBtn = e.target.closest("#btn-act-clone");
+      if (!cloneBtn) return;
+
+      const nameInput = document.querySelector('#camp-form-view input[type="text"]');
+      const rawName = (nameInput?.value || window.currentCampaign?.name || "행사").trim();
+      const baseName = rawName.replace(/\s*\(복사\)\s*$/g, "").trim() || "행사";
+      const clonedLabel = `${baseName} (복사)`;
+
+      setTimeout(() => {
+        showCloneDonePopup(clonedLabel);
+      }, 180);
     },
-    true
+    false
   );
 })();
