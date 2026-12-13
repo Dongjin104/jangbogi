@@ -5776,3 +5776,542 @@
     setTimeout(refreshCampaignListIfVisible, 250);
   }
 })();
+
+/* ============================================================================
+ * [PATCH] #view-products 프리셋 상품 <-> 행사 수정 [추가] 버튼 연동
+ * ============================================================================ */
+(function () {
+  const SELECTED_IDS = new Set();
+  let ACTIVE_CAMPAIGN_ID = "";
+
+  function getCurrentCampaignId(triggerEl) {
+    if (triggerEl) {
+      const fromAttr =
+        triggerEl.getAttribute("data-camp-id") ||
+        triggerEl.getAttribute("data-campaign-id") ||
+        triggerEl.dataset?.campId ||
+        triggerEl.dataset?.campaignId;
+      if (fromAttr) return String(fromAttr);
+
+      const parentWithId = triggerEl.closest("[data-camp-id], [data-campaign-id]");
+      if (parentWithId) {
+        const val =
+          parentWithId.getAttribute("data-camp-id") ||
+          parentWithId.getAttribute("data-campaign-id");
+        if (val) return String(val);
+      }
+    }
+
+    const candidates = [
+      window.currentCampaignId,
+      window.editingCampaignId,
+      window.selectedCampaignId,
+      window.state?.currentCampaignId,
+      window.state?.editingCampaignId,
+      document.querySelector('#camp-edit-form [name="campaignId"], #pe-camp-id, [name="campaignId"]')?.value,
+    ];
+    for (const c of candidates) {
+      if (c) return String(c);
+    }
+
+    // URL 해시나 쿼리에서 campId / id 추출 시도
+    try {
+      const hashOrSearch = `${location.search}&${location.hash.replace(/^#/, "")}`;
+      const m = hashOrSearch.match(/(?:camp(?:aign)?Id|id)=([^&]+)/i);
+      if (m && m[1]) return decodeURIComponent(m[1]);
+    } catch (_) {}
+
+    return "";
+  }
+
+  function extractPresetProductsFromDOM() {
+    const cards = Array.from(
+      document.querySelectorAll('#view-products article.luxury-product-card, #manageProductList .luxury-product-card')
+    );
+
+    const domItems = cards.map((card, idx) => {
+      const id =
+        card.getAttribute("data-prod-id") ||
+        card.getAttribute("data-id") ||
+        card.dataset?.prodId ||
+        `preset_${idx + 1}`;
+
+      const imgEl = card.querySelector("img");
+      const img = imgEl ? imgEl.getAttribute("src") || "" : "";
+
+      // 카드 내 텍스트에서 라벨-값 구조 또는 텍스트 추출
+      const textLines = (card.innerText || "")
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const findAfter = (label) => {
+        const i = textLines.findIndex((t) => t === label || t.startsWith(label));
+        if (i !== -1 && textLines[i + 1]) return textLines[i + 1];
+        return "";
+      };
+
+      const name =
+        findAfter("상품명") ||
+        card.querySelector(".prod-name, .product-name, h3, h4, strong")?.textContent?.trim() ||
+        `상품 ${idx + 1}`;
+
+      const category = findAfter("카테고리") || "기타";
+      const priceRaw = findAfter("가격") || "0";
+      const price = Number(String(priceRaw).replace(/[^0-9.-]/g, "")) || 0;
+
+      const stockRaw = findAfter("판매재고") || findAfter("재고") || "0";
+      const stock = Number(String(stockRaw).replace(/[^0-9.-]/g, "")) || 0;
+
+      const regType = findAfter("등록유형") || "점포등록";
+      const regDate = findAfter("등록일시") || "";
+
+      return {
+        id: String(id),
+        presetId: String(id),
+        name,
+        prodName: name,
+        category,
+        price,
+        salePrice: price,
+        stock,
+        qty: stock,
+        regType,
+        regDate,
+        img,
+        image: img,
+      };
+    });
+
+    if (domItems.length > 0) return domItems;
+
+    // DOM에 없을 경우 전역 상태/배열 폴백
+    const fallbackArr =
+      window.presetProducts ||
+      window.productPresets ||
+      window.state?.products ||
+      window.state?.presetProducts ||
+      [];
+    return Array.isArray(fallbackArr) ? fallbackArr : [];
+  }
+
+  function ensurePresetPickerModal() {
+    let backdrop = document.getElementById("campPresetPickerModal");
+    if (backdrop) return backdrop;
+
+    const style = document.createElement("style");
+    style.id = "campPresetPickerStyle";
+    style.textContent = `
+      #campPresetPickerModal {
+        position: fixed; inset: 0; z-index: 99990;
+        background: rgba(15, 23, 42, 0.56);
+        backdrop-filter: blur(4px);
+        display: none; align-items: center; justify-content: center;
+        padding: 14px;
+      }
+      #campPresetPickerModal.open { display: flex; }
+      .cpp-sheet {
+        width: 100%; max-width: 540px; max-height: 88vh;
+        background: #f8fafc; border-radius: 20px;
+        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+        border: 1px solid #e2e8f0;
+        display: flex; flex-direction: column; overflow: hidden;
+        font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      }
+      .cpp-header {
+        background: #ffffff; padding: 16px 18px;
+        border-bottom: 1px solid #e2e8f0;
+        display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      }
+      .cpp-title-wrap { display: flex; flex-direction: column; gap: 2px; }
+      .cpp-title { font-size: 17px; font-weight: 800; color: #0f172a; margin: 0; }
+      .cpp-sub { font-size: 12px; color: #64748b; }
+      .cpp-header-actions { display: flex; align-items: center; gap: 8px; }
+      .cpp-count {
+        font-size: 13px; font-weight: 700; color: #0f172a;
+        background: #f1f5f9; padding: 7px 11px; border-radius: 999px;
+        white-space: nowrap;
+      }
+      .cpp-add-btn {
+        background: #0f172a; color: #ffffff; border: none;
+        padding: 9px 15px; border-radius: 11px;
+        font-size: 13px; font-weight: 700; cursor: pointer;
+        transition: transform 0.12s ease, opacity 0.15s ease, background 0.15s ease;
+        white-space: nowrap;
+      }
+      .cpp-add-btn:disabled { background: #cbd5e1; color: #64748b; cursor: not-allowed; }
+      .cpp-add-btn:not(:disabled):active { transform: scale(0.97); }
+      .cpp-close-btn {
+        width: 34px; height: 34px; border-radius: 10px;
+        border: 1px solid #e2e8f0; background: #ffffff; color: #334155;
+        font-size: 18px; line-height: 1; cursor: pointer;
+      }
+      .cpp-filters {
+        background: #ffffff; padding: 14px 18px;
+        border-bottom: 1px solid #e2e8f0;
+        display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+      }
+      .cpp-field { display: flex; flex-direction: column; gap: 5px; }
+      .cpp-field.full { grid-column: 1 / -1; }
+      .cpp-label { font-size: 11px; font-weight: 700; color: #64748b; letter-spacing: -0.01em; }
+      .cpp-input, .cpp-select {
+        width: 100%; height: 38px; padding: 0 12px;
+        border: 1px solid #cbd5e1; border-radius: 11px;
+        background: #f8fafc; color: #0f172a; font-size: 13px;
+        box-sizing: border-box; outline: none;
+      }
+      .cpp-input:focus, .cpp-select:focus {
+        border-color: #0f172a; background: #ffffff;
+      }
+      .cpp-filter-btns {
+        grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 2px;
+      }
+      .cpp-btn-reset {
+        height: 38px; border-radius: 11px; border: 1px solid #cbd5e1;
+        background: #ffffff; color: #334155; font-size: 13px; font-weight: 700; cursor: pointer;
+      }
+      .cpp-btn-search {
+        height: 38px; border-radius: 11px; border: none;
+        background: #1e293b; color: #ffffff; font-size: 13px; font-weight: 700; cursor: pointer;
+      }
+      .cpp-body {
+        padding: 14px 18px 20px; overflow-y: auto; flex: 1;
+        display: flex; flex-direction: column; gap: 10px;
+      }
+      .cpp-result-meta {
+        font-size: 12px; font-weight: 700; color: #475569;
+        display: flex; justify-content: space-between; align-items: center;
+      }
+      .cpp-card {
+        background: #ffffff; border: 1.5px solid #e2e8f0;
+        border-radius: 16px; padding: 13px;
+        display: flex; align-items: center; gap: 13px;
+        cursor: pointer; transition: all 0.15s ease;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+      }
+      .cpp-card:hover { border-color: #94a3b8; transform: translateY(-1px); }
+      .cpp-card.selected {
+        border-color: #0f172a; background: #f1f5f9;
+        box-shadow: 0 8px 22px rgba(15, 23, 42, 0.10);
+      }
+      .cpp-thumb {
+        width: 72px; height: 72px; border-radius: 12px;
+        object-fit: cover; background: #e2e8f0; flex-shrink: 0;
+        display: flex; align-items: center; justify-content: center;
+        color: #64748b; font-size: 11px; overflow: hidden;
+      }
+      .cpp-thumb img { width: 100%; height: 100%; object-fit: cover; }
+      .cpp-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+      .cpp-name {
+        font-size: 15px; font-weight: 800; color: #0f172a;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      .cpp-meta-grid {
+        display: grid; grid-template-columns: auto 1fr; gap: 2px 10px;
+        font-size: 12px; margin-top: 2px;
+      }
+      .cpp-k { color: #64748b; font-weight: 600; }
+      .cpp-v { color: #0f172a; font-weight: 700; text-align: right; }
+      .cpp-check {
+        width: 24px; height: 24px; border-radius: 999px;
+        border: 2px solid #cbd5e1; background: #ffffff;
+        display: flex; align-items: center; justify-content: center;
+        flex-shrink: 0; font-size: 13px; font-weight: 800; color: #ffffff;
+      }
+      .cpp-card.selected .cpp-check {
+        border-color: #0f172a; background: #0f172a;
+      }
+      .cpp-empty {
+        background: #ffffff; border: 1px dashed #cbd5e1;
+        border-radius: 16px; padding: 32px 16px; text-align: center;
+        color: #64748b; font-size: 13px;
+      }
+    `;
+    document.head.appendChild(style);
+
+    backdrop = document.createElement("div");
+    backdrop.id = "campPresetPickerModal";
+    backdrop.innerHTML = `
+      <div class="cpp-sheet" role="dialog" aria-modal="true" aria-label="행사상품 프리셋 선택">
+        <div class="cpp-header">
+          <div class="cpp-title-wrap">
+            <h3 class="cpp-title">행사상품 추가</h3>
+            <span class="cpp-sub">등록된 상품 프리셋에서 행사에 넣을 상품을 선택하세요</span>
+          </div>
+          <div class="cpp-header-actions">
+            <span id="cppSelectedCount" class="cpp-count">0개 선택됨</span>
+            <button type="button" id="cppConfirmAddBtn" class="cpp-add-btn" disabled>추가하기</button>
+            <button type="button" id="cppCloseBtn" class="cpp-close-btn" aria-label="닫기">&times;</button>
+          </div>
+        </div>
+        <div class="cpp-filters">
+          <div class="cpp-field full">
+            <label class="cpp-label" for="cppSearchName">상품명</label>
+            <input id="cppSearchName" class="cpp-input" type="text" placeholder="상품명 검색" />
+          </div>
+          <div class="cpp-field">
+            <label class="cpp-label" for="cppFilterCategory">카테고리</label>
+            <select id="cppFilterCategory" class="cpp-select">
+              <option value="">전체</option>
+            </select>
+          </div>
+          <div class="cpp-field">
+            <label class="cpp-label" for="cppFilterRegType">등록유형</label>
+            <select id="cppFilterRegType" class="cpp-select">
+              <option value="">전체</option>
+            </select>
+          </div>
+          <div class="cpp-filter-btns">
+            <button type="button" id="cppResetBtn" class="cpp-btn-reset">초기화</button>
+            <button type="button" id="cppSearchBtn" class="cpp-btn-search">검색</button>
+          </div>
+        </div>
+        <div class="cpp-body">
+          <div class="cpp-result-meta">
+            <span id="cppResultCount">검색결과 0</span>
+            <span id="cppCampBadge" style="color:#0f172a;"></span>
+          </div>
+          <div id="cppCardList" style="display:flex;flex-direction:column;gap:10px;"></div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(backdrop);
+
+    const closeModal = () => backdrop.classList.remove("open");
+    backdrop.addEventListener("click", (e) => {
+      if (e.target === backdrop) closeModal();
+    });
+    backdrop.querySelector("#cppCloseBtn").addEventListener("click", closeModal);
+
+    backdrop.querySelector("#cppResetBtn").addEventListener("click", () => {
+      backdrop.querySelector("#cppSearchName").value = "";
+      backdrop.querySelector("#cppFilterCategory").value = "";
+      backdrop.querySelector("#cppFilterRegType").value = "";
+      renderFilteredCards();
+    });
+
+    backdrop.querySelector("#cppSearchBtn").addEventListener("click", renderFilteredCards);
+    backdrop.querySelector("#cppSearchName").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") renderFilteredCards();
+    });
+    backdrop.querySelector("#cppFilterCategory").addEventListener("change", renderFilteredCards);
+    backdrop.querySelector("#cppFilterRegType").addEventListener("change", renderFilteredCards);
+
+    backdrop.querySelector("#cppConfirmAddBtn").addEventListener("click", async () => {
+      const allItems = extractPresetProductsFromDOM();
+      const chosen = allItems.filter((item) => SELECTED_IDS.has(item.id));
+      if (!chosen.length) return;
+
+      await appendProductsToCampaign(ACTIVE_CAMPAIGN_ID, chosen);
+      closeModal();
+    });
+
+    return backdrop;
+  }
+
+  function updateSelectionUI() {
+    const countEl = document.getElementById("cppSelectedCount");
+    const addBtn = document.getElementById("cppConfirmAddBtn");
+    if (countEl) countEl.textContent = `${SELECTED_IDS.size}개 선택됨`;
+    if (addBtn) addBtn.disabled = SELECTED_IDS.size === 0;
+
+    document.querySelectorAll("#cppCardList .cpp-card").forEach((card) => {
+      const id = card.getAttribute("data-id");
+      const isSel = SELECTED_IDS.has(id);
+      card.classList.toggle("selected", isSel);
+      const chk = card.querySelector(".cpp-check");
+      if (chk) chk.textContent = isSel ? "✓" : "";
+    });
+  }
+
+  function renderFilteredCards() {
+    const allItems = extractPresetProductsFromDOM();
+    const nameQ = (document.getElementById("cppSearchName")?.value || "").trim().toLowerCase();
+    const catQ = document.getElementById("cppFilterCategory")?.value || "";
+    const regQ = document.getElementById("cppFilterRegType")?.value || "";
+
+    const filtered = allItems.filter((item) => {
+      if (nameQ && !String(item.name || "").toLowerCase().includes(nameQ)) return false;
+      if (catQ && String(item.category || "") !== catQ) return false;
+      if (regQ && String(item.regType || "") !== regQ) return false;
+      return true;
+    });
+
+    const resCountEl = document.getElementById("cppResultCount");
+    if (resCountEl) resCountEl.textContent = `검색결과 ${filtered.length}`;
+
+    const listEl = document.getElementById("cppCardList");
+    if (!listEl) return;
+
+    if (!filtered.length) {
+      listEl.innerHTML = `<div class="cpp-empty">조건에 맞는 프리셋 상품이 없습니다.</div>`;
+      updateSelectionUI();
+      return;
+    }
+
+    listEl.innerHTML = filtered
+      .map((item) => {
+        const isSel = SELECTED_IDS.has(item.id);
+        const thumbHtml = item.img
+          ? `<div class="cpp-thumb"><img src="${item.img}" alt="${item.name}" /></div>`
+          : `<div class="cpp-thumb">NO IMG</div>`;
+
+        return `
+          <div class="cpp-card ${isSel ? "selected" : ""}" data-id="${item.id}">
+            ${thumbHtml}
+            <div class="cpp-info">
+              <div class="cpp-name">${item.name}</div>
+              <div class="cpp-meta-grid">
+                <span class="cpp-k">카테고리</span><span class="cpp-v">${item.category || "-"}</span>
+                <span class="cpp-k">가격</span><span class="cpp-v">${Number(item.price || 0).toLocaleString()}원</span>
+                <span class="cpp-k">판매재고</span><span class="cpp-v">${Number(item.stock || 0).toLocaleString()}개</span>
+                <span class="cpp-k">등록유형</span><span class="cpp-v">${item.regType || "점포등록"}</span>
+                ${item.regDate ? `<span class="cpp-k">등록일시</span><span class="cpp-v">${item.regDate}</span>` : ""}
+              </div>
+            </div>
+            <div class="cpp-check">${isSel ? "✓" : ""}</div>
+          </div>
+        `;
+      })
+      .join("");
+
+    listEl.querySelectorAll(".cpp-card").forEach((card) => {
+      card.addEventListener("click", () => {
+        const id = card.getAttribute("data-id");
+        if (!id) return;
+        if (SELECTED_IDS.has(id)) SELECTED_IDS.delete(id);
+        else SELECTED_IDS.add(id);
+        updateSelectionUI();
+      });
+    });
+
+    updateSelectionUI();
+  }
+
+  async function appendProductsToCampaign(campId, productsToAdd) {
+    const normalized = productsToAdd.map((p, i) => ({
+      id: `${p.id || "prod"}_${Date.now()}_${i}`,
+      presetId: p.presetId || p.id,
+      name: p.name,
+      prodName: p.name,
+      category: p.category || "기타",
+      price: Number(p.price || 0),
+      salePrice: Number(p.price || 0),
+      stock: Number(p.stock || 0),
+      qty: Number(p.stock || 0),
+      img: p.img || "",
+      image: p.img || "",
+      regType: p.regType || "점포등록",
+      campaignId: campId || "",
+      createdAt: new Date().toISOString(),
+    }));
+
+    // 기존 스토어/상태/콜백이 있으면 우선 반영
+    if (typeof window.addProductsToCampaign === "function") {
+      try {
+        await window.addProductsToCampaign(campId, normalized);
+      } catch (err) {
+        console.error("[addProductsToCampaign]", err);
+      }
+    } else if (window.CampaignsStore && typeof window.CampaignsStore.addProducts === "function") {
+      try {
+        await window.CampaignsStore.addProducts(campId, normalized);
+      } catch (err) {
+        console.error("[CampaignsStore.addProducts]", err);
+      }
+    } else if (window.state && Array.isArray(window.state.campaignProducts)) {
+      window.state.campaignProducts.push(...normalized);
+    }
+
+    // Firestore campaign_products 컬렉션 직접 저장 지원 (기존 SDK가 로드된 경우)
+    try {
+      if (window.db && campId) {
+        const { collection, addDoc, serverTimestamp } = await import(
+          "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js"
+        );
+        for (const prod of normalized) {
+          await addDoc(collection(window.db, "campaign_products"), {
+            ...prod,
+            campaignId: campId,
+            serverCreatedAt: serverTimestamp(),
+          });
+        }
+      }
+    } catch (_) {}
+
+    if (typeof window.renderCampaignProducts === "function") {
+      try { window.renderCampaignProducts(campId); } catch (_) {}
+    } else if (typeof window.renderCampaignDetail === "function") {
+      try { window.renderCampaignDetail(campId); } catch (_) {}
+    }
+  }
+
+  window.openCampaignPresetPicker = function (campId) {
+    ACTIVE_CAMPAIGN_ID = campId || getCurrentCampaignId(null);
+    SELECTED_IDS.clear();
+
+    const modal = ensurePresetPickerModal();
+    const items = extractPresetProductsFromDOM();
+
+    const catSelect = modal.querySelector("#cppFilterCategory");
+    const regSelect = modal.querySelector("#cppFilterRegType");
+    const badgeEl = modal.querySelector("#cppCampBadge");
+
+    const cats = Array.from(new Set(items.map((x) => x.category).filter(Boolean)));
+    const regs = Array.from(new Set(items.map((x) => x.regType).filter(Boolean)));
+
+    if (catSelect) {
+      catSelect.innerHTML =
+        `<option value="">전체</option>` +
+        cats.map((c) => `<option value="${c}">${c}</option>`).join("");
+    }
+    if (regSelect) {
+      regSelect.innerHTML =
+        `<option value="">전체</option>` +
+        regs.map((r) => `<option value="${r}">${r}</option>`).join("");
+    }
+    if (badgeEl) {
+      badgeEl.textContent = ACTIVE_CAMPAIGN_ID ? `행사 ID: ${ACTIVE_CAMPAIGN_ID}` : "";
+    }
+
+    modal.querySelector("#cppSearchName").value = "";
+    renderFilteredCards();
+    modal.classList.add("open");
+  };
+
+  // 행사 수정/상세 화면에서 "추가" 버튼 클릭 시 프리셋 선택 모달 오픈
+  document.addEventListener(
+    "click",
+    function (e) {
+      const btn = e.target.closest("button, a, [role='button']");
+      if (!btn) return;
+      if (btn.closest("#campPresetPickerModal")) return;
+
+      const labelText = (btn.textContent || "").trim();
+      const inCampaignArea = Boolean(
+        btn.closest('#view-campaigns, #camp-detail-view, [id*="camp-"], [class*="camp-"]')
+      );
+      const isAddAction =
+        labelText === "추가" ||
+        labelText === "+ 추가" ||
+        /preset-add|add-from-preset|openPresetPicker/i.test(btn.id || "") ||
+        /preset-add|add-from-preset/i.test(btn.className || "") ||
+        /preset/i.test(btn.getAttribute("data-action") || "");
+
+      if (!inCampaignArea || !isAddAction) return;
+
+      // 기존 "등록" 버튼(#camp-prod-register-view 이동)과 구분
+      if (labelText === "등록" || labelText === "+ 등록") return;
+
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof e.stopImmediatePropagation === "function") {
+        e.stopImmediatePropagation();
+      }
+
+      const campId = getCurrentCampaignId(btn);
+      window.openCampaignPresetPicker(campId);
+    },
+    true
+  );
+})();
