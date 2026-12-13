@@ -707,7 +707,6 @@ async function fetchActiveReservationForUser(sess, nickOverride = "") {
     kakaoIdCandidates.size === 0 &&
     phone4Candidates.size === 0
   ) {
-    console.warn("[DONKAS-RESERVE] 식별 후보가 하나도 없음:", { s, backupNick, lastOrderNick });
     return { result: "not_found" };
   }
 
@@ -736,15 +735,6 @@ async function fetchActiveReservationForUser(sess, nickOverride = "") {
       : [];
 
     const matchedRows = allRows.filter(matchesUser);
-    console.log("[DONKAS-RESERVE] 조회 결과:", {
-      nicks: [...nickCandidates],
-      clientIds: [...clientIdCandidates],
-      phone4s: [...phone4Candidates],
-      totalRows: allRows.length,
-      matchedCount: matchedRows.length,
-      matchedRows
-    });
-
     if (matchedRows.length === 0) {
       return { result: "not_found" };
     }
@@ -774,8 +764,7 @@ async function fetchActiveReservationForUser(sess, nickOverride = "") {
       status: chosen.status || "미확인",
       eventPrize: chosen.eventPrize || ""
     };
-  } catch (err) {
-    console.error("[DONKAS-RESERVE] 조회 오류:", err);
+  } catch (_) {
     return { result: "not_found" };
   }
 }
