@@ -6487,26 +6487,26 @@
 })();
 
 /* ============================================================================
- * [PATCH v11] firestore-store.js(saveCampaign / deleteCampaign) 직결 통합본
- * - MutationObserver 미사용 (무한로딩 방지)
- * - 복제: 옵션 모두 복사 + 상품 포함 여부 선택 + Firestore 저장 + 즉시 목록 반영
- * - 삭제: 노출중 차단 + 진입 행사 1건 Firestore 삭제 + 새로고침 시 재노출 방지
+ * [FINAL PATCH v13] 행사 삭제 / 행사 복제 즉시 화면 반영 + Firestore 동기화
+ * - MutationObserver 미사용 (무한로딩/수정진입 꼬임 방지)
+ * - 삭제: 노출중 차단 + 화면 즉시 제거 + Firestore 영구 삭제
+ * - 복제: 상품포함 선택 + 옵션 복사(미노출) + 화면 즉시 추가 + Firestore 저장
  * ============================================================================ */
 (function () {
-  if (window.__jbPatchV11) return;
-  window.__jbPatchV11 = true;
+  if (window.__jbFinalPatchV13) return;
+  window.__jbFinalPatchV13 = true;
 
-  function ensureStyleV11() {
-    if (document.getElementById("jbStyleV11")) return;
+  function ensureStyleV13() {
+    if (document.getElementById("jbStyleV13")) return;
     const style = document.createElement("style");
-    style.id = "jbStyleV11";
+    style.id = "jbStyleV13";
     style.textContent = `
       #camp-pagination,
       .camp-pagination {
         display: none !important;
       }
 
-      #camp-list-view .jb11-badge-active {
+      #camp-list-view .jb13-badge-active {
         background: #fef3c7 !important;
         color: #92400e !important;
         border: 1px solid #fde68a !important;
@@ -6517,7 +6517,7 @@
         line-height: 1.4 !important;
       }
 
-      #camp-list-view .jb11-badge-hidden {
+      #camp-list-view .jb13-badge-hidden {
         background: #f1f5f9 !important;
         color: #475569 !important;
         border: 1px solid #e2e8f0 !important;
@@ -6528,7 +6528,7 @@
         line-height: 1.4 !important;
       }
 
-      .jb11-backdrop {
+      .jb13-backdrop {
         position: fixed;
         inset: 0;
         z-index: 2147483647;
@@ -6541,7 +6541,7 @@
         font-family: "Pretendard", "Noto Sans KR", -apple-system, BlinkMacSystemFont, sans-serif;
       }
 
-      .jb11-box {
+      .jb13-box {
         width: 100%;
         max-width: 390px;
         background: #ffffff;
@@ -6549,29 +6549,29 @@
         border-radius: 22px;
         box-shadow: 0 26px 64px rgba(15, 23, 42, 0.28);
         overflow: hidden;
-        animation: jb11Pop 0.15s ease-out;
+        animation: jb13Pop 0.15s ease-out;
       }
 
-      @keyframes jb11Pop {
+      @keyframes jb13Pop {
         from { opacity: 0; transform: translateY(8px) scale(0.98); }
         to { opacity: 1; transform: translateY(0) scale(1); }
       }
 
-      .jb11-head {
+      .jb13-head {
         padding: 18px 20px 8px;
         display: flex;
         align-items: center;
         justify-content: space-between;
       }
 
-      .jb11-title {
+      .jb13-title {
         margin: 0;
         font-size: 17px;
         font-weight: 800;
         color: #0f172a;
       }
 
-      .jb11-close {
+      .jb13-close {
         width: 32px;
         height: 32px;
         border-radius: 999px;
@@ -6586,19 +6586,19 @@
         justify-content: center;
       }
 
-      .jb11-body {
+      .jb13-body {
         padding: 6px 20px 18px;
         font-size: 14px;
         line-height: 1.55;
         color: #475569;
       }
 
-      .jb11-body.center {
+      .jb13-body.center {
         text-align: center;
         white-space: pre-line;
       }
 
-      .jb11-name-box {
+      .jb13-name-box {
         margin-top: 10px;
         padding: 10px 12px;
         border-radius: 12px;
@@ -6611,7 +6611,7 @@
         word-break: break-all;
       }
 
-      .jb11-check-card {
+      .jb13-check-card {
         margin-top: 12px;
         padding: 12px 14px;
         border-radius: 14px;
@@ -6624,7 +6624,7 @@
         user-select: none;
       }
 
-      .jb11-check-card input[type="checkbox"] {
+      .jb13-check-card input[type="checkbox"] {
         width: 18px;
         height: 18px;
         accent-color: #0f172a;
@@ -6632,30 +6632,30 @@
         flex-shrink: 0;
       }
 
-      .jb11-check-label {
+      .jb13-check-label {
         font-size: 14px;
         font-weight: 800;
         color: #0f172a;
       }
 
-      .jb11-check-desc {
+      .jb13-check-desc {
         font-size: 12px;
         color: #64748b;
         margin-top: 2px;
       }
 
-      .jb11-foot {
+      .jb13-foot {
         padding: 0 20px 20px;
         display: grid;
         grid-template-columns: 1fr 1fr;
         gap: 10px;
       }
 
-      .jb11-foot.one {
+      .jb13-foot.one {
         grid-template-columns: 1fr;
       }
 
-      .jb11-btn {
+      .jb13-btn {
         height: 44px;
         border-radius: 13px;
         border: none;
@@ -6664,17 +6664,17 @@
         cursor: pointer;
       }
 
-      .jb11-cancel {
+      .jb13-cancel {
         background: #f1f5f9;
         color: #334155;
       }
 
-      .jb11-ok {
+      .jb13-ok {
         background: #0f172a;
         color: #ffffff;
       }
 
-      .jb11-danger {
+      .jb13-danger {
         background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
         color: #ffffff;
         box-shadow: 0 8px 20px rgba(225, 29, 72, 0.25);
@@ -6683,133 +6683,179 @@
     document.head.appendChild(style);
   }
 
-  function noticeV11(title, message) {
-    ensureStyleV11();
+  function noticeV13(title, message) {
+    ensureStyleV13();
     return new Promise((resolve) => {
       const wrap = document.createElement("div");
-      wrap.className = "jb11-backdrop";
+      wrap.className = "jb13-backdrop";
       wrap.innerHTML = `
-        <div class="jb11-box" role="dialog" aria-modal="true">
-          <div class="jb11-head">
-            <h4 class="jb11-title">${title}</h4>
-            <button type="button" class="jb11-close" id="jb11X">&times;</button>
+        <div class="jb13-box" role="dialog" aria-modal="true">
+          <div class="jb13-head">
+            <h4 class="jb13-title">${title}</h4>
+            <button type="button" class="jb13-close" id="jb13X">&times;</button>
           </div>
-          <div class="jb11-body center">${message}</div>
-          <div class="jb11-foot one">
-            <button type="button" class="jb11-btn jb11-ok" id="jb11Ok">확인</button>
+          <div class="jb13-body center">${message}</div>
+          <div class="jb13-foot one">
+            <button type="button" class="jb13-btn jb13-ok" id="jb13Ok">확인</button>
           </div>
         </div>
       `;
       document.body.appendChild(wrap);
-      const close = () => { wrap.remove(); resolve(); };
-      wrap.querySelector("#jb11Ok").addEventListener("click", close);
-      wrap.querySelector("#jb11X").addEventListener("click", close);
-      wrap.addEventListener("click", (e) => { if (e.target === wrap) close(); });
+      const close = () => {
+        wrap.remove();
+        resolve();
+      };
+      wrap.querySelector("#jb13Ok").addEventListener("click", close);
+      wrap.querySelector("#jb13X").addEventListener("click", close);
+      wrap.addEventListener("click", (e) => {
+        if (e.target === wrap) close();
+      });
     });
   }
 
-  function confirmDeleteV11(title, message) {
-    ensureStyleV11();
+  function confirmDeleteV13(title, message) {
+    ensureStyleV13();
     return new Promise((resolve) => {
       const wrap = document.createElement("div");
-      wrap.className = "jb11-backdrop";
+      wrap.className = "jb13-backdrop";
       wrap.innerHTML = `
-        <div class="jb11-box" role="dialog" aria-modal="true">
-          <div class="jb11-head">
-            <h4 class="jb11-title">${title}</h4>
-            <button type="button" class="jb11-close" id="jb11X">&times;</button>
+        <div class="jb13-box" role="dialog" aria-modal="true">
+          <div class="jb13-head">
+            <h4 class="jb13-title">${title}</h4>
+            <button type="button" class="jb13-close" id="jb13X">&times;</button>
           </div>
-          <div class="jb11-body center">${message}</div>
-          <div class="jb11-foot">
-            <button type="button" class="jb11-btn jb11-cancel" id="jb11Cancel">취소</button>
-            <button type="button" class="jb11-btn jb11-danger" id="jb11Yes">삭제</button>
+          <div class="jb13-body center">${message}</div>
+          <div class="jb13-foot">
+            <button type="button" class="jb13-btn jb13-cancel" id="jb13Cancel">취소</button>
+            <button type="button" class="jb13-btn jb13-danger" id="jb13Yes">삭제</button>
           </div>
         </div>
       `;
       document.body.appendChild(wrap);
-      const done = (v) => { wrap.remove(); resolve(v); };
-      wrap.querySelector("#jb11Yes").addEventListener("click", () => done(true));
-      wrap.querySelector("#jb11Cancel").addEventListener("click", () => done(false));
-      wrap.querySelector("#jb11X").addEventListener("click", () => done(false));
-      wrap.addEventListener("click", (e) => { if (e.target === wrap) done(false); });
+      const done = (v) => {
+        wrap.remove();
+        resolve(v);
+      };
+      wrap.querySelector("#jb13Yes").addEventListener("click", () => done(true));
+      wrap.querySelector("#jb13Cancel").addEventListener("click", () => done(false));
+      wrap.querySelector("#jb13X").addEventListener("click", () => done(false));
+      wrap.addEventListener("click", (e) => {
+        if (e.target === wrap) done(false);
+      });
     });
   }
 
-  function cloneModalV11(clonedTitle) {
-    ensureStyleV11();
+  function cloneModalV13(clonedTitle) {
+    ensureStyleV13();
     return new Promise((resolve) => {
       const wrap = document.createElement("div");
-      wrap.className = "jb11-backdrop";
+      wrap.className = "jb13-backdrop";
       wrap.innerHTML = `
-        <div class="jb11-box" role="dialog" aria-modal="true">
-          <div class="jb11-head">
-            <h4 class="jb11-title">행사 복제</h4>
-            <button type="button" class="jb11-close" id="jb11X">&times;</button>
+        <div class="jb13-box" role="dialog" aria-modal="true">
+          <div class="jb13-head">
+            <h4 class="jb13-title">행사 복제</h4>
+            <button type="button" class="jb13-close" id="jb13X">&times;</button>
           </div>
-          <div class="jb11-body">
+          <div class="jb13-body">
             <div>체크 및 옵션 설정값은 미노출 상태로 복제됩니다.</div>
-            <div class="jb11-name-box">${clonedTitle}</div>
-            <label class="jb11-check-card" for="jb11IncludeProds">
-              <input type="checkbox" id="jb11IncludeProds" />
+            <div class="jb13-name-box">${clonedTitle}</div>
+            <label class="jb13-check-card" for="jb13IncludeProds">
+              <input type="checkbox" id="jb13IncludeProds" />
               <div>
-                <div class="jb11-check-label">상품까지 복제하기</div>
-                <div class="jb11-check-desc">체크 시 등록된 상품도 함께 복사, 해제 시 옵션만 복사</div>
+                <div class="jb13-check-label">상품까지 복제하기</div>
+                <div class="jb13-check-desc">체크 시 등록된 상품도 함께 복사, 해제 시 옵션만 복사</div>
               </div>
             </label>
           </div>
-          <div class="jb11-foot">
-            <button type="button" class="jb11-btn jb11-cancel" id="jb11Cancel">취소</button>
-            <button type="button" class="jb11-btn jb11-ok" id="jb11Ok">복제</button>
+          <div class="jb13-foot">
+            <button type="button" class="jb13-btn jb13-cancel" id="jb13Cancel">취소</button>
+            <button type="button" class="jb13-btn jb13-ok" id="jb13Ok">복제</button>
           </div>
         </div>
       `;
       document.body.appendChild(wrap);
       const done = (confirmed) => {
-        const includeProducts = Boolean(wrap.querySelector("#jb11IncludeProds")?.checked);
+        const includeProducts = Boolean(wrap.querySelector("#jb13IncludeProds")?.checked);
         wrap.remove();
         resolve({ confirmed, includeProducts });
       };
-      wrap.querySelector("#jb11Ok").addEventListener("click", () => done(true));
-      wrap.querySelector("#jb11Cancel").addEventListener("click", () => done(false));
-      wrap.querySelector("#jb11X").addEventListener("click", () => done(false));
-      wrap.addEventListener("click", (e) => { if (e.target === wrap) done(false); });
+      wrap.querySelector("#jb13Ok").addEventListener("click", () => done(true));
+      wrap.querySelector("#jb13Cancel").addEventListener("click", () => done(false));
+      wrap.querySelector("#jb13X").addEventListener("click", () => done(false));
+      wrap.addEventListener("click", (e) => {
+        if (e.target === wrap) done(false);
+      });
     });
   }
 
-  function styleBadgesOnceV11() {
-    ensureStyleV11();
+  function styleBadgesOnceV13() {
+    ensureStyleV13();
     const listView = document.getElementById("camp-list-view");
     if (!listView) return;
     listView.querySelectorAll(".camp-card span, .camp-card div").forEach((el) => {
       if (el.children.length > 0) return;
       const t = (el.textContent || "").replace(/\s+/g, "");
-      if (t === "행사중") el.classList.add("jb11-badge-active");
-      else if (t === "미노출") el.classList.add("jb11-badge-hidden");
+      if (t === "행사중") el.classList.add("jb13-badge-active");
+      else if (t === "미노출") el.classList.add("jb13-badge-hidden");
     });
   }
 
-  async function refreshCampaignListFromFirestoreV11() {
-    const store = window.FirestoreStore || window.CampaignsStore;
-    if (store && typeof store.fetchCampaignsWithProducts === "function") {
-      try {
-        const { campaigns } = await store.fetchCampaignsWithProducts();
-        if (Array.isArray(window.campaigns)) {
-          window.campaigns.length = 0;
-          window.campaigns.push(...campaigns);
+  function syncResultCountV13() {
+    const listView = document.getElementById("camp-list-view");
+    if (!listView) return;
+    const count = listView.querySelectorAll(".camp-card, [data-open-camp], [data-camp-id]").length;
+    listView.querySelectorAll("span, div, p, strong").forEach((el) => {
+      if (el.children.length === 0) {
+        const t = (el.textContent || "").trim();
+        if (/^검색결과\s*\d+$/.test(t)) {
+          el.textContent = `검색결과 ${count}`;
         }
-        if (window.state && Array.isArray(window.state.campaigns)) {
-          window.state.campaigns.length = 0;
-          window.state.campaigns.push(...campaigns);
-        }
-      } catch (_) {}
-    }
-
-    for (const fn of ["renderCampaigns", "renderCampList", "loadCampaigns"]) {
-      if (typeof window[fn] === "function") {
-        try { await window[fn](); } catch (_) {}
       }
-    }
+    });
+  }
 
+  function formatWeekdayKo(dateStr) {
+    if (!dateStr) return "수요일";
+    const d = new Date(dateStr);
+    if (Number.isNaN(d.getTime())) return "수요일";
+    return ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"][d.getDay()];
+  }
+
+  function buildCardV13(camp) {
+    const rawDate = String(camp.pickupDate || "2026-12-23");
+    const shortDate = rawDate.length >= 10 ? rawDate.slice(5).replace("-", "/") : rawDate;
+    const weekday = formatWeekdayKo(rawDate);
+    const prodCount = Array.isArray(camp.products) ? camp.products.length : 0;
+
+    const card = document.createElement("div");
+    card.className = "camp-card";
+    card.setAttribute("data-open-camp", String(camp.id));
+    card.style.cssText =
+      "display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 18px;background:linear-gradient(180deg,#ffffff 0%,#fcfbf8 100%);border:1px solid #e6e0d6;border-radius:18px;margin-bottom:12px;cursor:pointer;";
+    card.innerHTML = `
+      <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+        <div style="background:#141413;color:#f5c451;border-radius:12px;padding:8px 10px;text-align:center;font-weight:800;font-size:13px;min-width:54px;flex-shrink:0;">
+          <div>${shortDate}</div>
+          <div style="font-size:11px;color:#e2e8f0;font-weight:600;">${weekday}</div>
+        </div>
+        <div style="min-width:0;">
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
+            <span class="jb13-badge-active">행사중</span>
+            <span class="jb13-badge-hidden">미노출</span>
+          </div>
+          <div style="font-size:15px;font-weight:800;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${camp.name || "행사 (복사)"}</div>
+          <div style="font-size:12px;color:#64748b;margin-top:2px;">상품 ${prodCount}개 · 주문 0건(0개)</div>
+        </div>
+      </div>
+      <div style="text-align:right;flex-shrink:0;display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
+        <div style="font-size:16px;font-weight:800;color:#0f172a;">0원</div>
+        <button type="button" style="padding:4px 10px;border-radius:999px;border:1px solid #d6d0c4;background:#ffffff;font-size:11px;font-weight:700;color:#334155;">재고조정</button>
+      </div>
+    `;
+    return card;
+  }
+
+  function showListScreenV13() {
     const formView = document.getElementById("camp-form-view");
     const listView = document.getElementById("camp-list-view");
     if (formView) {
@@ -6820,11 +6866,9 @@
       listView.classList.remove("hidden");
       listView.style.display = "";
     }
-
-    setTimeout(styleBadgesOnceV11, 50);
   }
 
-  function isExposedNowV11(deleteBtn) {
+  function isExposedNowV13(deleteBtn) {
     const pubBtn = document.getElementById("btn-act-publish");
     if (pubBtn) {
       const txt = (pubBtn.textContent || "").replace(/\s+/g, "");
@@ -6855,7 +6899,7 @@
     });
   }
 
-  function getEnteredCampaignIdV11(deleteBtn) {
+  function getEnteredCampaignIdV13(deleteBtn) {
     const formView = deleteBtn.closest("#camp-form-view") || document.getElementById("camp-form-view");
     const nameInput = formView?.querySelector('input[type="text"]');
     const formName = (nameInput?.value || "").trim();
@@ -6887,7 +6931,7 @@
     return String(id || "").trim();
   }
 
-  function snapshotFormOptionsV11() {
+  function snapshotFormOptionsV13() {
     const form = document.getElementById("camp-form-view");
     if (!form) return {};
 
@@ -6918,7 +6962,7 @@
     };
   }
 
-  function getBaseCampaignV11() {
+  function getBaseCampaignV13() {
     const pools = [
       window.currentCampaign,
       window.editingCampaign,
@@ -6942,38 +6986,54 @@
         e.preventDefault();
         e.stopPropagation();
         if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
-        if (delBtn.dataset.jb11Busy === "1") return;
-        delBtn.dataset.jb11Busy = "1";
+        if (delBtn.dataset.jb13Busy === "1") return;
+        delBtn.dataset.jb13Busy = "1";
 
         try {
-          if (isExposedNowV11(delBtn)) {
-            await noticeV11(
+          if (isExposedNowV13(delBtn)) {
+            await noticeV13(
               "삭제 불가 (노출 중)",
               "현재 노출 중인 행사는 삭제할 수 없습니다.\n먼저 행사를 미노출 상태로 전환한 뒤 삭제해 주세요."
             );
             return;
           }
 
-          const ok = await confirmDeleteV11(
+          const ok = await confirmDeleteV13(
             "행사 삭제",
             "정말 삭제하시겠습니까?\n삭제된 행사와 등록된 상품은 복구할 수 없습니다."
           );
           if (!ok) return;
 
-          const cid = getEnteredCampaignIdV11(delBtn);
+          const cid = getEnteredCampaignIdV13(delBtn);
           if (!cid) {
-            await noticeV11("삭제 오류", "삭제할 행사 ID를 찾지 못했습니다.");
+            await noticeV13("삭제 오류", "삭제할 행사 ID를 찾지 못했습니다.");
             return;
           }
+
+          const listView = document.getElementById("camp-list-view");
+          if (listView) {
+            const targetCard = listView.querySelector(`[data-open-camp="${cid}"], [data-camp-id="${cid}"]`);
+            if (targetCard) targetCard.remove();
+          }
+
+          for (const arr of [window.campaigns, window.campaignList, window.state?.campaigns]) {
+            if (Array.isArray(arr)) {
+              const idx = arr.findIndex((c) => String(c.id || c.campaignId || "") === cid);
+              if (idx !== -1) arr.splice(idx, 1);
+            }
+          }
+
+          showListScreenV13();
+          syncResultCountV13();
+          styleBadgesOnceV13();
 
           if (store && typeof store.deleteCampaign === "function") {
             await store.deleteCampaign(cid);
           }
 
-          await refreshCampaignListFromFirestoreV11();
-          await noticeV11("삭제 완료", "선택한 행사 1건과 등록된 상품이 삭제되었습니다.");
+          await noticeV13("삭제 완료", "선택한 행사 1건과 등록된 상품이 삭제되었습니다.");
         } finally {
-          delete delBtn.dataset.jb11Busy;
+          delete delBtn.dataset.jb13Busy;
         }
         return;
       }
@@ -6984,17 +7044,17 @@
         e.preventDefault();
         e.stopPropagation();
         if (typeof e.stopImmediatePropagation === "function") e.stopImmediatePropagation();
-        if (cloneBtn.dataset.jb11Busy === "1") return;
-        cloneBtn.dataset.jb11Busy = "1";
+        if (cloneBtn.dataset.jb13Busy === "1") return;
+        cloneBtn.dataset.jb13Busy = "1";
 
         try {
-          const baseObj = getBaseCampaignV11();
-          const formSnap = snapshotFormOptionsV11();
+          const baseObj = getBaseCampaignV13();
+          const formSnap = snapshotFormOptionsV13();
           const rawTitle = (formSnap.name || baseObj.name || "행사").trim();
           const cleanTitle = rawTitle.replace(/(\s*\(복사\))+$/g, "").trim() || "행사";
           const clonedTitle = `${cleanTitle} (복사)`;
 
-          const { confirmed, includeProducts } = await cloneModalV11(clonedTitle);
+          const { confirmed, includeProducts } = await cloneModalV13(clonedTitle);
           if (!confirmed) return;
 
           const newId = `camp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -7021,18 +7081,30 @@
             createdAt: new Date().toISOString(),
           });
 
+          for (const arr of [window.campaigns, window.campaignList, window.state?.campaigns]) {
+            if (Array.isArray(arr) && !arr.some((x) => String(x.id || x.campaignId) === newId)) {
+              arr.unshift(newCampPayload);
+            }
+          }
+
           if (store && typeof store.saveCampaign === "function") {
             await store.saveCampaign(newCampPayload);
           }
 
-          await refreshCampaignListFromFirestoreV11();
+          showListScreenV13();
+          const feedList = document.querySelector("#camp-list-view .camp-feed-list, #camp-list-view #camp-card-list");
+          if (feedList && !feedList.querySelector(`[data-open-camp="${newId}"]`)) {
+            feedList.prepend(buildCardV13(newCampPayload));
+          }
+          syncResultCountV13();
+          styleBadgesOnceV13();
         } finally {
-          delete cloneBtn.dataset.jb11Busy;
+          delete cloneBtn.dataset.jb13Busy;
         }
       }
     },
     true
   );
 
-  setTimeout(styleBadgesOnceV11, 300);
+  setTimeout(styleBadgesOnceV13, 300);
 })();
