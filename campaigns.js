@@ -1732,12 +1732,23 @@
       manualSortEnabled = $("reorder-manual-toggle") ? $("reorder-manual-toggle").checked : false;
       reorderDraft.forEach((item, idx) => {
         const target = campaigns.find((c) => c.id === item.id);
-        if (target) target.manualOrder = idx + 1;
+        if (target) {
+          target.manualOrder = idx + 1;
+          target.manualSortEnabled = manualSortEnabled;
+        }
       });
-      campaigns.sort((a, b) => manualSortEnabled ? a.manualOrder - b.manualOrder : b.pickupDate.localeCompare(a.pickupDate));
-      for (const item of reorderDraft) {
-        const target = campaigns.find((c) => c.id === item.id);
-        if (target) await syncCampaignToFirestore(target);
+      campaigns.forEach((c) => {
+        c.manualSortEnabled = manualSortEnabled;
+      });
+      campaigns.sort((a, b) =>
+        manualSortEnabled
+          ? Number(a.manualOrder || 999999) - Number(b.manualOrder || 999999)
+          : String(a.pickupDate || "").localeCompare(String(b.pickupDate || ""))
+      );
+      for (const camp of campaigns) {
+        if (camp.status === "ACTIVE" && camp.exposed) {
+          await syncCampaignToFirestore(camp);
+        }
       }
       currentPage = 1;
       renderCampaignList();
@@ -3146,7 +3157,7 @@
 
   function peOpenCampChangeModal() {
     if (typeof peEnsureModals === "function") {
-      try { peEnsureModals(); } catch (_) {}
+      try { peEnsureModals(); } catch (_) { }
     }
 
     const target = typeof peGetTarget === "function" ? peGetTarget() : {};
@@ -3799,7 +3810,7 @@
           try {
             await navigator.share({ title: prod.name, text: `${camp.name} - ${prod.name}`, url: shareUrl });
             return;
-          } catch (_) {}
+          } catch (_) { }
         }
         peCopy(shareUrl, "공유 링크가 복사되었습니다.");
       } else if (compactLabel === "품절") {
@@ -4235,7 +4246,7 @@
       peCtx.draft.unlimitedStock = isUnlimited;
     }
     if (typeof peSyncStockUI === "function") {
-      try { peSyncStockUI(); } catch (_) {}
+      try { peSyncStockUI(); } catch (_) { }
     }
   }
 
@@ -4547,7 +4558,7 @@
         returnView: peCtx.returnView
       };
       window.history.pushState(nextState, "", window.location.href);
-    } catch (_) {}
+    } catch (_) { }
 
     peFillForm(camp, prod);
     if (typeof peSyncFeaturePanels === "function") peSyncFeaturePanels();
@@ -4606,8 +4617,8 @@
     const rawOrders = Array.isArray(window.orders)
       ? window.orders
       : (Array.isArray(window.state?.orders)
-          ? window.state.orders
-          : (Array.isArray(camp?.orders) ? camp.orders : []));
+        ? window.state.orders
+        : (Array.isArray(camp?.orders) ? camp.orders : []));
 
     const campOrders = rawOrders.filter((ord) => {
       if (!ord) return false;
@@ -4859,11 +4870,11 @@
     if (formatType === "상품별 픽업리스트") {
       const blocks = data.byProduct.length
         ? data.byProduct
-            .map((pEntry) => {
-              const rowsHtml = pEntry.customers.length
-                ? pEntry.customers
-                    .map(
-                      (c) => `
+          .map((pEntry) => {
+            const rowsHtml = pEntry.customers.length
+              ? pEntry.customers
+                .map(
+                  (c) => `
                     <tr>
                       <td>${c.customerName}</td>
                       <td>${c.last4}</td>
@@ -4871,11 +4882,11 @@
                       <td><span class="check-box"></span></td>
                     </tr>
                   `
-                    )
-                    .join("")
-                : `<tr><td colspan="4" style="color:#64748b; padding:14px;">주문 고객 내역이 없습니다.</td></tr>`;
+                )
+                .join("")
+              : `<tr><td colspan="4" style="color:#64748b; padding:14px;">주문 고객 내역이 없습니다.</td></tr>`;
 
-              return `
+            return `
                 <div class="section-card">
                   <div class="section-head">
                     <span>${pEntry.name}</span>
@@ -4894,8 +4905,8 @@
                   </table>
                 </div>
               `;
-            })
-            .join("")
+          })
+          .join("")
         : `<div style="padding:24px; text-align:center; color:#64748b;">등록된 상품이 없습니다.</div>`;
 
       pePrintStyledHtml(`${campName} - 상품별 픽업리스트`, headerHtml + blocks);
@@ -4905,11 +4916,11 @@
     if (formatType === "고객별 픽업리스트(3열)") {
       const cardsHtml = data.customers.length
         ? data.customers
-            .map((cust) => {
-              const lines = cust.items
-                .map((it) => `<div class="mini-item"><span>${it.name}</span><strong>${it.qty}개</strong></div>`)
-                .join("");
-              return `
+          .map((cust) => {
+            const lines = cust.items
+              .map((it) => `<div class="mini-item"><span>${it.name}</span><strong>${it.qty}개</strong></div>`)
+              .join("");
+            return `
                 <div class="mini-card">
                   <div class="mini-head">
                     <span>${cust.customerName} <small style="color:#64748b;">(${cust.last4})</small></span>
@@ -4918,8 +4929,8 @@
                   ${lines}
                 </div>
               `;
-            })
-            .join("")
+          })
+          .join("")
         : `<div style="padding:24px; text-align:center; color:#64748b;">고객 주문 내역이 없습니다.</div>`;
 
       pePrintStyledHtml(`${campName} - 고객별 픽업리스트(3열)`, headerHtml + `<div class="grid-3col">${cardsHtml}</div>`);
@@ -4929,9 +4940,9 @@
     // 기본: 고객별 픽업리스트
     const custRowsHtml = data.customers.length
       ? data.customers
-          .map((cust) => {
-            const summary = cust.items.map((it) => `${it.name} (${it.qty}개)`).join(", ");
-            return `
+        .map((cust) => {
+          const summary = cust.items.map((it) => `${it.name} (${it.qty}개)`).join(", ");
+          return `
               <tr>
                 <td><strong>${cust.customerName}</strong></td>
                 <td>${cust.last4}</td>
@@ -4940,14 +4951,14 @@
                 <td><span class="check-box"></span></td>
               </tr>
             `;
-          })
-          .join("")
+        })
+        .join("")
       : `<tr><td colspan="5" style="color:#64748b; padding:18px;">고객 주문 내역이 없습니다.</td></tr>`;
 
     pePrintStyledHtml(
       `${campName} - 고객별 픽업리스트`,
       headerHtml +
-        `
+      `
         <div class="section-card">
           <table>
             <thead>
@@ -5033,15 +5044,15 @@
 
     const rowsHtml = data.byProduct.length
       ? data.byProduct
-          .map(
-            (item) => `
+        .map(
+          (item) => `
           <tr>
             <td class="left">${item.name}</td>
             <td style="text-align:right; font-weight:700;">${Number(item.soldQty || 0)}</td>
           </tr>
         `
-          )
-          .join("")
+        )
+        .join("")
       : `<tr><td colspan="2" style="color:#64748b; padding:16px;">등록된 메뉴가 없습니다.</td></tr>`;
 
     const slipHtml = `
@@ -5156,8 +5167,8 @@
     const rawOrders = Array.isArray(window.orders)
       ? window.orders
       : (Array.isArray(window.state?.orders)
-          ? window.state.orders
-          : (Array.isArray(camp?.orders) ? camp.orders : []));
+        ? window.state.orders
+        : (Array.isArray(camp?.orders) ? camp.orders : []));
 
     const rows = [];
     rawOrders.forEach((ord) => {
@@ -5258,8 +5269,8 @@
             </thead>
             <tbody>
               ${rows
-                .map(
-                  (r) => `
+            .map(
+              (r) => `
                 <tr style="border-bottom:1px solid #f1f5f9;">
                   <td style="padding:10px 8px; font-weight:600; color:#0f172a;">${String(r.customerName)}</td>
                   <td style="padding:10px 8px; color:#475569; font-variant-numeric:tabular-nums;">${String(r.last4)}</td>
@@ -5267,8 +5278,8 @@
                   <td style="padding:10px 8px;"><input type="checkbox" style="width:16px; height:16px; accent-color:#0f766e; cursor:pointer;" /></td>
                 </tr>
               `
-                )
-                .join("")}
+            )
+            .join("")}
             </tbody>
           </table>
         `;
@@ -5290,8 +5301,8 @@
       peEl("pe-pickup-modal-print").onclick = () => {
         const tableRowsHtml = rows.length
           ? rows
-              .map(
-                (r) => `
+            .map(
+              (r) => `
               <tr>
                 <td>${String(r.customerName)}</td>
                 <td>${String(r.last4)}</td>
@@ -5299,8 +5310,8 @@
                 <td><span class="check-box"></span></td>
               </tr>
             `
-              )
-              .join("")
+            )
+            .join("")
           : `<tr><td colspan="4" style="padding:24px; color:#64748b;">주문 내역이 없습니다.</td></tr>`;
 
         pePrintStyledHtml(
@@ -5550,7 +5561,7 @@
         prod.hidden = stateDraft.hidden;
         syncStatusButtonsAndStock();
         if (typeof peSaveProd === "function") {
-          try { await peSaveProd(camp.id, prod); } catch (_) {}
+          try { await peSaveProd(camp.id, prod); } catch (_) { }
         }
         peToast(stateDraft.hidden ? "상품이 숨김 처리되었습니다." : "상품이 노출 상태로 변경되었습니다.");
       };
@@ -5562,7 +5573,7 @@
         prod.soldOut = stateDraft.soldOut;
         syncStatusButtonsAndStock();
         if (typeof peSaveProd === "function") {
-          try { await peSaveProd(camp.id, prod); } catch (_) {}
+          try { await peSaveProd(camp.id, prod); } catch (_) { }
         }
         peToast(stateDraft.soldOut ? "품절 상태로 변경되었습니다." : "판매가 재개되었습니다.");
       };
@@ -5571,7 +5582,7 @@
     if (peEl("pe-qe-copy-link")) {
       peEl("pe-qe-copy-link").onclick = async () => {
         const linkText = `${window.location.origin}/?camp=${encodeURIComponent(camp.id)}&prod=${encodeURIComponent(prod.id)}`;
-        try { await navigator.clipboard.writeText(linkText); } catch (_) {}
+        try { await navigator.clipboard.writeText(linkText); } catch (_) { }
         peToast("상품링크가 복사되었습니다.");
       };
     }
@@ -5579,7 +5590,7 @@
     if (peEl("pe-qe-copy-pitch")) {
       peEl("pe-qe-copy-pitch").onclick = async () => {
         const pitchText = `[${prod.name}] ${Number(priceEl?.value ?? prod.price ?? 0).toLocaleString()}원`;
-        try { await navigator.clipboard.writeText(pitchText); } catch (_) {}
+        try { await navigator.clipboard.writeText(pitchText); } catch (_) { }
         peToast("판매문구가 복사되었습니다.");
       };
     }
@@ -5604,11 +5615,11 @@
         prod.soldOut = stateDraft.soldOut;
 
         if (typeof peSaveProd === "function") {
-          try { await peSaveProd(camp.id, prod); } catch (_) {}
+          try { await peSaveProd(camp.id, prod); } catch (_) { }
         }
         [window.renderCampaigns, window.renderCampaignList, window.campRenderList].forEach((fn) => {
           if (typeof fn === "function") {
-            try { fn(); } catch (_) {}
+            try { fn(); } catch (_) { }
           }
         });
         closeSheet();
@@ -5668,7 +5679,7 @@
       for (const fn of restoreFns) {
         try {
           if (fn()) break;
-        } catch (_) {}
+        } catch (_) { }
       }
     };
 
@@ -5681,7 +5692,7 @@
         typeof renderCampaigns === "function" ? renderCampaigns : null
       ].filter((fn) => typeof fn === "function");
       renderFns.forEach((fn) => {
-        try { fn(); } catch (_) {}
+        try { fn(); } catch (_) { }
       });
     };
 
@@ -5741,10 +5752,10 @@
       const isHeaderBrand = e.target.closest(
         "header .brand, header .logo, .admin-topbar .brand, .admin-topbar .logo, .header-title, .brand-title, [data-go='dashboard'], [data-view='dashboard']"
       ) || (
-        e.target.closest("header, .admin-topbar") &&
-        !e.target.closest("#btn-open-chat, .open-chat-btn, button.drawer-toggle, #btn-drawer") &&
-        (e.target.textContent || "").includes("장보기좋은날")
-      );
+          e.target.closest("header, .admin-topbar") &&
+          !e.target.closest("#btn-open-chat, .open-chat-btn, button.drawer-toggle, #btn-drawer") &&
+          (e.target.textContent || "").includes("장보기좋은날")
+        );
 
       const isNavOrOtherView = e.target.closest(
         "button, a, [role='button'], .nav-item, .menu-item, .drawer-item, [data-view], #btn-new-campaign, .btn-edit-campaign, #btn-prod-edit-back"
@@ -6516,7 +6527,7 @@
       const set = getDeletedSet();
       set.add(cleanId);
       localStorage.setItem(DELETED_KEY, JSON.stringify(Array.from(set)));
-    } catch (_) {}
+    } catch (_) { }
   }
 
   function readClonedList() {
@@ -6532,7 +6543,7 @@
   function writeClonedList(list) {
     try {
       localStorage.setItem(CLONED_KEY, JSON.stringify((list || []).slice(0, 80)));
-    } catch (_) {}
+    } catch (_) { }
   }
 
   function saveClonedItem(camp) {
@@ -7094,9 +7105,9 @@
               found.push(Object.assign({ id: docSnap.id }, docSnap.data()));
             });
             if (found.length) break;
-          } catch (_) {}
+          } catch (_) { }
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     // 중복 제거
@@ -7156,7 +7167,7 @@
           reconcileListStateV17();
 
           if (store && typeof store.deleteCampaign === "function") {
-            try { await store.deleteCampaign(cid); } catch (_) {}
+            try { await store.deleteCampaign(cid); } catch (_) { }
           }
 
           await noticeV17("삭제 완료", "선택한 행사 1건과 등록된 상품이 삭제되었습니다.");
@@ -7193,13 +7204,13 @@
 
           const clonedProducts = includeProducts
             ? srcProds.map((p, idx) =>
-                Object.assign({}, p, {
-                  id: `${p.id || p.productId || "prod"}_clone_${nowMs}_${idx}`,
-                  productId: `${p.productId || p.id || "prod"}_clone_${nowMs}_${idx}`,
-                  campaignId: newId,
-                  campId: newId,
-                })
-              )
+              Object.assign({}, p, {
+                id: `${p.id || p.productId || "prod"}_clone_${nowMs}_${idx}`,
+                productId: `${p.productId || p.id || "prod"}_clone_${nowMs}_${idx}`,
+                campaignId: newId,
+                campId: newId,
+              })
+            )
             : [];
 
           const newCampPayload = Object.assign({}, baseObj, formSnap, {
@@ -7218,7 +7229,7 @@
           saveClonedItem(newCampPayload);
 
           if (store && typeof store.saveCampaign === "function") {
-            try { await store.saveCampaign(newCampPayload); } catch (_) {}
+            try { await store.saveCampaign(newCampPayload); } catch (_) { }
           }
 
           showListScreenV17();

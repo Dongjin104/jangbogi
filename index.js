@@ -237,6 +237,8 @@ function normalizeCampaignsData(rawCampaigns) {
       subText: formatEventSubText(rawDate),
       campaignId: campId,
       campaignName: campName,
+      manualSortEnabled: Boolean(camp.manualSortEnabled),
+      manualOrder: Number(camp.manualOrder || 999999),
       fulfillment: String(camp.fulfillment || 'PICKUP').toUpperCase(),
       minOrder: Boolean(camp.minOrder),
       minOrderAmt: Number(camp.minOrderAmt || 0),
@@ -374,7 +376,14 @@ function normalizeCampaignsData(rawCampaigns) {
     });
   });
 
-  dates.sort((a, b) => String(a.id || '').localeCompare(String(b.id || '')));
+  const useManualSort = dates.some((d) => d.manualSortEnabled);
+  dates.sort((a, b) => {
+    if (useManualSort) {
+      const orderDiff = Number(a.manualOrder || 999999) - Number(b.manualOrder || 999999);
+      if (orderDiff !== 0) return orderDiff;
+    }
+    return String(a.id || '').localeCompare(String(b.id || ''));
+  });
 
   return { dates, products };
 }
@@ -399,7 +408,7 @@ function writeCachedCampaigns(dates, products, tips) {
       products,
       tips: Array.isArray(tips) ? tips : []
     }));
-  } catch (e) {}
+  } catch (e) { }
 }
 
 async function fetchCampaignsAndProducts(options = {}) {
@@ -836,15 +845,14 @@ function renderProducts() {
               ${renderProductTagBadges(product)}
             </div>
           </div>
-          ${
-            isAllSoldout
-              ? `<button type="button" class="option-select-btn is-soldout" disabled>품절</button>`
-              : isLocked
-              ? `<button type="button" class="option-select-btn is-soldout" disabled>${escapeHtml(product.openAtLabel || '오픈예약 대기')}</button>`
-              : `<button type="button" class="option-select-btn ${selectedQty > 0 ? 'has-qty' : ''}" data-open-options="${product.id}">
+          ${isAllSoldout
+          ? `<button type="button" class="option-select-btn is-soldout" disabled>품절</button>`
+          : isLocked
+            ? `<button type="button" class="option-select-btn is-soldout" disabled>${escapeHtml(product.openAtLabel || '오픈예약 대기')}</button>`
+            : `<button type="button" class="option-select-btn ${selectedQty > 0 ? 'has-qty' : ''}" data-open-options="${product.id}">
                    ${selectedQty > 0 ? `옵션 선택 (${selectedQty}개 담김)` : '옵션 선택'}
                  </button>`
-          }
+        }
         </article>
       `;
     }).join('');
@@ -884,19 +892,18 @@ function renderProducts() {
             </div>
           </div>
           <div class="card-quick-qty-bar">
-            ${
-              optSoldout
-                ? `<button type="button" class="option-select-btn is-soldout" disabled>품절</button>`
-                : isLocked
-                ? `<button type="button" class="option-select-btn is-soldout" disabled>${escapeHtml(product.openAtLabel || '오픈예약 대기')}</button>`
-                : `
+            ${optSoldout
+          ? `<button type="button" class="option-select-btn is-soldout" disabled>품절</button>`
+          : isLocked
+            ? `<button type="button" class="option-select-btn is-soldout" disabled>${escapeHtml(product.openAtLabel || '오픈예약 대기')}</button>`
+            : `
                   <div class="qty-control">
                     <button type="button" class="qty-btn" data-action="minus" data-pid="${product.id}" data-oid="${opt.id}" ${qty <= 0 ? 'disabled' : ''}>-</button>
                     <span class="qty-value">${qty}개</span>
                     <button type="button" class="qty-btn" data-action="plus" data-pid="${product.id}" data-oid="${opt.id}" ${!canPlus ? 'disabled' : ''}>+</button>
                   </div>
                 `
-            }
+        }
           </div>
         </article>
       `;
@@ -914,19 +921,18 @@ function renderProducts() {
             <span class="option-name">${opt.name}</span>
             <span class="option-sub">${formatWon(opt.price)}${opt.unlimitedStock ? ' · 예약 가능' : ''}</span>
           </div>
-          ${
-            optSoldout
-              ? `<span class="soldout-pill">품절</span>`
-              : isLocked
-              ? `<span class="soldout-pill">${escapeHtml(product.openAtLabel || '오픈대기')}</span>`
-              : `
+          ${optSoldout
+          ? `<span class="soldout-pill">품절</span>`
+          : isLocked
+            ? `<span class="soldout-pill">${escapeHtml(product.openAtLabel || '오픈대기')}</span>`
+            : `
                 <div class="qty-control">
                   <button type="button" class="qty-btn" data-action="minus" data-pid="${product.id}" data-oid="${opt.id}" ${qty <= 0 ? 'disabled' : ''}>-</button>
                   <span class="qty-value">${qty}개</span>
                   <button type="button" class="qty-btn" data-action="plus" data-pid="${product.id}" data-oid="${opt.id}" ${!canPlus ? 'disabled' : ''}>+</button>
                 </div>
               `
-          }
+        }
         </div>
       `;
     }).join('');
@@ -954,7 +960,7 @@ function renderProducts() {
 function saveCartState() {
   try {
     localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(Object.values(state.cart)));
-  } catch (e) {}
+  } catch (e) { }
 }
 
 function setOptionQty(product, option, nextQty) {
@@ -1036,19 +1042,18 @@ function renderOptionModal() {
           <span class="option-name">${opt.name}</span>
           <span class="option-sub">${formatWon(opt.price)} ${optSoldout ? '(품절)' : (opt.unlimitedStock ? '(예약 가능)' : `(최대 ${effectiveMax}개)`)}</span>
         </div>
-        ${
-          optSoldout
-            ? `<span class="soldout-pill">품절</span>`
-            : isLocked
-            ? `<span class="soldout-pill">${escapeHtml(product.openAtLabel || '오픈대기')}</span>`
-            : `
+        ${optSoldout
+        ? `<span class="soldout-pill">품절</span>`
+        : isLocked
+          ? `<span class="soldout-pill">${escapeHtml(product.openAtLabel || '오픈대기')}</span>`
+          : `
               <div class="qty-control">
                 <button type="button" class="qty-btn" data-action="minus" data-pid="${product.id}" data-oid="${opt.id}" ${qty <= 0 ? 'disabled' : ''}>-</button>
                 <span class="qty-value">${qty}개</span>
                 <button type="button" class="qty-btn" data-action="plus" data-pid="${product.id}" data-oid="${opt.id}" ${!canPlus ? 'disabled' : ''}>+</button>
               </div>
             `
-        }
+      }
       </div>
     `;
   }).join('');
@@ -1663,7 +1668,7 @@ function bindEvents() {
     try {
       const saved = JSON.parse(localStorage.getItem('gonggu_user') || '{}');
       localStorage.setItem('gonggu_user', JSON.stringify({ ...saved, name: nextName }));
-    } catch (e) {}
+    } catch (e) { }
     if (els.indexInfoCustomerName) {
       els.indexInfoCustomerName.textContent = nextName;
     }

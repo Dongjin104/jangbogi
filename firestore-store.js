@@ -92,6 +92,7 @@ function normalizeCampaignDoc(raw = {}, fallbackId = "", products = []) {
     pickupDate: String(raw.pickupDate || raw.dateId || "").slice(0, 10),
     status: String(raw.status || "ACTIVE"),
     exposed: raw.exposed === true || String(raw.exposed).toUpperCase() === "TRUE",
+    manualSortEnabled: raw.manualSortEnabled === true || String(raw.manualSortEnabled).toUpperCase() === "TRUE",
     manualOrder: Number(raw.manualOrder || 0),
     products
   };
@@ -135,9 +136,11 @@ export async function fetchCampaignsWithProducts() {
   });
 
   campaigns.sort((a, b) => {
-    const moDiff = Number(a.manualOrder || 0) - Number(b.manualOrder || 0);
-    if (moDiff !== 0) return moDiff;
-    return String(b.pickupDate || "").localeCompare(String(a.pickupDate || ""));
+    if (a.manualSortEnabled || b.manualSortEnabled) {
+      const moDiff = Number(a.manualOrder || 999999) - Number(b.manualOrder || 999999);
+      if (moDiff !== 0) return moDiff;
+    }
+    return String(a.pickupDate || "").localeCompare(String(b.pickupDate || ""));
   });
 
   const tips = [];
