@@ -219,3 +219,7 @@ const UI = (() => {
     confirm
   };
 })();
+
+if (typeof window !== 'undefined') {
+  window.UI = UI;
+}
