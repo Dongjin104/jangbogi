@@ -3120,8 +3120,6 @@ window.AdminDashboard = (() => {
           ${tabBarHtml}
           <div class="d2-tab-pane ${activeTab === 'ops' ? 'active' : ''}" data-d2-pane="ops">
             ${quickNavHtml}
-            ${campaignListHtml}
-            ${recentOrderListHtml}
           </div>
           <div class="d2-tab-pane ${activeTab === 'sales' ? 'active' : ''}" data-d2-pane="sales">${salesBlockHtml}</div>
           <div class="d2-tab-pane ${activeTab === 'activity' ? 'active' : ''}" data-d2-pane="activity">
