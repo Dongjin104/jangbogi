@@ -1241,32 +1241,47 @@ async function submitOrderToServer(payload, isQuick = false) {
         cachedEventMenuList = txResult.eventMenuList;
       }
 
-      if (typeof populateSuccessModalDetails === "function") {
+      const summaryData = {
+        nickname: nick,
+        cookType: payload.cookType || "🍗 튀겨서 포장",
+        menu: payload.menuSummary || "-",
+        pickupTime: payload.pickupTime || "-",
+        totalPrice: payload.totalPrice || "0원"
+      };
+
+      const fillSuccessModalFields = () => {
         try {
           const successModalEl = document.getElementById("successModal");
-          if (successModalEl) {
-            const summaryData = {
-              nickname: nick,
-              cookType: payload.cookType || "튀겨서 포장",
-              menu: payload.menuSummary || "",
-              pickupTime: payload.pickupTime || "",
-              totalPrice: payload.totalPrice || "0원"
-            };
-            const rows = successModalEl.querySelectorAll("div, tr, li, p");
-            rows.forEach((el) => {
-              if (el.children.length === 2) {
-                const labelText = String(el.children[0].textContent || "").trim();
-                const valEl = el.children[1];
-                if (labelText.includes("예약자")) valEl.textContent = summaryData.nickname || "-";
-                else if (labelText.includes("조리 방식")) valEl.textContent = summaryData.cookType || "-";
-                else if (labelText.includes("예약 메뉴")) valEl.textContent = summaryData.menu || "-";
-                else if (labelText.includes("픽업 시간")) valEl.textContent = summaryData.pickupTime || "-";
-                else if (labelText.includes("결제 금액")) valEl.textContent = summaryData.totalPrice || "-";
-              }
-            });
-          }
+          if (!successModalEl) return;
+
+          const fields = [
+            { keys: ["예약자"], val: summaryData.nickname || "-" },
+            { keys: ["조리 방식", "조리방식"], val: summaryData.cookType || "-" },
+            { keys: ["예약 메뉴", "메뉴"], val: summaryData.menu || "-" },
+            { keys: ["픽업 시간", "수령 시간"], val: summaryData.pickupTime || "-" },
+            { keys: ["결제 금액", "현장 결제 금액", "총 결제 금액"], val: summaryData.totalPrice || "0원" }
+          ];
+
+          const rows = successModalEl.querySelectorAll("div, tr, li, p");
+          rows.forEach((row) => {
+            if (row.children.length < 2) return;
+            const labelText = String(row.children[0].textContent || "").trim();
+            const valEl = row.children[row.children.length - 1];
+            if (!labelText || !valEl || valEl === row.children[0]) return;
+
+            const matched = fields.find((f) => f.keys.some((k) => labelText.includes(k)));
+            if (matched) {
+              valEl.textContent = matched.val;
+            }
+          });
         } catch (_) { }
+      };
+
+      fillSuccessModalFields();
+
+      if (typeof populateSuccessModalDetails === "function") {
         populateSuccessModalDetails(Object.assign({}, payload, { nickname: nick }), isQuick);
+        fillSuccessModalFields();
       }
 
       if (showRoulette) {
@@ -1275,8 +1290,12 @@ async function submitOrderToServer(payload, isQuick = false) {
         } else if (typeof showModal === "function") {
           showModal("eventFailModal");
         }
-      } else if (typeof showModal === "function") {
-        showModal("successModal");
+      } else {
+        fillSuccessModalFields();
+        if (typeof showModal === "function") {
+          showModal("successModal");
+        }
+        fillSuccessModalFields();
       }
 
       if (typeof preserveScrollPos === "function") preserveScrollPos(keptY);
