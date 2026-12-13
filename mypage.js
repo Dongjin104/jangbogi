@@ -1782,7 +1782,13 @@ function initMypage() {
     if (mypageEls.btnLogout) mypageEls.btnLogout.disabled = true;
 
     try {
-      const uiHelper = typeof window !== 'undefined' && window.UI ? window.UI : typeof UI !== 'undefined' ? UI : null;
+      const uiHelper =
+        typeof window !== 'undefined' && window.UI
+          ? window.UI
+          : typeof UI !== 'undefined'
+            ? UI
+            : null;
+
       const confirmed =
         uiHelper && typeof uiHelper.confirm === 'function'
           ? await uiHelper.confirm({
@@ -1795,7 +1801,13 @@ function initMypage() {
           : window.confirm('로그아웃 하시겠습니까?');
 
       if (confirmed) {
-        const authHelper = typeof window !== 'undefined' && window.Auth ? window.Auth : typeof Auth !== 'undefined' ? Auth : null;
+        const authHelper =
+          typeof window !== 'undefined' && window.Auth
+            ? window.Auth
+            : typeof Auth !== 'undefined'
+              ? Auth
+              : null;
+
         if (authHelper && typeof authHelper.logout === 'function') {
           authHelper.logout();
         } else {
