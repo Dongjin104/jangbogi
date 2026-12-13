@@ -7247,12 +7247,13 @@
 })();
 
 /* ==========================================================================
-   [PATCH v2] 주문서 노출 설정 & 추가 선택옵션 그룹 선택/저장 연동
+   [PATCH v3 - 경량화] 주문서 노출 설정 & 추가 선택옵션 그룹 선택/저장 연동
    ========================================================================== */
 (function () {
   const PRESET_STORAGE_KEY = 'jangbogi_order_option_presets_v1';
   const CAMPAIGN_EXTRA_CFG_KEY = 'jangbogi_campaign_order_cfg_v1';
   let cachedPresets = [];
+  let isFetchingPresets = false;
 
   function readPresetsFromLocal() {
     try {
@@ -7269,18 +7270,28 @@
     return localList.length ? localList : cachedPresets;
   }
 
-  async function refreshPresetsCache() {
-    let list = readPresetsFromLocal();
+  async function refreshPresetsCache(forceRemote = false) {
+    const localList = readPresetsFromLocal();
+    if (localList.length) {
+      cachedPresets = localList;
+    }
+    if (!forceRemote && cachedPresets.length) {
+      return cachedPresets;
+    }
+    if (isFetchingPresets) return cachedPresets;
     if (window.FirestoreStore && typeof window.FirestoreStore.fetchOrderOptionPresets === 'function') {
+      isFetchingPresets = true;
       try {
         const remote = await window.FirestoreStore.fetchOrderOptionPresets();
         if (Array.isArray(remote) && remote.length > 0) {
-          list = remote;
+          cachedPresets = remote;
         }
       } catch (_) {}
+      finally {
+        isFetchingPresets = false;
+      }
     }
-    cachedPresets = list;
-    return list;
+    return cachedPresets;
   }
 
   function getActiveCampaignId() {
@@ -7332,25 +7343,15 @@
     if (extraCb) {
       return extraCb.closest('.subview-card, .admin-card, .card, section, div');
     }
-    const rows = Array.from(document.querySelectorAll('label.camp-check-row, label'));
-    const targetRow = rows.find((el) => (el.textContent || '').includes('주문서 추가 선택옵션 사용'));
-    if (targetRow) {
-      return targetRow.closest('.subview-card, .admin-card, .card, section, div');
-    }
     return null;
   }
 
-  function ensureOptionGroupUI(section) {
-    if (!section) return null;
-
-    const extraOptCb =
-      document.getElementById('camp-extra-option') ||
-      Array.from(section.querySelectorAll('input[type="checkbox"]')).find((cb) => {
-        const lbl = cb.closest('label');
-        return lbl && (lbl.textContent || '').includes('주문서 추가 선택옵션 사용');
-      });
-
+  function ensureOptionGroupUI() {
+    const extraOptCb = document.getElementById('camp-extra-option');
     if (!extraOptCb) return null;
+
+    const section = findOrderSettingSection();
+    if (!section) return null;
 
     const extraOptLabel = extraOptCb.closest('label') || extraOptCb.parentElement;
     const allLabels = Array.from(section.querySelectorAll('label'));
@@ -7413,7 +7414,10 @@
       const checked = !!extraOptCb.checked;
       if (!pickerWrap || !selectEl || !selectedTextEl || !boxEl) return;
 
-      pickerWrap.style.setProperty('display', checked ? 'block' : 'none', 'important');
+      const targetDisplay = checked ? 'block' : 'none';
+      if (pickerWrap.style.display !== targetDisplay) {
+        pickerWrap.style.display = targetDisplay;
+      }
       if (!checked) return;
 
       const selectedOpt = selectEl.options[selectEl.selectedIndex];
@@ -7439,21 +7443,26 @@
       if (!selectEl) return;
       const list = getPresetsNow();
       const prev = keepValue !== undefined ? String(keepValue) : String(selectEl.value || '');
-      selectEl.innerHTML = '';
+      const signature = JSON.stringify(list.map((p) => [p.id, p.name, (p.items || []).length]));
 
-      const emptyOpt = document.createElement('option');
-      emptyOpt.value = '';
-      emptyOpt.textContent = list.length ? '선택 필요' : '[주문서 선택옵션] 메뉴에서 등록 후 선택해주세요.';
-      selectEl.appendChild(emptyOpt);
+      if (selectEl.dataset.lastSignature !== signature) {
+        selectEl.dataset.lastSignature = signature;
+        selectEl.innerHTML = '';
 
-      list.forEach((p) => {
-        const opt = document.createElement('option');
-        opt.value = String(p.id);
-        const itemCnt = Array.isArray(p.items) ? p.items.length : 0;
-        opt.textContent = `${p.name || '이름 없음'} (항목 ${itemCnt}개)`;
-        opt.dataset.presetName = String(p.name || '');
-        selectEl.appendChild(opt);
-      });
+        const emptyOpt = document.createElement('option');
+        emptyOpt.value = '';
+        emptyOpt.textContent = list.length ? '선택 필요' : '[주문서 선택옵션] 메뉴에서 등록 후 선택해주세요.';
+        selectEl.appendChild(emptyOpt);
+
+        list.forEach((p) => {
+          const opt = document.createElement('option');
+          opt.value = String(p.id);
+          const itemCnt = Array.isArray(p.items) ? p.items.length : 0;
+          opt.textContent = `${p.name || '이름 없음'} (항목 ${itemCnt}개)`;
+          opt.dataset.presetName = String(p.name || '');
+          selectEl.appendChild(opt);
+        });
+      }
 
       if (prev && Array.from(selectEl.options).some((o) => o.value === prev)) {
         selectEl.value = prev;
@@ -7466,19 +7475,15 @@
     if (selectEl && !selectEl.dataset.bound) {
       selectEl.dataset.bound = '1';
       selectEl.addEventListener('change', syncVisualState);
-      selectEl.addEventListener('mousedown', async () => {
-        const curVal = selectEl.value;
-        await refreshPresetsCache();
-        refreshGroupOptions(curVal);
+      selectEl.addEventListener('focus', () => {
+        refreshGroupOptions(selectEl.value);
       });
     }
 
     if (!extraOptCb.dataset.optGroupBound) {
       extraOptCb.dataset.optGroupBound = '1';
-      const onToggle = async () => {
-        const curVal = selectEl ? selectEl.value : '';
-        await refreshPresetsCache();
-        refreshGroupOptions(curVal);
+      const onToggle = () => {
+        refreshGroupOptions(selectEl ? selectEl.value : '');
         syncVisualState();
       };
       extraOptCb.addEventListener('change', onToggle);
@@ -7486,10 +7491,10 @@
       extraOptLabel?.addEventListener('click', () => setTimeout(onToggle, 0));
     }
 
-    if (!extraOptCb.dataset.hydrated) {
-      extraOptCb.dataset.hydrated = '1';
-      const campId = getActiveCampaignId();
-      const saved = loadSavedCampaignCfg(campId);
+    const currentCampId = getActiveCampaignId();
+    if (extraOptCb.dataset.hydratedCampId !== currentCampId) {
+      extraOptCb.dataset.hydratedCampId = currentCampId;
+      const saved = loadSavedCampaignCfg(currentCampId);
       if (saved) {
         if (masterToggle && typeof saved.orderDisplayEnabled === 'boolean') {
           masterToggle.checked = saved.orderDisplayEnabled;
@@ -7525,10 +7530,7 @@
         const text = (btn.textContent || btn.value || '').trim();
         if (text !== '저장') return;
 
-        const section = findOrderSettingSection();
-        if (!section) return;
-
-        const ui = ensureOptionGroupUI(section);
+        const ui = ensureOptionGroupUI();
         if (!ui) return;
 
         const useExtraOption = !!ui.extraOptCb.checked;
@@ -7561,16 +7563,15 @@
 
   async function init() {
     bindSaveButton();
-    await refreshPresetsCache();
+    await refreshPresetsCache(true);
+    ensureOptionGroupUI();
 
-    const observer = new MutationObserver(() => {
-      const section = findOrderSettingSection();
-      if (section) ensureOptionGroupUI(section);
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-
-    const initialSection = findOrderSettingSection();
-    if (initialSection) ensureOptionGroupUI(initialSection);
+    // 화면 전환 시 요소가 늦게 붙는 경우를 대비해 1초 간격으로 가볍게 한 번씩만 확인
+    setInterval(() => {
+      if (document.getElementById('camp-extra-option')) {
+        ensureOptionGroupUI();
+      }
+    }, 1000);
   }
 
   if (document.readyState === 'loading') {
