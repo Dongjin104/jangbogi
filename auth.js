@@ -4,6 +4,7 @@ const KAKAO_REDIRECT_URI = 'https://jangbogi-vhsk.onrender.com/login';
 const KAKAO_AUTH_EXCHANGE_URL = 'https://script.google.com/macros/s/AKfycby1gbK-xkntABPX__yqfG7NmMC_S3s36MtrTkTCGaNWduZ0L0YL6AnXd-oYopg7lFLlnQ/exec';
 const WORKER_API_BASE_URL = 'https://booking-api.dongjin3808.workers.dev';
 const AUTH_STORAGE_KEY = 'gonggu_user';
+const LAST_USER_BACKUP_KEY = 'jangbogi_last_kakao_user_v1';
 const PENDING_KAKAO_KEY = 'gonggu_pending_kakao';
 const SHARED_SESSION_KEY = 'jangbogi_shared_user_v1';
 
@@ -47,6 +48,44 @@ function isPlaceholderTestUser(user) {
   if (id === 'kakao_test_user' || id === 'test_user' || id === 'guest') return true;
   if (name === '단골고객' && !phone && (!id || id.includes('test'))) return true;
   return false;
+}
+
+async function resolveExistingKakaoMember(authObj, rawId, rawNick) {
+  const cleanNick = String(rawNick || '').trim();
+  const numericId = String(rawId || '').trim().replace(/^kakao_/, '');
+
+  let existing = await authObj.findExistingKakaoUser(rawId, cleanNick);
+  if (existing && !isPlaceholderTestUser(existing)) return existing;
+
+  if (cleanNick) {
+    existing = await authObj.findExistingUserInWorker({ name: cleanNick });
+    if (existing && !isPlaceholderTestUser(existing)) return existing;
+  }
+
+  try {
+    const params = new URLSearchParams();
+    if (numericId) params.set('kakaoId', numericId);
+    if (cleanNick) params.set('nickname', cleanNick);
+    const data = await callAuthWorker(`/api/users/lookup?${params.toString()}`, { method: 'GET' });
+    const found = extractUserFromWorkerResponse(data);
+    if (found && !isPlaceholderTestUser(found)) return found;
+  } catch (_) {}
+
+  try {
+    const backupRaw = localStorage.getItem(LAST_USER_BACKUP_KEY);
+    if (backupRaw) {
+      const backup = JSON.parse(backupRaw);
+      if (backup && !isPlaceholderTestUser(backup)) {
+        const bNick = String(backup.kakaoNickname || backup.name || '').trim();
+        const bId = String(backup.kakaoId || backup.id || '').replace(/^kakao_/, '');
+        if ((numericId && bId === numericId) || (cleanNick && (bNick === cleanNick || bNick.startsWith(cleanNick)))) {
+          return backup;
+        }
+      }
+    }
+  } catch (_) {}
+
+  return null;
 }
 
 const Auth = {
@@ -108,7 +147,11 @@ const Auth = {
 
   setUser(user) {
     if (!user || isPlaceholderTestUser(user)) return;
-    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(user));
+    const serialized = JSON.stringify(user);
+    localStorage.setItem(AUTH_STORAGE_KEY, serialized);
+    try {
+      localStorage.setItem(LAST_USER_BACKUP_KEY, serialized);
+    } catch (_) {}
     this._writeSharedSession(user);
   },
 
@@ -214,7 +257,7 @@ const Auth = {
     const cleanName = String(name || '').trim();
     const cleanPhone = String(phone || '').trim();
 
-    if (!cleanId && !(cleanName && cleanPhone)) return null;
+    if (!cleanId && !(cleanName && cleanPhone) && !cleanName) return null;
 
     try {
       const params = new URLSearchParams();
@@ -534,7 +577,7 @@ const Auth = {
           const isOk = Boolean((data && data.ok) || (data && data.result === 'ok'));
 
           if (isOk && rawNick && rawNick !== '카카오회원' && !/^카카오회원_/.test(rawNick)) {
-            const existingUser = await this.findExistingKakaoUser(rawId, rawNick);
+            const existingUser = await resolveExistingKakaoMember(this, rawId, rawNick);
             const savedPhone4 = this.normalizePhone4(
               (existingUser && existingUser.phone) ||
               (existingUser && existingUser.phone4) ||
