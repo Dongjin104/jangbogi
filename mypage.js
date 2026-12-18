@@ -405,6 +405,31 @@ function isMobileKakaoShareEnv() {
   return false;
 }
 
+function isRealMobileKakaoShareEnv() {
+  const ua = navigator.userAgent || '';
+  const isMobileUa = /Android|iPhone|iPad|iPod/i.test(ua);
+  const hasTouch = (navigator.maxTouchPoints || 0) > 1;
+  // 데스크톱 DevTools 기기 에뮬레이션(터치 0/1이고 Windows/Mac UA)은 제외
+  const isDesktopEmulation = /Windows NT|Macintosh/i.test(ua) && !hasTouch;
+  return isMobileUa && !isDesktopEmulation;
+}
+
+function sendReceiptAsTextFallback(shareText, mypageUrl) {
+  if (!window.Kakao || !Kakao.isInitialized() || !Kakao.Share || typeof Kakao.Share.sendDefault !== 'function') {
+    return false;
+  }
+  Kakao.Share.sendDefault({
+    objectType: 'text',
+    text: shareText,
+    link: {
+      mobileWebUrl: mypageUrl,
+      webUrl: mypageUrl
+    },
+    buttonTitle: '내 주문내역 확인하기'
+  });
+  return true;
+}
+
 async function handleShareReceiptToKakao(orderId) {
   const lockKey = `share:${orderId}`;
   if (mypageFilterState.busyActions.has(lockKey)) return;
@@ -415,6 +440,28 @@ async function handleShareReceiptToKakao(orderId) {
     if (!order) return;
 
     const shareText = buildReceiptKakaoText(order);
+    const mypageUrl = `${window.location.origin}/mypage`;
+    const isMobile = isRealMobileKakaoShareEnv();
+
+    if (isMobile && window.Kakao && Kakao.isInitialized() && Kakao.Share) {
+      try {
+        const sent = sendReceiptAsTextFallback(shareText, mypageUrl);
+        if (sent) return;
+      } catch (err) {}
+    }
+
+    if (isMobile && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `${RECEIPT_STORE_INFO.storeName} 주문서`,
+          text: shareText
+        });
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+
     const copied = await copyTextToClipboard(shareText);
     if (copied) {
       notifyUser('주문서가 복사되었습니다. 카톡 채팅방에 붙여넣어 보관해 주세요.', 'success');
