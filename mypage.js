@@ -307,6 +307,9 @@ function buildReceiptKakaoText(order) {
 }
 
 function sendReceiptAsTextFallback(shareText, mypageUrl) {
+  if (!window.Kakao || !Kakao.isInitialized() || !Kakao.Share || typeof Kakao.Share.sendDefault !== 'function') {
+    return false;
+  }
   Kakao.Share.sendDefault({
     objectType: 'text',
     text: shareText,
@@ -316,6 +319,7 @@ function sendReceiptAsTextFallback(shareText, mypageUrl) {
     },
     buttonTitle: '내 주문내역 확인하기'
   });
+  return true;
 }
 
 async function copyTextToClipboard(text) {
@@ -334,6 +338,11 @@ async function copyTextToClipboard(text) {
   document.body.removeChild(textarea);
 }
 
+function isMobileKakaoShareEnv() {
+  const ua = navigator.userAgent || '';
+  return /Android|iPhone|iPad|iPod/i.test(ua);
+}
+
 async function handleShareReceiptToKakao(orderId) {
   const lockKey = `share:${orderId}`;
   if (mypageFilterState.busyActions.has(lockKey)) return;
@@ -345,12 +354,13 @@ async function handleShareReceiptToKakao(orderId) {
 
     const shareText = buildReceiptKakaoText(order);
     const mypageUrl = `${window.location.origin}/mypage`;
-    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    const isMobile = isMobileKakaoShareEnv();
 
+    // PC/데스크톱에서는 kakaolink:// 및 market:// 커스텀 스킴을 호출하지 않고 클립보드 복사로 직행
     if (isMobile && window.Kakao && Kakao.isInitialized() && Kakao.Share) {
       try {
-        sendReceiptAsTextFallback(shareText, mypageUrl);
-        return;
+        const sent = sendReceiptAsTextFallback(shareText, mypageUrl);
+        if (sent) return;
       } catch (err) {}
     }
 
@@ -367,9 +377,9 @@ async function handleShareReceiptToKakao(orderId) {
     }
 
     await copyTextToClipboard(shareText);
-    UI.toast('주문서가 복사되었습니다. 카톡 채팅방에 붙여넣어 보관해 주세요.', 'success', 2800);
+    notifyUser('주문서가 복사되었습니다. 카톡 채팅방에 붙여넣어 보관해 주세요.', 'success');
   } catch (err) {
-    UI.toast('공유/복사 중 문제가 발생했습니다. [영수증 저장]을 이용해 주세요.', 'error');
+    notifyUser('공유/복사 중 문제가 발생했습니다. [영수증 저장]을 이용해 주세요.', 'error');
   } finally {
     setTimeout(() => mypageFilterState.busyActions.delete(lockKey), 500);
   }
@@ -409,9 +419,9 @@ async function handleSaveReceiptImage(orderId) {
     link.download = `주문영수증_${order.orderId || getTodayYmd()}.png`;
     link.href = canvas.toDataURL('image/png');
     link.click();
-    UI.toast('영수증 이미지가 저장되었습니다.', 'success');
+    notifyUser('영수증 이미지가 저장되었습니다.', 'success');
   } catch (err) {
-    UI.toast('영수증 저장 중 문제가 발생했습니다.', 'error');
+    notifyUser('영수증 저장 중 문제가 발생했습니다.', 'error');
   } finally {
     mypageEls.receiptCaptureBox.style.maxHeight = prevMaxHeight;
     mypageEls.receiptCaptureBox.style.overflowY = prevOverflow;
@@ -659,7 +669,7 @@ async function fetchCustomerOrdersScoped() {
   return Array.isArray(rows) ? rows : [];
 }
 
-async function syncOrdersFromFirestoreInBackground() {
+async function syncOrdersFromWorkersInBackground() {
   try {
     const remoteOrders = await fetchCustomerOrdersScoped().catch(() => null);
     if (!Array.isArray(remoteOrders)) return;
@@ -671,11 +681,11 @@ async function syncOrdersFromFirestoreInBackground() {
 
     commitOrdersState(merged);
   } catch (err) {
-    console.warn('Firestore 주문 동기화 실패:', err);
+    console.warn('Workers 주문 동기화 실패:', err);
   }
 }
 
-async function pushOrderUpdateToFirestore(order) {
+async function pushOrderUpdateToWorkers(order) {
   if (!order || !order.orderId) return;
   await updateOrderTransaction({
     orderId: order.orderId,
@@ -823,7 +833,7 @@ function openMemoEditModal(orderId) {
   if (!existingOrder) return;
 
   if (LOCKED_STATUSES.includes(existingOrder.status)) {
-    UI.toast(`'${existingOrder.status}' 상태의 주문은 요청사항을 수정할 수 없습니다.`, 'error');
+    notifyUser(`'${existingOrder.status}' 상태의 주문은 요청사항을 수정할 수 없습니다.`, 'error');
     return;
   }
 
@@ -914,11 +924,11 @@ function openMemoEditModal(orderId) {
 
     try {
       if (targetOrder) {
-        await pushOrderUpdateToFirestore(targetOrder);
+        await pushOrderUpdateToWorkers(targetOrder);
       }
-      UI.toast(nextMemo ? '요청사항이 저장되었습니다.' : '요청사항이 비워졌습니다.', 'success');
+      notifyUser(nextMemo ? '요청사항이 저장되었습니다.' : '요청사항이 비워졌습니다.', 'success');
     } catch (err) {
-      UI.toast(`요청사항 저장 중 문제가 발생했습니다: ${err.message || err}`, 'error');
+      notifyUser(`요청사항 저장 중 문제가 발생했습니다: ${err.message || err}`, 'error');
     } finally {
       mypageFilterState.busyOrderKeys.delete(orderKey);
       if (saveBtn) saveBtn.disabled = false;
@@ -1401,7 +1411,7 @@ async function handlePartialCancel(orderId, itemIndex) {
   }
 
   try {
-    await pushOrderUpdateToFirestore(order);
+    await pushOrderUpdateToWorkers(order);
     commitOrdersState(orders);
     notifyUser('선택하신 상품이 취소 되었습니다.', 'success');
   } catch (err) {
@@ -1456,7 +1466,7 @@ async function handleFullCancel(orderId) {
   });
 
   try {
-    await pushOrderUpdateToFirestore(order);
+    await pushOrderUpdateToWorkers(order);
     commitOrdersState(orders);
     notifyUser('주문이 전체 취소 되었습니다.', 'success');
   } catch (err) {
@@ -1655,7 +1665,7 @@ function initMypage() {
     renderOrderListSkeleton();
   }
 
-  syncOrdersFromFirestoreInBackground();
+  syncOrdersFromWorkersInBackground();
 
   mypageEls.receiptPopupModal?.addEventListener('click', () => {
     closeReceiptModal();
@@ -1707,7 +1717,7 @@ function initMypage() {
     try {
       const nextName = (mypageEls.inputEditCustomerName?.value || '').trim();
       if (!nextName) {
-        UI.toast('고객명을 입력해주세요.', 'error');
+        notifyUser('고객명을 입력해주세요.', 'error');
         mypageEls.inputEditCustomerName?.focus();
         return;
       }
@@ -1721,7 +1731,7 @@ function initMypage() {
       mypageEls.editCustomerNameBox?.classList.add('hidden');
       renderMyInfoModal();
       renderMyOrders();
-      UI.toast('고객명이 변경되었습니다.', 'success');
+      notifyUser('고객명이 변경되었습니다.', 'success');
     } finally {
       setTimeout(() => mypageFilterState.busyActions.delete('save-name'), 200);
     }
