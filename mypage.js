@@ -787,8 +787,14 @@ async function syncOrdersFromWorkersInBackground() {
     if (!Array.isArray(remoteOrders)) return;
 
     const localOrders = getLocalOrders();
-    const merged = mergeServerAndLocalOrders(remoteOrders, localOrders);
+    if (remoteOrders.length === 0 && localOrders.length > 0) {
+      if (mypageFilterState.busyOrderKeys.size === 0 && !mypageFilterState.isModalOpen) {
+        renderMyOrders(normalizeOrdersList(localOrders));
+      }
+      return;
+    }
 
+    const merged = mergeServerAndLocalOrders(remoteOrders, localOrders);
     if (mypageFilterState.busyOrderKeys.size > 0 || mypageFilterState.isModalOpen) return;
 
     commitOrdersState(merged);
