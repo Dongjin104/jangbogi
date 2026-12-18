@@ -1240,17 +1240,51 @@ async function handleGoOrder() {
     }
 
     const stockIssues = [];
+    const matchedPairs = [];
+
     items.forEach((prevItem) => {
-      const product = findProductById(prevItem.productId);
-      const option = product?.options.find((o) => String(o.id) === String(prevItem.optionId));
-      if (!product || product.isPreOrderLocked || !option || (!option.unlimitedStock && Number(option.stock || 0) <= 0)) {
-        stockIssues.push(`${prevItem.productTitle}${prevItem.optionName ? ` [${prevItem.optionName}]` : ''} (품절/마감)`);
+      const product =
+        findProductById(prevItem.productId) ||
+        state.products.find(
+          (p) =>
+            String(p.campaignId || '') === String(prevItem.campaignId || '') &&
+            String(p.title || '').trim() === String(prevItem.productTitle || '').trim()
+        ) ||
+        state.products.find(
+          (p) => String(p.title || '').trim() === String(prevItem.productTitle || '').trim()
+        );
+
+      const option =
+        product?.options.find((o) => String(o.id) === String(prevItem.optionId)) ||
+        product?.options.find((o) => String(o.name || '').trim() === String(prevItem.optionName || '').trim()) ||
+        product?.options?.[0];
+
+      if (!product || !option) {
+        stockIssues.push(`${prevItem.productTitle}${prevItem.optionName ? ` [${prevItem.optionName}]` : ''} (상품 정보 확인 필요)`);
         return;
       }
-      const maxStock = Number(option.maxQty ?? (option.unlimitedStock ? 9999 : Number(option.stock || 0)));
-      if (Number(prevItem.qty || 0) > maxStock) {
-        stockIssues.push(`${prevItem.productTitle}${prevItem.optionName ? ` [${prevItem.optionName}]` : ''} (최대 ${maxStock}개 가능)`);
+
+      if (product.isPreOrderLocked) {
+        stockIssues.push(`${product.title}${option.name ? ` [${option.name}]` : ''} (오픈예약 대기)`);
+        return;
       }
+
+      const isUnlimited = Boolean(option.unlimitedStock || product.unlimitedStock);
+      const rawStock = Number(option.stock ?? product.stock ?? 0);
+      const isSoldOut = Boolean(product.soldOut) || (!isUnlimited && rawStock <= 0);
+
+      if (isSoldOut) {
+        stockIssues.push(`${product.title}${option.name ? ` [${option.name}]` : ''} (품절/마감)`);
+        return;
+      }
+
+      const maxStock = Number(option.maxQty ?? (isUnlimited ? 9999 : rawStock));
+      if (Number(prevItem.qty || 0) > maxStock) {
+        stockIssues.push(`${product.title}${option.name ? ` [${option.name}]` : ''} (최대 ${maxStock}개 가능)`);
+        return;
+      }
+
+      matchedPairs.push({ prevItem, product, option });
     });
 
     if (stockIssues.length > 0) {
@@ -1265,10 +1299,12 @@ async function handleGoOrder() {
       return;
     }
 
-    const firstItem = latestItems[0] || {};
+    const firstPair = matchedPairs[0];
+    const firstItem = firstPair?.prevItem || latestItems[0] || {};
     const matchedDateObj =
+      state.dates.find((d) => firstPair?.product?.campaignId && d.campaignId === firstPair.product.campaignId) ||
       state.dates.find((d) => firstItem.campaignId && d.campaignId === firstItem.campaignId) ||
-      state.dates.find((d) => d.id === (firstItem.dateId || state.selectedDateId));
+      state.dates.find((d) => d.id === (firstPair?.product?.dateId || firstItem.dateId || state.selectedDateId));
 
     const minOrderEnabled = Boolean(matchedDateObj?.minOrder);
     const minOrderAmt = Number(matchedDateObj?.minOrderAmt || 0);
@@ -1289,24 +1325,38 @@ async function handleGoOrder() {
     const now = new Date();
     const orderId = `ORD-${now.getFullYear().toString().slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${Math.floor(1000 + Math.random() * 9000)}`;
 
+    const normalizedItems = matchedPairs.map(({ prevItem, product, option }) => ({
+      ...prevItem,
+      productId: product.productId || product.id,
+      campaignId: product.campaignId || prevItem.campaignId || '',
+      campaignName: product.campaignName || prevItem.campaignName || '',
+      productTitle: product.title,
+      optionId: option.id,
+      optionName: option.name,
+      price: Number(option.price ?? prevItem.price ?? 0),
+      itemStatus: '주문접수'
+    }));
+
+    const finalTotalPrice = normalizedItems.reduce(
+      (sum, item) => sum + calcLineItemTotal(item.price, item.qty, item.qtyDiscount),
+      0
+    );
+
     const newOrder = {
       orderId,
       userId: currentUser?.id || customerName,
       customerName,
       customerPhone,
-      campaignId: firstItem.campaignId || matchedDateObj?.campaignId || '',
-      campaignName: firstItem.campaignName || matchedDateObj?.campaignName || '',
-      pickupDate: firstItem.dateId || state.selectedDateId || '',
+      campaignId: matchedDateObj?.campaignId || firstItem.campaignId || '',
+      campaignName: matchedDateObj?.campaignName || firstItem.campaignName || '',
+      pickupDate: matchedDateObj?.id || firstItem.dateId || state.selectedDateId || '',
       deliveryType: 'pickup',
       address: '',
       memo: '',
       status: '주문접수',
       createdAt: now.toISOString(),
-      totalPrice: latestPrice,
-      items: latestItems.map((item) => ({
-        ...item,
-        itemStatus: '주문접수'
-      }))
+      totalPrice: finalTotalPrice,
+      items: normalizedItems
     };
 
     const savedOrder = await createOrderTransaction(newOrder);
@@ -1322,7 +1372,7 @@ async function handleGoOrder() {
     renderAllStorefront();
 
     if (els.completeOrderSub) {
-      els.completeOrderSub.textContent = `주문번호 ${finalOrderId} · 총 ${formatWon(latestPrice)}`;
+      els.completeOrderSub.textContent = `주문번호 ${finalOrderId} · 총 ${formatWon(finalTotalPrice)}`;
     }
     els.orderCompleteModal?.classList.remove('hidden');
   } catch (err) {
