@@ -756,20 +756,28 @@ function mergeServerAndLocalOrders(serverOrders, localOrders) {
 
 async function fetchCustomerOrdersScoped() {
   const uid = String(currentUser?.id || '').trim();
+  const uname = String(currentUser?.name || '').trim();
   const phone = normalizePhoneDigits(currentUser?.phone);
-  if (!uid && !phone) {
+
+  if (!uid && !phone && !uname) {
     return await fetchAllOrders();
   }
-  const rows = await fetchOrdersByCustomer({ userId: uid, customerPhone: phone });
+
+  let rows = [];
+  if (uid || phone) {
+    rows = await fetchOrdersByCustomer({ userId: uid, customerPhone: phone }).catch(() => []);
+  }
   if (Array.isArray(rows) && rows.length > 0) {
     return rows;
   }
+
   if (phone) {
-    const byPhone = await fetchOrdersByCustomer({ customerPhone: phone });
+    const byPhone = await fetchOrdersByCustomer({ customerPhone: phone }).catch(() => []);
     if (Array.isArray(byPhone) && byPhone.length > 0) {
       return byPhone;
     }
   }
+
   return Array.isArray(rows) ? rows : [];
 }
 
