@@ -1,21 +1,12 @@
 import {
   fetchAllOrders,
-  updateOrderTransaction,
-  db
+  updateOrderTransaction
 } from './firestore-store.js';
-import {
-  collection,
-  doc,
-  getDocs,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  onSnapshot
-} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
 
 window.AdminDashboard = (() => {
   const STORE_TITLE = '장보기좋은날 동천점';
   const ORDER_META_KEY = 'gonggu_order_admin_meta';
+  const ADMIN_MEMBERS_API = 'https://booking-api.dongjin3808.workers.dev/api/admin/members';
 
   let latestOrders = [];
   let trendPeriod = 'daily';
@@ -3301,7 +3292,7 @@ window.AdminDashboard = (() => {
   }
 
   // =========================================================================
-  // 메인 설정 탭 시스템 (향후 탭 확장 가능 · 1번 탭: 계정 승인)
+  // 메인 설정 탭 시스템 (Cloudflare D1 /api/admin/members 연동)
   // =========================================================================
   const SETTINGS_TABS = [
     { id: 'accounts', label: '계정 승인' }
@@ -3310,6 +3301,7 @@ window.AdminDashboard = (() => {
   let activeSettingsTab = 'accounts';
   let adminAccountsCache = [];
   let isLoadingAdminAccounts = false;
+  let adminSessionPollTimer = null;
 
   function isSettingsViewActive() {
     const sec = document.getElementById('view-settings');
@@ -3327,6 +3319,38 @@ window.AdminDashboard = (() => {
       .map((b) => b.toString(16).padStart(2, '0'))
       .join('')
       .toLowerCase();
+  }
+
+  async function requestAdminMembersApi(pathOrUrl = '', options = {}) {
+    const targetUrl = pathOrUrl
+      ? `${ADMIN_MEMBERS_API}/${encodeURIComponent(String(pathOrUrl))}`
+      : ADMIN_MEMBERS_API;
+    const res = await fetch(targetUrl, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(options.headers || {})
+      }
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.ok === false) {
+      throw new Error(data.error || `관리자 계정 API 오류 (${res.status})`);
+    }
+    return data;
+  }
+
+  function normalizeMasterFlag(data) {
+    if (!data || typeof data !== 'object') return false;
+    if (
+      data.isMaster === true ||
+      data.master === true ||
+      data.is_master === true ||
+      Number(data.is_master) === 1
+    ) {
+      return true;
+    }
+    const role = String(data.role || data.grade || data.level || '').trim().toLowerCase();
+    return ['master', '마스터', 'superadmin', 'super_admin', 'owner'].includes(role);
   }
 
   function getCurrentAdminSessionId() {
@@ -3347,6 +3371,7 @@ window.AdminDashboard = (() => {
       const parsed = JSON.parse(raw);
       if (!parsed || !parsed.adminId) return;
       parsed.isMaster = Boolean(isMasterVal);
+      parsed.role = isMasterVal ? 'master' : 'admin';
       sessionStorage.setItem('gonggu_admin_session_v1', JSON.stringify(parsed));
     } catch (e) {}
   }
@@ -3376,7 +3401,7 @@ window.AdminDashboard = (() => {
         return parsed.isMaster;
       }
       const myId = String((parsed && parsed.adminId) || '').trim();
-      const matched = adminAccountsCache.find((a) => a.adminId === myId);
+      const matched = adminAccountsCache.find((a) => a.adminId === myId || a.docId === myId);
       return Boolean(matched && matched.isMaster);
     } catch (e) {
       return false;
@@ -3395,31 +3420,35 @@ window.AdminDashboard = (() => {
   }
 
   async function loadAdminAccountsList() {
-    if (!db || isLoadingAdminAccounts) return;
+    if (isLoadingAdminAccounts) return;
     isLoadingAdminAccounts = true;
     const host = document.getElementById('settingsAccountListBox');
     if (host) {
       host.innerHTML = `<div style="padding:20px;text-align:center;color:#665c53;font-size:13px;">계정 목록을 불러오는 중...</div>`;
     }
     try {
-      const snap = await getDocs(collection(db, 'admins'));
-      const list = [];
-      snap.forEach((d) => {
-        const data = d.data() || {};
-        const docId = String(d.id || data.adminId || '').trim();
-        list.push({
+      const data = await requestAdminMembersApi('', { method: 'GET' });
+      const rows = Array.isArray(data.rows)
+        ? data.rows
+        : Array.isArray(data.items)
+          ? data.items
+          : [];
+
+      const list = rows.map((row) => {
+        const docId = String((row && (row.id || row.docId || row.adminId)) || '').trim();
+        return {
           docId,
-          adminId: String(data.adminId || docId || '').trim(),
-          name: String(data.name || '').trim(),
-          status: String(data.status || '대기').trim(),
-          isMaster: Boolean(data.isMaster),
-          password: data.password !== undefined ? String(data.password) : '',
-          passwordHash: data.passwordHash !== undefined ? String(data.passwordHash) : '',
-          requestedAt: String(data.requestedAt || '').trim(),
-          lastLoginAt: String(data.lastLoginAt || '').trim(),
-          approvedAt: String(data.approvedAt || '').trim(),
-          rejectedAt: String(data.rejectedAt || '').trim()
-        });
+          adminId: String((row && (row.adminId || row.id)) || docId || '').trim(),
+          name: String((row && row.name) || '').trim(),
+          status: String((row && row.status) || '대기').trim(),
+          isMaster: normalizeMasterFlag(row),
+          password: row && row.password !== undefined ? String(row.password) : '',
+          passwordHash: row && row.passwordHash !== undefined ? String(row.passwordHash) : '',
+          requestedAt: String((row && row.requestedAt) || '').trim(),
+          lastLoginAt: String((row && row.lastLoginAt) || '').trim(),
+          approvedAt: String((row && row.approvedAt) || '').trim(),
+          rejectedAt: String((row && row.rejectedAt) || '').trim()
+        };
       });
 
       const orderWeight = { '대기': 0, '승인': 1, '거절': 2 };
@@ -3434,7 +3463,7 @@ window.AdminDashboard = (() => {
 
       const myId = getCurrentAdminSessionId();
       if (myId) {
-        const me = list.find((item) => item.adminId === myId);
+        const me = list.find((item) => item.adminId === myId || item.docId === myId);
         if (me) {
           syncCurrentSessionMasterFlag(Boolean(me.isMaster));
         }
@@ -3467,7 +3496,7 @@ window.AdminDashboard = (() => {
     }
 
     host.innerHTML = adminAccountsCache.map((acc) => {
-      const isMe = Boolean(myId && acc.adminId === myId);
+      const isMe = Boolean(myId && (acc.adminId === myId || acc.docId === myId));
       const isMasterAcc = Boolean(acc.isMaster);
       const st = acc.status || '대기';
       const timeLabel = acc.lastLoginAt
@@ -3945,15 +3974,21 @@ window.AdminDashboard = (() => {
 
       try {
         const pwHash = await hashPasswordSha256(rawPw);
-        await setDoc(doc(db, 'admins', cleanId), {
-          adminId: cleanId,
-          name: cleanId,
-          password: rawPw,
-          passwordHash: pwHash,
-          status: '승인',
-          isMaster: false,
-          updatedAt: new Date().toISOString()
-        }, { merge: true });
+        await requestAdminMembersApi('', {
+          method: 'POST',
+          body: JSON.stringify({
+            id: cleanId,
+            adminId: cleanId,
+            name: cleanId,
+            password: rawPw,
+            passwordHash: pwHash,
+            status: '승인',
+            role: 'admin',
+            isMaster: false,
+            approvedAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          })
+        });
 
         if (idEl) idEl.value = '';
         if (pwEl) pwEl.value = '';
@@ -3995,9 +4030,13 @@ window.AdminDashboard = (() => {
 
       chk.disabled = true;
       try {
-        await updateDoc(doc(db, 'admins', docId), {
-          isMaster: nextMaster,
-          masterUpdatedAt: new Date().toISOString()
+        await requestAdminMembersApi(docId, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            isMaster: nextMaster,
+            role: nextMaster ? 'master' : 'admin',
+            masterUpdatedAt: new Date().toISOString()
+          })
         });
         if (docId === getCurrentAdminSessionId()) {
           syncCurrentSessionMasterFlag(nextMaster);
@@ -4055,20 +4094,25 @@ window.AdminDashboard = (() => {
               return;
             }
 
-            await setDoc(doc(db, 'admins', nextId), {
-              adminId: nextId,
-              name: targetAcc.name === targetAcc.adminId || !targetAcc.name ? nextId : targetAcc.name,
-              password: nextPlainPw,
-              passwordHash: nextPwHash,
-              status: targetAcc.status || '승인',
-              isMaster: Boolean(targetAcc.isMaster),
-              requestedAt: targetAcc.requestedAt || '',
-              lastLoginAt: targetAcc.lastLoginAt || '',
-              approvedAt: targetAcc.approvedAt || '',
-              rejectedAt: targetAcc.rejectedAt || '',
-              updatedAt: new Date().toISOString()
+            await requestAdminMembersApi('', {
+              method: 'POST',
+              body: JSON.stringify({
+                id: nextId,
+                adminId: nextId,
+                name: targetAcc.name === targetAcc.adminId || !targetAcc.name ? nextId : targetAcc.name,
+                password: nextPlainPw,
+                passwordHash: nextPwHash,
+                status: targetAcc.status || '승인',
+                role: targetAcc.isMaster ? 'master' : 'admin',
+                isMaster: Boolean(targetAcc.isMaster),
+                requestedAt: targetAcc.requestedAt || '',
+                lastLoginAt: targetAcc.lastLoginAt || '',
+                approvedAt: targetAcc.approvedAt || '',
+                rejectedAt: targetAcc.rejectedAt || '',
+                updatedAt: new Date().toISOString()
+              })
             });
-            await deleteDoc(doc(db, 'admins', targetAcc.docId));
+            await requestAdminMembersApi(targetAcc.docId, { method: 'DELETE' });
 
             if (myId && targetAcc.adminId === myId) {
               updateCurrentSessionAdminId(nextId);
@@ -4081,7 +4125,10 @@ window.AdminDashboard = (() => {
               patch.password = nextPlainPw;
               patch.passwordHash = nextPwHash;
             }
-            await updateDoc(doc(db, 'admins', targetAcc.docId), patch);
+            await requestAdminMembersApi(targetAcc.docId, {
+              method: 'PATCH',
+              body: JSON.stringify(patch)
+            });
           }
 
           if (window.UI && typeof UI.toast === 'function') {
@@ -4112,19 +4159,25 @@ window.AdminDashboard = (() => {
       btn.disabled = true;
       try {
         if (act === 'approve') {
-          await updateDoc(doc(db, 'admins', docId), {
-            status: '승인',
-            approvedAt: new Date().toISOString()
+          await requestAdminMembersApi(docId, {
+            method: 'PATCH',
+            body: JSON.stringify({
+              status: '승인',
+              approvedAt: new Date().toISOString()
+            })
           });
           if (window.UI && typeof UI.toast === 'function') UI.toast(`"${docId}" 계정을 승인했습니다.`, 'success');
         } else if (act === 'reject') {
-          await updateDoc(doc(db, 'admins', docId), {
-            status: '거절',
-            rejectedAt: new Date().toISOString()
+          await requestAdminMembersApi(docId, {
+            method: 'PATCH',
+            body: JSON.stringify({
+              status: '거절',
+              rejectedAt: new Date().toISOString()
+            })
           });
           if (window.UI && typeof UI.toast === 'function') UI.toast(`"${docId}" 계정을 거절했습니다.`, 'success');
         } else if (act === 'delete') {
-          await deleteDoc(doc(db, 'admins', docId));
+          await requestAdminMembersApi(docId, { method: 'DELETE' });
           if (window.UI && typeof UI.toast === 'function') UI.toast(`"${docId}" 계정을 삭제했습니다.`, 'success');
         }
         await loadAdminAccountsList();
@@ -4159,39 +4212,58 @@ window.AdminDashboard = (() => {
   }
 
   function watchCurrentAdminSession() {
-    if (!db || window.__dkAdminSessionWatcherBound) return;
+    if (window.__dkAdminSessionWatcherBound) return;
     const myId = getCurrentAdminSessionId();
     if (!myId) return;
 
     window.__dkAdminSessionWatcherBound = true;
-    const ref = doc(db, 'admins', myId);
 
-    onSnapshot(ref, (snap) => {
-      if (!snap.exists()) {
-        forceLogoutBlockedAdmin('관리자 계정이 삭제되어 로그아웃됩니다.');
-        return;
-      }
-      const data = snap.data() || {};
-      const st = String(data.status || '').trim();
-      const nextMaster = Boolean(data.isMaster);
-      const prevMaster = isCurrentAdminMaster();
-      syncCurrentSessionMasterFlag(nextMaster);
+    const checkSessionStatus = async () => {
+      const currentId = getCurrentAdminSessionId();
+      if (!currentId) return;
+      try {
+        const data = await requestAdminMembersApi('', { method: 'GET' });
+        const rows = Array.isArray(data.rows)
+          ? data.rows
+          : Array.isArray(data.items)
+            ? data.items
+            : [];
+        const me = rows.find((r) => {
+          if (!r || typeof r !== 'object') return false;
+          const ids = [r.id, r.docId, r.adminId].map((v) => String(v || '').trim());
+          return ids.includes(currentId);
+        });
 
-      if (st !== '승인') {
-        forceLogoutBlockedAdmin(
-          st === '거절'
-            ? '관리자 승인이 거절되어 로그아웃됩니다.'
-            : '승인 대기 상태가 되어 로그아웃됩니다.'
-        );
-        return;
-      }
+        if (!me) {
+          forceLogoutBlockedAdmin('관리자 계정이 삭제되어 로그아웃됩니다.');
+          return;
+        }
 
-      if (prevMaster !== nextMaster && isSettingsViewActive()) {
-        renderSettingsView();
+        const st = String(me.status || '').trim();
+        const nextMaster = normalizeMasterFlag(me);
+        const prevMaster = isCurrentAdminMaster();
+        syncCurrentSessionMasterFlag(nextMaster);
+
+        if (st !== '승인') {
+          forceLogoutBlockedAdmin(
+            st === '거절'
+              ? '관리자 승인이 거절되어 로그아웃됩니다.'
+              : '승인 대기 상태가 되어 로그아웃됩니다.'
+          );
+          return;
+        }
+
+        if (prevMaster !== nextMaster && isSettingsViewActive()) {
+          renderSettingsView();
+        }
+      } catch (err) {
+        console.warn('[watchCurrentAdminSession]', err);
       }
-    }, (err) => {
-      console.warn('[watchCurrentAdminSession]', err);
-    });
+    };
+
+    checkSessionStatus();
+    if (adminSessionPollTimer) clearInterval(adminSessionPollTimer);
+    adminSessionPollTimer = setInterval(checkSessionStatus, 15000);
   }
 
   function hookSettingsMenuNavigation() {
