@@ -1196,12 +1196,15 @@ function saveCompletedOrderLocal(orderObj) {
 }
 
 function setOrderButtonsBusy(busy) {
+  const priceText = formatWon(getCartSummary().totalPrice);
   if (els.btnGoOrder) {
     els.btnGoOrder.disabled = busy;
-    els.btnGoOrder.innerHTML = busy
-      ? '처리중...'
-      : `주문하기 (<span id="bottomTotalPrice">${formatWon(getCartSummary().totalPrice)}</span>)`;
-    els.bottomTotalPrice = document.getElementById('bottomTotalPrice');
+    if (busy) {
+      els.btnGoOrder.textContent = '처리중...';
+    } else {
+      els.btnGoOrder.innerHTML = `주문하기 (<span id="bottomTotalPrice">${priceText}</span>)`;
+      els.bottomTotalPrice = document.getElementById('bottomTotalPrice');
+    }
   }
   if (els.btnModalOrder) {
     els.btnModalOrder.disabled = busy;
