@@ -7,6 +7,7 @@ const AUTH_STORAGE_KEY = 'gonggu_user';
 const LAST_USER_BACKUP_KEY = 'jangbogi_last_kakao_user_v1';
 const PENDING_KAKAO_KEY = 'gonggu_pending_kakao';
 const SHARED_SESSION_KEY = 'jangbogi_shared_user_v1';
+const REDIRECT_BACKUP_KEY = 'jangbogi_auth_redirect_v1';
 
 function getWorkerBaseUrl() {
   const raw = (typeof window.BOOKING_API_URL === 'string' && window.BOOKING_API_URL.trim())
@@ -48,6 +49,43 @@ function isPlaceholderTestUser(user) {
   if (id === 'kakao_test_user' || id === 'test_user' || id === 'guest') return true;
   if (name === '단골고객' && !phone && (!id || id.includes('test'))) return true;
   return false;
+}
+
+function saveRedirectBackup(target) {
+  try {
+    if (target && target !== '/') {
+      sessionStorage.setItem(REDIRECT_BACKUP_KEY, target);
+    }
+  } catch (_) {}
+}
+
+function readRedirectBackup() {
+  try {
+    return sessionStorage.getItem(REDIRECT_BACKUP_KEY) || '';
+  } catch (_) {
+    return '';
+  }
+}
+
+function clearRedirectBackup() {
+  try {
+    sessionStorage.removeItem(REDIRECT_BACKUP_KEY);
+  } catch (_) {}
+}
+
+function isOrderLookupContext() {
+  const params = new URLSearchParams(location.search);
+  const redirect = String(params.get('redirect') || '').toLowerCase();
+  const backed = String(readRedirectBackup() || '').toLowerCase();
+  const mode = String(params.get('mode') || '').toLowerCase();
+  return (
+    mode === 'orders' ||
+    params.get('orderOnly') === '1' ||
+    redirect.includes('mypage') ||
+    redirect.includes('order') ||
+    backed.includes('mypage') ||
+    backed.includes('order')
+  );
 }
 
 async function resolveExistingKakaoMember(authObj, rawId, rawNick) {
@@ -434,13 +472,16 @@ const Auth = {
 
     await this.syncUserToWorker(userPayload);
     this.clearPendingKakao();
-    location.replace(this.getRedirectTarget());
+    const target = this.getRedirectTarget();
+    clearRedirectBackup();
+    location.replace(target);
   },
 
   logout() {
     localStorage.removeItem(AUTH_STORAGE_KEY);
     this._writeSharedSession(null);
     this.clearPendingKakao();
+    clearRedirectBackup();
     if (window.Kakao && window.Kakao.Auth && typeof window.Kakao.Auth.getAccessToken === 'function' && window.Kakao.Auth.getAccessToken()) {
       try {
         window.Kakao.Auth.logout(() => {
@@ -460,6 +501,9 @@ const Auth = {
       const redirectParam = cleanPath && cleanPath !== '/login'
         ? `?redirect=${encodeURIComponent(cleanPath)}`
         : '';
+      if (cleanPath && cleanPath !== '/login') {
+        saveRedirectBackup(cleanPath);
+      }
       location.replace(`/login${redirectParam}`);
       return null;
     }
@@ -468,7 +512,7 @@ const Auth = {
 
   getRedirectTarget() {
     const params = new URLSearchParams(location.search);
-    const redirect = params.get('redirect');
+    const redirect = params.get('redirect') || readRedirectBackup();
     if (!redirect || /^(\.\/|\/)?index(\.html)?$/i.test(redirect)) {
       return '/';
     }
@@ -496,6 +540,7 @@ const Auth = {
         return;
       }
     }
+    saveRedirectBackup(targetPath);
     location.href = `/login?redirect=${encodeURIComponent(targetPath)}`;
   },
 
@@ -523,6 +568,12 @@ const Auth = {
       this.setStatusMessage('카카오 로그인 키 설정을 확인해 주세요.');
       return;
     }
+
+    const paramsFromUrl = new URLSearchParams(location.search).get('redirect');
+    if (paramsFromUrl) {
+      saveRedirectBackup(paramsFromUrl);
+    }
+
     this.setKakaoButtonLocked(true, '카카오 로그인 페이지로 이동 중...');
     this.setStatusMessage('');
 
@@ -601,7 +652,9 @@ const Auth = {
               });
 
               this.clearPendingKakao();
-              location.replace(this.getRedirectTarget());
+              const target = this.getRedirectTarget();
+              clearRedirectBackup();
+              location.replace(target);
               return true;
             }
 
@@ -632,6 +685,17 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   if (!btnKakao && !btnShowPhone && !phoneForm) return;
 
+  const initialRedirect = new URLSearchParams(location.search).get('redirect');
+  if (initialRedirect) {
+    saveRedirectBackup(initialRedirect);
+  }
+
+  if (isOrderLookupContext()) {
+    if (btnShowPhone) btnShowPhone.style.display = 'none';
+    if (phoneForm) phoneForm.classList.add('hidden');
+    if (phoneForm) phoneForm.style.display = 'none';
+  }
+
   if (btnKakao) {
     btnKakao.addEventListener('click', () => {
       Auth.loginWithKakao();
@@ -660,7 +724,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (handledCallback) return;
 
   if (Auth.getUser()) {
-    location.replace(Auth.getRedirectTarget());
+    const target = Auth.getRedirectTarget();
+    clearRedirectBackup();
+    location.replace(target);
     return;
   }
 
@@ -670,7 +736,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     return;
   }
 
-  if (btnShowPhone && phoneForm) {
+  if (btnShowPhone && phoneForm && !isOrderLookupContext()) {
     btnShowPhone.addEventListener('click', () => {
       phoneForm.classList.toggle('hidden');
       if (!phoneForm.classList.contains('hidden')) {
@@ -718,7 +784,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         phone
       });
 
-      location.replace(Auth.getRedirectTarget());
+      const target = Auth.getRedirectTarget();
+      clearRedirectBackup();
+      location.replace(target);
     });
   }
 });
