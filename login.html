@@ -1,12 +1,14 @@
 <!DOCTYPE html>
 <html lang="ko">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>로그인 · 장보기좋은날 동천점</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap"
+    rel="stylesheet" />
   <script src="https://t1.kakaocdn.net/kakao_js_sdk/2.7.2/kakao.min.js" crossorigin="anonymous"></script>
   <style>
     :root {
@@ -431,8 +433,34 @@
         font-size: 22.5px;
       }
     }
+
+    html.order-login-only #btnShowPhoneLogin,
+    body.order-login-only #btnShowPhoneLogin,
+    html.order-login-only #phoneLoginForm,
+    body.order-login-only #phoneLoginForm,
+    html.order-login-only .login-divider,
+    body.order-login-only .login-divider,
+    html.order-login-only .auth-divider,
+    body.order-login-only .auth-divider,
+    html.order-login-only .or-divider,
+    body.order-login-only .or-divider,
+    html.order-login-only [data-phone-login-wrap],
+    body.order-login-only [data-phone-login-wrap] {
+      display: none !important;
+    }
+
+    html.order-login-only #loginChoiceSection>hr,
+    body.order-login-only #loginChoiceSection>hr {
+      display: none !important;
+    }
+
+    html.order-login-only .login-card,
+    body.order-login-only .login-card {
+      padding-bottom: 24px;
+    }
   </style>
 </head>
+
 <body>
   <main class="login-shell">
     <section class="login-card" aria-label="공동구매 로그인">
@@ -449,7 +477,8 @@
         <div class="auth-actions">
           <button type="button" id="btnKakaoLogin" class="btn-kakao">
             <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-              <path fill="currentColor" d="M12 3c-5.52 0-10 3.58-10 8 0 2.86 1.88 5.37 4.71 6.78-.16.58-.58 2.11-.67 2.44-.1.41.15.4.31.29.13-.09 2.04-1.39 2.87-1.95.89.13 1.82.2 2.78.2 5.52 0 10-3.58 10-8s-4.48-8-10-8z"/>
+              <path fill="currentColor"
+                d="M12 3c-5.52 0-10 3.58-10 8 0 2.86 1.88 5.37 4.71 6.78-.16.58-.58 2.11-.67 2.44-.1.41.15.4.31.29.13-.09 2.04-1.39 2.87-1.95.89.13 1.82.2 2.78.2 5.52 0 10-3.58 10-8s-4.48-8-10-8z" />
             </svg>
             <span id="btnKakaoLoginLabel">카카오톡으로 간편 로그인</span>
           </button>
@@ -465,23 +494,11 @@
         <form id="phoneLoginForm" class="phone-form hidden" novalidate>
           <div class="field-group">
             <label for="loginName" class="field-label">닉네임(또는 성함)</label>
-            <input
-              type="text"
-              id="loginName"
-              class="field-input"
-              placeholder="예: 동천동 엄마 / 홍길동"
-              autocomplete="name"
-            />
+            <input type="text" id="loginName" class="field-input" placeholder="예: 동천동 엄마 / 홍길동" autocomplete="name" />
           </div>
           <div class="field-group">
             <label for="loginPhone" class="field-label">휴대폰 번호</label>
-            <input
-              type="tel"
-              id="loginPhone"
-              class="field-input"
-              placeholder="010-0000-0000"
-              autocomplete="tel"
-            />
+            <input type="tel" id="loginPhone" class="field-input" placeholder="010-0000-0000" autocomplete="tel" />
           </div>
           <button type="submit" class="btn-phone-submit">
             입력한 정보로 시작하기
@@ -494,15 +511,8 @@
         <label for="kakaoPhone4Input" class="kakao-phone4-label">
           픽업 안내를 위해 휴대폰 번호 뒷자리 4자리를 입력해 주세요 *
         </label>
-        <input
-          type="text"
-          id="kakaoPhone4Input"
-          class="kakao-phone4-input"
-          inputmode="numeric"
-          maxlength="4"
-          placeholder="0000"
-          autocomplete="off"
-        />
+        <input type="text" id="kakaoPhone4Input" class="kakao-phone4-input" inputmode="numeric" maxlength="4"
+          placeholder="0000" autocomplete="off" />
         <div id="kakaoPreviewIdentText" class="kakao-phone4-preview">
           등록될 예약 식별명: -
         </div>
@@ -532,4 +542,5 @@
   <script src="/ui.js"></script>
   <script type="module" src="/auth.js"></script>
 </body>
+
 </html>

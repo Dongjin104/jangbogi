@@ -691,9 +691,26 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   if (isOrderLookupContext()) {
-    if (btnShowPhone) btnShowPhone.style.display = 'none';
-    if (phoneForm) phoneForm.classList.add('hidden');
-    if (phoneForm) phoneForm.style.display = 'none';
+    document.documentElement.classList.add('order-login-only');
+    document.body.classList.add('order-login-only');
+
+    if (btnShowPhone) {
+      btnShowPhone.style.display = 'none';
+
+      // '또는' 구분선이 별도 래퍼나 형제 요소로 있을 때 같이 숨김
+      const dividerWrap = btnShowPhone.closest('.auth-divider, .login-divider, .or-divider, .divider-wrap');
+      if (dividerWrap) dividerWrap.style.display = 'none';
+
+      const prevEl = btnShowPhone.previousElementSibling;
+      if (prevEl && /또는|or/i.test((prevEl.textContent || '').trim())) {
+        prevEl.style.display = 'none';
+      }
+    }
+
+    if (phoneForm) {
+      phoneForm.classList.add('hidden');
+      phoneForm.style.display = 'none';
+    }
   }
 
   if (btnKakao) {
