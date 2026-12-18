@@ -1,4 +1,6 @@
 (function () {
+  const WORKER_API_BASE = "https://booking-api.dongjin3808.workers.dev";
+  const PRESET_DOC_ID = "presets";
   const STORAGE_KEY = "jangbogi_order_option_presets_v1";
 
   let presets = [];
@@ -23,11 +25,29 @@
       .replace(/"/g, "&quot;");
   }
 
+  function normalizePresets(list) {
+    if (!Array.isArray(list)) return [];
+    return list
+      .filter((p) => p && typeof p === "object")
+      .map((p, idx) => ({
+        id: String(p.id || `opt_grp_${idx}_${Date.now()}`),
+        name: String(p.name || "").trim(),
+        sortOrder: Number.isFinite(Number(p.sortOrder)) ? Number(p.sortOrder) : idx,
+        items: (Array.isArray(p.items) ? p.items : [])
+          .filter((it) => it && typeof it === "object")
+          .map((it, itemIdx) => ({
+            id: String(it.id || `opt_item_${idx}_${itemIdx}_${Date.now()}`),
+            name: String(it.name ?? it.label ?? ""),
+            sortOrder: Number.isFinite(Number(it.sortOrder)) ? Number(it.sortOrder) : itemIdx
+          }))
+      }));
+  }
+
   function readLocal() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       const parsed = JSON.parse(raw || "[]");
-      return Array.isArray(parsed) ? parsed : [];
+      return normalizePresets(parsed);
     } catch (_) {
       return [];
     }
@@ -35,14 +55,63 @@
 
   function writeLocal(list) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(normalizePresets(list)));
     } catch (_) {}
   }
 
+  async function fetchWorkerPresets() {
+    const res = await fetch(`${WORKER_API_BASE}/api/admin/order_options`, {
+      method: "GET",
+      headers: { Accept: "application/json" }
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const data = await res.json();
+    const rows = Array.isArray(data?.rows)
+      ? data.rows
+      : Array.isArray(data?.items)
+      ? data.items
+      : [];
+
+    const doc =
+      rows.find((r) => String(r?.id || r?.docId || "") === PRESET_DOC_ID) ||
+      rows[0] ||
+      null;
+
+    if (!doc) return [];
+    if (Array.isArray(doc.presets)) return normalizePresets(doc.presets);
+    if (Array.isArray(doc.items)) return normalizePresets(doc.items);
+    return [];
+  }
+
+  async function saveWorkerPresets(list) {
+    const normalized = normalizePresets(list);
+    const payload = {
+      id: PRESET_DOC_ID,
+      docId: PRESET_DOC_ID,
+      presets: normalized,
+      updatedAt: new Date().toISOString()
+    };
+
+    const res = await fetch(`${WORKER_API_BASE}/api/admin/order_options`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const data = await res.json();
+    const savedPresets = data?.item?.presets;
+    return Array.isArray(savedPresets) ? normalizePresets(savedPresets) : normalized;
+  }
+
   async function loadPresets() {
-    if (window.FirestoreStore && typeof window.FirestoreStore.fetchOrderOptionPresets === "function") {
-      presets = await window.FirestoreStore.fetchOrderOptionPresets();
-    } else {
+    try {
+      presets = await fetchWorkerPresets();
+    } catch (err) {
+      console.warn("[OrderOptions] Worker load failed, fallback to local:", err);
       presets = readLocal();
     }
     writeLocal(presets);
@@ -60,9 +129,8 @@
     }));
     writeLocal(presets);
 
-    if (window.FirestoreStore && typeof window.FirestoreStore.saveOrderOptionPresets === "function") {
-      presets = await window.FirestoreStore.saveOrderOptionPresets(presets);
-    }
+    presets = await saveWorkerPresets(presets);
+    writeLocal(presets);
   }
 
   // 고급 커스텀 확인 모달

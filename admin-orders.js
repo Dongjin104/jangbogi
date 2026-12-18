@@ -1,8 +1,8 @@
-import { updateOrderTransaction } from './firestore-store.js';
-
 const AdminOrders = (() => {
+  const WORKER_API_BASE = 'https://booking-api.dongjin3808.workers.dev';
   const META_STORAGE_KEY = 'gonggu_order_admin_meta';
   const CUSTOMER_MEMO_KEY = 'gonggu_customer_memos';
+  const LOCAL_ORDERS_KEY = 'gonggu_orders';
   const MAX_MEMO_LEN = 255;
 
   let sourceOrders = [];
@@ -81,6 +81,43 @@ const AdminOrders = (() => {
 
   function pad2(n) {
     return String(n).padStart(2, '0');
+  }
+
+  function syncLocalOrders(orders) {
+    try {
+      localStorage.setItem(LOCAL_ORDERS_KEY, JSON.stringify(orders));
+    } catch (e) {}
+  }
+
+  async function updateOrderViaWorker(order) {
+    const orderId = String(order?.orderId || order?.id || '').trim();
+    if (!orderId) {
+      throw new Error('주문 ID가 없습니다.');
+    }
+
+    const res = await fetch(`${WORKER_API_BASE}/api/orders/${encodeURIComponent(orderId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        order: {
+          ...order,
+          id: orderId,
+          orderId
+        }
+      })
+    });
+
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try {
+        const errData = await res.json();
+        if (errData?.error) msg = errData.error;
+      } catch (_) {}
+      throw new Error(msg);
+    }
+
+    const data = await res.json();
+    return data?.order || order;
   }
 
   function ensureOrdersThemeAssets() {
@@ -1294,7 +1331,7 @@ const AdminOrders = (() => {
 
     if (!Array.isArray(sourceOrders) || sourceOrders.length === 0) {
       try {
-        const localRaw = JSON.parse(localStorage.getItem('gonggu_orders') || '[]');
+        const localRaw = JSON.parse(localStorage.getItem(LOCAL_ORDERS_KEY) || '[]');
         if (Array.isArray(localRaw) && localRaw.length > 0) {
           sourceOrders = localRaw.slice();
         }
@@ -1780,11 +1817,15 @@ const AdminOrders = (() => {
     render();
 
     try {
+      let persisted = updatedOrder;
       if (typeof onPersistOrder === 'function') {
-        await onPersistOrder(updatedOrder);
+        const res = await onPersistOrder(updatedOrder);
+        if (res && typeof res === 'object') persisted = res;
       } else {
-        await updateOrderTransaction(updatedOrder);
+        persisted = await updateOrderViaWorker(updatedOrder);
       }
+      sourceOrders[idx] = { ...updatedOrder, ...persisted };
+      syncLocalOrders(sourceOrders);
       return true;
     } catch (err) {
       sourceOrders[idx] = prevOrderSnapshot;
@@ -2172,7 +2213,7 @@ const AdminOrders = (() => {
       if (els.dateCalendarPopover) els.dateCalendarPopover.style.display = 'none';
       if (!Array.isArray(sourceOrders) || sourceOrders.length === 0) {
         try {
-          const localRaw = JSON.parse(localStorage.getItem('gonggu_orders') || '[]');
+          const localRaw = JSON.parse(localStorage.getItem(LOCAL_ORDERS_KEY) || '[]');
           if (Array.isArray(localRaw) && localRaw.length > 0) {
             sourceOrders = localRaw.slice();
           }
@@ -2209,7 +2250,7 @@ const AdminOrders = (() => {
       sourceOrders = orders.slice();
     } else if (!Array.isArray(sourceOrders) || sourceOrders.length === 0) {
       try {
-        const localRaw = JSON.parse(localStorage.getItem('gonggu_orders') || '[]');
+        const localRaw = JSON.parse(localStorage.getItem(LOCAL_ORDERS_KEY) || '[]');
         sourceOrders = Array.isArray(localRaw) ? localRaw : [];
       } catch (e) {
         sourceOrders = [];

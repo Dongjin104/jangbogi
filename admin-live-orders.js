@@ -1,9 +1,6 @@
-import {
-  fetchAllOrders,
-  saveLiveConfirmedOrderIds
-} from './firestore-store.js';
-
 const AdminLiveOrders = (() => {
+  const WORKER_API_BASE = 'https://booking-api.dongjin3808.workers.dev';
+  const CONFIRMED_DOC_ID = 'confirmed_orders';
   const LOCAL_CONFIRMED_KEY = 'admin_live_confirmed_ids_v1';
   const LOCAL_SOUND_KEY = 'admin_live_sound_enabled_v1';
   const SOUND_FILE_PATH = './sound/live-orders.mp3';
@@ -93,6 +90,75 @@ const AdminLiveOrders = (() => {
     writeStorageJson(LOCAL_CONFIRMED_KEY, Array.from(state.confirmedSet));
   }
 
+  async function fetchWorkerOrders() {
+    const res = await fetch(`${WORKER_API_BASE}/api/orders`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' }
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const data = await res.json();
+    if (Array.isArray(data?.orders)) return data.orders;
+    if (Array.isArray(data?.rows)) return data.rows;
+    if (Array.isArray(data?.items)) return data.items;
+    return [];
+  }
+
+  async function loadConfirmedFromWorker() {
+    try {
+      const res = await fetch(`${WORKER_API_BASE}/api/admin/live_confirmed`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' }
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const rows = Array.isArray(data?.rows)
+        ? data.rows
+        : Array.isArray(data?.items)
+        ? data.items
+        : [];
+      const doc =
+        rows.find((r) => String(r?.id || r?.docId || '') === CONFIRMED_DOC_ID) || rows[0];
+      const ids = Array.isArray(doc?.orderIds) ? doc.orderIds : [];
+      ids.forEach((id) => {
+        const cleanId = String(id || '').trim();
+        if (cleanId) state.confirmedSet.add(cleanId);
+      });
+      saveConfirmedToLocal();
+    } catch (e) {
+      console.warn('[loadConfirmedFromWorker] 확인 목록 조회 실패:', e);
+    }
+  }
+
+  async function persistConfirmedToWorker(orderIds) {
+    const mergedIds = Array.from(
+      new Set([
+        ...Array.from(state.confirmedSet),
+        ...(Array.isArray(orderIds) ? orderIds : [])
+      ])
+    ).filter(Boolean);
+    if (!mergedIds.length) return;
+
+    try {
+      const res = await fetch(`${WORKER_API_BASE}/api/admin/live_confirmed`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: CONFIRMED_DOC_ID,
+          docId: CONFIRMED_DOC_ID,
+          orderIds: mergedIds,
+          updatedAt: new Date().toISOString()
+        })
+      });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+    } catch (e) {
+      console.warn('[persistConfirmedToWorker] 확인 상태 저장 실패:', e);
+    }
+  }
+
   function loadSoundPref() {
     try {
       state.soundEnabled = localStorage.getItem(LOCAL_SOUND_KEY) === '1';
@@ -148,15 +214,6 @@ const AdminLiveOrders = (() => {
     }
   }
 
-  async function persistConfirmedToFirestore(orderIds) {
-    if (!Array.isArray(orderIds) || !orderIds.length) return;
-    try {
-      await saveLiveConfirmedOrderIds(orderIds);
-    } catch (e) {
-      console.warn('[persistConfirmedToFirestore] 확인 상태 저장 실패:', e);
-    }
-  }
-
   function isLiveViewVisible() {
     if (document.hidden) return false;
     const view = document.getElementById('view-live-orders');
@@ -171,7 +228,7 @@ const AdminLiveOrders = (() => {
 
     state.refreshing = true;
     try {
-      const fetched = await fetchAllOrders();
+      const fetched = await fetchWorkerOrders();
       if (Array.isArray(fetched)) {
         state.orders = fetched;
         if (typeof cachedOrders !== 'undefined') {
@@ -523,7 +580,7 @@ const AdminLiveOrders = (() => {
       saveConfirmedToLocal();
       state.lastUpdatedText = formatNowTime();
       render();
-      await persistConfirmedToFirestore(targetIds);
+      await persistConfirmedToWorker(targetIds);
       if (typeof UI !== 'undefined' && UI.toast) {
         UI.toast(`${targetIds.length}건의 주문을 확인 처리했습니다.`, 'success');
       }
@@ -534,6 +591,9 @@ const AdminLiveOrders = (() => {
     if (!state.initialized) {
       loadConfirmedFromLocal();
       loadSoundPref();
+      loadConfirmedFromWorker().then(() => {
+        if (isLiveViewVisible()) render();
+      });
       startAutoRefresh();
       refreshOrdersSilent({ force: true });
       state.initialized = true;

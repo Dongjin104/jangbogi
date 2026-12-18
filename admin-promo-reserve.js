@@ -1,16 +1,8 @@
-import { db } from './firestore-store.js';
-import {
-  collection,
-  doc,
-  getDocs,
-  setDoc,
-  deleteDoc
-} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
-
 (function () {
+  const WORKER_API_BASE = 'https://booking-api.dongjin3808.workers.dev';
   const STORAGE_KEY = 'gonggu_promo_reservations_v1';
-  const PROMO_RESERVE_COLLECTION = 'promo_reservations';
-  const CAMPAIGNS_COLLECTION = 'campaigns';
+  const PROMO_RESERVE_RESOURCE = 'promo_reservations';
+  const CAMPAIGNS_RESOURCE = 'campaigns';
 
   const fallbackEvents = [
     { id: 'ev_1', title: '오늘 한정 특가 행사', url: window.location.origin + '/?event=today-special' },
@@ -533,6 +525,15 @@ import {
     };
   }
 
+  function extractRowsFromPayload(data) {
+    if (Array.isArray(data)) return data;
+    if (Array.isArray(data?.rows)) return data.rows;
+    if (Array.isArray(data?.items)) return data.items;
+    if (Array.isArray(data?.reservations)) return data.reservations;
+    if (Array.isArray(data?.campaigns)) return data.campaigns;
+    return [];
+  }
+
   function loadLocalReservations() {
     try {
       const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
@@ -557,35 +558,54 @@ import {
     return localList;
   }
 
-  async function fetchReservationsFromFirestore() {
+  async function fetchReservationsFromWorker() {
     try {
-      const snap = await getDocs(collection(db, PROMO_RESERVE_COLLECTION));
-      const list = snap.docs.map((d) => normalizeReservationDoc(d.id, d.data()));
+      const res = await fetch(`${WORKER_API_BASE}/api/${PROMO_RESERVE_RESOURCE}`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' }
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const rows = extractRowsFromPayload(data);
+      const list = rows.map((r, idx) => normalizeReservationDoc(r?.id || `res_${idx}`, r));
       list.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
       cachedReservations = list;
       saveLocalReservations(list);
       return list;
     } catch (err) {
-      console.warn('[fetchReservationsFromFirestore] 조회 실패, 로컬 캐시 사용:', err);
+      console.warn('[fetchReservationsFromWorker] 조회 실패, 로컬 캐시 사용:', err);
       const fallback = loadLocalReservations();
       cachedReservations = fallback;
       return fallback;
     }
   }
 
-  async function saveReservationToFirestore(item) {
+  async function saveReservationToWorker(item) {
     const normalized = normalizeReservationDoc(item.id, item);
-    await setDoc(doc(db, PROMO_RESERVE_COLLECTION, normalized.id), normalized, { merge: true });
+    const res = await fetch(`${WORKER_API_BASE}/api/${PROMO_RESERVE_RESOURCE}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(normalized)
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
     const next = [normalized, ...loadReservations().filter((r) => String(r.id) !== String(normalized.id))];
     cachedReservations = next;
     saveLocalReservations(next);
     return normalized;
   }
 
-  async function deleteReservationFromFirestore(targetId) {
+  async function deleteReservationFromWorker(targetId) {
     const idStr = String(targetId || '').trim();
     if (!idStr) return;
-    await deleteDoc(doc(db, PROMO_RESERVE_COLLECTION, idStr));
+    const res = await fetch(
+      `${WORKER_API_BASE}/api/${PROMO_RESERVE_RESOURCE}/${encodeURIComponent(idStr)}`,
+      { method: 'DELETE' }
+    );
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
     const next = loadReservations().filter((r) => String(r.id) !== idStr);
     cachedReservations = next;
     saveLocalReservations(next);
@@ -613,20 +633,28 @@ import {
     if (!selectEl) return;
 
     try {
-      const snap = await getDocs(collection(db, CAMPAIGNS_COLLECTION));
-      if (!snap.empty) {
-        const items = snap.docs.map((d, idx) => {
-          const raw = d.data() || {};
-          const cid = String(raw.campaignId || d.id || `camp_${idx}`).trim();
-          const title = String(raw.title || raw.name || raw.campaignName || `행사 ${idx + 1}`).trim();
-          const url = String(raw.url || raw.shareUrl || `${window.location.origin}/?campaign=${encodeURIComponent(cid)}`).trim();
-          return { id: cid, title, url };
-        });
-        renderEventSelectOptions(items);
-        return;
+      const res = await fetch(`${WORKER_API_BASE}/api/${CAMPAIGNS_RESOURCE}`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const rows = extractRowsFromPayload(data);
+        if (rows.length > 0) {
+          const items = rows.map((raw, idx) => {
+            const cid = String(raw?.campaignId || raw?.id || `camp_${idx}`).trim();
+            const title = String(raw?.title || raw?.name || raw?.campaignName || `행사 ${idx + 1}`).trim();
+            const url = String(
+              raw?.url || raw?.shareUrl || `${window.location.origin}/?campaign=${encodeURIComponent(cid)}`
+            ).trim();
+            return { id: cid, title, url };
+          });
+          renderEventSelectOptions(items);
+          return;
+        }
       }
     } catch (err) {
-      console.warn('[loadEventsForSelect] Firestore 행사 조회 실패, 폴백 사용:', err);
+      console.warn('[loadEventsForSelect] Workers 행사 조회 실패, 폴백 사용:', err);
     }
 
     let localItems = [];
@@ -721,18 +749,18 @@ import {
       btn.addEventListener('click', async () => {
         const targetId = btn.dataset.delId;
         try {
-          await deleteReservationFromFirestore(targetId);
+          await deleteReservationFromWorker(targetId);
           renderReservationList();
         } catch (err) {
-          console.error('[deleteReservationFromFirestore] 삭제 실패:', err);
-          alert('Firestore에서 삭제하는 중 오류가 발생했습니다.');
+          console.error('[deleteReservationFromWorker] 삭제 실패:', err);
+          alert('서버에서 삭제하는 중 오류가 발생했습니다.');
         }
       });
     });
   }
 
   async function refreshAndRenderReservations() {
-    await fetchReservationsFromFirestore();
+    await fetchReservationsFromWorker();
     renderReservationList();
   }
 
@@ -979,13 +1007,13 @@ import {
         };
 
         try {
-          await saveReservationToFirestore(newItem);
+          await saveReservationToWorker(newItem);
           renderReservationList();
           closeModal();
-          alert('판매문구 예약이 Firestore에 등록되었습니다.');
+          alert('판매문구 예약이 등록되었습니다.');
         } catch (err) {
-          console.error('[saveReservationToFirestore] 저장 실패:', err);
-          alert('Firestore 저장 중 오류가 발생했습니다.');
+          console.error('[saveReservationToWorker] 저장 실패:', err);
+          alert('서버 저장 중 오류가 발생했습니다.');
         }
         return;
       }
@@ -1050,7 +1078,7 @@ import {
     }
 
     await Promise.all([
-      fetchReservationsFromFirestore(),
+      fetchReservationsFromWorker(),
       loadEventsForSelect()
     ]);
     renderReservationList();
