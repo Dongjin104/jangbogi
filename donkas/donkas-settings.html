@@ -1016,7 +1016,7 @@
         method,
         headers,
         body: body !== null && body !== undefined ? JSON.stringify(body) : undefined,
-        cache: method === "GET" ? "no-store" : "no-store"
+        cache: "no-store"
       });
 
       const rawText = await res.text();
@@ -1609,6 +1609,83 @@
       }
     }
 
+    function buildSettingsPayload(overrides = {}) {
+      const [openHour, openMin] = splitTimeStr($("openTimeInput").value, 9, 0);
+      const [closeHour, closeMin] = splitTimeStr($("closeTimeInput").value, 18, 30);
+      const [pickupStartHour, pickupStartMin] = splitTimeStr($("pickupStartInput").value, 15, 0);
+      const [pickupCloseHour, pickupCloseMin] = splitTimeStr($("pickupCloseInput").value, 20, 0);
+
+      const prepMinutes = Math.max(0, parseInt($("prepMinutesInput").value, 10) || 0);
+      const alarmEnabled = $("alarmEnabledInput").checked;
+      const blockedOn = $("isBlockedInput").checked;
+      const accessLimitDays = Math.max(0, parseInt($("accessLimitDaysInput").value, 10) || 0);
+      const rawOpenDt = String($("openDateTimeInput").value || "").trim();
+      const openDateTime = rawOpenDt ? rawOpenDt.replace("T", " ").replace(/-/g, "/") : "";
+      const maintenanceCode = String($("maintenanceCodeInput").value || "").trim();
+      const blockMessage = String($("blockMessageInput").value || "").trim();
+      const updatedAt = new Date().toISOString();
+
+      const merged = {
+        ...settingsDocCache,
+        openHour,
+        openMin,
+        closeHour,
+        closeMin,
+        pickupStartHour,
+        pickupStartMin,
+        pickupCloseHour,
+        pickupCloseMin,
+        prepMinutes,
+        alarmEnabled,
+        isBlocked: blockedOn,
+        maintenanceCode,
+        blockMessage,
+        accessLimitDays,
+        openDateTime,
+        nextOpenDateTime: openDateTime,
+        open_hour: openHour,
+        open_min: openMin,
+        close_hour: closeHour,
+        close_min: closeMin,
+        pickup_start_hour: pickupStartHour,
+        pickup_start_min: pickupStartMin,
+        pickup_close_hour: pickupCloseHour,
+        pickup_close_min: pickupCloseMin,
+        prep_minutes: prepMinutes,
+        alarm_enabled: alarmEnabled ? 1 : 0,
+        is_blocked: blockedOn ? 1 : 0,
+        maintenance_code: maintenanceCode,
+        block_message: blockMessage,
+        access_limit_days: accessLimitDays,
+        open_datetime: openDateTime,
+        updatedAt,
+        ...overrides
+      };
+
+      const menus = Array.isArray(merged.menuList) ? merged.menuList : [];
+      const sauces = Array.isArray(merged.sauceList) ? merged.sauceList : [];
+      const fortunes = Array.isArray(merged.fortuneList) ? merged.fortuneList : [];
+      const docIds = merged.menuImageDocIds && typeof merged.menuImageDocIds === "object" ? merged.menuImageDocIds : {};
+      const legacyImgs = merged.menuImages && typeof merged.menuImages === "object" ? merged.menuImages : {};
+
+      return {
+        ...merged,
+        menuList: menus,
+        sauceList: sauces,
+        fortuneList: fortunes,
+        menuImageDocIds: docIds,
+        menuImages: legacyImgs,
+        menu_list: menus,
+        sauce_list: sauces,
+        fortune_list: fortunes,
+        menu_list_json: JSON.stringify(menus),
+        sauce_list_json: JSON.stringify(sauces),
+        fortune_list_json: JSON.stringify(fortunes),
+        menu_image_doc_ids_json: JSON.stringify(docIds),
+        menu_images_json: JSON.stringify(legacyImgs)
+      };
+    }
+
     async function saveSettings() {
       const blockedOn = $("isBlockedInput").checked;
       if (blockedOn) {
@@ -1625,72 +1702,15 @@
         if (!ok) return;
       }
 
-      const [openHour, openMin] = splitTimeStr($("openTimeInput").value, 9, 0);
-      const [closeHour, closeMin] = splitTimeStr($("closeTimeInput").value, 18, 30);
-      const [pickupStartHour, pickupStartMin] = splitTimeStr($("pickupStartInput").value, 15, 0);
-      const [pickupCloseHour, pickupCloseMin] = splitTimeStr($("pickupCloseInput").value, 20, 0);
-
-      const prepMinutes = Math.max(0, parseInt($("prepMinutesInput").value, 10) || 0);
-      const alarmEnabled = $("alarmEnabledInput").checked;
-      const accessLimitDays = Math.max(0, parseInt($("accessLimitDaysInput").value, 10) || 0);
-      const rawOpenDt = String($("openDateTimeInput").value || "").trim();
-      const openDateTime = rawOpenDt ? rawOpenDt.replace("T", " ").replace(/-/g, "/") : "";
-
-      const payload = {
-        ...settingsDocCache,
-        openHour,
-        openMin,
-        closeHour,
-        closeMin,
-        pickupStartHour,
-        pickupStartMin,
-        pickupCloseHour,
-        pickupCloseMin,
-        prepMinutes,
-        alarmEnabled,
-        isBlocked: blockedOn,
-        maintenanceCode: String($("maintenanceCodeInput").value || "").trim(),
-        blockMessage: String($("blockMessageInput").value || "").trim(),
-        accessLimitDays,
-        openDateTime,
-        nextOpenDateTime: openDateTime,
-        open_hour: openHour,
-        open_min: openMin,
-        close_hour: closeHour,
-        close_min: closeMin,
-        pickup_start_hour: pickupStartHour,
-        pickup_start_min: pickupStartMin,
-        pickup_close_hour: pickupCloseHour,
-        pickup_close_min: pickupCloseMin,
-        prep_minutes: prepMinutes,
-        alarm_enabled: alarmEnabled ? 1 : 0,
-        is_blocked: blockedOn ? 1 : 0,
-        maintenance_code: String($("maintenanceCodeInput").value || "").trim(),
-        block_message: String($("blockMessageInput").value || "").trim(),
-        access_limit_days: accessLimitDays,
-        open_datetime: openDateTime,
-        updatedAt: new Date().toISOString()
-      };
-
+      const overrides = {};
       const hasMenuInputs = document.querySelectorAll(".menu-name-inp, .sauce-name-inp").length > 0;
       if (hasMenuInputs) {
         collectMenuAndSauceFromInputs();
-        payload.menuList = menuEditorList;
-        payload.sauceList = sauceEditorList;
+        overrides.menuList = menuEditorList;
+        overrides.sauceList = sauceEditorList;
       }
 
-      if (Array.isArray(payload.menuList)) {
-        payload.menu_list = payload.menuList;
-        payload.menu_list_json = JSON.stringify(payload.menuList);
-      }
-      if (Array.isArray(payload.sauceList)) {
-        payload.sauce_list = payload.sauceList;
-        payload.sauce_list_json = JSON.stringify(payload.sauceList);
-      }
-      if (Array.isArray(payload.fortuneList)) {
-        payload.fortune_list = payload.fortuneList;
-        payload.fortune_list_json = JSON.stringify(payload.fortuneList);
-      }
+      const payload = buildSettingsPayload(overrides);
 
       $("saveBtn").disabled = true;
       $("reloadBtn").disabled = true;
@@ -1701,7 +1721,7 @@
           method: "POST",
           body: payload
         });
-        settingsDocCache = { ...settingsDocCache, ...payload };
+        settingsDocCache = normalizeSettingsFromWorker(payload);
         $("lastUpdatedMeta").textContent = `마지막 저장: ${new Date().toLocaleString("ko-KR")}`;
         showToast("설정이 서버에 저장되었습니다!");
       } catch (err) {
@@ -1723,8 +1743,9 @@
           ...r,
           pickupTime: r.pickupTime ?? r.pickup_time ?? "",
           cookType: r.cookType ?? r.cook_type ?? "",
-          menu: r.menu ?? r.menu_summary ?? "",
-          totalPrice: r.totalPrice ?? r.total_price ?? 0,
+          menu: r.menu ?? r.menu_summary ?? r.menus ?? "",
+          sauce: r.sauce ?? r.sauce_summary ?? "없음",
+          totalPrice: r.totalPrice ?? r.total_price ?? r.price ?? r.amount ?? 0,
           nickname: r.nickname ?? r.customerName ?? ""
         }));
       }
@@ -2115,15 +2136,12 @@
                 : {};
               if (targetMenuKey && Array.isArray(currentDocIdsMap[targetMenuKey])) {
                 currentDocIdsMap[targetMenuKey] = currentDocIdsMap[targetMenuKey].filter((id) => id !== target.docId);
+                const nextPayload = buildSettingsPayload({ menuImageDocIds: currentDocIdsMap });
                 await workerRequest("/api/settings", {
                   method: "POST",
-                  body: {
-                    ...settingsDocCache,
-                    menuImageDocIds: currentDocIdsMap,
-                    updatedAt: new Date().toISOString()
-                  }
+                  body: nextPayload
                 });
-                settingsDocCache.menuImageDocIds = currentDocIdsMap;
+                settingsDocCache = normalizeSettingsFromWorker(nextPayload);
               }
             } else if (target.isLegacy && targetMenuKey) {
               const currentMap = (settingsDocCache && typeof settingsDocCache.menuImages === "object" && settingsDocCache.menuImages !== null)
@@ -2133,15 +2151,12 @@
               if (target.legacyIdx >= 0 && target.legacyIdx < list.length) {
                 list.splice(target.legacyIdx, 1);
                 currentMap[targetMenuKey] = list;
+                const nextPayload = buildSettingsPayload({ menuImages: currentMap });
                 await workerRequest("/api/settings", {
                   method: "POST",
-                  body: {
-                    ...settingsDocCache,
-                    menuImages: currentMap,
-                    updatedAt: new Date().toISOString()
-                  }
+                  body: nextPayload
                 });
-                settingsDocCache.menuImages = currentMap;
+                settingsDocCache = normalizeSettingsFromWorker(nextPayload);
               }
             }
 
@@ -2273,24 +2288,18 @@
         collectMenuAndSauceFromInputs();
         const cleanMenus = menuEditorList.map((m) => ({ ...m }));
         const cleanSauces = sauceEditorList.map((s) => ({ ...s }));
+        const nextPayload = buildSettingsPayload({
+          menuList: cleanMenus,
+          sauceList: cleanSauces
+        });
         try {
           await workerRequest("/api/settings", {
             method: "POST",
-            body: {
-              ...settingsDocCache,
-              menuList: cleanMenus,
-              sauceList: cleanSauces,
-              menu_list: cleanMenus,
-              sauce_list: cleanSauces,
-              menu_list_json: JSON.stringify(cleanMenus),
-              sauce_list_json: JSON.stringify(cleanSauces),
-              updatedAt: new Date().toISOString()
-            }
+            body: nextPayload
           });
           menuEditorList = cleanMenus;
           sauceEditorList = cleanSauces;
-          settingsDocCache.menuList = cleanMenus;
-          settingsDocCache.sauceList = cleanSauces;
+          settingsDocCache = normalizeSettingsFromWorker(nextPayload);
           $("lastUpdatedMeta").textContent = `마지막 저장: ${new Date().toLocaleString("ko-KR")}`;
           showToast("메뉴판과 추가소스가 서버에 저장되었습니다!");
         } catch (err) {
@@ -2319,6 +2328,7 @@
           method: "POST",
           body: {
             id: docId,
+            docId,
             ...rest,
             updatedAt: new Date().toISOString()
           }
@@ -2361,6 +2371,9 @@
       }
       if (tabKey === "regulars") {
         return `${target} 항목을 단골장부 DB에서 삭제할까요?`;
+      }
+      if (tabKey === "feedback") {
+        return `${target} 고객의견을 DB에서 삭제할까요?`;
       }
       return `${target} 항목을 DB에서 완전히 삭제할까요?`;
     }
@@ -2413,7 +2426,7 @@
         : rows.map((r) => {
           const curStatus = String(r.status || r.confirmStatus || "미확인").trim();
           const amountNum = parseWonAmount(
-            r.totalPrice ?? r.price ?? r.amount ?? r.finalPrice ?? r.orderTotal ?? 0
+            r.totalPrice ?? r.total_price ?? r.price ?? r.amount ?? r.finalPrice ?? r.orderTotal ?? 0
           );
           const badgeCls = getStatusBadgeClass(curStatus);
           const safeId = escapeHtml(r._id);
@@ -2475,6 +2488,7 @@
           const nowIso = new Date().toISOString();
           const updatePayload = {
             status: nextStatus,
+            updatedAt: nowIso,
             updated_at: nowIso
           };
 
@@ -2634,6 +2648,8 @@
             await workerRequest(`/api/admin/access/${encodeURIComponent(id)}`, {
               method: "PATCH",
               body: {
+                id,
+                docId: id,
                 nickname: nick,
                 exceptionApproved: Boolean(chk?.checked),
                 ownerMemo: String(inp?.value || "").trim(),
@@ -2727,7 +2743,7 @@
                 <label class="field-label">메모/비고</label>
                 <input type="text" class="reg-memo-inp" data-id="${escapeHtml(r._id)}" value="${escapeHtml(r.memo || "")}" placeholder="단골 메모" />
               </div>
-              <button type="button" class="btn-sm-primary" data-save-reg="${escapeHtml(r._id)}">메모 저장</button>
+              <button type="button" class="btn-sm-primary" data-save-reg="${escapeHtml(r._id)}" data-ckey="${escapeHtml(r.customerKey || r._id)}">메모 저장</button>
             </div>
           `;
         }).join("");
@@ -2752,12 +2768,15 @@
       document.querySelectorAll("[data-save-reg]").forEach((btn) => {
         btn.addEventListener("click", async () => {
           const id = btn.getAttribute("data-save-reg");
+          const ckey = btn.getAttribute("data-ckey") || id;
           const inp = document.querySelector(`.reg-memo-inp[data-id="${CSS.escape(id)}"]`);
           try {
             await workerRequest(`/api/admin/regulars/${encodeURIComponent(id)}`, {
               method: "PATCH",
               body: {
-                customerKey: id,
+                id,
+                docId: id,
+                customerKey: ckey,
                 memo: String(inp?.value || "").trim(),
                 updatedAt: new Date().toISOString()
               }
@@ -2893,23 +2912,36 @@
       const rows = await fetchAdminCollection("feedback");
       const html = rows.length === 0
         ? '<div class="empty-box">접수된 고객의견이 없습니다.</div>'
-        : rows.map((r) => `
-          <div class="sub-card">
-            <div class="sub-card-top">
-              <span class="sub-card-title">${escapeHtml(r.nickname || "고객")}</span>
-              <span class="badge-tag ${r.reflected ? "ok" : "warn"}">${r.reflected ? "반영완료" : "미반영"}</span>
+        : rows.map((r) => {
+          const label = `${r.nickname || "고객"} 의견`;
+          return `
+            <div class="sub-card">
+              <div class="sub-card-top">
+                <span class="sub-card-title">${escapeHtml(r.nickname || "고객")}</span>
+                <div style="display:flex; align-items:center; gap:6px;">
+                  <span class="badge-tag ${r.reflected ? "ok" : "warn"}">${r.reflected ? "반영완료" : "미반영"}</span>
+                  <button
+                    type="button"
+                    class="btn-sm-danger"
+                    data-tab-delete="feedback"
+                    data-doc-id="${escapeHtml(r._id)}"
+                    data-doc-label="${escapeHtml(label)}"
+                    style="height:30px; padding:0 10px; font-size:12px;"
+                  >삭제</button>
+                </div>
+              </div>
+              <div style="font-size:13.5px; color:#18181b; font-weight:600;">${escapeHtml(r.feedback || r.message || "")}</div>
+              <div class="mini-checks">
+                <label><input type="checkbox" class="fb-ref-chk" data-id="${escapeHtml(r._id)}" ${r.reflected ? "checked" : ""} /> 반영완료</label>
+              </div>
+              <div class="field-box">
+                <label class="field-label">삼촌메모</label>
+                <input type="text" class="fb-memo-inp" data-id="${escapeHtml(r._id)}" value="${escapeHtml(r.uncleMemo || "")}" placeholder="삼촌메모 입력" />
+              </div>
+              <button type="button" class="btn-sm-primary" data-save-fb="${escapeHtml(r._id)}">의견 처리 저장</button>
             </div>
-            <div style="font-size:13.5px; color:#18181b; font-weight:600;">${escapeHtml(r.feedback || r.message || "")}</div>
-            <div class="mini-checks">
-              <label><input type="checkbox" class="fb-ref-chk" data-id="${escapeHtml(r._id)}" ${r.reflected ? "checked" : ""} /> 반영완료</label>
-            </div>
-            <div class="field-box">
-              <label class="field-label">삼촌메모</label>
-              <input type="text" class="fb-memo-inp" data-id="${escapeHtml(r._id)}" value="${escapeHtml(r.uncleMemo || "")}" placeholder="삼촌메모 입력" />
-            </div>
-            <button type="button" class="btn-sm-primary" data-save-fb="${escapeHtml(r._id)}">의견 처리 저장</button>
-          </div>
-        `).join("");
+          `;
+        }).join("");
 
       $("dynamicTabView").innerHTML = `
         <section class="card tab-panel">
@@ -2922,6 +2954,8 @@
       `;
 
       $("refreshTabBtn")?.addEventListener("click", () => renderTab("feedback"));
+      bindGenericTabDeleteButtons("feedback");
+
       document.querySelectorAll("[data-save-fb]").forEach((btn) => {
         btn.addEventListener("click", async () => {
           const id = btn.getAttribute("data-save-fb");
@@ -2931,12 +2965,15 @@
             await workerRequest(`/api/admin/feedback/${encodeURIComponent(id)}`, {
               method: "PATCH",
               body: {
+                id,
                 reflected: Boolean(chk?.checked),
                 uncleMemo: String(inp?.value || "").trim(),
+                uncle_memo: String(inp?.value || "").trim(),
                 updatedAt: new Date().toISOString()
               }
             });
             showToast("고객의견 처리 내용이 저장되었습니다.");
+            await renderTab("feedback");
           } catch (err) {
             console.error(err);
             showToast("저장에 실패했습니다.");

@@ -17,6 +17,7 @@ function getWorkerBaseUrl() {
 async function callAuthWorker(path, options = {}) {
   const baseUrl = getWorkerBaseUrl();
   const res = await fetch(`${baseUrl}${path}`, {
+    cache: 'no-store',
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -145,7 +146,6 @@ const Auth = {
     }
   },
 
-  // 기존 호출 호환용 별칭
   async syncUserToFirestore(user) {
     return await this.syncUserToWorker(user);
   },
@@ -206,7 +206,6 @@ const Auth = {
     }
   },
 
-  // 기존 호출 호환용 별칭
   async findExistingUserInFirestore(criteria = {}) {
     return await this.findExistingUserInWorker(criteria);
   },
@@ -405,10 +404,14 @@ const Auth = {
       return '/';
     }
 
-    if (location.pathname.includes('/donkas/') && !redirect.startsWith('../') && !redirect.startsWith('/')) {
-      return `../${redirect.replace(/\.html$/i, '')}`;
+    const cleaned = redirect.replace(/\.html$/i, '').replace(/\/+$/, '') || '/';
+    if (location.pathname.includes('/donkas/') && !cleaned.startsWith('../') && !cleaned.startsWith('/')) {
+      if (/^donkas(\/|$)/i.test(cleaned)) {
+        return `../${cleaned}`;
+      }
+      return `../${cleaned}`;
     }
-    return redirect.replace(/\.html$/i, '');
+    return cleaned;
   },
 
   goToDonkas(targetPath = 'donkas/') {
@@ -446,11 +449,16 @@ const Auth = {
 
   loginWithKakao() {
     if (this._kakaoBusy) return;
+    const clientId = KAKAO_REST_API_KEY || KAKAO_JS_KEY;
+    if (!clientId) {
+      this.setStatusMessage('카카오 로그인 키 설정을 확인해 주세요.');
+      return;
+    }
     this.setKakaoButtonLocked(true, '카카오 로그인 페이지로 이동 중...');
     this.setStatusMessage('');
 
     const params = new URLSearchParams({
-      client_id: KAKAO_REST_API_KEY || KAKAO_JS_KEY,
+      client_id: clientId,
       redirect_uri: KAKAO_REDIRECT_URI,
       response_type: 'code',
       scope: 'profile_nickname'

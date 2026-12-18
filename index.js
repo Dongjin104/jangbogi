@@ -73,6 +73,16 @@ const els = {
   btnCloseCompleteModal: document.getElementById('btnCloseCompleteModal')
 };
 
+function findProductById(productId) {
+  const target = String(productId || '').trim();
+  if (!target) return null;
+  return (
+    state.products.find(
+      (p) => String(p.id) === target || String(p.productId) === target
+    ) || null
+  );
+}
+
 function ensureRefreshIconButton() {
   if (!els.pickupBanner) return null;
   let btn = document.getElementById('btnRefreshCampaigns');
@@ -445,7 +455,7 @@ async function fetchCampaignsAndProducts(options = {}) {
     const { campaigns: rawList, tips } = await fetchCampaignsWithProducts({ forceRefresh });
     applyCampaignListToState(rawList, tips);
   } catch (err) {
-    console.warn('Firestore 행사/상품 조회 실패:', err);
+    console.warn('Workers 행사/상품 조회 실패:', err);
     if (!hasCached) {
       state.dates = [];
       state.products = [];
@@ -462,6 +472,9 @@ async function refreshCampaignsNow() {
   state.isRefreshingCampaigns = true;
   setRefreshButtonSpinning(true);
   try {
+    try {
+      sessionStorage.removeItem('gonggu_worker_campaigns_cache_v1');
+    } catch (e) { }
     await fetchCampaignsAndProducts({ silent: true, forceRefresh: true });
     renderAllStorefront();
   } finally {
@@ -670,155 +683,20 @@ function renderProducts() {
         align-items: center;
         gap: 14px;
       ">
-        <div style="
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          padding: 5px 12px;
-          border-radius: 999px;
-          background: #f3ead6;
-          border: 1px solid #e3d2af;
-          color: #8a5a14;
-          font-size: 11px;
-          font-weight: 800;
-          letter-spacing: 0.06em;
-        ">
-          <span>✦</span>
-          <span>TODAY'S GROUP BUY</span>
+        <div style="display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:#f3ead6;border:1px solid #e3d2af;color:#8a5a14;font-size:11px;font-weight:800;letter-spacing:0.06em;">
+          <span>✦</span><span>TODAY'S GROUP BUY</span>
         </div>
-
-        <div style="
-          position: relative;
-          width: 68px;
-          height: 68px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-        ">
-          <div style="
-            position: absolute;
-            inset: 0;
-            border-radius: 50%;
-            border: 4px solid #ece3d0;
-            border-top-color: #9a6712;
-            border-right-color: #1d1a16;
-            animation: catalogSpinRing 1s linear infinite;
-          "></div>
-          <div style="
-            width: 44px;
-            height: 44px;
-            border-radius: 50%;
-            background: #f5ebd6;
-            border: 1px solid #e4d4b2;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 18px;
-          ">🛒</div>
+        <div style="position:relative;width:68px;height:68px;display:flex;align-items:center;justify-content:center;">
+          <div style="position:absolute;inset:0;border-radius:50%;border:4px solid #ece3d0;border-top-color:#9a6712;border-right-color:#1d1a16;animation:catalogSpinRing 1s linear infinite;"></div>
+          <div style="width:44px;height:44px;border-radius:50%;background:#f5ebd6;border:1px solid #e4d4b2;display:flex;align-items:center;justify-content:center;font-size:18px;">🛒</div>
         </div>
-
-        <div style="text-align: center;">
-          <div style="
-            font-size: 17px;
-            font-weight: 800;
-            color: #1d1a16;
-            letter-spacing: -0.02em;
-            margin-bottom: 5px;
-          ">오늘의 공동구매 상품을 불러오고 있습니다</div>
-          <div style="
-            font-size: 12.5px;
-            color: #7c7468;
-            line-height: 1.45;
-          ">실시간 재고와 오늘의 픽업 일정을 확인 중입니다.</div>
-        </div>
-
-        <div style="
-          width: 100%;
-          height: 6px;
-          border-radius: 999px;
-          background: #ece3d0;
-          overflow: hidden;
-        ">
-          <div style="
-            width: 42%;
-            height: 100%;
-            border-radius: 999px;
-            background: linear-gradient(90deg, #1d1a16 0%, #b37b1c 100%);
-            animation: catalogBarSlide 1.3s ease-in-out infinite;
-          "></div>
-        </div>
-
-        <div style="
-          display: inline-flex;
-          align-items: center;
-          gap: 7px;
-          padding: 7px 14px;
-          border-radius: 999px;
-          background: #fcf8ef;
-          border: 1px solid #e7d8b7;
-          color: #7c5819;
-          font-size: 12px;
-          font-weight: 700;
-        ">
-          <span style="
-            width: 7px;
-            height: 7px;
-            border-radius: 50%;
-            background: #b37b1c;
-            display: inline-block;
-          "></span>
-          <span>잠시만 기다려 주세요 · 최신 상품 현황 반영 중</span>
-        </div>
-
-        <div style="width: 100%; display: flex; flex-direction: column; gap: 10px; margin-top: 2px;">
-          <div style="
-            background: #fffdf9;
-            border: 1px solid #ece3d2;
-            border-radius: 16px;
-            padding: 14px;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-          ">
-            <div style="width: 60px; height: 60px; border-radius: 14px; background: #efe7d6; flex-shrink: 0; animation: catalogPulse 1.4s ease-in-out infinite;"></div>
-            <div style="flex: 1; display: flex; flex-direction: column; gap: 7px;">
-              <div style="height: 12px; width: 58%; border-radius: 6px; background: #efe7d6; animation: catalogPulse 1.4s ease-in-out infinite;"></div>
-              <div style="height: 13px; width: 82%; border-radius: 6px; background: #f4ede0; animation: catalogPulse 1.4s ease-in-out infinite;"></div>
-              <div style="height: 12px; width: 38%; border-radius: 6px; background: #f4ede0; animation: catalogPulse 1.4s ease-in-out infinite;"></div>
-            </div>
-          </div>
-
-          <div style="
-            background: #fffdf9;
-            border: 1px solid #ece3d2;
-            border-radius: 16px;
-            padding: 14px;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-          ">
-            <div style="width: 60px; height: 60px; border-radius: 14px; background: #efe7d6; flex-shrink: 0; animation: catalogPulse 1.4s ease-in-out infinite;"></div>
-            <div style="flex: 1; display: flex; flex-direction: column; gap: 7px;">
-              <div style="height: 12px; width: 50%; border-radius: 6px; background: #efe7d6; animation: catalogPulse 1.4s ease-in-out infinite;"></div>
-              <div style="height: 13px; width: 76%; border-radius: 6px; background: #f4ede0; animation: catalogPulse 1.4s ease-in-out infinite;"></div>
-              <div style="height: 12px; width: 44%; border-radius: 6px; background: #f4ede0; animation: catalogPulse 1.4s ease-in-out infinite;"></div>
-            </div>
-          </div>
+        <div style="text-align:center;">
+          <div style="font-size:17px;font-weight:800;color:#1d1a16;letter-spacing:-0.02em;margin-bottom:5px;">오늘의 공동구매 상품을 불러오고 있습니다</div>
+          <div style="font-size:12.5px;color:#7c7468;line-height:1.45;">실시간 재고와 오늘의 픽업 일정을 확인 중입니다.</div>
         </div>
       </div>
       <style>
-        @keyframes catalogSpinRing {
-          to { transform: rotate(360deg); }
-        }
-        @keyframes catalogBarSlide {
-          0% { transform: translateX(-60%); }
-          50% { transform: translateX(130%); }
-          100% { transform: translateX(-60%); }
-        }
-        @keyframes catalogPulse {
-          0%, 100% { opacity: 0.55; }
-          50% { opacity: 1; }
-        }
+        @keyframes catalogSpinRing { to { transform: rotate(360deg); } }
       </style>
     `;
     return;
@@ -1013,7 +891,7 @@ function setOptionQty(product, option, nextQty) {
 }
 
 function updateQty(productId, optionId, delta) {
-  const product = state.products.find((p) => p.id === productId);
+  const product = findProductById(productId);
   const option = product?.options.find((o) => o.id === optionId);
   if (!product || !option) return;
 
@@ -1022,17 +900,17 @@ function updateQty(productId, optionId, delta) {
 }
 
 function openOptionModal(productId) {
-  const product = state.products.find((p) => p.id === productId);
+  const product = findProductById(productId);
   if (!product) return;
 
-  state.activeOptionProductId = productId;
+  state.activeOptionProductId = product.id;
   els.optionModalTitle.textContent = product.title;
   renderOptionModal();
   els.optionModal.classList.remove('hidden');
 }
 
 function renderOptionModal() {
-  const product = state.products.find((p) => p.id === state.activeOptionProductId);
+  const product = findProductById(state.activeOptionProductId);
   if (!product || !els.optionModalBody) return;
 
   const isLocked = Boolean(product.isPreOrderLocked);
@@ -1111,7 +989,7 @@ function loadCartState() {
     const restored = {};
     parsed.forEach((item) => {
       if (!item || !item.optionId) return;
-      const product = state.products.find((p) => p.id === item.productId || p.productId === item.productId);
+      const product = findProductById(item.productId);
       if (product?.isPreOrderLocked) return;
       const option = product?.options.find((o) => o.id === item.optionId);
       const maxStock = option
@@ -1156,7 +1034,7 @@ function getDetailMaxStock(product) {
 }
 
 function renderDetailModalContent() {
-  const product = state.products.find((p) => p.id === state.activeDetailProductId);
+  const product = findProductById(state.activeDetailProductId);
   if (!product || !els.detailModal) return;
 
   const dateObj = state.dates.find((d) => d.id === product.dateId);
@@ -1256,10 +1134,10 @@ function renderDetailModalContent() {
 }
 
 function openDetailModal(productId) {
-  const product = state.products.find((p) => p.id === productId);
+  const product = findProductById(productId);
   if (!product || !els.detailModal) return;
 
-  state.activeDetailProductId = productId;
+  state.activeDetailProductId = product.id;
   const firstOpt = product.options[0];
   state.detailQty = firstOpt ? (state.cart[firstOpt.id]?.qty || 0) : 0;
   renderDetailModalContent();
@@ -1350,9 +1228,7 @@ async function handleGoOrder() {
 
     const stockIssues = [];
     items.forEach((prevItem) => {
-      const product = state.products.find(
-        (p) => String(p.id) === String(prevItem.productId) || String(p.productId) === String(prevItem.productId)
-      );
+      const product = findProductById(prevItem.productId);
       const option = product?.options.find((o) => String(o.id) === String(prevItem.optionId));
       if (!product || product.isPreOrderLocked || !option || (!option.unlimitedStock && Number(option.stock || 0) <= 0)) {
         stockIssues.push(`${prevItem.productTitle}${prevItem.optionName ? ` [${prevItem.optionName}]` : ''} (품절/마감)`);
@@ -1421,6 +1297,7 @@ async function handleGoOrder() {
     };
 
     const savedOrder = await createOrderTransaction(newOrder);
+    const finalOrderId = savedOrder?.orderId || orderId;
     saveCompletedOrderLocal(savedOrder || newOrder);
 
     state.cart = {};
@@ -1432,11 +1309,11 @@ async function handleGoOrder() {
     renderAllStorefront();
 
     if (els.completeOrderSub) {
-      els.completeOrderSub.textContent = `주문번호 ${orderId} · 총 ${formatWon(latestPrice)}`;
+      els.completeOrderSub.textContent = `주문번호 ${finalOrderId} · 총 ${formatWon(latestPrice)}`;
     }
     els.orderCompleteModal?.classList.remove('hidden');
   } catch (err) {
-    console.error('Firestore 주문 접수 오류:', err);
+    console.error('Workers 주문 접수 오류:', err);
     await fetchCampaignsAndProducts({ silent: true, forceRefresh: true });
     renderAllStorefront();
 

@@ -1,4 +1,4 @@
-// donkas-d1.js (Cloudflare Workers + D1 최적화 이관 전체 코드)
+// donkas-d1.js (Cloudflare Workers + D1 이관 정리본)
 const WORKER_API_BASE = "https://booking-api.dongjin3808.workers.dev";
 
 const DONKATSU_KAKAO_JS_KEY = "db06049bca3d739bbf1d8d9d0cad1b5b";
@@ -14,10 +14,6 @@ const ACTIVE_RESERVATION_STATUSES = new Set([
   "조리중",
   "준비완료"
 ]);
-
-const DONKAS_SHEET_ID = "1Xcm2Ha8dkro4FT3lfBYfUtilXScNQFwFTF8j3J0csQ";
-const DONKAS_MENU_SHEET_NAME = "메뉴판";
-const DONKAS_MENU_GID = "407158515";
 
 // 읽기/쓰기/트래픽 최적화 상수
 const SETTINGS_CACHE_TTL_MS = 20000;        // 설정 캐시 유효시간 (20초)
@@ -139,128 +135,6 @@ function normalizeReservationRow(r) {
     createdAt: r.created_at ?? r.createdAt ?? "",
     updatedAt: r.updated_at ?? r.updatedAt ?? ""
   };
-}
-
-function parseCsvRows(csvText) {
-  const rows = [];
-  let row = [];
-  let cell = "";
-  let inQuotes = false;
-
-  for (let i = 0; i < csvText.length; i++) {
-    const ch = csvText[i];
-    const next = csvText[i + 1];
-
-    if (inQuotes) {
-      if (ch === '"' && next === '"') {
-        cell += '"';
-        i++;
-      } else if (ch === '"') {
-        inQuotes = false;
-      } else {
-        cell += ch;
-      }
-    } else if (ch === '"') {
-      inQuotes = true;
-    } else if (ch === ",") {
-      row.push(cell);
-      cell = "";
-    } else if (ch === "\r" && next === "\n") {
-      row.push(cell);
-      rows.push(row);
-      row = [];
-      cell = "";
-      i++;
-    } else if (ch === "\n" || ch === "\r") {
-      row.push(cell);
-      rows.push(row);
-      row = [];
-      cell = "";
-    } else {
-      cell += ch;
-    }
-  }
-
-  if (cell.length > 0 || row.length > 0) {
-    row.push(cell);
-    rows.push(row);
-  }
-  return rows;
-}
-
-function parseSheetBool(rawVal) {
-  const s = String(rawVal || "").trim().toLowerCase();
-  return (
-    s === "true" ||
-    s === "1" ||
-    s === "y" ||
-    s === "yes" ||
-    s === "o" ||
-    s === "품절" ||
-    s === "인기" ||
-    s === "체크"
-  );
-}
-
-async function fetchDonkasMenuAndSauceFromSheet() {
-  const candidateUrls = [
-    `https://docs.google.com/spreadsheets/d/${DONKAS_SHEET_ID}/export?format=csv&gid=${DONKAS_MENU_GID}`,
-    `https://docs.google.com/spreadsheets/d/${DONKAS_SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(DONKAS_MENU_SHEET_NAME)}`
-  ];
-
-  let csvText = "";
-  for (const url of candidateUrls) {
-    try {
-      const res = await fetch(url);
-      if (res.ok) {
-        csvText = await res.text();
-        if (csvText && csvText.trim().length > 0 && !csvText.trim().startsWith("<!DOCTYPE")) {
-          break;
-        }
-        csvText = "";
-      }
-    } catch (_) {}
-  }
-
-  if (!csvText) return { menuList: [], sauceList: [] };
-
-  const rows = parseCsvRows(csvText);
-  const parsedMenus = [];
-  const parsedSauces = [];
-  let inSauceSection = false;
-
-  for (let i = 1; i < rows.length; i++) {
-    const cells = Array.isArray(rows[i]) ? rows[i] : [];
-    const colA = String(cells[0] || "").trim();
-    const colB = String(cells[1] || "").trim();
-    const colC = String(cells[2] || "").trim();
-    const colD = String(cells[3] || "").trim();
-    const colE = String(cells[4] || "").trim();
-    const colF = String(cells[5] || "").trim();
-
-    if (!colA && !colB && !colC && !colD) continue;
-    if (colA.includes("추가소스") || colA.includes("소스 분류")) {
-      inSauceSection = true;
-      continue;
-    }
-
-    const itemObj = {
-      name: colA,
-      shortName: colB || colA,
-      price: formatPriceNumber(colC),
-      image: colD,
-      isSoldOut: parseSheetBool(colE),
-      isHot: parseSheetBool(colF)
-    };
-
-    if (inSauceSection) {
-      if (colA) parsedSauces.push(itemObj);
-    } else {
-      if (colA) parsedMenus.push(itemObj);
-    }
-  }
-
-  return { menuList: parsedMenus, sauceList: parsedSauces };
 }
 
 function escapeHtml(str) {
@@ -2197,20 +2071,6 @@ function openImageModal(imageUrl) {
   });
 }
 
-(function syncThumbnailsOnLoad() {
-  const refreshMenuCards = () => {
-    try {
-      if (typeof renderMenuAndSauceCards === "function") renderMenuAndSauceCards();
-      if (typeof renderEditMenuAndSauceCards === "function") renderEditMenuAndSauceCards();
-    } catch (_) {}
-  };
-
-  window.addEventListener("DOMContentLoaded", () => {
-    refreshMenuCards();
-    setTimeout(refreshMenuCards, 250);
-  });
-})();
-
 (function initImageModalScrollLock() {
   if (window.__dkImageModalLockBound) return;
   window.__dkImageModalLockBound = true;
@@ -3264,95 +3124,6 @@ function populateTimeSelect(selectId, selectedValue, isEditModal) {
 
 window.populateTimeSelect = populateTimeSelect;
 
-document.addEventListener("DOMContentLoaded", () => {
-  const orderForm = document.getElementById("orderForm");
-  if (!orderForm || orderForm.dataset.d1Bound === "1") return;
-  orderForm.dataset.d1Bound = "1";
-
-  function readSelectedPickupTime() {
-    const candidates = [
-      document.getElementById("pickupTimeSelect"),
-      document.getElementById("pickupTime"),
-      document.querySelector("#pickupTimeGroup select"),
-      document.querySelector('select[name="pickupTime"]'),
-      ...Array.from(document.querySelectorAll("select"))
-    ].filter(Boolean);
-
-    for (const sel of candidates) {
-      const val = String(sel.value || "").trim();
-      const text =
-        sel.selectedIndex >= 0 && sel.options && sel.options[sel.selectedIndex]
-          ? String(sel.options[sel.selectedIndex].textContent || "").trim()
-          : "";
-      if (val && !val.includes("선택") && val !== "none" && val !== "default") return val;
-      if (text && !text.includes("선택")) return text;
-    }
-    return "";
-  }
-
-  orderForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-
-    const activeAuth = window.KakaoAuthManager || KakaoAuthManager;
-    const sess = activeAuth && activeAuth.session ? activeAuth.session : {};
-    const effClientId = getEffectiveClientId(sess);
-    const nick = String(
-      sess.identifier || sess.kakaoNickname || globalUserNickname || "테스트손님"
-    ).trim();
-
-    const cookTypeEl = document.querySelector('input[name="cookType"]:checked');
-    const cookTypeVal = cookTypeEl ? cookTypeEl.value : "튀겨서 포장";
-    const pickupTimeVal = readSelectedPickupTime();
-
-    const menuParts = [];
-    const sauceParts = [];
-    let totalPriceNum = 0;
-
-    for (const [key, rawQty] of Object.entries(orderItems || {})) {
-      const qty = Number(rawQty || 0);
-      if (qty <= 0) continue;
-
-      const foundSauce = sauceList.find((s) => s && (s.name === key || s.shortName === key));
-      if (foundSauce) {
-        sauceParts.push(`${foundSauce.shortName || foundSauce.name} ${qty}개`);
-        totalPriceNum += formatPriceNumber(foundSauce.price) * qty;
-        continue;
-      }
-
-      const foundMenu = menuList.find((m) => m && (m.name === key || m.shortName === key));
-      menuParts.push(`${(foundMenu && (foundMenu.shortName || foundMenu.name)) || key} ${qty}개`);
-      if (foundMenu) totalPriceNum += formatPriceNumber(foundMenu.price) * qty;
-    }
-
-    if (menuParts.length === 0) {
-      showCustomAlert("메뉴 선택", "메뉴를 1개 이상 선택해 주세요.");
-      return;
-    }
-
-    if (!pickupTimeVal) {
-      showPickupTimeInlineNotice(false);
-      return;
-    }
-
-    await submitOrderToServer(
-      {
-        nickname: nick,
-        clientId: effClientId,
-        kakaoId: String(sess.kakaoId || "").trim(),
-        kakaoNickname: String(sess.kakaoNickname || "").trim(),
-        phone4: String(sess.phone4 || "").trim(),
-        cookType: cookTypeVal,
-        menuSummary: menuParts.join(", "),
-        sauce: sauceParts.length > 0 ? sauceParts.join(", ") : "없음",
-        pickupTime: pickupTimeVal,
-        totalPrice: `${totalPriceNum.toLocaleString()}원`,
-        items: Object.assign({}, orderItems)
-      },
-      false
-    );
-  });
-});
-
 function renderEditMenuAndSauceCards() {
   const menuContainer = document.getElementById("editMenuCardContainer");
   const sauceContainer = document.getElementById("editSauceCardContainer");
@@ -3882,6 +3653,102 @@ Object.assign(window, {
   syncCustomerScreenWithSheet
 });
 
+function readSelectedPickupTime() {
+  const candidates = [
+    document.getElementById("pickupTimeSelect"),
+    document.getElementById("pickupTime"),
+    document.querySelector("#pickupTimeGroup select"),
+    document.querySelector('select[name="pickupTime"]'),
+    ...Array.from(document.querySelectorAll("select"))
+  ].filter(Boolean);
+
+  for (const sel of candidates) {
+    const val = String(sel.value || "").trim();
+    const text =
+      sel.selectedIndex >= 0 && sel.options && sel.options[sel.selectedIndex]
+        ? String(sel.options[sel.selectedIndex].textContent || "").trim()
+        : "";
+    if (val && !val.includes("선택") && val !== "none" && val !== "default") return val;
+    if (text && !text.includes("선택")) return text;
+  }
+  return "";
+}
+
+function bindDonkasOrderFormOnce() {
+  const orderForm = document.getElementById("orderForm");
+  if (!orderForm || orderForm.dataset.d1Bound === "1") return;
+  orderForm.dataset.d1Bound = "1";
+
+  orderForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+
+    const activeAuth = window.KakaoAuthManager || KakaoAuthManager;
+    const sess = activeAuth && activeAuth.session ? activeAuth.session : {};
+    const effClientId = getEffectiveClientId(sess);
+    const nick = String(
+      sess.identifier || sess.kakaoNickname || globalUserNickname || "테스트손님"
+    ).trim();
+
+    const cookTypeEl = document.querySelector('input[name="cookType"]:checked');
+    const cookTypeVal = cookTypeEl ? cookTypeEl.value : "튀겨서 포장";
+    const pickupTimeVal = readSelectedPickupTime();
+
+    const menuParts = [];
+    const sauceParts = [];
+    let totalPriceNum = 0;
+
+    for (const [key, rawQty] of Object.entries(orderItems || {})) {
+      const qty = Number(rawQty || 0);
+      if (qty <= 0) continue;
+
+      const foundSauce = sauceList.find((s) => s && (s.name === key || s.shortName === key));
+      if (foundSauce) {
+        sauceParts.push(`${foundSauce.shortName || foundSauce.name} ${qty}개`);
+        totalPriceNum += formatPriceNumber(foundSauce.price) * qty;
+        continue;
+      }
+
+      const foundMenu = menuList.find((m) => m && (m.name === key || m.shortName === key));
+      menuParts.push(`${(foundMenu && (foundMenu.shortName || foundMenu.name)) || key} ${qty}개`);
+      if (foundMenu) totalPriceNum += formatPriceNumber(foundMenu.price) * qty;
+    }
+
+    if (menuParts.length === 0) {
+      showCustomAlert("메뉴 선택", "메뉴를 1개 이상 선택해 주세요.");
+      return;
+    }
+
+    if (!pickupTimeVal) {
+      showPickupTimeInlineNotice(false);
+      return;
+    }
+
+    await submitOrderToServer(
+      {
+        nickname: nick,
+        clientId: effClientId,
+        kakaoId: String(sess.kakaoId || "").trim(),
+        kakaoNickname: String(sess.kakaoNickname || "").trim(),
+        phone4: String(sess.phone4 || "").trim(),
+        cookType: cookTypeVal,
+        menuSummary: menuParts.join(", "),
+        sauce: sauceParts.length > 0 ? sauceParts.join(", ") : "없음",
+        pickupTime: pickupTimeVal,
+        totalPrice: `${totalPriceNum.toLocaleString()}원`,
+        items: Object.assign({}, orderItems)
+      },
+      false
+    );
+  });
+}
+
 document.addEventListener("DOMContentLoaded", function () {
+  bindDonkasOrderFormOnce();
   runFullAppInitialization();
+  setTimeout(() => {
+    try {
+      if (typeof renderMenuAndSauceCards === "function") renderMenuAndSauceCards();
+      if (typeof renderEditMenuAndSauceCards === "function") renderEditMenuAndSauceCards();
+    } catch (_) {}
+  }, 250);
 });
