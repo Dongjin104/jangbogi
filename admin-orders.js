@@ -1791,7 +1791,7 @@ const AdminOrders = (() => {
       render();
       await openActionModal({
         title: '저장 오류',
-        message: err?.message || 'Firestore 주문 업데이트 중 오류가 발생했습니다.',
+        message: err?.message || 'Workers/D1 주문 업데이트 중 오류가 발생했습니다.',
         confirmText: '확인',
         showCancel: false,
         tone: 'amber'

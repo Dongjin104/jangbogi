@@ -211,7 +211,6 @@ function normalizeCampaignsData(rawCampaigns) {
   const now = Date.now();
   const activeCampaigns = (Array.isArray(rawCampaigns) ? rawCampaigns : []).filter((c) => {
     if (!c || typeof c !== 'object') return false;
-    if (c.exposed === false) return false;
     const st = String(c.status || 'ACTIVE').toUpperCase();
     return st !== 'HIDDEN' && st !== 'DRAFT' && st !== 'CLOSED' && st !== 'ENDED';
   });
@@ -422,12 +421,21 @@ function writeCachedCampaigns(dates, products, tips) {
   } catch (e) { }
 }
 
-function applyCampaignListToState(rawList, tips = []) {
+function applyCampaignListToState(rawList, tips = [], options = {}) {
+  const { allowEmptyOverwrite = false } = options;
   const normalized = normalizeCampaignsData(rawList);
+  const hasData = normalized.dates.length > 0 || normalized.products.length > 0;
+
+  if (!hasData && !allowEmptyOverwrite && (state.dates.length > 0 || state.products.length > 0)) {
+    return;
+  }
+
   state.dates = normalized.dates;
   state.products = normalized.products;
   state.loadingTips = Array.isArray(tips) ? tips : [];
-  writeCachedCampaigns(state.dates, state.products, state.loadingTips);
+  if (hasData || allowEmptyOverwrite) {
+    writeCachedCampaigns(state.dates, state.products, state.loadingTips);
+  }
 
   if (state.dates.length > 0 && !state.dates.some((d) => d.id === state.selectedDateId)) {
     state.selectedDateId = state.dates[0].id;
@@ -452,8 +460,10 @@ async function fetchCampaignsAndProducts(options = {}) {
   }
 
   try {
-    const { campaigns: rawList, tips } = await fetchCampaignsWithProducts({ forceRefresh });
-    applyCampaignListToState(rawList, tips);
+    const result = await fetchCampaignsWithProducts({ forceRefresh });
+    const rawList = Array.isArray(result?.campaigns) ? result.campaigns : [];
+    const tips = Array.isArray(result?.tips) ? result.tips : [];
+    applyCampaignListToState(rawList, tips, { allowEmptyOverwrite: !hasCached });
   } catch (err) {
     console.warn('Workers 행사/상품 조회 실패:', err);
     if (!hasCached) {

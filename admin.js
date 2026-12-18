@@ -6,7 +6,10 @@ import {
 
 AdminAuth.requireAdmin();
 
-const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycby1gbK-xkntABPX__yqfG7NmMC_S3s36MtrTkTCGaNWduZ0L0YL6AnXd-oYopg7lFLlnQ/exec';
+const WORKER_API_BASE =
+  (typeof window !== 'undefined' &&
+    (window.WORKER_API_BASE || window.BOOKING_API_BASE)) ||
+  'https://booking-api.dongjin3808.workers.dev';
 
 const ADMIN_PRODUCTS_KEY = 'gonggu_products';
 const ADMIN_ORDERS_KEY = 'gonggu_orders';
@@ -181,7 +184,7 @@ function saveConfirmedSet(setObj) {
   writeJson(ADMIN_CONFIRMED_KEY, Array.from(setObj));
 }
 
-function normalizeFirestoreOrder(raw) {
+function normalizeWorkerOrder(raw) {
   const o = raw || {};
   const orderId = String(o.orderId || o.id || '').trim();
   const items = Array.isArray(o.items) ? o.items : [];
@@ -222,14 +225,14 @@ function isOrderCacheFresh(maxAgeMs = ORDER_CACHE_TTL_MS) {
   return (Date.now() - lastOrdersFetchedAt) < maxAgeMs;
 }
 
-// Firestore에서 주문 목록 조회 (캐시 우선 + 강제 갱신 옵션 + 로컬 폴백)
-async function fetchOrdersFromSheet(showToastOnError = false, options = {}) {
+// Workers/D1에서 주문 목록 조회 (캐시 우선 + 강제 갱신 옵션 + 로컬 폴백)
+async function fetchOrdersFromWorker(showToastOnError = false, options = {}) {
   const force = Boolean(options?.force);
   const maxAgeMs = typeof options?.maxAgeMs === 'number' ? options.maxAgeMs : ORDER_CACHE_TTL_MS;
 
   const localFallback = () => {
     const rawLocal = typeof getLocalOrders === 'function' ? getLocalOrders() : [];
-    return (Array.isArray(rawLocal) ? rawLocal : []).map(normalizeFirestoreOrder);
+    return (Array.isArray(rawLocal) ? rawLocal : []).map(normalizeWorkerOrder);
   };
 
   if (!force) {
@@ -257,7 +260,7 @@ async function fetchOrdersFromSheet(showToastOnError = false, options = {}) {
   inflightOrdersPromise = (async () => {
     try {
       const rawOrders = typeof fetchAllOrders === 'function' ? await fetchAllOrders() : [];
-      let list = (Array.isArray(rawOrders) ? rawOrders : []).map(normalizeFirestoreOrder);
+      let list = (Array.isArray(rawOrders) ? rawOrders : []).map(normalizeWorkerOrder);
       if (list.length === 0) {
         const localList = localFallback();
         if (localList.length > 0) {
@@ -272,12 +275,12 @@ async function fetchOrdersFromSheet(showToastOnError = false, options = {}) {
       syncOrdersToActiveViews(cachedOrders);
       return cachedOrders;
     } catch (err) {
-      console.warn('[fetchOrdersFromSheet] Firestore 조회 실패, 로컬 캐시 사용:', err);
+      console.warn('[fetchOrdersFromWorker] Workers 조회 실패, 로컬 캐시 사용:', err);
       const fallback = cachedOrders.length ? cachedOrders : localFallback();
       cachedOrders = fallback;
       syncOrdersToActiveViews(cachedOrders);
       if (showToastOnError && typeof window.UI !== 'undefined' && typeof window.UI.toast === 'function') {
-        window.UI.toast('Firestore 주문 조회에 실패해 로컬 주문을 표시합니다.', 'error');
+        window.UI.toast('Workers 주문 조회에 실패해 로컬 주문을 표시합니다.', 'error');
       }
       return cachedOrders;
     } finally {
@@ -288,8 +291,8 @@ async function fetchOrdersFromSheet(showToastOnError = false, options = {}) {
   return inflightOrdersPromise;
 }
 
-// Firestore 트랜잭션으로 주문 상태/금액/품목 및 재고 반영
-async function updateOrderInSheet(payload) {
+// Workers/D1 트랜잭션으로 주문 상태/금액/품목 및 재고 반영
+async function updateOrderInWorker(payload) {
   const p = payload || {};
   const orderId = String(p.orderId || '').trim();
   if (!orderId) {
@@ -305,7 +308,7 @@ async function updateOrderInSheet(payload) {
   };
 
   const updated = await updateOrderTransaction(txPayload);
-  const merged = normalizeFirestoreOrder({
+  const merged = normalizeWorkerOrder({
     ...(cachedOrders.find((o) => o.orderId === orderId) || {}),
     ...updated,
     orderId
@@ -329,7 +332,7 @@ function ensureAdminOrdersBound() {
   AdminOrders.init({
     onPersist: async (updatedOrder) => {
       try {
-        const saved = await updateOrderInSheet({
+        const saved = await updateOrderInWorker({
           orderId: updatedOrder.orderId,
           status: updatedOrder.status,
           totalPrice: updatedOrder.totalPrice,
@@ -340,13 +343,13 @@ function ensureAdminOrdersBound() {
           AdminOrders.setOrders(cachedOrders);
         }
         if (typeof window.UI !== 'undefined' && typeof window.UI.toast === 'function') {
-          window.UI.toast('Firestore에 반영되었습니다.', 'success');
+          window.UI.toast('Workers DB에 반영되었습니다.', 'success');
         }
         return saved;
       } catch (err) {
-        console.error('[AdminOrders.onPersist] Firestore 저장 실패:', err);
+        console.error('[AdminOrders.onPersist] Workers 저장 실패:', err);
         if (typeof window.UI !== 'undefined' && typeof window.UI.toast === 'function') {
-          window.UI.toast(err?.message || 'Firestore 저장에 실패했습니다.', 'error');
+          window.UI.toast(err?.message || 'Workers 저장에 실패했습니다.', 'error');
         }
       }
     }
@@ -517,7 +520,7 @@ async function switchMenu(menuKey) {
     } else if (targetKey === 'campaigns') {
       await loadCampaignsView();
     } else if (targetKey === 'realtime' || targetKey === 'live-orders') {
-      await fetchOrdersFromSheet(false);
+      await fetchOrdersFromWorker(false);
       if (typeof AdminLiveOrders !== 'undefined' && typeof AdminLiveOrders.init === 'function') {
         AdminLiveOrders.init(cachedOrders);
       } else {
@@ -525,7 +528,7 @@ async function switchMenu(menuKey) {
       }
     } else if (targetKey === 'orders') {
       ensureAdminOrdersBound();
-      await fetchOrdersFromSheet(false);
+      await fetchOrdersFromWorker(false);
       if (typeof AdminOrders !== 'undefined' && typeof AdminOrders.setOrders === 'function') {
         AdminOrders.setOrders(cachedOrders);
       } else {
@@ -812,7 +815,7 @@ function renderOrdersIntoView() {
   if (typeof AdminOrders === 'undefined') return;
   ensureAdminOrdersBound();
 
-  const localOrders = typeof getLocalOrders === 'function' ? getLocalOrders().map(normalizeFirestoreOrder) : [];
+  const localOrders = typeof getLocalOrders === 'function' ? getLocalOrders().map(normalizeWorkerOrder) : [];
   const baseOrders =
     Array.isArray(cachedOrders) && cachedOrders.length > 0
       ? cachedOrders
@@ -951,7 +954,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   dom.btnRefreshRealtime?.addEventListener('click', async () => {
-    await fetchOrdersFromSheet(true, { force: true });
+    await fetchOrdersFromWorker(true, { force: true });
     renderRealtimeOrders();
     UI.toast('실시간 주문을 갱신했습니다.', 'success');
   });
@@ -982,7 +985,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     };
 
     ensureAdminOrdersBound();
-    await fetchOrdersFromSheet(true, { force: true });
+    await fetchOrdersFromWorker(true, { force: true });
     if (typeof AdminOrders !== 'undefined' && typeof AdminOrders.setOrders === 'function') {
       AdminOrders.setOrders(cachedOrders);
     } else if (typeof renderManageOrders === 'function') {
@@ -1027,21 +1030,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     try {
-      await updateOrderInSheet({
+      await updateOrderInWorker({
         orderId: target.orderId,
         status: nextStatus,
         totalPrice: nextTotal,
         items: nextItems
       });
       renderManageOrders();
-      UI.toast(`Firestore 상태가 '${nextStatus}'(으)로 저장되었습니다.`, 'success');
+      UI.toast(`D1/Workers 상태가 '${nextStatus}'(으)로 저장되었습니다.`, 'success');
     } catch (err) {
       target.status = prevStatus;
       target.totalPrice = prevTotal;
       target.items = prevItems;
       sel.value = prevStatus;
       renderManageOrders();
-      UI.toast(err?.message || 'Firestore 저장에 실패했습니다.', 'error');
+      UI.toast(err?.message || 'Workers 저장에 실패했습니다.', 'error');
     }
   });
 
@@ -1129,7 +1132,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // 초기 캐시(로컬/메모리) 반영 및 백그라운드 1회 동기화
-  Promise.resolve(fetchOrdersFromSheet(false))
+  Promise.resolve(fetchOrdersFromWorker(false))
     .then(function () {
       if (
         currentActiveAdminView === 'dashboard' &&
