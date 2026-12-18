@@ -306,41 +306,103 @@ function buildReceiptKakaoText(order) {
   ].join('\n');
 }
 
-function sendReceiptAsTextFallback(shareText, mypageUrl) {
-  if (!window.Kakao || !Kakao.isInitialized() || !Kakao.Share || typeof Kakao.Share.sendDefault !== 'function') {
-    return false;
-  }
-  Kakao.Share.sendDefault({
-    objectType: 'text',
-    text: shareText,
-    link: {
-      mobileWebUrl: mypageUrl,
-      webUrl: mypageUrl
-    },
-    buttonTitle: '내 주문내역 확인하기'
-  });
-  return true;
+function ensureReceiptCopyModal() {
+  let el = document.getElementById('mypageReceiptCopyModal');
+  if (el) return el;
+
+  el = document.createElement('div');
+  el.id = 'mypageReceiptCopyModal';
+  el.style.cssText = [
+    'display:none',
+    'position:fixed',
+    'inset:0',
+    'z-index:999999',
+    'background:rgba(24,21,17,0.62)',
+    'align-items:center',
+    'justify-content:center',
+    'padding:16px'
+  ].join(';');
+
+  el.innerHTML = `
+    <div style="background:#fffdf9;border:1px solid #e5dccb;border-radius:20px;max-width:420px;width:100%;padding:20px;box-shadow:0 20px 44px rgba(0,0,0,0.24);color:#1f1b16;">
+      <div style="font-size:16px;font-weight:800;margin-bottom:6px;">카톡 보관용 주문서</div>
+      <div style="font-size:12.5px;color:#786f63;margin-bottom:10px;">아래 내용을 복사해 카카오톡 나와의 채팅방이나 매장에 붙여넣어 주세요.</div>
+      <textarea id="mypageReceiptCopyTextarea" readonly rows="10" style="width:100%;box-sizing:border-box;border:1px solid #ddd0b7;border-radius:12px;padding:10px 12px;font-size:12.5px;line-height:1.45;background:#faf6ee;color:#1f1b16;resize:none;"></textarea>
+      <div style="display:flex;gap:10px;margin-top:12px;">
+        <button type="button" id="mypageReceiptCopyBtn" style="flex:1.4;height:42px;border-radius:12px;border:none;background:#1f1b16;color:#fff;font-size:13.5px;font-weight:700;cursor:pointer;">다시 복사</button>
+        <button type="button" id="mypageReceiptCopyCloseBtn" style="flex:1;height:42px;border-radius:12px;border:1px solid #d6cbb8;background:#f5f1e8;color:#1f1b16;font-size:13.5px;font-weight:700;cursor:pointer;">닫기</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(el);
+  return el;
 }
 
 async function copyTextToClipboard(text) {
+  let copied = false;
   if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-    await navigator.clipboard.writeText(text);
-    return;
+    try {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    } catch (_) {
+      copied = false;
+    }
   }
-  const textarea = document.createElement('textarea');
-  textarea.value = text;
-  textarea.setAttribute('readonly', '');
-  textarea.style.position = 'fixed';
-  textarea.style.opacity = '0';
-  document.body.appendChild(textarea);
-  textarea.select();
-  document.execCommand('copy');
-  document.body.removeChild(textarea);
+
+  if (!copied) {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.top = '0';
+    textarea.style.left = '0';
+    textarea.style.opacity = '0.01';
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    copied = Boolean(document.execCommand && document.execCommand('copy'));
+    document.body.removeChild(textarea);
+  }
+
+  return copied;
+}
+
+function openReceiptCopyFallbackModal(shareText) {
+  const modal = ensureReceiptCopyModal();
+  const textarea = document.getElementById('mypageReceiptCopyTextarea');
+  const copyBtn = document.getElementById('mypageReceiptCopyBtn');
+  const closeBtn = document.getElementById('mypageReceiptCopyCloseBtn');
+
+  if (textarea) {
+    textarea.value = shareText;
+    textarea.focus();
+    textarea.select();
+  }
+  modal.style.display = 'flex';
+
+  const close = () => {
+    modal.style.display = 'none';
+    copyBtn?.removeEventListener('click', onCopy);
+    closeBtn?.removeEventListener('click', close);
+    modal.removeEventListener('click', onBg);
+  };
+
+  const onCopy = async () => {
+    const ok = await copyTextToClipboard(shareText);
+    notifyUser(ok ? '주문서를 다시 복사했습니다.' : '텍스트를 길게 눌러 복사해 주세요.', ok ? 'success' : 'info');
+  };
+
+  const onBg = (e) => {
+    if (e.target === modal) close();
+  };
+
+  copyBtn?.addEventListener('click', onCopy);
+  closeBtn?.addEventListener('click', close);
+  modal.addEventListener('click', onBg);
 }
 
 function isMobileKakaoShareEnv() {
-  const ua = navigator.userAgent || '';
-  return /Android|iPhone|iPad|iPod/i.test(ua);
+  return false;
 }
 
 async function handleShareReceiptToKakao(orderId) {
@@ -353,33 +415,19 @@ async function handleShareReceiptToKakao(orderId) {
     if (!order) return;
 
     const shareText = buildReceiptKakaoText(order);
-    const mypageUrl = `${window.location.origin}/mypage`;
-    const isMobile = isMobileKakaoShareEnv();
-
-    // PC/데스크톱에서는 kakaolink:// 및 market:// 커스텀 스킴을 호출하지 않고 클립보드 복사로 직행
-    if (isMobile && window.Kakao && Kakao.isInitialized() && Kakao.Share) {
-      try {
-        const sent = sendReceiptAsTextFallback(shareText, mypageUrl);
-        if (sent) return;
-      } catch (err) {}
+    const copied = await copyTextToClipboard(shareText);
+    if (copied) {
+      notifyUser('주문서가 복사되었습니다. 카톡 채팅방에 붙여넣어 보관해 주세요.', 'success');
+    } else {
+      openReceiptCopyFallbackModal(shareText);
+      notifyUser('자동 복사가 막혀 주문서 창을 열었습니다. 복사해 카톡에 붙여넣어 주세요.', 'info');
     }
-
-    if (isMobile && typeof navigator.share === 'function') {
-      try {
-        await navigator.share({
-          title: `${RECEIPT_STORE_INFO.storeName} 주문서`,
-          text: shareText
-        });
-        return;
-      } catch (err) {
-        if (err && err.name === 'AbortError') return;
-      }
-    }
-
-    await copyTextToClipboard(shareText);
-    notifyUser('주문서가 복사되었습니다. 카톡 채팅방에 붙여넣어 보관해 주세요.', 'success');
   } catch (err) {
-    notifyUser('공유/복사 중 문제가 발생했습니다. [영수증 저장]을 이용해 주세요.', 'error');
+    const order = findOrderById(orderId);
+    if (order) {
+      openReceiptCopyFallbackModal(buildReceiptKakaoText(order));
+    }
+    notifyUser('공유/복사 중 문제가 발생했습니다. 주문서 창에서 복사해 주세요.', 'error');
   } finally {
     setTimeout(() => mypageFilterState.busyActions.delete(lockKey), 500);
   }
