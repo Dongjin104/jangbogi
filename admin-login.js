@@ -1,13 +1,6 @@
 const ADMIN_SESSION_KEY = 'gonggu_admin_session_v1';
 const ADMIN_API_BASE = 'https://booking-api.dongjin3808.workers.dev/api/admin/members';
 
-// 마스터 계정 아이디 (필요시 실제 쓰시는 마스터 아이디를 소문자/원본 그대로 추가하세요)
-const MASTER_ADMIN_IDS = new Set([
-  'master',
-  'admin',
-  'dongjin3808'
-]);
-
 async function sha256Hex(text) {
   const input = String(text || '');
   if (!window.crypto || !window.crypto.subtle) {
@@ -29,16 +22,31 @@ function createSessionToken(adminId) {
   return `wk_${adminId}_${randomPart}`;
 }
 
-function isMasterAccount(adminId, adminDoc = null) {
-  const cleanId = String(adminId || '').trim().toLowerCase();
-  if (cleanId && MASTER_ADMIN_IDS.has(cleanId)) return true;
+function hasMasterFlag(adminDoc) {
+  if (!adminDoc || typeof adminDoc !== 'object') return false;
 
-  if (adminDoc && typeof adminDoc === 'object') {
-    const role = String(adminDoc.role || adminDoc.grade || adminDoc.level || '').trim().toLowerCase();
-    if (role === 'master' || role === '마스터' || role === 'superadmin') return true;
-    if (adminDoc.isMaster === true || adminDoc.master === true) return true;
+  if (
+    adminDoc.isMaster === true ||
+    adminDoc.master === true ||
+    adminDoc.is_master === true ||
+    Number(adminDoc.is_master) === 1
+  ) {
+    return true;
   }
-  return false;
+
+  const candidates = [
+    adminDoc.role,
+    adminDoc.grade,
+    adminDoc.level,
+    adminDoc.accountType,
+    adminDoc.adminType
+  ]
+    .map((v) => String(v || '').trim().toLowerCase())
+    .filter(Boolean);
+
+  return candidates.some((v) =>
+    ['master', '마스터', 'superadmin', 'super_admin', 'owner'].includes(v)
+  );
 }
 
 async function requestAdminApi(url, options = {}) {
@@ -80,6 +88,7 @@ const AdminAuth = (() => {
       name: String(adminObj.name || adminObj.adminId || '').trim(),
       phone: String(adminObj.phone || '').trim(),
       role: String(adminObj.role || 'admin').trim(),
+      isMaster: Boolean(adminObj.isMaster),
       status: String(adminObj.status || '').trim(),
       lastLoginAt: String(adminObj.lastLoginAt || '').trim(),
       token: String(adminObj.token || createSessionToken(adminObj.adminId)).trim(),
@@ -157,55 +166,7 @@ const AdminAuth = (() => {
     }
 
     const pwHash = await sha256Hex(rawPw);
-    let adminDoc = null;
-
-    try {
-      adminDoc = await fetchAdminDoc(cleanId);
-    } catch (e) {
-      if (!isMasterAccount(cleanId)) throw e;
-    }
-
-    // 마스터 계정은 D1 누락이나 승인 대기 상태와 무관하게 즉시 로그인 허용
-    if (isMasterAccount(cleanId, adminDoc)) {
-      const nowIso = new Date().toISOString();
-      const recordId = encodeURIComponent(String(adminDoc?.id || adminDoc?.adminId || cleanId));
-
-      try {
-        if (adminDoc) {
-          await requestAdminApi(`${ADMIN_API_BASE}/${recordId}`, {
-            method: 'PATCH',
-            body: JSON.stringify({
-              status: '승인',
-              role: 'master',
-              lastLoginAt: nowIso
-            })
-          });
-        } else {
-          await requestAdminApi(ADMIN_API_BASE, {
-            method: 'POST',
-            body: JSON.stringify({
-              id: cleanId,
-              adminId: cleanId,
-              name: cleanId,
-              role: 'master',
-              passwordHash: pwHash,
-              status: '승인',
-              lastLoginAt: nowIso
-            })
-          });
-        }
-      } catch (e) {}
-
-      return setSession({
-        adminId: cleanId,
-        name: adminDoc?.name || cleanId,
-        phone: adminDoc?.phone || '',
-        role: 'master',
-        status: '승인',
-        lastLoginAt: nowIso,
-        token: createSessionToken(cleanId)
-      });
-    }
+    const adminDoc = await fetchAdminDoc(cleanId);
 
     if (!adminDoc) {
       const nowIso = new Date().toISOString();
@@ -217,6 +178,8 @@ const AdminAuth = (() => {
           name: cleanId,
           password: rawPw,
           passwordHash: pwHash,
+          isMaster: false,
+          role: 'admin',
           status: '대기',
           requestedAt: nowIso
         })
@@ -229,23 +192,30 @@ const AdminAuth = (() => {
       throw new Error('아이디 또는 비밀번호를 확인해 주세요.');
     }
 
-    const status = String(adminDoc.status || '').trim();
-    if (status === '대기') {
-      throw new Error('승인 대기중입니다. 관리자에게 문의하세요.');
-    }
-    if (status === '거절') {
-      throw new Error('승인 거절된 계정입니다. 관리자에게 문의하세요.');
-    }
-    if (status !== '승인') {
-      throw new Error('승인 대기중입니다. 관리자에게 문의하세요.');
+    const isMaster = hasMasterFlag(adminDoc);
+    const rawStatus = String(adminDoc.status || '').trim();
+
+    if (!isMaster) {
+      if (rawStatus === '대기') {
+        throw new Error('승인 대기중입니다. 관리자에게 문의하세요.');
+      }
+      if (rawStatus === '거절') {
+        throw new Error('승인 거절된 계정입니다. 관리자에게 문의하세요.');
+      }
+      if (rawStatus !== '승인') {
+        throw new Error('승인 대기중입니다. 관리자에게 문의하세요.');
+      }
     }
 
+    const effectiveStatus = isMaster ? '승인' : rawStatus;
     const nowIso = new Date().toISOString();
     const recordId = encodeURIComponent(String(adminDoc.id || adminDoc.adminId || cleanId));
+
     try {
       await requestAdminApi(`${ADMIN_API_BASE}/${recordId}`, {
         method: 'PATCH',
         body: JSON.stringify({
+          status: effectiveStatus,
           lastLoginAt: nowIso
         })
       });
@@ -255,8 +225,9 @@ const AdminAuth = (() => {
       adminId: adminDoc.adminId,
       name: adminDoc.name || adminDoc.adminId,
       phone: adminDoc.phone || '',
-      role: String(adminDoc.role || 'admin').trim(),
-      status,
+      role: isMaster ? 'master' : String(adminDoc.role || 'admin').trim(),
+      isMaster,
+      status: effectiveStatus,
       lastLoginAt: nowIso,
       token: createSessionToken(adminDoc.adminId)
     };
