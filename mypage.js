@@ -1296,9 +1296,16 @@ function renderMyOrders(allOrders) {
 
   if (userOrders.length === 0) {
     if (mypageEls.orderPagination) mypageEls.orderPagination.innerHTML = '';
+    const debugInfo = [
+      `id: ${currentUser?.id || '-'}`,
+      `name: ${currentUser?.name || '-'}`,
+      `phone: ${currentUser?.phone || '-'}`
+    ].join(' / ');
+
     mypageEls.orderList.innerHTML = `
       <div class="empty-card">
         <p>아직 주문하신 내역이 없습니다.</p>
+        <p style="font-size:11.5px;color:#8a7f70;margin-top:6px;">${escapeHtml(debugInfo)}</p>
         <a href="/" class="primary-order-btn full-btn" style="display:flex; align-items:center; justify-content:center; text-decoration:none;">
           오늘의 공구 상품 보러가기
         </a>
