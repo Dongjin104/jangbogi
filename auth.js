@@ -38,6 +38,17 @@ function extractUserFromWorkerResponse(data) {
   return candidate;
 }
 
+function isPlaceholderTestUser(user) {
+  if (!user || typeof user !== 'object') return true;
+  const id = String(user.id || '').trim().toLowerCase();
+  const name = String(user.name || '').trim();
+  const phone = String(user.phone || '').trim();
+  if (!id && !name && !phone) return true;
+  if (id === 'kakao_test_user' || id === 'test_user' || id === 'guest') return true;
+  if (name === '단골고객' && !phone && (!id || id.includes('test'))) return true;
+  return false;
+}
+
 const Auth = {
   _kakaoBusy: false,
   _pendingKakao: null,
@@ -71,10 +82,24 @@ const Auth = {
   getUser() {
     try {
       const raw = localStorage.getItem(AUTH_STORAGE_KEY);
-      const parsed = raw ? JSON.parse(raw) : null;
-      if (parsed) {
-        this._writeSharedSession(parsed);
+      let parsed = raw ? JSON.parse(raw) : null;
+
+      if (!parsed) {
+        const sharedRaw = sessionStorage.getItem(SHARED_SESSION_KEY);
+        if (sharedRaw) {
+          parsed = JSON.parse(sharedRaw);
+        }
       }
+
+      if (!parsed && window.__GONGGU_USER__ && typeof window.__GONGGU_USER__ === 'object') {
+        parsed = window.__GONGGU_USER__;
+      }
+
+      if (!parsed || isPlaceholderTestUser(parsed)) {
+        return null;
+      }
+
+      this._writeSharedSession(parsed);
       return parsed;
     } catch (e) {
       return null;
@@ -82,6 +107,7 @@ const Auth = {
   },
 
   setUser(user) {
+    if (!user || isPlaceholderTestUser(user)) return;
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(user));
     this._writeSharedSession(user);
   },
