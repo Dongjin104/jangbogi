@@ -759,6 +759,8 @@ async function fetchCustomerOrdersScoped() {
   const uname = String(currentUser?.name || '').trim();
   const phone = normalizePhoneDigits(currentUser?.phone);
 
+  console.log('[mypage] currentUser:', { uid, uname, phone });
+
   if (!uid && !phone && !uname) {
     return await fetchAllOrders();
   }
