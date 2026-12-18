@@ -1,13 +1,5 @@
-import { db } from './firestore-store.js';
-import {
-  doc,
-  getDoc,
-  setDoc,
-  updateDoc
-} from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
-
 const ADMIN_SESSION_KEY = 'gonggu_admin_session_v1';
-const ADMINS_COLLECTION = 'admins';
+const ADMIN_API_BASE = 'https://booking-api.dongjin3808.workers.dev/api/admin/members';
 
 async function sha256Hex(text) {
   const input = String(text || '');
@@ -27,7 +19,22 @@ function createSessionToken(adminId) {
     window.crypto && typeof window.crypto.randomUUID === 'function'
       ? window.crypto.randomUUID()
       : `${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
-  return `fs_${adminId}_${randomPart}`;
+  return `wk_${adminId}_${randomPart}`;
+}
+
+async function requestAdminApi(url, options = {}) {
+  const res = await fetch(url, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {})
+    }
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.ok === false) {
+    throw new Error(data.error || `관리자 API 요청 실패 (${res.status})`);
+  }
+  return data;
 }
 
 const AdminAuth = (() => {
@@ -85,12 +92,26 @@ const AdminAuth = (() => {
   async function fetchAdminDoc(adminId) {
     const cleanId = String(adminId || '').trim();
     if (!cleanId) return null;
-    const snap = await getDoc(doc(db, ADMINS_COLLECTION, cleanId));
-    if (!snap.exists()) return null;
-    const raw = snap.data() || {};
+
+    const data = await requestAdminApi(ADMIN_API_BASE, { method: 'GET' });
+    const rows = Array.isArray(data.rows)
+      ? data.rows
+      : Array.isArray(data.items)
+        ? data.items
+        : [];
+
+    const matched = rows.find((row) => {
+      if (!row || typeof row !== 'object') return false;
+      const candidateIds = [row.adminId, row.id, row.docId, row._id]
+        .map((v) => String(v || '').trim())
+        .filter(Boolean);
+      return candidateIds.includes(cleanId);
+    });
+
+    if (!matched) return null;
     return {
-      ...raw,
-      adminId: String(raw.adminId || snap.id || cleanId).trim()
+      ...matched,
+      adminId: String(matched.adminId || matched.id || cleanId).trim()
     };
   }
 
@@ -120,14 +141,18 @@ const AdminAuth = (() => {
 
     if (!adminDoc) {
       const nowIso = new Date().toISOString();
-      await setDoc(doc(db, ADMINS_COLLECTION, cleanId), {
-        adminId: cleanId,
-        name: cleanId,
-        password: rawPw,
-        passwordHash: pwHash,
-        status: '대기',
-        requestedAt: nowIso
-      }, { merge: true });
+      await requestAdminApi(ADMIN_API_BASE, {
+        method: 'POST',
+        body: JSON.stringify({
+          id: cleanId,
+          adminId: cleanId,
+          name: cleanId,
+          password: rawPw,
+          passwordHash: pwHash,
+          status: '대기',
+          requestedAt: nowIso
+        })
+      });
       throw new Error('승인 대기중입니다. 관리자에게 문의하세요.');
     }
 
@@ -148,9 +173,13 @@ const AdminAuth = (() => {
     }
 
     const nowIso = new Date().toISOString();
+    const recordId = encodeURIComponent(String(adminDoc.id || adminDoc.adminId || cleanId));
     try {
-      await updateDoc(doc(db, ADMINS_COLLECTION, cleanId), {
-        lastLoginAt: nowIso
+      await requestAdminApi(`${ADMIN_API_BASE}/${recordId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          lastLoginAt: nowIso
+        })
       });
     } catch (e) {}
 
