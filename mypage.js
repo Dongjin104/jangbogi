@@ -756,11 +756,20 @@ function mergeServerAndLocalOrders(serverOrders, localOrders) {
 
 async function fetchCustomerOrdersScoped() {
   const uid = String(currentUser?.id || '').trim();
-  const phone = String(currentUser?.phone || '').trim();
+  const phone = normalizePhoneDigits(currentUser?.phone);
   if (!uid && !phone) {
     return await fetchAllOrders();
   }
   const rows = await fetchOrdersByCustomer({ userId: uid, customerPhone: phone });
+  if (Array.isArray(rows) && rows.length > 0) {
+    return rows;
+  }
+  if (phone) {
+    const byPhone = await fetchOrdersByCustomer({ customerPhone: phone });
+    if (Array.isArray(byPhone) && byPhone.length > 0) {
+      return byPhone;
+    }
+  }
   return Array.isArray(rows) ? rows : [];
 }
 
@@ -1173,10 +1182,24 @@ function getOrderStatusBucket(status) {
   return '접수';
 }
 
+function normalizePhoneDigits(val) {
+  return String(val ?? '').replace(/\D+/g, '');
+}
+
 function getUserOrders(allOrders) {
-  return allOrders.filter((order) => {
-    if (!currentUser) return true;
-    return order.userId === currentUser.id || order.customerName === currentUser.name;
+  if (!currentUser) return allOrders || [];
+  const uid = String(currentUser.id || '').trim();
+  const uname = String(currentUser.name || '').trim();
+  const uphone = normalizePhoneDigits(currentUser.phone);
+
+  return (allOrders || []).filter((order) => {
+    const oid = String(order.userId || '').trim();
+    const oname = String(order.customerName || '').trim();
+    const ophone = normalizePhoneDigits(order.customerPhone || order.phone);
+    if (uid && oid && oid === uid) return true;
+    if (uphone && ophone && ophone === uphone) return true;
+    if (uname && oname && oname === uname) return true;
+    return false;
   });
 }
 
