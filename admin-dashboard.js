@@ -2316,12 +2316,7 @@ window.AdminDashboard = (() => {
     ).trim();
 
     if (!dep) return o;
-    return {
-      ...o,
-      depositorName: dep,
-      depositor_name: dep,
-      bankDepositor: dep,
-    };
+    return { ...o, depositorName: dep, depositor_name: dep, bankDepositor: dep };
   });
 }
 
@@ -2342,23 +2337,17 @@ async function refreshLookupModalList(options = {}) {
         if (Array.isArray(fetched)) {
           const merged = mergeLatestDepositorIntoOrders(fetched);
           latestOrders = merged;
-          if (typeof window.cachedOrders !== 'undefined') {
-            window.cachedOrders = merged;
-          }
+          if (typeof window.cachedOrders !== 'undefined') window.cachedOrders = merged;
         }
       }
     } catch (err) {
-      if (!silent) {
-        console.error('[refreshLookupModalList] Firestore 새로고침 오류:', err);
-      }
+      if (!silent) console.error('[refreshLookupModalList] Firestore 새로고침 오류:', err);
     }
   }
 
   if (Array.isArray(latestOrders)) {
     latestOrders = mergeLatestDepositorIntoOrders(latestOrders);
-    if (typeof window.cachedOrders !== 'undefined') {
-      window.cachedOrders = latestOrders;
-    }
+    if (typeof window.cachedOrders !== 'undefined') window.cachedOrders = latestOrders;
   }
 
   const matched = mergeLatestDepositorIntoOrders(getFilteredLookupOrders());
@@ -2507,6 +2496,23 @@ async function refreshLookupModalList(options = {}) {
       }
     };
 
+    function getLatestDepositorForPopup(ord) {
+  const idStr = String(ord?.orderId || ord?.id || ord?.docId || '').trim();
+  const up = idStr.toUpperCase();
+  const lo = idStr.toLowerCase();
+  let meta = {};
+  try {
+    const map = JSON.parse(localStorage.getItem('jangbogi_order_meta_v1') || '{}') || {};
+    meta = map[idStr] || map[up] || map[lo] || {};
+  } catch (_) {}
+
+  return String(
+    meta.depositorName || meta.bankDepositor || meta.depositor_name ||
+    ord?.depositorName || ord?.bankDepositor || ord?.depositor_name ||
+    ord?.customerName || ord?.nickname || ''
+  ).trim();
+}
+
     const savePopup = async () => {
   const nextVal = String(input ? input.value : '').trim();
   const saveBtn = popup.querySelector('[data-dep-save]');
@@ -2515,19 +2521,11 @@ async function refreshLookupModalList(options = {}) {
     saveBtn.textContent = '저장 중...';
   }
 
-  const idStr = String(
-    oid || target?.orderId || target?.id || target?.docId || ''
-  ).trim();
+  const idStr = String(oid || target?.orderId || target?.id || target?.docId || '').trim();
   const up = idStr.toUpperCase();
   const lo = idStr.toLowerCase();
+  const patchPayload = { depositorName: nextVal, depositor_name: nextVal, bankDepositor: nextVal };
 
-  const patchPayload = {
-    depositorName: nextVal,
-    depositor_name: nextVal,
-    bankDepositor: nextVal,
-  };
-
-  // 1. 현재 메모리 객체(target, latestOrders, window.cachedOrders) 즉시 동기화
   const syncMemoryOrder = (obj) => {
     if (!obj || typeof obj !== 'object') return obj;
     const objId = String(obj.orderId || obj.id || obj.docId || '').trim().toUpperCase();
@@ -2537,26 +2535,18 @@ async function refreshLookupModalList(options = {}) {
   };
 
   syncMemoryOrder(target);
-
   try {
-    if (Array.isArray(latestOrders)) {
-      latestOrders = latestOrders.map((o) => syncMemoryOrder({ ...o }));
-    }
+    if (Array.isArray(latestOrders)) latestOrders = latestOrders.map((o) => syncMemoryOrder({ ...o }));
+  } catch (_) {}
+  try {
+    if (Array.isArray(window.cachedOrders)) window.cachedOrders = window.cachedOrders.map((o) => syncMemoryOrder({ ...o }));
   } catch (_) {}
 
-  try {
-    if (Array.isArray(window.cachedOrders)) {
-      window.cachedOrders = window.cachedOrders.map((o) => syncMemoryOrder({ ...o }));
-    }
-  } catch (_) {}
-
-  // 2. localStorage 메타 & 주문 캐시 동기화
   if (idStr) {
     try {
       const metaKey = 'jangbogi_order_meta_v1';
       const metaMap = JSON.parse(localStorage.getItem(metaKey) || '{}') || {};
-      const keysToWrite = [...new Set([idStr, lo, up])];
-      keysToWrite.forEach((k) => {
+      [...new Set([idStr, lo, up])].forEach((k) => {
         metaMap[k] = { ...(metaMap[k] || {}), ...patchPayload };
       });
       localStorage.setItem(metaKey, JSON.stringify(metaMap));
@@ -2577,8 +2567,7 @@ async function refreshLookupModalList(options = {}) {
     try {
       const lastKey = 'jangbogi_last_depositor_v1';
       const lastMap = JSON.parse(localStorage.getItem(lastKey) || '{}') || {};
-      const custKey =
-        target?.userId || target?.kakaoId || target?.customerPhone || target?.customerName || nickName || idStr;
+      const custKey = target?.userId || target?.kakaoId || target?.customerPhone || target?.customerName || nickName || idStr;
       if (custKey && nextVal) {
         lastMap[String(custKey)] = nextVal;
         localStorage.setItem(lastKey, JSON.stringify(lastMap));
@@ -2586,14 +2575,10 @@ async function refreshLookupModalList(options = {}) {
     } catch (_) {}
   }
 
-  // 3. writeOrderMeta 호출
   try {
-    if (typeof writeOrderMeta === 'function' && idStr) {
-      await writeOrderMeta(idStr, patchPayload);
-    }
+    if (typeof writeOrderMeta === 'function' && idStr) await writeOrderMeta(idStr, patchPayload);
   } catch (_) {}
 
-  // 4. 서버 저장 (완료될 때까지 기다림)
   try {
     if (typeof persistLookupOrderChange === 'function') {
       await persistLookupOrderChange(idStr, patchPayload);
@@ -2601,9 +2586,7 @@ async function refreshLookupModalList(options = {}) {
       await window.__qlSaveDepositorName(idStr, nextVal);
     } else if (idStr) {
       const base = String(
-        window.__BOOKING_API_BASE ||
-        window.API_BASE ||
-        'https://booking-api.dongjin3808.workers.dev'
+        window.__BOOKING_API_BASE || window.API_BASE || 'https://booking-api.dongjin3808.workers.dev'
       ).replace(/\/+$/, '');
       const isRes = /^res_/i.test(idStr);
       const url = `${base}${isRes ? '/api/reservations/' : '/api/deals-orders/'}${encodeURIComponent(idStr)}`;
@@ -2612,20 +2595,14 @@ async function refreshLookupModalList(options = {}) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(patchPayload),
       });
-      if (!res.ok) {
-        throw new Error(`PATCH failed: ${res.status}`);
-      }
+      if (!res.ok) throw new Error(`PATCH failed: ${res.status}`);
     }
   } catch (err) {
     console.warn('[depositor-edit] server save fallback:', err);
   }
 
-  if (window.UI && typeof UI.toast === 'function') {
-    UI.toast('입금자명이 저장되었습니다.', 'success');
-  }
-
+  if (window.UI && typeof UI.toast === 'function') UI.toast('입금자명이 저장되었습니다.', 'success');
   closePopup();
-
   if (typeof refreshLookupModalList === 'function') {
     await refreshLookupModalList({ forceSync: false, silent: true });
   }
