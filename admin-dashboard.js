@@ -2412,18 +2412,45 @@ async function refreshLookupModalList(options = {}) {
   }
 
   function openDepositorEditModal(oid, target) {
-    const existing = document.getElementById('qlDepositorModal');
-    if (existing) existing.remove();
+  const existing = document.getElementById('qlDepositorModal');
+  if (existing) existing.remove();
 
-    const metaMap = readOrderMetaMap();
-    const curName = getOrderDepositorName(target, metaMap[oid] || {});
-    const nickName = String((target && target.customerName) || '').trim();
+  const idStrInit = String(oid || target?.orderId || target?.id || target?.docId || '').trim();
+  const upInit = idStrInit.toUpperCase();
+  const loInit = idStrInit.toLowerCase();
 
-    const popup = document.createElement('div');
-    popup.id = 'qlDepositorModal';
-    popup.setAttribute('role', 'dialog');
-    popup.setAttribute('aria-modal', 'true');
-    popup.innerHTML = `
+  const metaMap = typeof readOrderMetaMap === 'function' ? (readOrderMetaMap() || {}) : {};
+  const matchedMeta =
+    metaMap[oid] || metaMap[idStrInit] || metaMap[upInit] || metaMap[loInit] || {};
+
+  function getLatestDepositorForPopup(ord) {
+    const idStr = String(ord?.orderId || ord?.id || ord?.docId || oid || '').trim();
+    const up = idStr.toUpperCase();
+    const lo = idStr.toLowerCase();
+    let meta = {};
+    try {
+      const map = JSON.parse(localStorage.getItem('jangbogi_order_meta_v1') || '{}') || {};
+      meta = map[idStr] || map[up] || map[lo] || matchedMeta || {};
+    } catch (_) {
+      meta = matchedMeta || {};
+    }
+
+    return String(
+      meta.depositorName || meta.bankDepositor || meta.depositor_name ||
+      ord?.depositorName || ord?.bankDepositor || ord?.depositor_name ||
+      (typeof getOrderDepositorName === 'function' ? getOrderDepositorName(ord, meta) : '') ||
+      ord?.customerName || ord?.nickname || ''
+    ).trim();
+  }
+
+  const curName = getLatestDepositorForPopup(target);
+  const nickName = String((target && target.customerName) || '').trim();
+
+  const popup = document.createElement('div');
+  popup.id = 'qlDepositorModal';
+  popup.setAttribute('role', 'dialog');
+  popup.setAttribute('aria-modal', 'true');
+  popup.innerHTML = `
     <div class="ql-dep-box">
       <div class="ql-dep-head">
         <span>실제 계좌이체 입금자명</span>
@@ -2455,215 +2482,205 @@ async function refreshLookupModalList(options = {}) {
     </div>
   `;
 
-    document.body.appendChild(popup);
+  document.body.appendChild(popup);
 
-    const input = popup.querySelector('#qlDepositorInput');
-    if (input) {
-      input.focus();
-      input.select();
+  const input = popup.querySelector('#qlDepositorInput');
+  if (input) {
+    input.value = curName;
+    input.focus();
+    input.select();
+  }
+
+  const closePopup = () => {
+    document.removeEventListener('keydown', onKeyDown);
+    popup.remove();
+  };
+
+  const savePopup = async () => {
+    const nextVal = String(input ? input.value : '').trim();
+    const saveBtn = popup.querySelector('[data-dep-save]');
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = '저장 중...';
     }
 
-    const closePopup = () => {
-      document.removeEventListener('keydown', onKeyDown);
-      popup.remove();
+    const idStr = String(oid || target?.orderId || target?.id || target?.docId || '').trim();
+    const up = idStr.toUpperCase();
+    const lo = idStr.toLowerCase();
+    const patchPayload = {
+      depositorName: nextVal,
+      depositor_name: nextVal,
+      bankDepositor: nextVal,
     };
 
-    const syncLocalDepositorCache = (val) => {
-      if (!val) return;
+    const syncMemoryOrder = (obj) => {
+      if (!obj || typeof obj !== 'object') return obj;
+      const objId = String(obj.orderId || obj.id || obj.docId || '').trim().toUpperCase();
+      if (!up || objId !== up) return obj;
+      Object.assign(obj, patchPayload);
+      return obj;
+    };
+
+    syncMemoryOrder(target);
+    try {
+      if (Array.isArray(latestOrders)) {
+        latestOrders = latestOrders.map((o) => syncMemoryOrder({ ...o }));
+      }
+    } catch (_) {}
+    try {
+      if (Array.isArray(window.latestOrders)) {
+        window.latestOrders = window.latestOrders.map((o) => syncMemoryOrder({ ...o }));
+      }
+    } catch (_) {}
+    try {
+      if (Array.isArray(window.cachedOrders)) {
+        window.cachedOrders = window.cachedOrders.map((o) => syncMemoryOrder({ ...o }));
+      }
+    } catch (_) {}
+
+    if (idStr) {
       try {
-        const key = 'jangbogi_last_depositor_v1';
-        const map = JSON.parse(localStorage.getItem(key) || '{}');
-        const custKey =
-          target?.userId || target?.kakaoId || target?.customerPhone || target?.customerName || nickName || oid;
-        if (custKey) {
-          map[String(custKey)] = val;
-          localStorage.setItem(key, JSON.stringify(map));
+        const metaKey = 'jangbogi_order_meta_v1';
+        const metaMapLocal = JSON.parse(localStorage.getItem(metaKey) || '{}') || {};
+        [...new Set([idStr, lo, up])].forEach((k) => {
+          metaMapLocal[k] = { ...(metaMapLocal[k] || {}), ...patchPayload };
+        });
+        localStorage.setItem(metaKey, JSON.stringify(metaMapLocal));
+      } catch (_) {}
+
+      try {
+        const ordersKey = 'jangbogi_orders';
+        const cachedList = JSON.parse(localStorage.getItem(ordersKey) || '[]');
+        if (Array.isArray(cachedList)) {
+          const nextList = cachedList.map((o) => {
+            const oidCheck = String(o?.orderId || o?.id || o?.docId || '').trim().toUpperCase();
+            return oidCheck === up ? { ...o, ...patchPayload } : o;
+          });
+          localStorage.setItem(ordersKey, JSON.stringify(nextList));
         }
       } catch (_) {}
 
-      if (Array.isArray(window.latestOrders)) {
-        const ord = window.latestOrders.find((o) => String(o.orderId || o.id) === String(oid));
-        if (ord) {
-          ord.depositorName = val;
-          ord.depositor_name = val;
-          ord.bankDepositor = val;
+      try {
+        const lastKey = 'jangbogi_last_depositor_v1';
+        const lastMap = JSON.parse(localStorage.getItem(lastKey) || '{}') || {};
+        const custKey =
+          target?.userId || target?.kakaoId || target?.customerPhone || target?.customerName || nickName || idStr;
+        if (custKey && nextVal) {
+          lastMap[String(custKey)] = nextVal;
+          localStorage.setItem(lastKey, JSON.stringify(lastMap));
         }
+      } catch (_) {}
+    }
+
+    try {
+      if (typeof writeOrderMeta === 'function' && idStr) {
+        await writeOrderMeta(idStr, patchPayload);
       }
-      if (target && typeof target === 'object') {
-        target.depositorName = val;
-        target.depositor_name = val;
-        target.bankDepositor = val;
+    } catch (_) {}
+
+    try {
+      if (typeof persistLookupOrderChange === 'function') {
+        await persistLookupOrderChange(idStr, patchPayload);
+      } else if (typeof window.__qlSaveDepositorName === 'function') {
+        await window.__qlSaveDepositorName(idStr, nextVal);
+      } else if (idStr) {
+        const base = String(
+          window.__BOOKING_API_BASE || window.API_BASE || 'https://booking-api.dongjin3808.workers.dev'
+        ).replace(/\/+$/, '');
+        const isRes = /^res_/i.test(idStr);
+        const url = `${base}${isRes ? '/api/reservations/' : '/api/deals-orders/'}${encodeURIComponent(idStr)}`;
+        const res = await fetch(url, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patchPayload),
+        });
+        if (!res.ok) throw new Error(`PATCH failed: ${res.status}`);
       }
-    };
+    } catch (err) {
+      console.warn('[depositor-edit] server save fallback:', err);
+    }
 
-    function getLatestDepositorForPopup(ord) {
-  const idStr = String(ord?.orderId || ord?.id || ord?.docId || '').trim();
-  const up = idStr.toUpperCase();
-  const lo = idStr.toLowerCase();
-  let meta = {};
-  try {
-    const map = JSON.parse(localStorage.getItem('jangbogi_order_meta_v1') || '{}') || {};
-    meta = map[idStr] || map[up] || map[lo] || {};
-  } catch (_) {}
-
-  return String(
-    meta.depositorName || meta.bankDepositor || meta.depositor_name ||
-    ord?.depositorName || ord?.bankDepositor || ord?.depositor_name ||
-    ord?.customerName || ord?.nickname || ''
-  ).trim();
-}
-
-    const savePopup = async () => {
-  const nextVal = String(input ? input.value : '').trim();
-  const saveBtn = popup.querySelector('[data-dep-save]');
-  if (saveBtn) {
-    saveBtn.disabled = true;
-    saveBtn.textContent = '저장 중...';
-  }
-
-  const idStr = String(oid || target?.orderId || target?.id || target?.docId || '').trim();
-  const up = idStr.toUpperCase();
-  const lo = idStr.toLowerCase();
-  const patchPayload = { depositorName: nextVal, depositor_name: nextVal, bankDepositor: nextVal };
-
-  const syncMemoryOrder = (obj) => {
-    if (!obj || typeof obj !== 'object') return obj;
-    const objId = String(obj.orderId || obj.id || obj.docId || '').trim().toUpperCase();
-    if (!up || objId !== up) return obj;
-    Object.assign(obj, patchPayload);
-    return obj;
+    if (window.UI && typeof UI.toast === 'function') {
+      UI.toast('입금자명이 저장되었습니다.', 'success');
+    }
+    closePopup();
+    if (typeof refreshLookupModalList === 'function') {
+      await refreshLookupModalList({ forceSync: false, silent: true });
+    }
   };
 
-  syncMemoryOrder(target);
-  try {
-    if (Array.isArray(latestOrders)) latestOrders = latestOrders.map((o) => syncMemoryOrder({ ...o }));
-  } catch (_) {}
-  try {
-    if (Array.isArray(window.cachedOrders)) window.cachedOrders = window.cachedOrders.map((o) => syncMemoryOrder({ ...o }));
-  } catch (_) {}
-
-  if (idStr) {
-    try {
-      const metaKey = 'jangbogi_order_meta_v1';
-      const metaMap = JSON.parse(localStorage.getItem(metaKey) || '{}') || {};
-      [...new Set([idStr, lo, up])].forEach((k) => {
-        metaMap[k] = { ...(metaMap[k] || {}), ...patchPayload };
-      });
-      localStorage.setItem(metaKey, JSON.stringify(metaMap));
-    } catch (_) {}
-
-    try {
-      const ordersKey = 'jangbogi_orders';
-      const cachedList = JSON.parse(localStorage.getItem(ordersKey) || '[]');
-      if (Array.isArray(cachedList)) {
-        const nextList = cachedList.map((o) => {
-          const oidCheck = String(o?.orderId || o?.id || o?.docId || '').trim().toUpperCase();
-          return oidCheck === up ? { ...o, ...patchPayload } : o;
-        });
-        localStorage.setItem(ordersKey, JSON.stringify(nextList));
-      }
-    } catch (_) {}
-
-    try {
-      const lastKey = 'jangbogi_last_depositor_v1';
-      const lastMap = JSON.parse(localStorage.getItem(lastKey) || '{}') || {};
-      const custKey = target?.userId || target?.kakaoId || target?.customerPhone || target?.customerName || nickName || idStr;
-      if (custKey && nextVal) {
-        lastMap[String(custKey)] = nextVal;
-        localStorage.setItem(lastKey, JSON.stringify(lastMap));
-      }
-    } catch (_) {}
-  }
-
-  try {
-    if (typeof writeOrderMeta === 'function' && idStr) await writeOrderMeta(idStr, patchPayload);
-  } catch (_) {}
-
-  try {
-    if (typeof persistLookupOrderChange === 'function') {
-      await persistLookupOrderChange(idStr, patchPayload);
-    } else if (typeof window.__qlSaveDepositorName === 'function') {
-      await window.__qlSaveDepositorName(idStr, nextVal);
-    } else if (idStr) {
-      const base = String(
-        window.__BOOKING_API_BASE || window.API_BASE || 'https://booking-api.dongjin3808.workers.dev'
-      ).replace(/\/+$/, '');
-      const isRes = /^res_/i.test(idStr);
-      const url = `${base}${isRes ? '/api/reservations/' : '/api/deals-orders/'}${encodeURIComponent(idStr)}`;
-      const res = await fetch(url, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(patchPayload),
-      });
-      if (!res.ok) throw new Error(`PATCH failed: ${res.status}`);
+  const onKeyDown = (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closePopup();
+    } else if (e.key === 'Enter' && document.activeElement === input) {
+      e.preventDefault();
+      savePopup();
     }
-  } catch (err) {
-    console.warn('[depositor-edit] server save fallback:', err);
+  };
+
+  document.addEventListener('keydown', onKeyDown);
+
+  popup.addEventListener('click', (e) => {
+    if (e.target === popup || e.target.closest('[data-dep-close]')) {
+      closePopup();
+      return;
+    }
+    if (e.target.closest('[data-dep-reset]')) {
+      if (input) {
+        input.value = nickName;
+        input.focus();
+      }
+      return;
+    }
+    if (e.target.closest('[data-dep-save]')) {
+      savePopup();
+    }
+  });
+}
+
+async function refreshLookupOrdersFromServer() {
+  const applyMerge = () => {
+    if (typeof mergeLatestDepositorIntoOrders !== 'function') return;
+    if (Array.isArray(latestOrders)) {
+      latestOrders = mergeLatestDepositorIntoOrders(latestOrders);
+    }
+    if (Array.isArray(window.latestOrders)) {
+      window.latestOrders = mergeLatestDepositorIntoOrders(window.latestOrders);
+    }
+    if (Array.isArray(window.cachedOrders)) {
+      window.cachedOrders = mergeLatestDepositorIntoOrders(window.cachedOrders);
+    }
+  };
+
+  if (typeof window.fetchOrdersFromSheet === 'function') {
+    const res = await Promise.resolve(window.fetchOrdersFromSheet(false, { force: true }));
+    if (Array.isArray(res)) {
+      latestOrders = res;
+      window.latestOrders = res;
+    }
+    applyMerge();
+    return true;
   }
 
-  if (window.UI && typeof UI.toast === 'function') UI.toast('입금자명이 저장되었습니다.', 'success');
-  closePopup();
-  if (typeof refreshLookupModalList === 'function') {
-    await refreshLookupModalList({ forceSync: false, silent: true });
-  }
-};
+  const fns = [
+    window.loadOrders,
+    window.fetchOrders,
+    window.refreshOrders,
+    window.reloadOrders,
+    window.loadDashboardOrders,
+    window.fetchDashboardData,
+  ];
 
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        closePopup();
-      } else if (e.key === 'Enter' && document.activeElement === input) {
-        e.preventDefault();
-        savePopup();
-      }
-    };
-
-    document.addEventListener('keydown', onKeyDown);
-
-    popup.addEventListener('click', (e) => {
-      if (e.target === popup || e.target.closest('[data-dep-close]')) {
-        closePopup();
-        return;
-      }
-      if (e.target.closest('[data-dep-reset]')) {
-        if (input) {
-          input.value = nickName;
-          input.focus();
-        }
-        return;
-      }
-      if (e.target.closest('[data-dep-save]')) {
-        savePopup();
-      }
-    });
-  }
-
-  async function refreshLookupOrdersFromServer() {
-    if (typeof window.fetchOrdersFromSheet === 'function') {
-      const res = await Promise.resolve(window.fetchOrdersFromSheet(false, { force: true }));
-      if (Array.isArray(res)) {
-        latestOrders = res;
-      }
+  for (let i = 0; i < fns.length; i += 1) {
+    if (typeof fns[i] === 'function') {
+      await Promise.resolve(fns[i]());
+      applyMerge();
       return true;
     }
-
-    const fns = [
-      window.loadOrders,
-      window.fetchOrders,
-      window.refreshOrders,
-      window.reloadOrders,
-      window.loadDashboardOrders,
-      window.fetchDashboardData
-    ];
-
-    for (let i = 0; i < fns.length; i += 1) {
-      if (typeof fns[i] === 'function') {
-        await Promise.resolve(fns[i]());
-        return true;
-      }
-    }
-    return false;
   }
+  return false;
+}
 
   async function openLookupModal(initialQuery) {
     if (typeof initialQuery === 'string') lookupState.query = initialQuery;
