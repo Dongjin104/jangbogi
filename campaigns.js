@@ -3655,15 +3655,42 @@
   }
 
   async function peSaveEdit() {
-  const camp = peCtx?.camp;
-  const prod = peCtx?.prod;
-  if (!camp || !prod) {
-    peToast("수정할 상품 정보를 찾지 못했습니다.");
+  let camp = peCtx?.camp || null;
+  let prod = peCtx?.prod || null;
+
+  const campId = String(
+    camp?.id || camp?.campaignId || peCtx?.campId || peCtx?.campaignId || peCtx?.draft?.campaignId || ""
+  ).trim();
+  const prodId = String(
+    prod?.id || prod?.productId || peCtx?.prodId || peCtx?.productId || peCtx?.draft?.id || ""
+  ).trim();
+
+  const campList =
+    (Array.isArray(window.campaigns) && window.campaigns) ||
+    (Array.isArray(peCtx?.campaigns) && peCtx.campaigns) ||
+    [];
+
+  if (!camp && campId && campList.length) {
+    camp = campList.find((c) => String(c?.id || c?.campaignId || "").trim() === campId) || null;
+  }
+  if (!prod && camp && Array.isArray(camp.products) && prodId) {
+    prod = camp.products.find((p) => String(p?.id || p?.productId || "").trim() === prodId) || null;
+  }
+  if (!prod && peCtx?.draft && typeof peCtx.draft === "object") {
+    prod = peCtx.draft;
+  }
+
+  if (!camp && !campId) {
+    console.warn("[peSaveEdit] peCtx 상태:", peCtx);
+    peToast("행사 정보를 찾지 못했습니다. (콘솔에서 peCtx 확인 필요)");
     return;
   }
 
-  const name = String(peEl("pe-name")?.value || "").trim();
-  const price = Number(peEl("pe-price")?.value || 0);
+  const targetCampId = String(camp?.id || camp?.campaignId || campId).trim();
+  const targetProd = prod || { id: prodId || `p-${Date.now()}`, productId: prodId || `p-${Date.now()}` };
+
+  const name = String(peEl("pe-name")?.value || targetProd.name || "").trim();
+  const price = Number(peEl("pe-price")?.value || targetProd.price || 0);
   const unlimitedStock = Boolean(peEl("pe-unlimited-stock")?.checked);
   const stock = unlimitedStock ? 9999 : Math.max(0, Number(peEl("pe-stock")?.value || 0));
 
@@ -3683,20 +3710,20 @@
     return;
   }
 
-  const category = peEl("pe-category")?.value || "오늘공구";
-  const taxType = peEl("pe-tax-type")?.value || "TAXABLE";
+  const category = peEl("pe-category")?.value || targetProd.category || "오늘공구";
+  const taxType = peEl("pe-tax-type")?.value || targetProd.taxType || "TAXABLE";
 
   const promoEnabled = Boolean(
     peEl("pe-promo-enabled")?.checked ?? peEl("pe-use-pitch")?.checked
   );
-  const promos = promoEnabled && Array.isArray(peCtx.draft?.promos)
+  const promos = promoEnabled && Array.isArray(peCtx?.draft?.promos)
     ? peCtx.draft.promos.map((s) => String(s || "").trim()).filter(Boolean)
     : [];
 
   const discountEnabled = Boolean(
     peEl("pe-qty-discount-enabled")?.checked ?? peEl("pe-use-qty-discount")?.checked
   );
-  const quantityDiscounts = discountEnabled && Array.isArray(peCtx.draft?.discounts)
+  const quantityDiscounts = discountEnabled && Array.isArray(peCtx?.draft?.discounts)
     ? peCtx.draft.discounts
         .map((d) => ({
           minQty: Number(d?.minQty),
@@ -3709,7 +3736,7 @@
   const optionEnabled = Boolean(
     peEl("pe-option-enabled")?.checked ?? peEl("pe-use-options")?.checked
   );
-  const optionDetails = optionEnabled && Array.isArray(peCtx.draft?.options)
+  const optionDetails = optionEnabled && Array.isArray(peCtx?.draft?.options)
     ? peCtx.draft.options
         .filter((o) => String(o?.label || "").trim())
         .map((o) => ({
@@ -3738,35 +3765,38 @@
   const scheduleAction = peEl("pe-schedule-action")?.value || "SHOW";
   const detailHtml = peEl("pe-detail-editor")?.innerHTML || "";
 
-  prod.name = name;
-  prod.category = category;
-  prod.price = price;
-  prod.stock = stock;
-  prod.unlimitedStock = unlimitedStock;
-  prod.taxType = taxType;
-  prod.image = peCtx.draft?.image || prod.image || PE_DEFAULT_IMG;
-  prod.promos = promos;
-  prod.quantityDiscounts = quantityDiscounts;
-  prod.optionDetails = optionDetails;
-  prod.options = optionDetails.map((o) => o.label);
-  prod.maxOrderQty = maxOrderQty;
-  prod.memo = memo;
-  prod.scheduleAt = scheduleAt;
-  prod.scheduleAction = scheduleAction;
-  prod.pitch = peCtx.draft?.pitch || promos[0] || prod.pitch || "";
-  prod.detailHtml = detailHtml;
-  prod.soldOut = !unlimitedStock && Math.max(0, Number(stock || 0) - Number(prod.sold || 0)) <= 0;
+  targetProd.id = targetProd.id || prodId || `p-${Date.now()}`;
+  targetProd.productId = targetProd.productId || targetProd.id;
+  targetProd.campaignId = targetCampId;
+  targetProd.name = name;
+  targetProd.category = category;
+  targetProd.price = price;
+  targetProd.stock = stock;
+  targetProd.unlimitedStock = unlimitedStock;
+  targetProd.taxType = taxType;
+  targetProd.image = peCtx?.draft?.image || targetProd.image || PE_DEFAULT_IMG;
+  targetProd.promos = promos;
+  targetProd.quantityDiscounts = quantityDiscounts;
+  targetProd.optionDetails = optionDetails;
+  targetProd.options = optionDetails.map((o) => o.label);
+  targetProd.maxOrderQty = maxOrderQty;
+  targetProd.memo = memo;
+  targetProd.scheduleAt = scheduleAt;
+  targetProd.scheduleAction = scheduleAction;
+  targetProd.pitch = peCtx?.draft?.pitch || promos[0] || targetProd.pitch || "";
+  targetProd.detailHtml = detailHtml;
+  targetProd.soldOut = !unlimitedStock && Math.max(0, Number(stock || 0) - Number(targetProd.sold || 0)) <= 0;
 
-  await peSaveProd(camp.id, prod);
+  await peSaveProd(targetCampId, targetProd);
 
-  if (peCtx.draft) {
+  if (peCtx?.draft) {
     peCtx.draft.discounts = quantityDiscounts.length
       ? quantityDiscounts.map((d) => ({ ...d }))
       : [{ minQty: 2, unitPrice: "" }];
   }
 
   peToast("행사상품이 수정되었습니다.");
-  peHideView(peCtx.returnView);
+  peHideView(peCtx?.returnView);
 }
 
   function peDownloadImage() {
