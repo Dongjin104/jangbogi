@@ -497,12 +497,49 @@ async function refreshCampaignsNow() {
   if (state.isRefreshingCampaigns) return;
   state.isRefreshingCampaigns = true;
   setRefreshButtonSpinning(true);
+
+  const prevScrollY = window.scrollY;
+  const anchorSelector = '[data-product-id], [data-pid], .product-card, .deal-card';
+  const cards = [...document.querySelectorAll(anchorSelector)];
+  const anchorEl = cards.find((el) => {
+    const r = el.getBoundingClientRect();
+    return r.bottom > 80 && r.top < window.innerHeight;
+  });
+  const anchorAttr = anchorEl?.hasAttribute('data-product-id')
+    ? 'data-product-id'
+    : anchorEl?.hasAttribute('data-pid')
+      ? 'data-pid'
+      : '';
+  const anchorId = anchorAttr ? String(anchorEl.getAttribute(anchorAttr) || '') : '';
+  const anchorTop = anchorEl ? anchorEl.getBoundingClientRect().top : 0;
+
   try {
     try {
       sessionStorage.removeItem('gonggu_worker_campaigns_cache_v1');
-    } catch (e) { }
+    } catch (e) {}
+
     await fetchCampaignsAndProducts({ silent: true, forceRefresh: true });
     renderAllStorefront();
+
+    requestAnimationFrame(() => {
+      const nextAnchor =
+        anchorAttr && anchorId
+          ? document.querySelector(`[${anchorAttr}="${CSS.escape(anchorId)}"]`)
+          : null;
+
+      if (nextAnchor) {
+        const delta = nextAnchor.getBoundingClientRect().top - anchorTop;
+        window.scrollTo({ top: Math.max(0, window.scrollY + delta), behavior: 'instant' });
+      } else {
+        window.scrollTo({ top: prevScrollY, behavior: 'instant' });
+      }
+
+      requestAnimationFrame(() => {
+        if (Math.abs(window.scrollY - prevScrollY) > 2 && !nextAnchor) {
+          window.scrollTo({ top: prevScrollY, behavior: 'instant' });
+        }
+      });
+    });
   } finally {
     state.isRefreshingCampaigns = false;
     setRefreshButtonSpinning(false);
