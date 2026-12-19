@@ -2436,24 +2436,22 @@ async function refreshLookupModalList(options = {}) {
     metaMap[oid] || metaMap[idStrInit] || metaMap[upInit] || metaMap[loInit] || {};
 
   function getLatestDepositorForPopup(ord) {
-    const idStr = String(ord?.orderId || ord?.id || ord?.docId || oid || '').trim();
-    const up = idStr.toUpperCase();
-    const lo = idStr.toLowerCase();
-    let meta = {};
-    try {
-      const map = JSON.parse(localStorage.getItem('jangbogi_order_meta_v1') || '{}') || {};
-      meta = map[idStr] || map[up] || map[lo] || matchedMeta || {};
-    } catch (_) {
-      meta = matchedMeta || {};
-    }
+  const idStr = String(ord?.orderId || ord?.id || ord?.docId || oid || '').trim();
+  const up = idStr.toUpperCase();
+  const lo = idStr.toLowerCase();
+  let meta = matchedMeta || {};
+  try {
+    const map = JSON.parse(localStorage.getItem('jangbogi_order_meta_v1') || '{}') || {};
+    meta = map[idStr] || map[up] || map[lo] || meta;
+  } catch (_) {}
 
-    return String(
-      meta.depositorName || meta.bankDepositor || meta.depositor_name ||
-      ord?.depositorName || ord?.bankDepositor || ord?.depositor_name ||
-      (typeof getOrderDepositorName === 'function' ? getOrderDepositorName(ord, meta) : '') ||
-      ord?.customerName || ord?.nickname || ''
-    ).trim();
-  }
+  return String(
+    meta.depositorName || meta.bankDepositor || meta.depositor_name ||
+    ord?.depositorName || ord?.bankDepositor || ord?.depositor_name ||
+    (typeof getOrderDepositorName === 'function' ? getOrderDepositorName(ord, meta) : '') ||
+    ord?.customerName || ord?.nickname || ''
+  ).trim();
+}
 
   const curName = getLatestDepositorForPopup(target);
   const nickName = String((target && target.customerName) || '').trim();
@@ -4642,60 +4640,100 @@ async function refreshLookupOrdersFromServer() {
   }
 
   function updateOrderCardDepositorDom(btn, orderId, depositorName) {
-    const cleanName = String(depositorName || "").trim();
-    if (!cleanName) return;
+  const cleanName = String(depositorName || "").trim();
+  if (!cleanName) return;
 
-    const orderCard =
-      btn?.closest(".ql-order-card, .ql-order-box, section, article") || document;
+  const orderCard =
+    btn?.closest(".ql-order-card, .ql-order-box, section, article") || document;
 
-    const grids = [...new Set([
-      ...(orderCard ? [...orderCard.querySelectorAll(".ql-kv-grid")] : []),
-      ...document.querySelectorAll(".ql-kv-grid")
-    ])];
+  const grids = [...new Set([
+    ...(orderCard ? [...orderCard.querySelectorAll(".ql-kv-grid")] : []),
+    ...document.querySelectorAll(".ql-kv-grid")
+  ])];
 
-    const targetGrids = orderId
-      ? grids.filter((g) => g.querySelector(`[data-oid="${CSS.escape(String(orderId))}"]`))
-      : grids;
-    const listToUpdate = targetGrids.length ? targetGrids : grids;
+  const targetGrids = orderId
+    ? grids.filter((g) => g.querySelector(`[data-oid="${CSS.escape(String(orderId))}"]`))
+    : grids;
+  const listToUpdate = targetGrids.length ? targetGrids : grids;
 
-    listToUpdate.forEach((grid) => {
-      const kids = [...grid.children];
-      const idx = kids.findIndex(
-        (el) => el.classList?.contains("ql-kv-k") && el.textContent.trim() === "입금자명"
-      );
-      if (idx === -1) return;
-      const valEl = kids[idx + 1];
-      if (!valEl) return;
+  listToUpdate.forEach((grid) => {
+    const kids = [...grid.children];
+    const idx = kids.findIndex(
+      (el) => el.classList?.contains("ql-kv-k") && el.textContent.trim() === "입금자명"
+    );
+    if (idx === -1) return;
+    const valEl = kids[idx + 1];
+    if (!valEl) return;
 
-      const textNode = [...valEl.childNodes].find(
-        (n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim()
-      );
-      if (textNode) {
-        textNode.textContent = ` ${cleanName} `;
-        return;
-      }
-      const firstSpan = valEl.querySelector("span:not([data-ql-act])");
-      if (firstSpan) {
-        firstSpan.textContent = cleanName;
-        return;
-      }
-      const editBtn = valEl.querySelector('button[data-ql-act="editDepositor"]');
-      if (editBtn) {
-        valEl.insertBefore(document.createTextNode(`${cleanName} `), editBtn);
-      } else {
-        valEl.textContent = cleanName;
-      }
-    });
+    const textNode = [...valEl.childNodes].find(
+      (n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim()
+    );
+    if (textNode) {
+      textNode.textContent = ` ${cleanName} `;
+      return;
+    }
+    const firstSpan = valEl.querySelector("span:not([data-ql-act])");
+    if (firstSpan) {
+      firstSpan.textContent = cleanName;
+      return;
+    }
+    const editBtn = valEl.querySelector('button[data-ql-act="editDepositor"]');
+    if (editBtn) {
+      valEl.insertBefore(document.createTextNode(`${cleanName} `), editBtn);
+    } else {
+      valEl.textContent = cleanName;
+    }
+  });
 
-    if (Array.isArray(window.latestOrders)) {
-      const ord = window.latestOrders.find((o) => String(o.orderId || o.id) === String(orderId));
-      if (ord) {
-        ord.depositorName = cleanName;
-        ord.depositor_name = cleanName;
-        ord.bankDepositor = cleanName;
-      }
+  if (orderId) {
+    const idStr = String(orderId).trim();
+    const up = idStr.toUpperCase();
+    const lo = idStr.toLowerCase();
+
+    try {
+      const metaKey = "jangbogi_order_meta_v1";
+      const map = JSON.parse(localStorage.getItem(metaKey) || "{}") || {};
+      [...new Set([idStr, up, lo])].forEach((k) => {
+        if (!k) return;
+        map[k] = {
+          ...(map[k] || {}),
+          depositorName: cleanName,
+          depositor_name: cleanName,
+          bankDepositor: cleanName,
+        };
+      });
+      localStorage.setItem(metaKey, JSON.stringify(map));
+    } catch (_) {}
+
+    if (Array.isArray(window.cachedOrders)) {
+      window.cachedOrders = window.cachedOrders.map((o) => {
+        const oid = String(o?.orderId || o?.id || o?.docId || "").trim().toUpperCase();
+        return oid === up
+          ? {
+              ...o,
+              depositorName: cleanName,
+              depositor_name: cleanName,
+              bankDepositor: cleanName,
+            }
+          : o;
+      });
     }
   }
+
+  if (Array.isArray(window.latestOrders)) {
+    const up = String(orderId || "").trim().toUpperCase();
+    const ord = window.latestOrders.find(
+      (o) =>
+        String(o?.orderId || o?.id || o?.docId || "").trim() === String(orderId || "").trim() ||
+        (up && String(o?.orderId || o?.id || o?.docId || "").trim().toUpperCase() === up)
+    );
+    if (ord) {
+      ord.depositorName = cleanName;
+      ord.depositor_name = cleanName;
+      ord.bankDepositor = cleanName;
+    }
+  }
+}
 
   function parseAmountFromText(txt) {
     const m = String(txt || "").match(/([0-9,]+)\s*원/);
