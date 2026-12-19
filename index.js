@@ -421,9 +421,21 @@ function writeCachedCampaigns(dates, products, tips) {
   } catch (e) { }
 }
 
+function isCustomerExposedCampaign(c) {
+  if (!c || typeof c !== 'object') return false;
+  if (String(c.status || 'ACTIVE').toUpperCase() !== 'ACTIVE') return false;
+  if (c.exposed === false || String(c.exposed).toLowerCase() === 'false') return false;
+  if (c.isExposed === false || c.visible === false) return false;
+  return true;
+}
+
 function applyCampaignListToState(rawList, tips = [], options = {}) {
   const { allowEmptyOverwrite = false } = options;
-  const normalized = normalizeCampaignsData(rawList);
+  const visibleList = Array.isArray(rawList)
+    ? rawList.filter(isCustomerExposedCampaign)
+    : [];
+
+  const normalized = normalizeCampaignsData(visibleList);
   const hasData = normalized.dates.length > 0 || normalized.products.length > 0;
 
   if (!hasData && !allowEmptyOverwrite && (state.dates.length > 0 || state.products.length > 0)) {
