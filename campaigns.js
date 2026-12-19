@@ -3655,9 +3655,8 @@
   }
 
   async function peSaveEdit() {
-  const ctx = peGetCtx();
-  const camp = ctx.camp;
-  const prod = ctx.prod;
+  const camp = peCtx?.camp;
+  const prod = peCtx?.prod;
   if (!camp || !prod) {
     peToast("수정할 상품 정보를 찾지 못했습니다.");
     return;
