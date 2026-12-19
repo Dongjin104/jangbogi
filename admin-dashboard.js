@@ -4355,20 +4355,38 @@ window.AdminDashboard = (() => {
   }
 
   function loadDepositorMap() {
-    try {
-      return JSON.parse(localStorage.getItem(LAST_DEPOSITOR_KEY) || "{}");
-    } catch (_) {
-      return {};
-    }
+    try { return JSON.parse(localStorage.getItem(LAST_DEPOSITOR_KEY) || "{}"); }
+    catch (_) { return {}; }
   }
 
   function saveLastDepositor(customerKey, depositorName) {
     if (!customerKey || !depositorName) return;
     const map = loadDepositorMap();
     map[String(customerKey)] = String(depositorName).trim();
-    try {
-      localStorage.setItem(LAST_DEPOSITOR_KEY, JSON.stringify(map));
-    } catch (_) {}
+    try { localStorage.setItem(LAST_DEPOSITOR_KEY, JSON.stringify(map)); } catch (_) {}
+  }
+
+  function updateOrderCardDepositorDom(btn, orderId, depositorName) {
+    const cleanName = String(depositorName || "").trim();
+    if (!cleanName) return;
+
+    const orderCard =
+      btn?.closest(".ql-order-card, .ql-order-box, section, article") || document;
+    const editBtn =
+      orderCard.querySelector(`button[data-ql-act="editDepositor"][data-oid="${CSS.escape(String(orderId))}"]`) ||
+      orderCard.querySelector('button[data-ql-act="editDepositor"]');
+    const valSpan = editBtn?.previousElementSibling;
+    if (valSpan && valSpan.classList?.contains("ql-kv-v")) {
+      valSpan.textContent = cleanName;
+    }
+
+    if (Array.isArray(window.latestOrders)) {
+      const ord = window.latestOrders.find((o) => String(o.orderId || o.id) === String(orderId));
+      if (ord) {
+        ord.depositorName = cleanName;
+        ord.depositor_name = cleanName;
+      }
+    }
   }
 
   function parseAmountFromText(txt) {
@@ -4387,46 +4405,31 @@ window.AdminDashboard = (() => {
     const groupCard = btn.closest(".ql-cust-group, .ql-customer-group") || document;
 
     const domDepositor =
-      orderCard.querySelector('[data-ql-act="editDepositor"]')?.previousElementSibling?.textContent?.trim() ||
-      "";
+      orderCard.querySelector('[data-ql-act="editDepositor"]')?.previousElementSibling?.textContent?.trim() || "";
     const domNick =
       groupCard.querySelector(".ql-cust-name, h3, h4, strong")?.textContent?.trim() || "";
     const domItemText =
-      itemLine?.querySelector(".ql-item-text")?.textContent?.replace(/선입금확정|픽업완료|취소.*/g, "").trim() ||
-      "";
+      itemLine?.querySelector(".ql-item-text")?.textContent?.replace(/선입금확정|픽업완료|취소.*/g, "").trim() || "";
 
     const custKey =
-      ord?.userId ||
-      ord?.kakaoId ||
-      ord?.customerPhone ||
-      ord?.customerName ||
-      domNick ||
-      String(orderId || "");
+      ord?.userId || ord?.kakaoId || ord?.customerPhone || ord?.customerName || domNick || String(orderId || "");
 
     const map = loadDepositorMap();
-    const savedInOrder =
-      ord?.depositorName || ord?.depositor_name || ord?.bankDepositor || "";
+    const savedInOrder = ord?.depositorName || ord?.depositor_name || ord?.bankDepositor || "";
     const savedInLocal = custKey ? map[String(custKey)] : "";
     const fallbackName =
       (domDepositor && domDepositor !== "-" ? domDepositor : "") ||
-      ord?.customerName ||
-      ord?.kakaoNickname ||
-      ord?.nickname ||
-      domNick ||
-      "";
+      ord?.customerName || ord?.kakaoNickname || ord?.nickname || domNick || "";
 
     let itemTitle = domItemText || "선택 상품";
     let itemAmt = parseAmountFromText(domItemText);
 
     if (ord && typeof parseOrderItems === "function") {
       try {
-        const items = parseOrderItems(ord);
-        const it = items[itemIdx];
+        const it = parseOrderItems(ord)[itemIdx];
         if (it) {
           itemTitle = `${it.productTitle || it.name || "상품"} × ${it.qty || 1}`;
-          if (typeof getItemLineAmount === "function") {
-            itemAmt = Number(getItemLineAmount(it) || 0);
-          }
+          if (typeof getItemLineAmount === "function") itemAmt = Number(getItemLineAmount(it) || 0);
         }
       } catch (_) {}
     }
@@ -4450,21 +4453,19 @@ window.AdminDashboard = (() => {
         position: fixed; inset: 0; z-index: 2147483640;
         background: rgba(15, 23, 42, 0.62); backdrop-filter: blur(6px);
         display: flex; align-items: center; justify-content: center; padding: 16px;
-        animation: qlLuxFadeIn .16s ease-out;
       }
       .ql-lux-card {
         width: 100%; max-width: 392px; border-radius: 22px;
         background: #fffdf9; color: #1c1917;
         box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
-        border: 1px solid rgba(214, 211, 209, 0.85);
-        overflow: hidden; font-family: inherit;
+        border: 1px solid rgba(214, 211, 209, 0.85); overflow: hidden;
       }
       .ql-lux-head {
         padding: 16px 18px 14px;
         background: linear-gradient(135deg, #064e3b 0%, #047857 100%);
         color: #ecfdf5; display: flex; align-items: center; justify-content: space-between;
       }
-      .ql-lux-title { font-size: 16px; font-weight: 800; letter-spacing: -0.02em; }
+      .ql-lux-title { font-size: 16px; font-weight: 800; }
       .ql-lux-sub { font-size: 12px; opacity: 0.9; margin-top: 2px; }
       .ql-lux-close {
         width: 32px; height: 32px; border-radius: 999px; border: 0;
@@ -4475,13 +4476,13 @@ window.AdminDashboard = (() => {
         background: #f5f5f4; border-radius: 14px; padding: 12px 14px;
         display: flex; justify-content: space-between; align-items: center; gap: 10px;
       }
-      .ql-lux-item { font-size: 13px; font-weight: 700; color: #292524; line-height: 1.35; }
+      .ql-lux-item { font-size: 13px; font-weight: 700; color: #292524; }
       .ql-lux-amt { font-size: 15px; font-weight: 800; color: #047857; white-space: nowrap; }
       .ql-lux-label { font-size: 12px; font-weight: 700; color: #57534e; margin-bottom: 6px; display: block; }
       .ql-lux-input {
         width: 100%; box-sizing: border-box; height: 44px; border-radius: 12px;
         border: 1.5px solid #d6d3d1; padding: 0 13px; font-size: 15px; font-weight: 700;
-        color: #1c1917; background: #fff; outline: none; transition: border-color .15s;
+        color: #1c1917; background: #fff; outline: none;
       }
       .ql-lux-input:focus { border-color: #047857; box-shadow: 0 0 0 3px rgba(4, 120, 87, 0.14); }
       .ql-lux-hint { font-size: 11px; color: #78716c; margin-top: 5px; }
@@ -4492,14 +4493,7 @@ window.AdminDashboard = (() => {
         height: 44px; border-radius: 12px; font-size: 14px; font-weight: 800; cursor: pointer; border: 0;
       }
       .ql-lux-cancel { background: #e7e5e4; color: #44403c; }
-      .ql-lux-confirm {
-        background: #047857; color: #fff;
-        box-shadow: 0 8px 20px rgba(4, 120, 87, 0.28);
-      }
-      @keyframes qlLuxFadeIn {
-        from { opacity: 0; transform: translateY(6px); }
-        to { opacity: 1; transform: none; }
-      }
+      .ql-lux-confirm { background: #047857; color: #fff; }
     `;
     document.head.appendChild(style);
   }
@@ -4549,10 +4543,7 @@ window.AdminDashboard = (() => {
 
     confirmBtn.addEventListener("click", async () => {
       const name = String(input?.value || "").trim();
-      if (!name) {
-        input?.focus();
-        return;
-      }
+      if (!name) { input?.focus(); return; }
       confirmBtn.disabled = true;
       confirmBtn.textContent = "저장 중...";
       try {
@@ -4565,10 +4556,7 @@ window.AdminDashboard = (() => {
     });
 
     document.body.appendChild(backdrop);
-    setTimeout(() => {
-      input?.focus();
-      input?.select();
-    }, 30);
+    setTimeout(() => { input?.focus(); input?.select(); }, 30);
   }
 
   document.addEventListener(
@@ -4593,11 +4581,15 @@ window.AdminDashboard = (() => {
         defaultName: ctx.defaultName,
         onConfirm: async (depositorName) => {
           saveLastDepositor(ctx.custKey, depositorName);
+          updateOrderCardDepositorDom(btn, ctx.orderId, depositorName);
+
           if (typeof window.__qlSaveDepositorName === "function") {
             await window.__qlSaveDepositorName(ctx.orderId, depositorName);
           }
+
           btn.dataset.bypassPrepayModal = "1";
           btn.click();
+          setTimeout(() => updateOrderCardDepositorDom(btn, ctx.orderId, depositorName), 120);
         }
       });
     },
