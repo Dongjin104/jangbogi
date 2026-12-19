@@ -4378,24 +4378,31 @@ window.AdminDashboard = (() => {
 
   async function saveDepositorToServer(orderId, depositorName) {
     const cleanName = String(depositorName || "").trim();
-    const cleanId = String(orderId || "").trim();
-    if (!cleanId || !cleanName) return;
+    const rawId = String(orderId || "").trim();
+    if (!cleanName) return;
 
     if (typeof window.__qlSaveDepositorName === "function") {
-      await window.__qlSaveDepositorName(cleanId, cleanName);
+      await window.__qlSaveDepositorName(rawId, cleanName);
       return;
     }
 
     const baseUrl = resolveApiBaseUrl();
-    const encodedId = encodeURIComponent(cleanId);
+    const orders = Array.isArray(window.latestOrders) ? window.latestOrders : [];
+    const matched = orders.find(
+      (o) => String(o.orderId || o.id || o.docId || "") === rawId
+    );
+    const targetId = String(matched?.id || matched?.orderId || matched?.docId || rawId).trim();
+    if (!targetId) return;
+
     const payload = JSON.stringify({
       depositorName: cleanName,
       depositor_name: cleanName,
       bankDepositor: cleanName,
     });
     const headers = { "Content-Type": "application/json" };
+    const encodedId = encodeURIComponent(targetId);
 
-    const isReservationId = /^res_/i.test(cleanId);
+    const isReservationId = /^res_/i.test(targetId);
     const primaryUrl = isReservationId
       ? `${baseUrl}/api/reservations/${encodedId}`
       : `${baseUrl}/api/deals-orders/${encodedId}`;
