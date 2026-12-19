@@ -1592,6 +1592,39 @@ window.AdminDashboard = (() => {
   `;
   }
 
+  function getOrderSearchFields(ord) {
+    if (!ord || typeof ord !== 'object') {
+      return { name: '', phone: '', memo: '', itemsTxt: '', meta: '' };
+    }
+    let parsedUser = null;
+    if (typeof ord.user_json === 'string' && ord.user_json.trim().startsWith('{')) {
+      try { parsedUser = JSON.parse(ord.user_json); } catch (_) {}
+    }
+
+    const name = [
+      ord.customerName, ord.customer_name, ord.userName, ord.buyerName,
+      ord.kakaoNickname, ord.kakao_nickname, ord.nickname, ord.name,
+      parsedUser?.name, parsedUser?.nickname, parsedUser?.kakaoNickname
+    ].filter(Boolean).join(' ').toLowerCase();
+
+    const phone = [
+      ord.customerPhone, ord.customer_phone, ord.userPhone, ord.buyerPhone,
+      ord.phone, ord.tel, parsedUser?.phone, parsedUser?.mobile
+    ].filter(Boolean).join(' ');
+
+    const memo = String(ord.memo || ord.customerMemo || ord.requestNote || '').toLowerCase();
+    const itemsTxt = parseOrderItems(ord)
+      .map((it) => `${it.productTitle || ''} ${it.optionName || ''}`)
+      .join(' ')
+      .toLowerCase();
+
+    const meta = [
+      ord.orderId, ord.id, ord.userId, ord.user_id, ord.kakaoId, ord.kakao_id
+    ].filter(Boolean).join(' ').toLowerCase();
+
+    return { name, phone, memo, itemsTxt, meta };
+  }
+
   function getFilteredLookupOrders() {
     const orders = Array.isArray(latestOrders) ? latestOrders : [];
     const modalInput = document.getElementById('qlModalSearchInput');
@@ -1622,20 +1655,26 @@ window.AdminDashboard = (() => {
       }
 
       if (!q) return true;
+      const { name, phone, memo, itemsTxt, meta } = getOrderSearchFields(ord);
+
       if (isPureDigits) {
-        return Boolean(qDigits && String((ord && ord.customerPhone) || '').replace(/\D/g, '').includes(qDigits));
+        const phoneDigits = phone.replace(/\D/g, '');
+        const nameDigits = name.replace(/\D/g, '');
+        const metaDigits = meta.replace(/\D/g, '');
+        return Boolean(
+          qDigits &&
+          (phoneDigits.includes(qDigits) || nameDigits.includes(qDigits) || metaDigits.includes(qDigits))
+        );
       }
       if (!hasCompleteHangul && !hasAscii) return true;
 
-      const name = String((ord && ord.customerName) || '').toLowerCase();
-      const phone = String((ord && ord.customerPhone) || '').toLowerCase();
-      const memo = String((ord && (ord.memo || ord.customerMemo || ord.requestNote)) || '').toLowerCase();
-      const itemsTxt = parseOrderItems(ord)
-        .map((it) => `${it.productTitle || ''} ${it.optionName || ''}`)
-        .join(' ')
-        .toLowerCase();
-
-      return name.includes(q) || phone.includes(q) || itemsTxt.includes(q) || memo.includes(q);
+      return (
+        name.includes(q) ||
+        phone.toLowerCase().includes(q) ||
+        itemsTxt.includes(q) ||
+        memo.includes(q) ||
+        meta.includes(q)
+      );
     });
   }
 
