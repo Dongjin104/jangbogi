@@ -4373,21 +4373,45 @@ window.AdminDashboard = (() => {
     const orderCard =
       btn?.closest(".ql-order-card, .ql-order-box, section, article") || document;
 
-    const editBtn =
-      (orderId
-        ? orderCard.querySelector(`button[data-ql-act="editDepositor"][data-oid="${CSS.escape(String(orderId))}"]`)
-        : null) || orderCard.querySelector('button[data-ql-act="editDepositor"]');
+    const grids = [...new Set([
+      ...(orderCard ? [...orderCard.querySelectorAll(".ql-kv-grid")] : []),
+      ...document.querySelectorAll(".ql-kv-grid")
+    ])];
 
-    const row = editBtn?.closest(".ql-kv-row, tr, div, li") || editBtn?.parentElement;
-    const valSpan =
-      row?.querySelector(".ql-kv-v") ||
-      (editBtn?.previousElementSibling?.matches?.(".ql-kv-v, span")
-        ? editBtn.previousElementSibling
-        : null);
+    const targetGrids = orderId
+      ? grids.filter((g) => g.querySelector(`[data-oid="${CSS.escape(String(orderId))}"]`))
+      : grids;
+    const listToUpdate = targetGrids.length ? targetGrids : grids;
 
-    if (valSpan) {
-      valSpan.textContent = cleanName;
-    }
+    listToUpdate.forEach((grid) => {
+      const kids = [...grid.children];
+      const idx = kids.findIndex(
+        (el) => el.classList?.contains("ql-kv-k") && el.textContent.trim() === "입금자명"
+      );
+      if (idx === -1) return;
+      const valEl = kids[idx + 1];
+      if (!valEl) return;
+
+      // valEl 안의 '수정' 버튼은 살리고, 앞쪽 텍스트/span만 교체
+      const textNode = [...valEl.childNodes].find(
+        (n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim()
+      );
+      if (textNode) {
+        textNode.textContent = ` ${cleanName} `;
+        return;
+      }
+      const firstSpan = valEl.querySelector("span:not([data-ql-act])");
+      if (firstSpan) {
+        firstSpan.textContent = cleanName;
+        return;
+      }
+      const editBtn = valEl.querySelector('button[data-ql-act="editDepositor"]');
+      if (editBtn) {
+        valEl.insertBefore(document.createTextNode(`${cleanName} `), editBtn);
+      } else {
+        valEl.textContent = cleanName;
+      }
+    });
 
     if (Array.isArray(window.latestOrders)) {
       const ord = window.latestOrders.find((o) => String(o.orderId || o.id) === String(orderId));
