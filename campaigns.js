@@ -2959,7 +2959,7 @@
     document.body.appendChild(wrap);
   }
 
-  function peOpenConfirmModal({ title, message, okText = "확인", okStyle = "amber", onConfirm }) {
+  function peOpenConfirmModal({ title, message, okText = "확인", okStyle = "amber", keepEditView = true, onConfirm }) {
     peEnsureModals();
     const modal = peEl("pe-confirm-modal");
     if (!modal) return;
@@ -2969,6 +2969,16 @@
     okBtn.textContent = okText;
     okBtn.className = okStyle === "danger" ? "pe-btn-danger" : okStyle === "primary" ? "pe-btn-primary" : "pe-btn-amber";
 
+    const savedCampId = peCtx?.campId;
+    const savedProdId = peCtx?.prodId;
+    const editView = peEl("camp-prod-edit-view");
+    const wasEditing = Boolean(
+      keepEditView &&
+      editView &&
+      !editView.classList.contains("hidden") &&
+      editView.style.display !== "none"
+    );
+
     const close = () => { modal.classList.remove("open"); };
     peEl("pe-confirm-x").onclick = close;
     peEl("pe-confirm-cancel").onclick = close;
@@ -2976,6 +2986,20 @@
     okBtn.onclick = async () => {
       close();
       if (typeof onConfirm === "function") await onConfirm();
+
+      if (wasEditing && savedCampId && savedProdId) {
+        if (peCtx) {
+          peCtx.campId = savedCampId;
+          peCtx.prodId = savedProdId;
+        }
+        const { camp, prod } = peGetTarget();
+        if (camp && prod && typeof peFillForm === "function") {
+          peFillForm(camp, prod);
+        }
+        if (typeof peShowView === "function") {
+          peShowView();
+        }
+      }
     };
     modal.classList.add("open");
   }
