@@ -2411,9 +2411,78 @@ window.AdminDashboard = (() => {
       popup.remove();
     };
 
-    const savePopup = () => {
+    const syncLocalDepositorCache = (val) => {
+      if (!val) return;
+      try {
+        const key = 'jangbogi_last_depositor_v1';
+        const map = JSON.parse(localStorage.getItem(key) || '{}');
+        const custKey =
+          target?.userId || target?.kakaoId || target?.customerPhone || target?.customerName || nickName || oid;
+        if (custKey) {
+          map[String(custKey)] = val;
+          localStorage.setItem(key, JSON.stringify(map));
+        }
+      } catch (_) {}
+
+      if (Array.isArray(window.latestOrders)) {
+        const ord = window.latestOrders.find((o) => String(o.orderId || o.id) === String(oid));
+        if (ord) {
+          ord.depositorName = val;
+          ord.depositor_name = val;
+          ord.bankDepositor = val;
+        }
+      }
+      if (target && typeof target === 'object') {
+        target.depositorName = val;
+        target.depositor_name = val;
+        target.bankDepositor = val;
+      }
+    };
+
+    const savePopup = async () => {
       const nextVal = String(input ? input.value : '').trim();
-      writeOrderMeta(oid, { depositorName: nextVal });
+      const saveBtn = popup.querySelector('[data-dep-save]');
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = '저장 중...';
+      }
+
+      writeOrderMeta(oid, {
+        depositorName: nextVal,
+        depositor_name: nextVal,
+        bankDepositor: nextVal
+      });
+      syncLocalDepositorCache(nextVal);
+
+      const patchPayload = {
+        depositorName: nextVal,
+        depositor_name: nextVal,
+        bankDepositor: nextVal
+      };
+
+      try {
+        if (typeof persistLookupOrderChange === 'function') {
+          await persistLookupOrderChange(oid, patchPayload);
+        } else if (typeof window.__qlSaveDepositorName === 'function') {
+          await window.__qlSaveDepositorName(oid, nextVal);
+        } else {
+          const base = String(
+            window.__BOOKING_API_BASE ||
+            window.API_BASE ||
+            'https://booking-api.dongjin3808.workers.dev'
+          ).replace(/\/+$/, '');
+          const isRes = /^res_/i.test(String(oid || ''));
+          const url = `${base}${isRes ? '/api/reservations/' : '/api/deals-orders/'}${encodeURIComponent(oid)}`;
+          await fetch(url, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(patchPayload)
+          });
+        }
+      } catch (err) {
+        console.warn('[depositor-edit] server save fallback:', err);
+      }
+
       if (window.UI && typeof UI.toast === 'function') {
         UI.toast('입금자명이 저장되었습니다.', 'success');
       }
