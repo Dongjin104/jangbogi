@@ -1700,6 +1700,15 @@ window.AdminDashboard = (() => {
   function getOrderDepositorName(ord, meta = {}) {
   const nick = String(ord?.customerName || ord?.nickname || '').trim();
   const oid = String(ord?.orderId || ord?.id || ord?.docId || '').trim();
+  const oidUp = oid.toUpperCase();
+
+  let cachedOrd = null;
+  if (oidUp && Array.isArray(window.cachedOrders)) {
+    cachedOrd =
+      window.cachedOrders.find(
+        (o) => String(o?.orderId || o?.id || o?.docId || '').trim().toUpperCase() === oidUp
+      ) || null;
+  }
 
   let storageMeta = {};
   if (oid) {
@@ -1708,7 +1717,7 @@ window.AdminDashboard = (() => {
       storageMeta =
         rawMap[oid] ||
         rawMap[oid.toLowerCase()] ||
-        rawMap[oid.toUpperCase()] ||
+        rawMap[oidUp] ||
         {};
     } catch (_) {}
   }
@@ -1717,6 +1726,9 @@ window.AdminDashboard = (() => {
     ord?.depositorName,
     ord?.bankDepositor,
     ord?.depositor_name,
+    cachedOrd?.depositorName,
+    cachedOrd?.bankDepositor,
+    cachedOrd?.depositor_name,
     meta?.depositorName,
     meta?.bankDepositor,
     meta?.depositor_name,
