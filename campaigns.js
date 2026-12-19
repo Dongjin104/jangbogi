@@ -16,14 +16,6 @@
   const CAMPAIGNS_COLLECTION = "campaigns";
   const CAMPAIGN_PRODUCTS_COLLECTION = "campaign_products";
 
-  let _fsSdkCache = null;
-  async function getFirestoreSdk() {
-    if (_fsSdkCache) return _fsSdkCache;
-    const mod = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
-    _fsSdkCache = mod;
-    return mod;
-  }
-
   function getDbInstance() {
     if (window.db) return window.db;
     if (window.FirestoreStore && window.FirestoreStore.db) return window.FirestoreStore.db;
@@ -187,23 +179,10 @@
     } catch (_) {}
 
     const store = getStore();
-    if (store && typeof store.deleteCampaign === "function") {
-      try {
-        return await store.deleteCampaign(cid);
-      } catch (err) {
-        console.warn("스토어 행사 삭제 실패, Firestore 직접 삭제 시도:", err);
-      }
+    if (!store || typeof store.deleteCampaign !== "function") {
+      throw new Error("CampaignsStore.deleteCampaign 이 연결되지 않았습니다.");
     }
-
-    const db = getDbInstance();
-    if (!db) return { ok: true };
-    const { collection, doc, getDocs, writeBatch, query, where } = await getFirestoreSdk();
-    const prodSnap = await getDocs(query(collection(db, CAMPAIGN_PRODUCTS_COLLECTION), where("campaignId", "==", cid)));
-    const batch = writeBatch(db);
-    prodSnap.forEach((d) => batch.delete(d.ref));
-    batch.delete(doc(db, CAMPAIGNS_COLLECTION, cid));
-    await batch.commit();
-    return { ok: true };
+    return await store.deleteCampaign(cid);
   }
 
   async function syncCampaignToFirestore(camp) {
@@ -213,19 +192,10 @@
     const payloadCamp = buildPayloadCampaign(camp);
 
     const store = getStore();
-    if (store && typeof store.saveCampaign === "function") {
-      try {
-        return await store.saveCampaign(payloadCamp);
-      } catch (err) {
-        console.warn("스토어 행사 저장 실패, Firestore 직접 저장 시도:", err);
-      }
+    if (!store || typeof store.saveCampaign !== "function") {
+      throw new Error("CampaignsStore.saveCampaign 이 연결되지 않았습니다.");
     }
-
-    const db = getDbInstance();
-    if (!db) return payloadCamp;
-    const { doc, setDoc } = await getFirestoreSdk();
-    await setDoc(doc(db, CAMPAIGNS_COLLECTION, payloadCamp.campaignId), payloadCamp, { merge: true });
-    return payloadCamp;
+    return await store.saveCampaign(payloadCamp);
   }
 
   async function syncProductToFirestore(campaignId, prod) {
@@ -235,23 +205,10 @@
     prod.soldOut = payloadProd.soldOut;
 
     const store = getStore();
-    if (store && typeof store.saveCampaignProduct === "function") {
-      try {
-        return await store.saveCampaignProduct(cid, payloadProd);
-      } catch (err) {
-        console.warn("스토어 상품 저장 실패, Firestore 직접 저장 시도:", err);
-      }
+    if (!store || typeof store.saveCampaignProduct !== "function") {
+      throw new Error("CampaignsStore.saveCampaignProduct 이 연결되지 않았습니다.");
     }
-
-    const db = getDbInstance();
-    if (!db) return payloadProd;
-    const { doc, setDoc } = await getFirestoreSdk();
-    await setDoc(
-      doc(db, CAMPAIGN_PRODUCTS_COLLECTION, payloadProd.productId),
-      payloadProd,
-      { merge: true }
-    );
-    return payloadProd;
+    return await store.saveCampaignProduct(cid, payloadProd);
   }
 
   async function deleteProductFromFirestore(campaignId, productId) {
@@ -260,19 +217,10 @@
     const pid = String(productId).trim();
 
     const store = getStore();
-    if (store && typeof store.deleteCampaignProduct === "function") {
-      try {
-        return await store.deleteCampaignProduct(cid, pid);
-      } catch (err) {
-        console.warn("스토어 상품 삭제 실패, Firestore 직접 삭제 시도:", err);
-      }
+    if (!store || typeof store.deleteCampaignProduct !== "function") {
+      throw new Error("CampaignsStore.deleteCampaignProduct 이 연결되지 않았습니다.");
     }
-
-    const db = getDbInstance();
-    if (!db) return { ok: true };
-    const { doc, deleteDoc } = await getFirestoreSdk();
-    await deleteDoc(doc(db, CAMPAIGN_PRODUCTS_COLLECTION, pid));
-    return { ok: true };
+    return await store.deleteCampaignProduct(cid, pid);
   }
 
   function applyLocalCampaignOverlays(list) {
@@ -312,64 +260,19 @@
 
   async function fetchCampaignsFromFirestore() {
     const store = getStore();
-    if (store && typeof store.fetchCampaignsWithProducts === "function") {
-      try {
-        const res = await store.fetchCampaignsWithProducts();
-        if (res && Array.isArray(res.campaigns)) {
-          campaigns = applyLocalCampaignOverlays(res.campaigns);
-          window.campaigns = campaigns;
-          mergeLoadedProductsIntoCatalog(campaigns);
-          return;
-        }
-      } catch (err) {
-        console.warn("스토어 행사 목록 조회 실패, Firestore 직접 조회 시도:", err);
-      }
+    if (!store || typeof store.fetchCampaignsWithProducts !== "function") {
+      campaigns = applyLocalCampaignOverlays(campaigns);
+      window.campaigns = campaigns;
+      return;
     }
 
     try {
-      const db = getDbInstance();
-      if (!db) {
-        campaigns = applyLocalCampaignOverlays([]);
-        window.campaigns = campaigns;
-        return;
-      }
-      const { collection, getDocs } = await getFirestoreSdk();
-      const [campSnap, prodSnap] = await Promise.all([
-        getDocs(collection(db, CAMPAIGNS_COLLECTION)),
-        getDocs(collection(db, CAMPAIGN_PRODUCTS_COLLECTION))
-      ]);
-
-      const prodsByCamp = {};
-      prodSnap.forEach((sd) => {
-        const normP = normalizeProductItem({ productId: sd.id, ...(sd.data() || {}) });
-        if (!normP.campaignId) return;
-        if (!prodsByCamp[normP.campaignId]) prodsByCamp[normP.campaignId] = [];
-        prodsByCamp[normP.campaignId].push(normP);
-      });
-
-      const loaded = campSnap.docs.map((d, idx) => {
-        const rawCamp = { campaignId: d.id, ...(d.data() || {}) };
-        const normCamp = normalizeCampaignItem(rawCamp, idx);
-        const mergedMap = new Map();
-        (normCamp.products || []).forEach((p) => mergedMap.set(String(p.id), p));
-        (prodsByCamp[normCamp.id] || []).forEach((p) => {
-          mergedMap.set(String(p.id), { ...(mergedMap.get(String(p.id)) || {}), ...p });
-        });
-        normCamp.products = Array.from(mergedMap.values()).sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0));
-        return normCamp;
-      });
-
-      loaded.sort((a, b) =>
-        manualSortEnabled
-          ? Number(a.manualOrder || 0) - Number(b.manualOrder || 0)
-          : String(b.pickupDate || "").localeCompare(String(a.pickupDate || ""))
-      );
-
-      campaigns = applyLocalCampaignOverlays(loaded);
+      const res = await store.fetchCampaignsWithProducts();
+      const list = res && Array.isArray(res.campaigns) ? res.campaigns : [];
+      campaigns = applyLocalCampaignOverlays(list);
       window.campaigns = campaigns;
       mergeLoadedProductsIntoCatalog(campaigns);
-    } catch (err) {
-      console.warn("행사 목록 Firestore 조회 실패:", err);
+    } catch (_) {
       campaigns = applyLocalCampaignOverlays(campaigns);
       window.campaigns = campaigns;
     }
@@ -2680,17 +2583,6 @@
     }
   };
 
-  let _peSdk = null;
-  async function peGetSdk() {
-    if (_peSdk) return _peSdk;
-    _peSdk = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
-    return _peSdk;
-  }
-
-  function peGetDb() {
-    return window.db || (window.FirestoreStore && window.FirestoreStore.db) || (window.CampaignsStore && window.CampaignsStore.db) || null;
-  }
-
   function peGetStore() {
     return window.CampaignsStore || window.FirestoreStore || null;
   }
@@ -2707,14 +2599,10 @@
       updatedAt: new Date().toISOString()
     };
     const store = peGetStore();
-    if (store && typeof store.saveCampaignProduct === "function") {
-      return await store.saveCampaignProduct(cid, payload);
+    if (!store || typeof store.saveCampaignProduct !== "function") {
+      throw new Error("CampaignsStore.saveCampaignProduct 이 연결되지 않았습니다.");
     }
-    const db = peGetDb();
-    if (!db) return payload;
-    const { doc, setDoc } = await peGetSdk();
-    await setDoc(doc(db, "campaign_products", pid), payload, { merge: true });
-    return payload;
+    return await store.saveCampaignProduct(cid, payload);
   }
 
   async function peDeleteProd(campId, prodId) {
@@ -2722,13 +2610,10 @@
     const cid = String(campId).trim();
     const pid = String(prodId).trim();
     const store = peGetStore();
-    if (store && typeof store.deleteCampaignProduct === "function") {
-      return await store.deleteCampaignProduct(cid, pid);
+    if (!store || typeof store.deleteCampaignProduct !== "function") {
+      throw new Error("CampaignsStore.deleteCampaignProduct 이 연결되지 않았습니다.");
     }
-    const db = peGetDb();
-    if (!db) return;
-    const { doc, deleteDoc } = await peGetSdk();
-    await deleteDoc(doc(db, "campaign_products", pid));
+    return await store.deleteCampaignProduct(cid, pid);
   }
 
   const peEl = (id) => document.getElementById(id);
