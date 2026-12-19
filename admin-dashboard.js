@@ -1698,17 +1698,39 @@ window.AdminDashboard = (() => {
   }
 
   function getOrderDepositorName(ord, meta = {}) {
-  const fromMeta = String(
-    meta?.depositorName || meta?.depositor_name || meta?.bankDepositor || ""
-  ).trim();
-  if (fromMeta) return fromMeta;
+  const nick = String(ord?.customerName || ord?.nickname || '').trim();
+  const oid = String(ord?.orderId || ord?.id || ord?.docId || '').trim();
 
-  const fromOrder = String(
-    ord?.depositorName || ord?.depositor_name || ord?.bankDepositor || ""
-  ).trim();
-  if (fromOrder) return fromOrder;
+  let storageMeta = {};
+  if (oid) {
+    try {
+      const rawMap = JSON.parse(localStorage.getItem('jangbogi_order_meta_v1') || '{}');
+      storageMeta =
+        rawMap[oid] ||
+        rawMap[oid.toLowerCase()] ||
+        rawMap[oid.toUpperCase()] ||
+        {};
+    } catch (_) {}
+  }
 
-  return String(ord?.customerName || ord?.nickname || "").trim();
+  const candidates = [
+    meta?.depositorName,
+    meta?.depositor_name,
+    meta?.bankDepositor,
+    storageMeta?.depositorName,
+    storageMeta?.depositor_name,
+    storageMeta?.bankDepositor,
+    ord?.depositorName,
+    ord?.depositor_name,
+    ord?.bankDepositor,
+  ];
+
+  for (const raw of candidates) {
+    const val = String(raw ?? '').trim();
+    if (val && val !== '-') return val;
+  }
+
+  return nick;
 }
 
   function getOrderEventName(ord) {
@@ -2447,32 +2469,55 @@ window.AdminDashboard = (() => {
         saveBtn.textContent = '저장 중...';
       }
 
-      writeOrderMeta(oid, {
-        depositorName: nextVal,
-        depositor_name: nextVal,
-        bankDepositor: nextVal
-      });
-      syncLocalDepositorCache(nextVal);
-
+      const idStr = String(oid || '').trim();
       const patchPayload = {
         depositorName: nextVal,
         depositor_name: nextVal,
         bankDepositor: nextVal
       };
 
+      writeOrderMeta(oid, patchPayload);
+
+      if (idStr) {
+        try {
+          const metaKey = 'jangbogi_order_meta_v1';
+          const metaMap = JSON.parse(localStorage.getItem(metaKey) || '{}');
+          const prev =
+            metaMap[idStr] ||
+            metaMap[idStr.toLowerCase()] ||
+            metaMap[idStr.toUpperCase()] ||
+            {};
+          metaMap[idStr] = { ...prev, ...patchPayload };
+          localStorage.setItem(metaKey, JSON.stringify(metaMap));
+        } catch (_) {}
+
+        try {
+          const ordersKey = 'jangbogi_orders';
+          const list = JSON.parse(localStorage.getItem(ordersKey) || '[]');
+          if (Array.isArray(list)) {
+            const next = list.map((o) => {
+              const itemId = String(o?.orderId || o?.id || o?.docId || '');
+              if (itemId.toLowerCase() !== idStr.toLowerCase()) return o;
+              return { ...o, ...patchPayload };
+            });
+            localStorage.setItem(ordersKey, JSON.stringify(next));
+          }
+        } catch (_) {}
+      }
+
       try {
         if (typeof persistLookupOrderChange === 'function') {
           await persistLookupOrderChange(oid, patchPayload);
         } else if (typeof window.__qlSaveDepositorName === 'function') {
           await window.__qlSaveDepositorName(oid, nextVal);
-        } else {
+        } else if (idStr) {
           const base = String(
             window.__BOOKING_API_BASE ||
             window.API_BASE ||
             'https://booking-api.dongjin3808.workers.dev'
           ).replace(/\/+$/, '');
-          const isRes = /^res_/i.test(String(oid || ''));
-          const url = `${base}${isRes ? '/api/reservations/' : '/api/deals-orders/'}${encodeURIComponent(oid)}`;
+          const isRes = /^res_/i.test(idStr);
+          const url = `${base}${isRes ? '/api/reservations/' : '/api/deals-orders/'}${encodeURIComponent(idStr)}`;
           await fetch(url, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
