@@ -2476,31 +2476,32 @@ window.AdminDashboard = (() => {
         bankDepositor: nextVal
       };
 
-      writeOrderMeta(oid, patchPayload);
+      try {
+        if (typeof writeOrderMeta === 'function') {
+          await writeOrderMeta(oid, patchPayload);
+        }
+      } catch (_) {}
 
+      // jangbogi_order_meta_v1 에 대소문자 키 모두 직접 기록
       if (idStr) {
         try {
           const metaKey = 'jangbogi_order_meta_v1';
           const metaMap = JSON.parse(localStorage.getItem(metaKey) || '{}');
-          const prev =
-            metaMap[idStr] ||
-            metaMap[idStr.toLowerCase()] ||
-            metaMap[idStr.toUpperCase()] ||
-            {};
-          metaMap[idStr] = { ...prev, ...patchPayload };
+          const keysToWrite = [...new Set([idStr, idStr.toLowerCase(), idStr.toUpperCase()])];
+          keysToWrite.forEach((k) => {
+            metaMap[k] = { ...(metaMap[k] || {}), ...patchPayload };
+          });
           localStorage.setItem(metaKey, JSON.stringify(metaMap));
         } catch (_) {}
 
         try {
-          const ordersKey = 'jangbogi_orders';
-          const list = JSON.parse(localStorage.getItem(ordersKey) || '[]');
-          if (Array.isArray(list)) {
-            const next = list.map((o) => {
-              const itemId = String(o?.orderId || o?.id || o?.docId || '');
-              if (itemId.toLowerCase() !== idStr.toLowerCase()) return o;
-              return { ...o, ...patchPayload };
-            });
-            localStorage.setItem(ordersKey, JSON.stringify(next));
+          const lastKey = 'jangbogi_last_depositor_v1';
+          const lastMap = JSON.parse(localStorage.getItem(lastKey) || '{}');
+          const custKey =
+            target?.userId || target?.kakaoId || target?.customerPhone || target?.customerName || nickName || idStr;
+          if (custKey && nextVal) {
+            lastMap[String(custKey)] = nextVal;
+            localStorage.setItem(lastKey, JSON.stringify(lastMap));
           }
         } catch (_) {}
       }
@@ -2532,7 +2533,9 @@ window.AdminDashboard = (() => {
         UI.toast('입금자명이 저장되었습니다.', 'success');
       }
       closePopup();
-      refreshLookupModalList();
+      if (typeof refreshLookupModalList === 'function') {
+        refreshLookupModalList();
+      }
     };
 
     const onKeyDown = (e) => {
