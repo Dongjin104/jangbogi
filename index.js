@@ -212,7 +212,11 @@ function normalizeCampaignsData(rawCampaigns) {
   const activeCampaigns = (Array.isArray(rawCampaigns) ? rawCampaigns : []).filter((c) => {
     if (!c || typeof c !== 'object') return false;
     const st = String(c.status || 'ACTIVE').toUpperCase();
-    return st !== 'HIDDEN' && st !== 'DRAFT' && st !== 'CLOSED' && st !== 'ENDED';
+    if (st === 'HIDDEN' || st === 'DRAFT' || st === 'CLOSED' || st === 'ENDED') return false;
+
+    const exposedVal = c.exposed ?? c.isExposed ?? c.visible;
+    if (exposedVal === false || String(exposedVal).toLowerCase() === 'false') return false;
+    return true;
   });
 
   if (activeCampaigns.length === 0) {
