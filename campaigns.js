@@ -176,7 +176,7 @@
       const nextSet = new Set(Array.isArray(prev) ? prev.map(String) : []);
       nextSet.add(cid);
       localStorage.setItem(delKey, JSON.stringify(Array.from(nextSet)));
-    } catch (_) {}
+    } catch (_) { }
 
     const store = getStore();
     if (!store || typeof store.deleteCampaign !== "function") {
@@ -228,13 +228,13 @@
     try {
       const rawDel = JSON.parse(localStorage.getItem("jangbogi_deleted_ids_v15") || "[]");
       if (Array.isArray(rawDel)) deletedIds = new Set(rawDel.map(String));
-    } catch (_) {}
+    } catch (_) { }
 
     let clonedList = [];
     try {
       const rawCloned = JSON.parse(localStorage.getItem("jangbogi_cloned_list_v15") || "[]");
       if (Array.isArray(rawCloned)) clonedList = rawCloned;
-    } catch (_) {}
+    } catch (_) { }
 
     const baseList = (Array.isArray(list) ? list : []).filter(
       (c) => !deletedIds.has(String(c.id || c.campaignId || ""))
@@ -6499,7 +6499,7 @@
       try {
         const remote = await window.FirestoreStore.fetchOrderOptionPresets();
         if (Array.isArray(remote) && remote.length > 0) cachedOptionPresets = remote;
-      } catch (_) {}
+      } catch (_) { }
     }
   }
 
@@ -6530,7 +6530,7 @@
       const map = JSON.parse(localStorage.getItem(CAMPAIGN_EXTRA_CFG_KEY) || "{}");
       map[key] = cfg;
       localStorage.setItem(CAMPAIGN_EXTRA_CFG_KEY, JSON.stringify(map));
-    } catch (_) {}
+    } catch (_) { }
   }
 
   function syncExtraOptionUI() {
@@ -6640,6 +6640,14 @@
       const label = (btn.textContent || btn.value || "").trim();
       const inCamp = Boolean(btn.closest("#view-campaigns, #camp-form-view, #camp-list-view, [id*='camp' i]"));
       if (!inCamp) return;
+
+      // 상품 수정 화면의 내부 추가 버튼(수량할인 / 홍보문구 / 옵션 등)은 모달에서 제외
+      if (
+        btn.closest("#camp-prod-edit-view, [id*='pe-panel'], [id*='pe-discount'], [id*='pe-promo'], [id*='pe-option']") ||
+        /^btn-pe-/.test(btn.id || "")
+      ) {
+        return;
+      }
 
       // 1) 프리셋 추가 / 선택 삭제
       if (label === "추가" || label === "+ 추가") {
@@ -6752,11 +6760,11 @@
 
           const srcProds = includeProducts && Array.isArray(srcCamp?.products)
             ? srcCamp.products.map((p, i) => ({
-                ...p,
-                id: `${p.id || p.productId || "prod"}_clone_${nowMs}_${i}`,
-                productId: `${p.productId || p.id || "prod"}_clone_${nowMs}_${i}`,
-                campaignId: newId
-              }))
+              ...p,
+              id: `${p.id || p.productId || "prod"}_clone_${nowMs}_${i}`,
+              productId: `${p.productId || p.id || "prod"}_clone_${nowMs}_${i}`,
+              campaignId: newId
+            }))
             : [];
 
           const clonedCamp = {
@@ -6781,7 +6789,7 @@
           }
           const store = window.CampaignsStore || window.FirestoreStore;
           if (store && typeof store.saveCampaign === "function") {
-            try { await store.saveCampaign(clonedCamp); } catch (_) {}
+            try { await store.saveCampaign(clonedCamp); } catch (_) { }
           }
 
           if (window.CampaignsModule?.renderCampaignList) window.CampaignsModule.renderCampaignList();
