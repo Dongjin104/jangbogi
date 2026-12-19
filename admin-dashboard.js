@@ -4341,6 +4341,7 @@ window.AdminDashboard = (() => {
   window.__qlLuxuryPrepayAttached = true;
 
   const LAST_DEPOSITOR_KEY = "jangbogi_last_depositor_v1";
+  const DEFAULT_WORKER_BASE = "https://booking-api.dongjin3808.workers.dev";
 
   function safeEscapeHtml(str) {
     if (typeof escapeHtml === "function") {
@@ -4364,6 +4365,51 @@ window.AdminDashboard = (() => {
     const map = loadDepositorMap();
     map[String(customerKey)] = String(depositorName).trim();
     try { localStorage.setItem(LAST_DEPOSITOR_KEY, JSON.stringify(map)); } catch (_) {}
+  }
+
+  function resolveApiBaseUrl() {
+    const raw =
+      window.__BOOKING_API_BASE ||
+      window.API_BASE ||
+      window.WORKER_API_BASE ||
+      DEFAULT_WORKER_BASE;
+    return String(raw || "").trim().replace(/\/+$/, "");
+  }
+
+  async function saveDepositorToServer(orderId, depositorName) {
+    const cleanName = String(depositorName || "").trim();
+    const cleanId = String(orderId || "").trim();
+    if (!cleanId || !cleanName) return;
+
+    if (typeof window.__qlSaveDepositorName === "function") {
+      await window.__qlSaveDepositorName(cleanId, cleanName);
+      return;
+    }
+
+    const baseUrl = resolveApiBaseUrl();
+    const encodedId = encodeURIComponent(cleanId);
+    const payload = JSON.stringify({
+      depositorName: cleanName,
+      depositor_name: cleanName,
+      bankDepositor: cleanName,
+    });
+    const headers = { "Content-Type": "application/json" };
+
+    const isReservationId = /^res_/i.test(cleanId);
+    const primaryUrl = isReservationId
+      ? `${baseUrl}/api/reservations/${encodedId}`
+      : `${baseUrl}/api/deals-orders/${encodedId}`;
+    const fallbackUrl = isReservationId
+      ? `${baseUrl}/api/deals-orders/${encodedId}`
+      : `${baseUrl}/api/reservations/${encodedId}`;
+
+    let res = await fetch(primaryUrl, { method: "PATCH", headers, body: payload });
+    if (!res.ok && (res.status === 404 || res.status === 405)) {
+      res = await fetch(fallbackUrl, { method: "PATCH", headers, body: payload });
+    }
+    if (!res.ok) {
+      throw new Error(`depositor save failed (${res.status})`);
+    }
   }
 
   function updateOrderCardDepositorDom(btn, orderId, depositorName) {
@@ -4392,7 +4438,6 @@ window.AdminDashboard = (() => {
       const valEl = kids[idx + 1];
       if (!valEl) return;
 
-      // valEl 안의 '수정' 버튼은 살리고, 앞쪽 텍스트/span만 교체
       const textNode = [...valEl.childNodes].find(
         (n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim()
       );
@@ -4418,6 +4463,7 @@ window.AdminDashboard = (() => {
       if (ord) {
         ord.depositorName = cleanName;
         ord.depositor_name = cleanName;
+        ord.bankDepositor = cleanName;
       }
     }
   }
@@ -4595,25 +4641,45 @@ window.AdminDashboard = (() => {
       </div>
     `;
 
-    const close = () => backdrop.remove();
+    let submitting = false;
+    const close = () => {
+      document.removeEventListener("keydown", onKeyDown);
+      backdrop.remove();
+    };
+    const onKeyDown = (ev) => {
+      if (ev.key === "Escape" && !submitting) close();
+    };
+    document.addEventListener("keydown", onKeyDown);
+
     backdrop.addEventListener("click", (ev) => {
-      if (ev.target.dataset.close || ev.target === backdrop) close();
+      if (!submitting && (ev.target.dataset.close || ev.target === backdrop)) close();
     });
 
     const input = backdrop.querySelector("#qlPrepayDepositorInput");
     const confirmBtn = backdrop.querySelector("#qlPrepayConfirmBtn");
 
-    confirmBtn.addEventListener("click", async () => {
+    const submitConfirm = async () => {
+      if (submitting) return;
       const name = String(input?.value || "").trim();
       if (!name) { input?.focus(); return; }
+      submitting = true;
       confirmBtn.disabled = true;
       confirmBtn.textContent = "저장 중...";
       try {
         await onConfirm(name);
         close();
       } catch (_) {
+        submitting = false;
         confirmBtn.disabled = false;
         confirmBtn.textContent = "선입금 확정";
+      }
+    };
+
+    confirmBtn.addEventListener("click", submitConfirm);
+    input?.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        submitConfirm();
       }
     });
 
@@ -4673,8 +4739,10 @@ window.AdminDashboard = (() => {
             }
           } catch (_) {}
 
-          if (typeof window.__qlSaveDepositorName === "function") {
-            await window.__qlSaveDepositorName(ctx.orderId, cleanName);
+          try {
+            await saveDepositorToServer(ctx.orderId, cleanName);
+          } catch (err) {
+            console.warn("[prepay-modal] depositor server sync skipped:", err);
           }
 
           btn.dataset.bypassPrepayModal = "1";
