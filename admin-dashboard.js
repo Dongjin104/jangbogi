@@ -4335,3 +4335,230 @@ window.AdminDashboard = (() => {
 
   return { init, setOrders, render, showDashboard, openLookupModal };
 })();
+
+(function attachLuxuryPrepayModal() {
+  if (window.__qlLuxuryPrepayAttached) return;
+  window.__qlLuxuryPrepayAttached = true;
+
+  const LAST_DEPOSITOR_KEY = "jangbogi_last_depositor_v1";
+
+  function loadDepositorMap() {
+    try {
+      return JSON.parse(localStorage.getItem(LAST_DEPOSITOR_KEY) || "{}");
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function saveLastDepositor(customerKey, depositorName) {
+    if (!customerKey || !depositorName) return;
+    const map = loadDepositorMap();
+    map[String(customerKey)] = String(depositorName).trim();
+    try {
+      localStorage.setItem(LAST_DEPOSITOR_KEY, JSON.stringify(map));
+    } catch (_) {}
+  }
+
+  function getDefaultDepositor(orderId, itemIdx) {
+    const orders = Array.isArray(window.latestOrders) ? window.latestOrders : [];
+    const ord = orders.find((o) => String(o.orderId || o.id) === String(orderId));
+    const map = loadDepositorMap();
+
+    const custKey =
+      ord?.userId ||
+      ord?.kakaoId ||
+      ord?.customerPhone ||
+      ord?.customerName ||
+      String(orderId || "");
+
+    const savedInOrder =
+      ord?.depositorName ||
+      ord?.depositor_name ||
+      ord?.bankDepositor ||
+      "";
+    const savedInLocal = custKey ? map[String(custKey)] : "";
+    const fallbackNick =
+      ord?.customerName ||
+      ord?.kakaoNickname ||
+      ord?.nickname ||
+      "";
+
+    return {
+      custKey,
+      ord,
+      defaultName: String(savedInOrder || savedInLocal || fallbackNick || "").trim(),
+      item: ord && Array.isArray(parseOrderItems?.(ord)) ? parseOrderItems(ord)[itemIdx] : null
+    };
+  }
+
+  function injectModalStyles() {
+    if (document.getElementById("qlLuxuryPrepayStyle")) return;
+    const style = document.createElement("style");
+    style.id = "qlLuxuryPrepayStyle";
+    style.textContent = `
+      .ql-prepay-backdrop {
+        position: fixed; inset: 0; z-index: 2147483640;
+        background: rgba(15, 23, 42, 0.62); backdrop-filter: blur(6px);
+        display: flex; align-items: center; justify-content: center; padding: 16px;
+        animation: qlFadeIn .16s ease-out;
+      }
+      .ql-prepay-card {
+        width: 100%; max-width: 400px; border-radius: 22px;
+        background: #fffdf9; color: #1c1917;
+        box-shadow: 0 24px 60px rgba(0,0,0,0.35);
+        border: 1px solid rgba(214, 211, 209, 0.8);
+        overflow: hidden; font-family: inherit;
+      }
+      .ql-prepay-head {
+        padding: 18px 20px 14px;
+        background: linear-gradient(135deg, #064e3b 0%, #047857 100%);
+        color: #ecfdf5; display: flex; align-items: center; justify-content: space-between;
+      }
+      .ql-prepay-title { font-size: 16px; font-weight: 800; letter-spacing: -0.02em; }
+      .ql-prepay-sub { font-size: 12px; opacity: 0.88; margin-top: 2px; }
+      .ql-prepay-close {
+        width: 32px; height: 32px; border-radius: 999px; border: 0;
+        background: rgba(255,255,255,0.16); color: #fff; font-size: 16px; cursor: pointer;
+      }
+      .ql-prepay-body { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+      .ql-prepay-summary {
+        background: #f5f5f4; border-radius: 14px; padding: 12px 14px;
+        display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      }
+      .ql-prepay-item { font-size: 13px; font-weight: 700; color: #292524; }
+      .ql-prepay-amt { font-size: 15px; font-weight: 800; color: #047857; white-space: nowrap; }
+      .ql-prepay-label { font-size: 12px; font-weight: 700; color: #57534e; margin-bottom: 6px; display: block; }
+      .ql-prepay-input {
+        width: 100%; box-sizing: border-box; height: 46px; border-radius: 12px;
+        border: 1.5px solid #d6d3d1; padding: 0 14px; font-size: 15px; font-weight: 700;
+        color: #1c1917; background: #fff; outline: none; transition: border-color .15s;
+      }
+      .ql-prepay-input:focus { border-color: #047857; box-shadow: 0 0 0 3px rgba(4,120,87,0.14); }
+      .ql-prepay-hint { font-size: 11px; color: #78716c; margin-top: 5px; }
+      .ql-prepay-actions {
+        display: grid; grid-template-columns: 1fr 1.4fr; gap: 10px; padding: 0 20px 20px;
+      }
+      .ql-prepay-btn {
+        height: 46px; border-radius: 13px; font-size: 14px; font-weight: 800; cursor: pointer; border: 0;
+      }
+      .ql-prepay-cancel { background: #e7e5e4; color: #44403c; }
+      .ql-prepay-confirm {
+        background: #047857; color: #fff;
+        box-shadow: 0 8px 20px rgba(4,120,87,0.28);
+      }
+      @keyframes qlFadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    `;
+    document.head.appendChild(style);
+  }
+
+  function openLuxuryPrepayModal({ orderId, itemIdx, itemTitle, itemAmt, defaultName, onConfirm }) {
+    injectModalStyles();
+    document.getElementById("qlLuxuryPrepayModal")?.remove();
+
+    const backdrop = document.createElement("div");
+    backdrop.id = "qlLuxuryPrepayModal";
+    backdrop.className = "ql-prepay-backdrop";
+    backdrop.innerHTML = `
+      <div class="ql-prepay-card" role="dialog" aria-modal="true">
+        <div class="ql-prepay-head">
+          <div>
+            <div class="ql-prepay-title">선입금 입금자 확인</div>
+            <div class="ql-prepay-sub">직전 입금자명이 자동 입력됩니다</div>
+          </div>
+          <button type="button" class="ql-prepay-close" data-close="1">✕</button>
+        </div>
+        <div class="ql-prepay-body">
+          <div class="ql-prepay-summary">
+            <div class="ql-prepay-item">${escapeHtml ? escapeHtml(itemTitle || "주문 상품") : (itemTitle || "주문 상품")}</div>
+            <div class="ql-prepay-amt">-${Number(itemAmt || 0).toLocaleString()}원</div>
+          </div>
+          <div>
+            <label class="ql-prepay-label" for="qlPrepayDepositorInput">입금자명</label>
+            <input id="qlPrepayDepositorInput" class="ql-prepay-input" type="text" value="${escapeHtml ? escapeHtml(defaultName) : defaultName}" placeholder="예: 홍길동 또는 동지니5333" />
+            <div class="ql-prepay-hint">처음엔 닉네임, 이후엔 마지막으로 저장한 입금자명이 자동으로 뜹니다.</div>
+          </div>
+        </div>
+        <div class="ql-prepay-actions">
+          <button type="button" class="ql-prepay-btn ql-prepay-cancel" data-close="1">취소</button>
+          <button type="button" class="ql-prepay-btn ql-prepay-confirm" id="qlPrepayConfirmBtn">선입금 확정</button>
+        </div>
+      </div>
+    `;
+
+    const close = () => backdrop.remove();
+    backdrop.addEventListener("click", (ev) => {
+      if (ev.target.dataset.close || ev.target === backdrop) close();
+    });
+
+    const input = backdrop.querySelector("#qlPrepayDepositorInput");
+    const confirmBtn = backdrop.querySelector("#qlPrepayConfirmBtn");
+
+    confirmBtn.addEventListener("click", async () => {
+      const name = String(input?.value || "").trim();
+      if (!name) {
+        input?.focus();
+        return;
+      }
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = "저장 중...";
+      try {
+        await onConfirm(name);
+        close();
+      } catch (_) {
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = "선입금 확정";
+      }
+    });
+
+    document.body.appendChild(backdrop);
+    setTimeout(() => {
+      input?.focus();
+      input?.select();
+    }, 30);
+  }
+
+  document.addEventListener(
+    "click",
+    (e) => {
+      const btn = e.target.closest('button[data-ql-act="toggleItemPrepay"]');
+      if (!btn) return;
+      if (btn.dataset.bypassPrepayModal === "1") {
+        delete btn.dataset.bypassPrepayModal;
+        return;
+      }
+      // 이미 선입금확정 상태(해제 클릭)면 기존 동작 그대로 통과
+      if (btn.classList.contains("is-paid")) return;
+
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+
+      const orderId = btn.dataset.oid || "";
+      const itemIdx = Number(btn.dataset.idx || 0);
+      const { custKey, item, defaultName } = getDefaultDepositor(orderId, itemIdx);
+      const itemTitle = item ? `${item.productTitle || item.name || "상품"} × ${item.qty || 1}` : "선택 상품";
+      const itemAmt = item && typeof getItemLineAmount === "function" ? getItemLineAmount(item) : 0;
+
+      openLuxuryPrepayModal({
+        orderId,
+        itemIdx,
+        itemTitle,
+        itemAmt,
+        defaultName,
+        onConfirm: async (depositorName) => {
+          saveLastDepositor(custKey, depositorName);
+
+          // [연결 필요] 기존 입금자명 저장 로직이 있으면 여기서 호출 (없으면 주석 유지)
+          if (typeof window.__qlSaveDepositorName === "function") {
+            await window.__qlSaveDepositorName(orderId, depositorName);
+          }
+
+          // 기존 선입금 토글 로직을 한 번만 실행
+          btn.dataset.bypassPrepayModal = "1";
+          btn.click();
+        }
+      });
+    },
+    true
+  );
+})();
