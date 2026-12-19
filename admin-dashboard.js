@@ -1714,15 +1714,15 @@ window.AdminDashboard = (() => {
   }
 
   const candidates = [
-    meta?.depositorName,
-    meta?.depositor_name,
-    meta?.bankDepositor,
-    storageMeta?.depositorName,
-    storageMeta?.depositor_name,
-    storageMeta?.bankDepositor,
     ord?.depositorName,
-    ord?.depositor_name,
     ord?.bankDepositor,
+    ord?.depositor_name,
+    meta?.depositorName,
+    meta?.bankDepositor,
+    meta?.depositor_name,
+    storageMeta?.depositorName,
+    storageMeta?.bankDepositor,
+    storageMeta?.depositor_name,
   ];
 
   for (const raw of candidates) {
