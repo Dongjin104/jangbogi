@@ -2650,11 +2650,53 @@ async function refreshLookupModalList(options = {}) {
 }
 
 async function refreshLookupOrdersFromServer() {
-  const applyMerge = () => {
-    if (typeof mergeLatestDepositorIntoOrders !== 'function') return;
-    if (Array.isArray(latestOrders)) {
-      latestOrders = mergeLatestDepositorIntoOrders(latestOrders);
+  const apiBase = String(
+    window.__BOOKING_API_BASE ||
+      window.API_BASE ||
+      'https://booking-api.dongjin3808.workers.dev'
+  ).replace(/\/+$/, '');
+
+  const normalizeOrderList = (payload) => {
+    const rawList = Array.isArray(payload)
+      ? payload
+      : payload?.orders || payload?.rows || payload?.items || payload?.data || [];
+    if (!Array.isArray(rawList)) return null;
+
+    return rawList.map((o) => {
+      const id = String(o?.orderId || o?.id || o?.docId || '').trim();
+      const depositor = String(
+        o?.depositorName ?? o?.depositor_name ?? o?.bankDepositor ?? ''
+      ).trim();
+      return {
+        ...o,
+        id: o?.id || id,
+        orderId: o?.orderId || id,
+        docId: o?.docId || id,
+        depositorName: depositor || o?.depositorName || '',
+        depositor_name: depositor || o?.depositor_name || '',
+        bankDepositor: depositor || o?.bankDepositor || '',
+      };
+    });
+  };
+
+  const applyMerge = (freshList = null) => {
+    if (Array.isArray(freshList)) {
+      try {
+        latestOrders = freshList;
+      } catch (_) {}
+      window.latestOrders = freshList;
+      window.cachedOrders = freshList;
+      try {
+        localStorage.setItem('jangbogi_orders', JSON.stringify(freshList));
+      } catch (_) {}
     }
+
+    if (typeof mergeLatestDepositorIntoOrders !== 'function') return;
+    try {
+      if (Array.isArray(latestOrders)) {
+        latestOrders = mergeLatestDepositorIntoOrders(latestOrders);
+      }
+    } catch (_) {}
     if (Array.isArray(window.latestOrders)) {
       window.latestOrders = mergeLatestDepositorIntoOrders(window.latestOrders);
     }
@@ -2663,13 +2705,28 @@ async function refreshLookupOrdersFromServer() {
     }
   };
 
+  // 1순위: D1 /api/deals-orders 직접 재조회 (새로 구매된 주문·상품 누락 방지)
+  try {
+    const res = await fetch(`${apiBase}/api/deals-orders?_ts=${Date.now()}`, {
+      cache: 'no-store',
+    });
+    if (res.ok) {
+      const json = await res.json();
+      const freshList = normalizeOrderList(json);
+      if (Array.isArray(freshList)) {
+        applyMerge(freshList);
+        return true;
+      }
+    }
+  } catch (err) {
+    console.warn('[lookup-refresh] direct deals-orders fetch failed:', err);
+  }
+
+  // 2순위: 기존 로더 폴백
   if (typeof window.fetchOrdersFromSheet === 'function') {
     const res = await Promise.resolve(window.fetchOrdersFromSheet(false, { force: true }));
-    if (Array.isArray(res)) {
-      latestOrders = res;
-      window.latestOrders = res;
-    }
-    applyMerge();
+    const freshList = normalizeOrderList(res);
+    applyMerge(freshList);
     return true;
   }
 
@@ -2684,8 +2741,9 @@ async function refreshLookupOrdersFromServer() {
 
   for (let i = 0; i < fns.length; i += 1) {
     if (typeof fns[i] === 'function') {
-      await Promise.resolve(fns[i]());
-      applyMerge();
+      const res = await Promise.resolve(fns[i]());
+      const freshList = normalizeOrderList(res);
+      applyMerge(freshList);
       return true;
     }
   }
