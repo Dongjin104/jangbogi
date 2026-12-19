@@ -1697,13 +1697,19 @@ window.AdminDashboard = (() => {
     return Array.from(map.values());
   }
 
-  function getOrderDepositorName(ord, meta) {
-    if (meta && meta.depositorName) return String(meta.depositorName).trim();
-    const rawMemo = String((ord && (ord.memo || ord.customerMemo || ord.requestNote)) || '');
-    const m = rawMemo.match(/입금자[:\s]*([가-힣a-zA-Z0-9_ -]{1,20})/);
-    if (m && m[1]) return m[1].trim();
-    return String((ord && ord.customerName) || '').trim();
-  }
+  function getOrderDepositorName(ord, meta = {}) {
+  const fromMeta = String(
+    meta?.depositorName || meta?.depositor_name || meta?.bankDepositor || ""
+  ).trim();
+  if (fromMeta) return fromMeta;
+
+  const fromOrder = String(
+    ord?.depositorName || ord?.depositor_name || ord?.bankDepositor || ""
+  ).trim();
+  if (fromOrder) return fromOrder;
+
+  return String(ord?.customerName || ord?.nickname || "").trim();
+}
 
   function getOrderEventName(ord) {
     if (!ord || typeof ord !== 'object') return '';
