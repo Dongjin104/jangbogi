@@ -2287,40 +2287,86 @@ window.AdminDashboard = (() => {
     }
   }
 
-  async function refreshLookupModalList(options = {}) {
-    const modal = document.getElementById('dashQuickLookupModal');
-    if (!modal) return;
+  function mergeLatestDepositorIntoOrders(orders) {
+  let metaMap = {};
+  let cachedOrders = [];
+  try { metaMap = JSON.parse(localStorage.getItem('jangbogi_order_meta_v1') || '{}') || {}; } catch (_) {}
+  try { cachedOrders = JSON.parse(localStorage.getItem('jangbogi_orders') || '[]') || []; } catch (_) {}
 
-    const { forceSync = false, silent = false } = options || {};
+  const cacheById = new Map();
+  if (Array.isArray(cachedOrders)) {
+    for (const o of cachedOrders) {
+      const k = String(o?.orderId || o?.id || o?.docId || '').trim().toUpperCase();
+      if (k) cacheById.set(k, o);
+    }
+  }
 
-    if (forceSync) {
-      try {
-        const usedExternalRefresh = typeof refreshLookupOrdersFromServer === 'function'
-          ? await refreshLookupOrdersFromServer()
-          : false;
+  return (Array.isArray(orders) ? orders : []).map((o) => {
+    const id = String(o?.orderId || o?.id || o?.docId || '').trim();
+    const up = id.toUpperCase();
+    const lo = id.toLowerCase();
+    const m = metaMap[id] || metaMap[up] || metaMap[lo] || {};
+    const c = cacheById.get(up) || {};
 
-        if (!usedExternalRefresh) {
-          const fetched = await fetchAllOrders();
-          if (Array.isArray(fetched)) {
-            latestOrders = fetched;
-            if (typeof window.cachedOrders !== 'undefined') {
-              window.cachedOrders = fetched;
-            }
+    const dep = String(
+      m.depositorName || m.bankDepositor || m.depositor_name ||
+      o?.depositorName || o?.bankDepositor || o?.depositor_name ||
+      c.depositorName || c.bankDepositor || c.depositor_name ||
+      ''
+    ).trim();
+
+    if (!dep) return o;
+    return {
+      ...o,
+      depositorName: dep,
+      depositor_name: dep,
+      bankDepositor: dep,
+    };
+  });
+}
+
+async function refreshLookupModalList(options = {}) {
+  const modal = document.getElementById('dashQuickLookupModal');
+  if (!modal) return;
+
+  const { forceSync = false, silent = false } = options || {};
+
+  if (forceSync) {
+    try {
+      const usedExternalRefresh = typeof refreshLookupOrdersFromServer === 'function'
+        ? await refreshLookupOrdersFromServer()
+        : false;
+
+      if (!usedExternalRefresh) {
+        const fetched = await fetchAllOrders();
+        if (Array.isArray(fetched)) {
+          const merged = mergeLatestDepositorIntoOrders(fetched);
+          latestOrders = merged;
+          if (typeof window.cachedOrders !== 'undefined') {
+            window.cachedOrders = merged;
           }
         }
-      } catch (err) {
-        if (!silent) {
-          console.error('[refreshLookupModalList] Firestore 새로고침 오류:', err);
-        }
+      }
+    } catch (err) {
+      if (!silent) {
+        console.error('[refreshLookupModalList] Firestore 새로고침 오류:', err);
       }
     }
-
-    const matched = getFilteredLookupOrders();
-    const countEl = modal.querySelector('#qlModalCountPill');
-    const listEl = modal.querySelector('#qlModalListScroll');
-    if (countEl) countEl.textContent = `${matched.length}건`;
-    if (listEl) listEl.innerHTML = renderCustomerGroupsHtml(matched);
   }
+
+  if (Array.isArray(latestOrders)) {
+    latestOrders = mergeLatestDepositorIntoOrders(latestOrders);
+    if (typeof window.cachedOrders !== 'undefined') {
+      window.cachedOrders = latestOrders;
+    }
+  }
+
+  const matched = mergeLatestDepositorIntoOrders(getFilteredLookupOrders());
+  const countEl = modal.querySelector('#qlModalCountPill');
+  const listEl = modal.querySelector('#qlModalListScroll');
+  if (countEl) countEl.textContent = `${matched.length}건`;
+  if (listEl) listEl.innerHTML = renderCustomerGroupsHtml(matched);
+}
 
   function closeLookupModal() {
     lookupState.isOpen = false;
