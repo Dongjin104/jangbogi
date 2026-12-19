@@ -1713,7 +1713,7 @@ window.AdminDashboard = (() => {
   let storageMeta = {};
   if (oid) {
     try {
-      const rawMap = JSON.parse(localStorage.getItem('jangbogi_order_meta_v1') || '{}');
+      const rawMap = JSON.parse(localStorage.getItem('jangbogi_order_meta_v1') || '{}') || {};
       storageMeta =
         rawMap[oid] ||
         rawMap[oid.toLowerCase()] ||
@@ -1741,6 +1741,24 @@ window.AdminDashboard = (() => {
     const val = String(raw ?? '').trim();
     if (val && val !== '-') return val;
   }
+
+  try {
+    const lastMap = JSON.parse(localStorage.getItem('jangbogi_last_depositor_v1') || '{}') || {};
+    const keys = [
+      ord?.userId,
+      ord?.kakaoId,
+      ord?.kakao_id,
+      ord?.phone4,
+      nick,
+    ]
+      .map((k) => String(k || '').trim())
+      .filter(Boolean);
+
+    for (const k of keys) {
+      const v = String(lastMap[k] || '').trim();
+      if (v && v !== '-') return v;
+    }
+  } catch (_) {}
 
   return nick;
 }
