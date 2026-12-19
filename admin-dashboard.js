@@ -2508,81 +2508,128 @@ async function refreshLookupModalList(options = {}) {
     };
 
     const savePopup = async () => {
-      const nextVal = String(input ? input.value : '').trim();
-      const saveBtn = popup.querySelector('[data-dep-save]');
-      if (saveBtn) {
-        saveBtn.disabled = true;
-        saveBtn.textContent = '저장 중...';
+  const nextVal = String(input ? input.value : '').trim();
+  const saveBtn = popup.querySelector('[data-dep-save]');
+  if (saveBtn) {
+    saveBtn.disabled = true;
+    saveBtn.textContent = '저장 중...';
+  }
+
+  const idStr = String(
+    oid || target?.orderId || target?.id || target?.docId || ''
+  ).trim();
+  const up = idStr.toUpperCase();
+  const lo = idStr.toLowerCase();
+
+  const patchPayload = {
+    depositorName: nextVal,
+    depositor_name: nextVal,
+    bankDepositor: nextVal,
+  };
+
+  // 1. 현재 메모리 객체(target, latestOrders, window.cachedOrders) 즉시 동기화
+  const syncMemoryOrder = (obj) => {
+    if (!obj || typeof obj !== 'object') return obj;
+    const objId = String(obj.orderId || obj.id || obj.docId || '').trim().toUpperCase();
+    if (!up || objId !== up) return obj;
+    Object.assign(obj, patchPayload);
+    return obj;
+  };
+
+  syncMemoryOrder(target);
+
+  try {
+    if (Array.isArray(latestOrders)) {
+      latestOrders = latestOrders.map((o) => syncMemoryOrder({ ...o }));
+    }
+  } catch (_) {}
+
+  try {
+    if (Array.isArray(window.cachedOrders)) {
+      window.cachedOrders = window.cachedOrders.map((o) => syncMemoryOrder({ ...o }));
+    }
+  } catch (_) {}
+
+  // 2. localStorage 메타 & 주문 캐시 동기화
+  if (idStr) {
+    try {
+      const metaKey = 'jangbogi_order_meta_v1';
+      const metaMap = JSON.parse(localStorage.getItem(metaKey) || '{}') || {};
+      const keysToWrite = [...new Set([idStr, lo, up])];
+      keysToWrite.forEach((k) => {
+        metaMap[k] = { ...(metaMap[k] || {}), ...patchPayload };
+      });
+      localStorage.setItem(metaKey, JSON.stringify(metaMap));
+    } catch (_) {}
+
+    try {
+      const ordersKey = 'jangbogi_orders';
+      const cachedList = JSON.parse(localStorage.getItem(ordersKey) || '[]');
+      if (Array.isArray(cachedList)) {
+        const nextList = cachedList.map((o) => {
+          const oidCheck = String(o?.orderId || o?.id || o?.docId || '').trim().toUpperCase();
+          return oidCheck === up ? { ...o, ...patchPayload } : o;
+        });
+        localStorage.setItem(ordersKey, JSON.stringify(nextList));
       }
+    } catch (_) {}
 
-      const idStr = String(oid || '').trim();
-      const patchPayload = {
-        depositorName: nextVal,
-        depositor_name: nextVal,
-        bankDepositor: nextVal
-      };
-
-      try {
-        if (typeof writeOrderMeta === 'function') {
-          await writeOrderMeta(oid, patchPayload);
-        }
-      } catch (_) {}
-
-      // jangbogi_order_meta_v1 에 대소문자 키 모두 직접 기록
-      if (idStr) {
-        try {
-          const metaKey = 'jangbogi_order_meta_v1';
-          const metaMap = JSON.parse(localStorage.getItem(metaKey) || '{}');
-          const keysToWrite = [...new Set([idStr, idStr.toLowerCase(), idStr.toUpperCase()])];
-          keysToWrite.forEach((k) => {
-            metaMap[k] = { ...(metaMap[k] || {}), ...patchPayload };
-          });
-          localStorage.setItem(metaKey, JSON.stringify(metaMap));
-        } catch (_) {}
-
-        try {
-          const lastKey = 'jangbogi_last_depositor_v1';
-          const lastMap = JSON.parse(localStorage.getItem(lastKey) || '{}');
-          const custKey =
-            target?.userId || target?.kakaoId || target?.customerPhone || target?.customerName || nickName || idStr;
-          if (custKey && nextVal) {
-            lastMap[String(custKey)] = nextVal;
-            localStorage.setItem(lastKey, JSON.stringify(lastMap));
-          }
-        } catch (_) {}
+    try {
+      const lastKey = 'jangbogi_last_depositor_v1';
+      const lastMap = JSON.parse(localStorage.getItem(lastKey) || '{}') || {};
+      const custKey =
+        target?.userId || target?.kakaoId || target?.customerPhone || target?.customerName || nickName || idStr;
+      if (custKey && nextVal) {
+        lastMap[String(custKey)] = nextVal;
+        localStorage.setItem(lastKey, JSON.stringify(lastMap));
       }
+    } catch (_) {}
+  }
 
-      try {
-        if (typeof persistLookupOrderChange === 'function') {
-          await persistLookupOrderChange(oid, patchPayload);
-        } else if (typeof window.__qlSaveDepositorName === 'function') {
-          await window.__qlSaveDepositorName(oid, nextVal);
-        } else if (idStr) {
-          const base = String(
-            window.__BOOKING_API_BASE ||
-            window.API_BASE ||
-            'https://booking-api.dongjin3808.workers.dev'
-          ).replace(/\/+$/, '');
-          const isRes = /^res_/i.test(idStr);
-          const url = `${base}${isRes ? '/api/reservations/' : '/api/deals-orders/'}${encodeURIComponent(idStr)}`;
-          await fetch(url, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(patchPayload)
-          });
-        }
-      } catch (err) {
-        console.warn('[depositor-edit] server save fallback:', err);
-      }
+  // 3. writeOrderMeta 호출
+  try {
+    if (typeof writeOrderMeta === 'function' && idStr) {
+      await writeOrderMeta(idStr, patchPayload);
+    }
+  } catch (_) {}
 
-      if (window.UI && typeof UI.toast === 'function') {
-        UI.toast('입금자명이 저장되었습니다.', 'success');
+  // 4. 서버 저장 (완료될 때까지 기다림)
+  try {
+    if (typeof persistLookupOrderChange === 'function') {
+      await persistLookupOrderChange(idStr, patchPayload);
+    } else if (typeof window.__qlSaveDepositorName === 'function') {
+      await window.__qlSaveDepositorName(idStr, nextVal);
+    } else if (idStr) {
+      const base = String(
+        window.__BOOKING_API_BASE ||
+        window.API_BASE ||
+        'https://booking-api.dongjin3808.workers.dev'
+      ).replace(/\/+$/, '');
+      const isRes = /^res_/i.test(idStr);
+      const url = `${base}${isRes ? '/api/reservations/' : '/api/deals-orders/'}${encodeURIComponent(idStr)}`;
+      const res = await fetch(url, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patchPayload),
+      });
+      if (!res.ok) {
+        throw new Error(`PATCH failed: ${res.status}`);
       }
-      closePopup();
-      if (typeof refreshLookupModalList === 'function') {
-        refreshLookupModalList();
-      }
-    };
+    }
+  } catch (err) {
+    console.warn('[depositor-edit] server save fallback:', err);
+  }
+
+  if (window.UI && typeof UI.toast === 'function') {
+    UI.toast('입금자명이 저장되었습니다.', 'success');
+  }
+
+  closePopup();
+
+  if (typeof refreshLookupModalList === 'function') {
+    await refreshLookupModalList({ forceSync: false, silent: true });
+  }
+};
 
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
