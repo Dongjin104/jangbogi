@@ -4372,11 +4372,20 @@ window.AdminDashboard = (() => {
 
     const orderCard =
       btn?.closest(".ql-order-card, .ql-order-box, section, article") || document;
+
     const editBtn =
-      orderCard.querySelector(`button[data-ql-act="editDepositor"][data-oid="${CSS.escape(String(orderId))}"]`) ||
-      orderCard.querySelector('button[data-ql-act="editDepositor"]');
-    const valSpan = editBtn?.previousElementSibling;
-    if (valSpan && valSpan.classList?.contains("ql-kv-v")) {
+      (orderId
+        ? orderCard.querySelector(`button[data-ql-act="editDepositor"][data-oid="${CSS.escape(String(orderId))}"]`)
+        : null) || orderCard.querySelector('button[data-ql-act="editDepositor"]');
+
+    const row = editBtn?.closest(".ql-kv-row, tr, div, li") || editBtn?.parentElement;
+    const valSpan =
+      row?.querySelector(".ql-kv-v") ||
+      (editBtn?.previousElementSibling?.matches?.(".ql-kv-v, span")
+        ? editBtn.previousElementSibling
+        : null);
+
+    if (valSpan) {
       valSpan.textContent = cleanName;
     }
 
@@ -4445,57 +4454,85 @@ window.AdminDashboard = (() => {
   }
 
   function injectModalStyles() {
-    if (document.getElementById("qlLuxuryPrepayStyle")) return;
-    const style = document.createElement("style");
+    const style = document.getElementById("qlLuxuryPrepayStyle") || document.createElement("style");
     style.id = "qlLuxuryPrepayStyle";
     style.textContent = `
       .ql-lux-backdrop {
         position: fixed; inset: 0; z-index: 2147483640;
-        background: rgba(15, 23, 42, 0.62); backdrop-filter: blur(6px);
+        background: rgba(18, 12, 8, 0.72); backdrop-filter: blur(8px);
         display: flex; align-items: center; justify-content: center; padding: 16px;
+        animation: qlLuxFadeIn .18s ease-out;
       }
       .ql-lux-card {
-        width: 100%; max-width: 392px; border-radius: 22px;
-        background: #fffdf9; color: #1c1917;
-        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
-        border: 1px solid rgba(214, 211, 209, 0.85); overflow: hidden;
+        width: 100%; max-width: 404px; border-radius: 24px;
+        background: #fbf7f0; color: #241912;
+        box-shadow: 0 28px 70px rgba(15, 10, 6, 0.52), 0 0 0 1px rgba(196, 138, 58, 0.24);
+        overflow: hidden; font-family: inherit;
       }
       .ql-lux-head {
-        padding: 16px 18px 14px;
-        background: linear-gradient(135deg, #064e3b 0%, #047857 100%);
-        color: #ecfdf5; display: flex; align-items: center; justify-content: space-between;
+        padding: 18px 20px 16px;
+        background: linear-gradient(160deg, #332318 0%, #21160f 100%);
+        color: #f7efe2; display: flex; align-items: flex-start; justify-content: space-between;
+        border-bottom: 1px solid rgba(217, 179, 120, 0.22);
       }
-      .ql-lux-title { font-size: 16px; font-weight: 800; }
-      .ql-lux-sub { font-size: 12px; opacity: 0.9; margin-top: 2px; }
+      .ql-lux-eyebrow {
+        font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase;
+        color: #ddb16d; margin-bottom: 4px;
+      }
+      .ql-lux-title { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; color: #fffaf2; }
+      .ql-lux-sub { font-size: 12px; color: rgba(247, 239, 226, 0.74); margin-top: 3px; }
       .ql-lux-close {
-        width: 32px; height: 32px; border-radius: 999px; border: 0;
-        background: rgba(255, 255, 255, 0.18); color: #fff; font-size: 16px; cursor: pointer;
+        width: 32px; height: 32px; border-radius: 999px;
+        border: 1px solid rgba(247, 239, 226, 0.18);
+        background: rgba(255, 250, 242, 0.08); color: #f7efe2;
+        font-size: 15px; cursor: pointer; flex-shrink: 0;
       }
-      .ql-lux-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+      .ql-lux-close:hover { background: rgba(255, 250, 242, 0.16); }
+      .ql-lux-body { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
       .ql-lux-summary {
-        background: #f5f5f4; border-radius: 14px; padding: 12px 14px;
-        display: flex; justify-content: space-between; align-items: center; gap: 10px;
+        background: #f2e8da; border: 1px solid #e3d4be; border-radius: 16px;
+        padding: 13px 15px; display: flex; justify-content: space-between; align-items: center; gap: 12px;
       }
-      .ql-lux-item { font-size: 13px; font-weight: 700; color: #292524; }
-      .ql-lux-amt { font-size: 15px; font-weight: 800; color: #047857; white-space: nowrap; }
-      .ql-lux-label { font-size: 12px; font-weight: 700; color: #57534e; margin-bottom: 6px; display: block; }
+      .ql-lux-item { font-size: 13px; font-weight: 700; color: #36261b; line-height: 1.4; }
+      .ql-lux-amt {
+        font-size: 15px; font-weight: 800; color: #9a5b13; white-space: nowrap;
+        background: #fff9f0; border: 1px solid #e6cfa9; padding: 5px 10px; border-radius: 999px;
+      }
+      .ql-lux-label {
+        font-size: 12px; font-weight: 800; color: #4b382a; margin-bottom: 7px; display: block;
+      }
       .ql-lux-input {
-        width: 100%; box-sizing: border-box; height: 44px; border-radius: 12px;
-        border: 1.5px solid #d6d3d1; padding: 0 13px; font-size: 15px; font-weight: 700;
-        color: #1c1917; background: #fff; outline: none;
+        width: 100%; box-sizing: border-box; height: 46px; border-radius: 14px;
+        border: 1.5px solid #d7c7b2; padding: 0 14px; font-size: 15px; font-weight: 700;
+        color: #241912; background: #ffffff; outline: none; transition: border-color .16s, box-shadow .16s;
       }
-      .ql-lux-input:focus { border-color: #047857; box-shadow: 0 0 0 3px rgba(4, 120, 87, 0.14); }
-      .ql-lux-hint { font-size: 11px; color: #78716c; margin-top: 5px; }
+      .ql-lux-input:focus {
+        border-color: #b5792a;
+        box-shadow: 0 0 0 4px rgba(181, 121, 42, 0.16);
+      }
+      .ql-lux-hint { font-size: 11px; color: #786656; margin-top: 6px; line-height: 1.4; }
       .ql-lux-actions {
-        display: grid; grid-template-columns: 1fr 1.45fr; gap: 10px; padding: 0 18px 18px;
+        display: grid; grid-template-columns: 1fr 1.45fr; gap: 10px;
+        padding: 4px 20px 20px;
       }
       .ql-lux-btn {
-        height: 44px; border-radius: 12px; font-size: 14px; font-weight: 800; cursor: pointer; border: 0;
+        height: 46px; border-radius: 14px; font-size: 14px; font-weight: 800;
+        cursor: pointer; border: 0; transition: transform .12s, filter .15s;
       }
-      .ql-lux-cancel { background: #e7e5e4; color: #44403c; }
-      .ql-lux-confirm { background: #047857; color: #fff; }
+      .ql-lux-btn:active { transform: scale(0.98); }
+      .ql-lux-cancel {
+        background: #efe6d8; color: #4b382a; border: 1px solid #dccbb4;
+      }
+      .ql-lux-confirm {
+        background: linear-gradient(135deg, #b8792b 0%, #8c5517 100%);
+        color: #fffaf2; box-shadow: 0 10px 24px rgba(140, 85, 23, 0.28);
+      }
+      @keyframes qlLuxFadeIn {
+        from { opacity: 0; transform: translateY(8px) scale(0.985); }
+        to { opacity: 1; transform: none; }
+      }
     `;
-    document.head.appendChild(style);
+    if (!style.parentNode) document.head.appendChild(style);
   }
 
   function openLuxuryPrepayModal({ itemTitle, itemAmt, defaultName, onConfirm }) {
@@ -4509,10 +4546,11 @@ window.AdminDashboard = (() => {
       <div class="ql-lux-card" role="dialog" aria-modal="true">
         <div class="ql-lux-head">
           <div>
+            <div class="ql-lux-eyebrow">Sada-Dream Prepay</div>
             <div class="ql-lux-title">선입금 입금자 확인</div>
             <div class="ql-lux-sub">직전 입금자명이 자동 입력됩니다</div>
           </div>
-          <button type="button" class="ql-lux-close" data-close="1">✕</button>
+          <button type="button" class="ql-lux-close" data-close="1" aria-label="닫기">✕</button>
         </div>
         <div class="ql-lux-body">
           <div class="ql-lux-summary">
@@ -4523,7 +4561,7 @@ window.AdminDashboard = (() => {
             <label class="ql-lux-label" for="qlPrepayDepositorInput">입금자명</label>
             <input id="qlPrepayDepositorInput" class="ql-lux-input" type="text"
               value="${safeEscapeHtml(defaultName)}" placeholder="예: 홍길동 또는 동지니5333" />
-            <div class="ql-lux-hint">처음엔 닉네임, 이후엔 마지막으로 저장한 입금자명이 자동으로 뜹니다.</div>
+            <div class="ql-lux-hint">최초엔 닉네임, 이후엔 마지막으로 저장한 입금자명이 자동으로 채워집니다.</div>
           </div>
         </div>
         <div class="ql-lux-actions">
