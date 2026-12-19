@@ -4642,16 +4642,47 @@ window.AdminDashboard = (() => {
         itemAmt: ctx.itemAmt,
         defaultName: ctx.defaultName,
         onConfirm: async (depositorName) => {
-          saveLastDepositor(ctx.custKey, depositorName);
-          updateOrderCardDepositorDom(btn, ctx.orderId, depositorName);
+          const cleanName = String(depositorName || "").trim();
+          if (!cleanName) return;
+
+          saveLastDepositor(ctx.custKey, cleanName);
+          updateOrderCardDepositorDom(btn, ctx.orderId, cleanName);
+
+          try {
+            const writeMeta =
+              typeof window.writeOrderMeta === "function"
+                ? window.writeOrderMeta
+                : typeof window.AdminDashboard?.writeOrderMeta === "function"
+                  ? window.AdminDashboard.writeOrderMeta
+                  : null;
+            const readMetaMap =
+              typeof window.readOrderMetaMap === "function"
+                ? window.readOrderMetaMap
+                : typeof window.AdminDashboard?.readOrderMetaMap === "function"
+                  ? window.AdminDashboard.readOrderMetaMap
+                  : null;
+
+            if (writeMeta && ctx.orderId) {
+              const prevMap = readMetaMap ? readMetaMap() || {} : {};
+              const prevMeta = prevMap[ctx.orderId] || {};
+              await writeMeta(ctx.orderId, {
+                ...prevMeta,
+                depositorName: cleanName,
+                depositor_name: cleanName
+              });
+            }
+          } catch (_) {}
 
           if (typeof window.__qlSaveDepositorName === "function") {
-            await window.__qlSaveDepositorName(ctx.orderId, depositorName);
+            await window.__qlSaveDepositorName(ctx.orderId, cleanName);
           }
 
           btn.dataset.bypassPrepayModal = "1";
           btn.click();
-          setTimeout(() => updateOrderCardDepositorDom(btn, ctx.orderId, depositorName), 120);
+
+          [80, 250, 600].forEach((ms) => {
+            setTimeout(() => updateOrderCardDepositorDom(btn, ctx.orderId, cleanName), ms);
+          });
         }
       });
     },
