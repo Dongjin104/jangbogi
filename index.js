@@ -479,7 +479,7 @@ async function fetchCampaignsAndProducts(options = {}) {
     const result = await fetchCampaignsWithProducts({ forceRefresh });
     const rawList = Array.isArray(result?.campaigns) ? result.campaigns : [];
     const tips = Array.isArray(result?.tips) ? result.tips : [];
-    applyCampaignListToState(rawList, tips, { allowEmptyOverwrite: !hasCached });
+    applyCampaignListToState(rawList, tips, { allowEmptyOverwrite: true });
   } catch (err) {
     console.warn('Workers 행사/상품 조회 실패:', err);
     if (!hasCached) {
