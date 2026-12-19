@@ -1122,19 +1122,6 @@ async function openSearchModal() {
     return;
   }
 
-  const realtimeStatus = latestRealtimeDoc
-    ? String(latestRealtimeDoc.status || latestRealtimeDoc.confirmStatus || "미확인").trim()
-    : "";
-
-  if (
-    realtimeStatus === "확인" ||
-    (typeof currentRenderedStatus !== "undefined" && currentRenderedStatus === "확인")
-  ) {
-    if (typeof showModal === "function") showModal("lockedModal");
-    if (typeof preserveScrollPos === "function") preserveScrollPos(keptY);
-    return;
-  }
-
   if (typeof showModal === "function") showModal("searchModal");
   if (typeof preserveScrollPos === "function") preserveScrollPos(keptY);
 
@@ -1164,12 +1151,22 @@ async function openSearchModal() {
       return;
     }
 
-    const currentDocStatus = String(found.status || "미확인").trim();
+    const currentDocStatus = String(found.status || found.confirmStatus || "미확인").trim();
     currentRenderedStatus = currentDocStatus;
+    if (typeof window !== "undefined") {
+      window.__latestActiveDonkasReservation = Object.assign(
+        {},
+        window.__latestActiveDonkasReservation || {},
+        found,
+        { status: currentDocStatus }
+      );
+    }
+    if (typeof renderActiveReservationNotice === "function") {
+      renderActiveReservationNotice(found);
+    }
 
     if (currentDocStatus === "확인") {
       if (typeof hideModal === "function") hideModal("searchModal");
-      if (typeof renderActiveReservationNotice === "function") renderActiveReservationNotice(found);
       if (typeof showModal === "function") showModal("lockedModal");
       if (typeof preserveScrollPos === "function") preserveScrollPos(keptY);
       return;
