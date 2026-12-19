@@ -2979,27 +2979,35 @@
       editView.style.display !== "none"
     );
 
-    const close = () => { modal.classList.remove("open"); };
-    peEl("pe-confirm-x").onclick = close;
-    peEl("pe-confirm-cancel").onclick = close;
-    modal.onclick = (e) => { if (e.target === modal) close(); };
-    okBtn.onclick = async () => {
-      close();
-      if (typeof onConfirm === "function") await onConfirm();
-
-      if (wasEditing && savedCampId && savedProdId) {
-        if (peCtx) {
-          peCtx.campId = savedCampId;
-          peCtx.prodId = savedProdId;
-        }
-        const { camp, prod } = peGetTarget();
-        if (camp && prod && typeof peFillForm === "function") {
-          peFillForm(camp, prod);
-        }
-        if (typeof peShowView === "function") {
-          peShowView();
-        }
+    const restoreEditViewIfNeeded = () => {
+      if (!wasEditing || !savedCampId || !savedProdId) return;
+      if (peCtx) {
+        peCtx.campId = savedCampId;
+        peCtx.prodId = savedProdId;
       }
+      const { camp, prod } = peGetTarget();
+      if (camp && prod && typeof peFillForm === "function") {
+        peFillForm(camp, prod);
+      }
+      if (typeof peShowView === "function") {
+        peShowView();
+      }
+    };
+
+    const close = (shouldRestore = false) => {
+      modal.classList.remove("open");
+      if (shouldRestore) {
+        requestAnimationFrame(() => restoreEditViewIfNeeded());
+      }
+    };
+
+    peEl("pe-confirm-x").onclick = () => close(true);
+    peEl("pe-confirm-cancel").onclick = () => close(true);
+    modal.onclick = (e) => { if (e.target === modal) close(true); };
+    okBtn.onclick = async () => {
+      close(false);
+      if (typeof onConfirm === "function") await onConfirm();
+      restoreEditViewIfNeeded();
     };
     modal.classList.add("open");
   }
