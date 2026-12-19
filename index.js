@@ -166,37 +166,86 @@ function formatOpenAtLabel(openDate) {
   return `${mm}/${dd} ${hh}:${min} 오픈예약`;
 }
 
+function normalizeQuantityDiscountsList(rawList) {
+  let list = rawList;
+  if (typeof list === 'string' && list.trim()) {
+    try {
+      list = JSON.parse(list);
+    } catch (_) {
+      list = [];
+    }
+  }
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((d) => ({
+      minQty: Number(d?.minQty ?? d?.min_qty ?? d?.qty ?? 0),
+      unitPrice: Number(d?.unitPrice ?? d?.unit_price ?? 0)
+    }))
+    .filter((d) => Number.isFinite(d.minQty) && d.minQty >= 2 && Number.isFinite(d.unitPrice) && d.unitPrice > 0)
+    .sort((a, b) => a.minQty - b.minQty);
+}
+
 function normalizeQtyDiscount(rawDiscount) {
   if (!rawDiscount || typeof rawDiscount !== 'object') return null;
   const minQty = Number(rawDiscount.minQty ?? rawDiscount.qty ?? 0);
+  const unitPrice = Number(rawDiscount.unitPrice ?? 0);
+  if (minQty >= 2 && unitPrice > 0) {
+    return { minQty, unitPrice, unitDiscount: 0, discountRate: 0 };
+  }
   const unitDiscount = Number(rawDiscount.unitDiscount ?? rawDiscount.discountPrice ?? rawDiscount.discountAmt ?? 0);
   const discountRate = Number(rawDiscount.discountRate ?? rawDiscount.rate ?? 0);
   if (minQty < 2 || (unitDiscount <= 0 && discountRate <= 0)) return null;
   return {
     minQty,
+    unitPrice: 0,
     unitDiscount: Math.max(0, unitDiscount),
     discountRate: Math.max(0, discountRate)
   };
 }
 
-function formatQtyDiscountBadge(qd) {
+function formatQtyDiscountBadge(qd, tiers = []) {
+  if (Array.isArray(tiers) && tiers.length > 0) {
+    const first = tiers[0];
+    const extra = tiers.length > 1 ? ` 외 ${tiers.length - 1}구간` : '';
+    return `${first.minQty}개↑ 개당 ${formatWon(first.unitPrice)}${extra}`;
+  }
   if (!qd) return '';
+  if (qd.unitPrice > 0) {
+    return `${qd.minQty}개↑ 개당 ${formatWon(qd.unitPrice)}`;
+  }
   if (qd.discountRate > 0) {
     return `${qd.minQty}개↑ ${qd.discountRate}%할인`;
   }
   return `${qd.minQty}개↑ ${formatWon(qd.unitDiscount)}할인`;
 }
 
-function calcLineItemTotal(unitPrice, qty, qd) {
-  const baseTotal = Number(unitPrice || 0) * Number(qty || 0);
-  if (!qd || Number(qty || 0) < qd.minQty) return baseTotal;
+function calcLineItemTotal(unitPrice, qty, qd, tiers = []) {
+  const count = Math.max(0, Number(qty || 0));
+  const basePrice = Math.max(0, Number(unitPrice || 0));
+  const baseTotal = basePrice * count;
+  if (count === 0) return 0;
 
-  if (qd.discountRate > 0) {
-    const discountedUnit = Math.max(0, Math.round(Number(unitPrice || 0) * (1 - qd.discountRate / 100)));
-    return discountedUnit * Number(qty || 0);
+  const normalizedTiers = normalizeQuantityDiscountsList(tiers);
+  if (normalizedTiers.length > 0) {
+    const matched = [...normalizedTiers]
+      .filter((t) => count >= t.minQty)
+      .sort((a, b) => b.minQty - a.minQty)[0];
+    if (matched) {
+      return matched.unitPrice * count;
+    }
+    return baseTotal;
   }
-  const discountedUnit = Math.max(0, Number(unitPrice || 0) - qd.unitDiscount);
-  return discountedUnit * Number(qty || 0);
+
+  if (!qd || count < Number(qd.minQty || 0)) return baseTotal;
+  if (Number(qd.unitPrice || 0) > 0) {
+    return Number(qd.unitPrice) * count;
+  }
+  if (qd.discountRate > 0) {
+    const discountedUnit = Math.max(0, Math.round(basePrice * (1 - qd.discountRate / 100)));
+    return discountedUnit * count;
+  }
+  const discountedUnit = Math.max(0, basePrice - Number(qd.unitDiscount || 0));
+  return discountedUnit * count;
 }
 
 function isSingleDefaultOption(product) {
@@ -278,7 +327,10 @@ function normalizeCampaignsData(rawCampaigns) {
       const prodMaxQtyRaw = Number(p.maxQty ?? p.maxOrderQty ?? p.maxBuyQty ?? 0);
       const prodMaxQty = prodMaxQtyRaw > 0 ? prodMaxQtyRaw : 9999;
 
-      const qtyDiscount = normalizeQtyDiscount(p.qtyDiscount ?? p.bulkDiscount ?? p.quantityDiscount);
+      const quantityDiscounts = normalizeQuantityDiscountsList(p.quantityDiscounts ?? p.quantity_discounts);
+      const qtyDiscount =
+        normalizeQtyDiscount(p.qtyDiscount ?? p.bulkDiscount ?? p.quantityDiscount) ||
+        (quantityDiscounts.length > 0 ? { ...quantityDiscounts[0], unitDiscount: 0, discountRate: 0 } : null);
       const promoText = String(
         p.promoText ?? p.promoBanner ?? p.promo ?? campPromoText ?? ''
       ).trim();
@@ -381,6 +433,7 @@ function normalizeCampaignsData(rawCampaigns) {
         soldOut: isSoldOut,
         maxQty: prodMaxQty < 9999 ? prodMaxQty : 0,
         qtyDiscount,
+        quantityDiscounts,
         promoText,
         memoText,
         isPreOrderLocked,
@@ -715,8 +768,8 @@ function renderProductTagBadges(product) {
   if (product.isPreOrderLocked) {
     tags.push(`<span style="display:inline-block;padding:2px 7px;border-radius:6px;background:#fef3c7;color:#92400e;font-size:11px;font-weight:800;">${escapeHtml(product.openAtLabel || '오픈예약 대기')}</span>`);
   }
-  if (product.qtyDiscount) {
-    tags.push(`<span style="display:inline-block;padding:2px 7px;border-radius:6px;background:#dcfce7;color:#166534;font-size:11px;font-weight:800;">${escapeHtml(formatQtyDiscountBadge(product.qtyDiscount))}</span>`);
+  if ((Array.isArray(product.quantityDiscounts) && product.quantityDiscounts.length > 0) || product.qtyDiscount) {
+    tags.push(`<span style="display:inline-block;padding:2px 7px;border-radius:6px;background:#dcfce7;color:#166534;font-size:11px;font-weight:800;">${escapeHtml(formatQtyDiscountBadge(product.qtyDiscount, product.quantityDiscounts))}</span>`);
   }
   if (product.maxQty > 0) {
     tags.push(`<span style="display:inline-block;padding:2px 7px;border-radius:6px;background:#f3f4f6;color:#374151;font-size:11px;font-weight:800;">최대 ${product.maxQty}개</span>`);
@@ -927,6 +980,7 @@ function setOptionQty(product, option, nextQty) {
   if (clampedQty <= 0) {
     delete state.cart[option.id];
   } else {
+    const tiers = normalizeQuantityDiscountsList(product.quantityDiscounts);
     state.cart[option.id] = {
       productId: product.productId || product.id,
       campaignId: product.campaignId || '',
@@ -937,6 +991,7 @@ function setOptionQty(product, option, nextQty) {
       optionName: option.name,
       price: option.price,
       qtyDiscount: product.qtyDiscount || null,
+      quantityDiscounts: tiers,
       qty: clampedQty,
       maxStock
     };
@@ -1037,7 +1092,7 @@ function getCartSummary() {
   const items = Object.values(state.cart);
   const totalQty = items.reduce((sum, item) => sum + item.qty, 0);
   const totalPrice = items.reduce(
-    (sum, item) => sum + calcLineItemTotal(item.price, item.qty, item.qtyDiscount),
+    (sum, item) => sum + calcLineItemTotal(item.price, item.qty, item.qtyDiscount, item.quantityDiscounts),
     0
   );
   return { items, totalQty, totalPrice };
@@ -1059,6 +1114,7 @@ function loadCartState() {
         ? Number(option.maxQty ?? (option.unlimitedStock ? 9999 : Number(option.stock || 0)))
         : Number(item.maxStock || item.qty || 0);
       const safeQty = Math.min(Number(item.qty || 0), maxStock);
+      const tiers = normalizeQuantityDiscountsList(product?.quantityDiscounts || item.quantityDiscounts);
 
       if (safeQty > 0) {
         restored[item.optionId] = {
@@ -1071,6 +1127,7 @@ function loadCartState() {
           optionName: option?.name || item.optionName,
           price: Number(option?.price ?? item.price ?? 0),
           qtyDiscount: product?.qtyDiscount || item.qtyDiscount || null,
+          quantityDiscounts: tiers,
           qty: safeQty,
           maxStock
         };
@@ -1218,8 +1275,11 @@ function renderCartModal() {
   }
 
   els.cartBody.innerHTML = items.map((item) => {
-    const lineTotal = calcLineItemTotal(item.price, item.qty, item.qtyDiscount);
-    const hasDiscount = item.qtyDiscount && item.qty >= item.qtyDiscount.minQty;
+    const lineTotal = calcLineItemTotal(item.price, item.qty, item.qtyDiscount, item.quantityDiscounts);
+    const tiers = normalizeQuantityDiscountsList(item.quantityDiscounts);
+    const hasDiscount =
+      (tiers.length > 0 && tiers.some((t) => item.qty >= t.minQty)) ||
+      (item.qtyDiscount && item.qty >= item.qtyDiscount.minQty);
     return `
       <div class="cart-item-box">
         <div>
@@ -1387,11 +1447,12 @@ async function handleGoOrder() {
       optionId: option.id,
       optionName: option.name,
       price: Number(option.price ?? prevItem.price ?? 0),
+      quantityDiscounts: normalizeQuantityDiscountsList(product.quantityDiscounts || prevItem.quantityDiscounts),
       itemStatus: '주문접수'
     }));
 
     const finalTotalPrice = normalizedItems.reduce(
-      (sum, item) => sum + calcLineItemTotal(item.price, item.qty, item.qtyDiscount),
+      (sum, item) => sum + calcLineItemTotal(item.price, item.qty, item.qtyDiscount, item.quantityDiscounts),
       0
     );
 

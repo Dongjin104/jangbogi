@@ -2,6 +2,11 @@ import { createOrderTransaction } from './firestore-store.js';
 
 const currentUser = Auth.requireLogin();
 
+const WORKER_API_BASE =
+  (typeof window !== 'undefined' &&
+    (window.WORKER_API_BASE || window.BOOKING_API_BASE)) ||
+  'https://booking-api.dongjin3808.workers.dev';
+
 const CART_STORAGE_KEY = 'gonggu_cart';
 const ORDERS_STORAGE_KEY = 'gonggu_orders';
 
@@ -33,27 +38,77 @@ function formatWon(num) {
   return `${Number(num || 0).toLocaleString('ko-KR')}원`;
 }
 
+function normalizeQuantityDiscounts(raw) {
+  let list = raw;
+  if (typeof list === 'string' && list.trim()) {
+    try {
+      list = JSON.parse(list);
+    } catch (_) {
+      list = [];
+    }
+  }
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((d) => ({
+      minQty: Number(d?.minQty ?? d?.min_qty ?? 0),
+      unitPrice: Number(d?.unitPrice ?? d?.unit_price ?? 0)
+    }))
+    .filter((d) => Number.isFinite(d.minQty) && d.minQty >= 2 && Number.isFinite(d.unitPrice) && d.unitPrice > 0)
+    .sort((a, b) => b.minQty - a.minQty);
+}
+
+function getItemDiscountData(item) {
+  if (!item || typeof item !== 'object') return null;
+  const tiers = normalizeQuantityDiscounts(item.quantityDiscounts || item.quantity_discounts);
+  if (tiers.length > 0) return tiers;
+  return item.qtyDiscount || null;
+}
+
 function calcLineItemTotal(unitPrice, qty, qd) {
-  const baseTotal = Number(unitPrice || 0) * Number(qty || 0);
-  if (!qd || typeof qd !== 'object' || Number(qty || 0) < Number(qd.minQty || 0)) {
+  const count = Math.max(0, Number(qty || 0));
+  const basePrice = Math.max(0, Number(unitPrice || 0));
+  const baseTotal = basePrice * count;
+  if (count === 0) return 0;
+
+  // 1) 다중 구간 수량할인 배열 우선 적용 (예: [{ minQty: 2, unitPrice: 2500 }])
+  if (Array.isArray(qd) && qd.length > 0) {
+    const matched = qd
+      .map((t) => ({
+        minQty: Number(t?.minQty ?? t?.min_qty ?? 0),
+        unitPrice: Number(t?.unitPrice ?? t?.unit_price ?? 0)
+      }))
+      .filter((t) => t.minQty >= 2 && t.unitPrice > 0 && count >= t.minQty)
+      .sort((a, b) => b.minQty - a.minQty)[0];
+
+    if (matched) {
+      return matched.unitPrice * count;
+    }
     return baseTotal;
+  }
+
+  // 2) 기존 단일 객체 형태 호환
+  if (!qd || typeof qd !== 'object' || count < Number(qd.minQty || 0)) {
+    return baseTotal;
+  }
+  if (Number(qd.unitPrice || 0) > 0) {
+    return Number(qd.unitPrice) * count;
   }
   const rate = Number(qd.discountRate || 0);
   const unitDiscount = Number(qd.unitDiscount || 0);
   if (rate > 0) {
-    const discountedUnit = Math.max(0, Math.round(Number(unitPrice || 0) * (1 - rate / 100)));
-    return discountedUnit * Number(qty || 0);
+    const discountedUnit = Math.max(0, Math.round(basePrice * (1 - rate / 100)));
+    return discountedUnit * count;
   }
   if (unitDiscount > 0) {
-    const discountedUnit = Math.max(0, Number(unitPrice || 0) - unitDiscount);
-    return discountedUnit * Number(qty || 0);
+    const discountedUnit = Math.max(0, basePrice - unitDiscount);
+    return discountedUnit * count;
   }
   return baseTotal;
 }
 
 function getOrderTotalPrice(items) {
   return (Array.isArray(items) ? items : []).reduce(
-    (sum, item) => sum + calcLineItemTotal(item.price, item.qty, item.qtyDiscount),
+    (sum, item) => sum + calcLineItemTotal(item.price, item.qty, getItemDiscountData(item)),
     0
   );
 }
@@ -102,7 +157,7 @@ function fillInitialUserInfo() {
 
 function renderItemRowsHtml(items) {
   return items.map((item) => {
-    const lineTotal = calcLineItemTotal(item.price, item.qty, item.qtyDiscount);
+    const lineTotal = calcLineItemTotal(item.price, item.qty, getItemDiscountData(item));
     return `
       <div class="order-item-row">
         <div>
@@ -135,7 +190,7 @@ function buildOrderSummaryText(order) {
     `주문자: ${order.customerName} (${order.customerPhone})`,
     `수령방식: 매장 직접 픽업`,
     ...order.items.map((it) => {
-      const lineTotal = calcLineItemTotal(it.price, it.qty, it.qtyDiscount);
+      const lineTotal = calcLineItemTotal(it.price, it.qty, getItemDiscountData(it));
       return `- ${it.productTitle} / ${it.optionName} x ${it.qty}개 (${formatWon(lineTotal)})`;
     }),
     `총 금액: ${formatWon(order.totalPrice)}`
@@ -157,6 +212,32 @@ function renderReceipt(order) {
   orderEls.receiptMemo.textContent = order.memo || '-';
   orderEls.receiptItemList.innerHTML = renderItemRowsHtml(order.items);
   orderEls.receiptTotalPrice.textContent = formatWon(order.totalPrice);
+}
+
+async function submitOrderToWorker(orderDoc) {
+  const base = String(WORKER_API_BASE || '').replace(/\/+$/, '');
+  const res = await fetch(`${base}/api/deals-orders`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    body: JSON.stringify({ order: orderDoc, adjustStock: true }),
+    cache: 'no-store'
+  });
+
+  const text = await res.text();
+  let json = {};
+  try {
+    json = text ? JSON.parse(text) : {};
+  } catch (_) {
+    json = { ok: false, error: text || 'Invalid JSON response' };
+  }
+
+  if (!res.ok || json.ok === false) {
+    const err = new Error(json.error || json.message || `Worker HTTP ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+
+  return json.order || json.data || orderDoc;
 }
 
 async function handleSubmitOrder() {
@@ -188,14 +269,19 @@ async function handleSubmitOrder() {
   const firstItem = orderState.items[0] || {};
 
   const newOrder = {
+    id: orderId,
     orderId,
     userId: currentUser?.id || customerName,
+    kakaoId: currentUser?.id || customerName,
     customerName,
+    nickname: customerName,
     customerPhone,
+    phone4: String(customerPhone || '').replace(/[^0-9]/g, '').slice(-4),
     campaignId: firstItem.campaignId || '',
     campaignName: firstItem.campaignName || '',
     pickupDate: firstItem.dateId || '',
     deliveryType,
+    paymentType: '오프라인 결제',
     address,
     memo,
     status: '주문접수',
@@ -203,6 +289,7 @@ async function handleSubmitOrder() {
     totalPrice,
     items: orderState.items.map((item) => ({
       ...item,
+      quantityDiscounts: normalizeQuantityDiscounts(item.quantityDiscounts || item.quantity_discounts),
       itemStatus: '주문접수'
     }))
   };
@@ -213,7 +300,14 @@ async function handleSubmitOrder() {
   }
 
   try {
-    const savedOrder = await createOrderTransaction(newOrder);
+    let savedOrder = null;
+    try {
+      savedOrder = await submitOrderToWorker(newOrder);
+    } catch (workerErr) {
+      console.warn('Workers 주문 저장 실패, 스토어 폴백 시도:', workerErr);
+      savedOrder = await createOrderTransaction(newOrder);
+    }
+
     const finalOrder = savedOrder || newOrder;
     saveOrderRecord(finalOrder);
     localStorage.removeItem(CART_STORAGE_KEY);
@@ -221,7 +315,7 @@ async function handleSubmitOrder() {
     renderReceipt(finalOrder);
     UI.toast('주문이 정상 접수되었습니다.', 'success');
   } catch (err) {
-    console.error('Firestore 주문 저장 오류:', err);
+    console.error('Workers 주문 저장 오류:', err);
     UI.toast(`주문 저장에 실패했습니다: ${err.message || err}`, 'error');
   } finally {
     if (orderEls.btnSubmitOrder) {

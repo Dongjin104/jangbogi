@@ -78,6 +78,25 @@ function parseItemsArray(raw) {
   return [];
 }
 
+function parseQuantityDiscounts(raw = {}) {
+  let list = raw.quantityDiscounts ?? raw.quantity_discounts ?? [];
+  if (typeof list === "string" && list.trim()) {
+    try {
+      list = JSON.parse(list);
+    } catch (_) {
+      list = [];
+    }
+  }
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((d) => ({
+      minQty: Number(d?.minQty ?? d?.min_qty ?? 0),
+      unitPrice: Number(d?.unitPrice ?? d?.unit_price ?? 0)
+    }))
+    .filter((d) => Number.isFinite(d.minQty) && d.minQty >= 2 && Number.isFinite(d.unitPrice) && d.unitPrice > 0)
+    .sort((a, b) => a.minQty - b.minQty);
+}
+
 function extractList(res, keys = []) {
   if (!res || typeof res !== "object") return [];
   for (const k of keys) {
@@ -136,6 +155,7 @@ function normalizeProductDoc(raw = {}, fallbackId = "", fallbackCampaignId = "")
   const soldOut =
     Boolean(raw.soldOut ?? raw.sold_out) ||
     (!unlimitedStock && stock > 0 && Math.max(0, stock - sold) <= 0);
+  const quantityDiscounts = parseQuantityDiscounts(raw);
 
   return {
     ...raw,
@@ -151,7 +171,8 @@ function normalizeProductDoc(raw = {}, fallbackId = "", fallbackCampaignId = "")
     unlimitedStock,
     soldOut,
     hidden: Boolean(raw.hidden),
-    sortOrder: Number(raw.sortOrder ?? raw.sort_order ?? 0)
+    sortOrder: Number(raw.sortOrder ?? raw.sort_order ?? 0),
+    quantityDiscounts
   };
 }
 
