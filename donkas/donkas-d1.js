@@ -87,6 +87,14 @@ function normalizeSettingsRow(row) {
     row.event_menu_list_json ?? row.eventMenuList,
     ["돈까스 1개", "새우까스 1개", "안심까스 1개"]
   );
+  const menuImageDocIdsParsed = safeJsonParse(
+    row.menu_image_doc_ids_json ?? row.menuImageDocIds ?? row.menu_image_doc_ids,
+    {}
+  );
+  const menuImagesParsed = safeJsonParse(
+    row.menu_images_json ?? row.menuImages ?? row.menu_images,
+    {}
+  );
 
   return {
     ...row,
@@ -109,6 +117,14 @@ function normalizeSettingsRow(row) {
     eventMenuList: Array.isArray(eventMenuListParsed)
       ? eventMenuListParsed
       : ["돈까스 1개", "새우까스 1개", "안심까스 1개"],
+    menuImageDocIds:
+      menuImageDocIdsParsed && typeof menuImageDocIdsParsed === "object" && !Array.isArray(menuImageDocIdsParsed)
+        ? menuImageDocIdsParsed
+        : {},
+    menuImages:
+      menuImagesParsed && typeof menuImagesParsed === "object" && !Array.isArray(menuImagesParsed)
+        ? menuImagesParsed
+        : {},
     updatedAt: row.updated_at ?? row.updatedAt ?? ""
   };
 }
@@ -471,11 +487,187 @@ function getEffectiveClientId(sess) {
   return s && s.kakaoId ? String(s.kakaoId).trim() : "";
 }
 
+const MENU_IMAGES_CACHE_TTL_MS = 5 * 60 * 1000;
+let __lastMenuImagesFetchAt = 0;
+let __lastMenuImagesSettingsSig = "";
+let __inflightMenuImagesPromise = null;
+
+function extractMenuImageUrls(raw) {
+  if (!raw) return [];
+  if (Array.isArray(raw)) {
+    return raw.map((u) => String(u || "").trim()).filter(Boolean);
+  }
+  const s = String(raw).trim();
+  if (!s) return [];
+  // base64 데이터 URI 안의 쉼표는 자르지 않음
+  if (s.startsWith("data:image/")) return [s];
+  return s.split(",").map((u) => u.trim()).filter(Boolean);
+}
+
+function getMenuImagesSettingsSig(settingsObj) {
+  const s = settingsObj && typeof settingsObj === "object" ? settingsObj : {};
+  let docIdsStr = "";
+  let legacyStr = "";
+  try { docIdsStr = JSON.stringify(s.menuImageDocIds || {}); } catch (_) {}
+  try { legacyStr = JSON.stringify(s.menuImages || {}); } catch (_) {}
+  return `${String(s.updatedAt || "")}|${docIdsStr}|${legacyStr}`;
+}
+
+function getMenuPhotoList(item) {
+  if (!item || typeof item !== "object") return [];
+  const baseUrls = extractMenuImageUrls(
+    item.image || item.img || item.imageUrl || item.photo || ""
+  );
+  const keys = Array.from(
+    new Set(
+      [item.name, item.menuName, item.shortName, item.title]
+        .map((v) => String(v || "").trim())
+        .filter(Boolean)
+    )
+  );
+  const mapObj =
+    window.donkasMenuImages && typeof window.donkasMenuImages === "object"
+      ? window.donkasMenuImages
+      : {};
+  const mappedUrls = [];
+  keys.forEach((k) => {
+    const arr = mapObj[k];
+    if (Array.isArray(arr)) {
+      arr.forEach((u) => {
+        const clean = String(u || "").trim();
+        if (clean) mappedUrls.push(clean);
+      });
+    }
+  });
+  return Array.from(new Set([...baseUrls, ...mappedUrls]));
+}
+
+function buildMenuImagesMap(rows, settingsObj) {
+  const groupedItems = {};
+  const cleanRows = (Array.isArray(rows) ? rows : [])
+    .map((d) => ({
+      docId: String(d?.id || d?.docId || d?._id || ""),
+      menuName: String(d?.menuName ?? d?.menu_name ?? "").trim(),
+      src: String(d?.imageData ?? d?.image_data ?? d?.url ?? "").trim(),
+      createdAt: String(d?.createdAt ?? d?.created_at ?? "")
+    }))
+    .filter((x) => x.menuName && x.src);
+
+  cleanRows.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
+  cleanRows.forEach((entry) => {
+    if (!groupedItems[entry.menuName]) groupedItems[entry.menuName] = [];
+    groupedItems[entry.menuName].push(entry);
+  });
+
+  const s = settingsObj && typeof settingsObj === "object" ? settingsObj : {};
+  const docIdOrderMap =
+    s.menuImageDocIds && typeof s.menuImageDocIds === "object" && !Array.isArray(s.menuImageDocIds)
+      ? s.menuImageDocIds
+      : {};
+  const menus = Array.isArray(s.menuList) ? s.menuList : (Array.isArray(menuList) ? menuList : []);
+
+  Object.keys(groupedItems).forEach((mName) => {
+    let orderArr = Array.isArray(docIdOrderMap[mName]) ? docIdOrderMap[mName].map(String) : [];
+    if (orderArr.length === 0) {
+      const matchedMenu = menus.find((m) => {
+        if (!m || typeof m !== "object") return false;
+        const cName = String(m.name || m.menuName || "").trim();
+        const cShort = String(m.shortName || "").trim();
+        return cName === mName || cShort === mName;
+      });
+      if (matchedMenu && Array.isArray(matchedMenu.imageIds)) {
+        orderArr = matchedMenu.imageIds.map(String);
+      }
+    }
+    if (orderArr.length > 0) {
+      groupedItems[mName].sort((a, b) => {
+        const ia = orderArr.indexOf(a.docId);
+        const ib = orderArr.indexOf(b.docId);
+        if (ia === -1 && ib === -1) return 0;
+        if (ia === -1) return 1;
+        if (ib === -1) return -1;
+        return ia - ib;
+      });
+    }
+  });
+
+  const finalMap = {};
+  Object.keys(groupedItems).forEach((mName) => {
+    finalMap[mName] = groupedItems[mName].map((x) => x.src);
+  });
+
+  const legacyMap =
+    s.menuImages && typeof s.menuImages === "object" && !Array.isArray(s.menuImages)
+      ? s.menuImages
+      : {};
+  Object.keys(legacyMap).forEach((mName) => {
+    const legacyUrls = extractMenuImageUrls(legacyMap[mName]);
+    if (legacyUrls.length === 0) return;
+    finalMap[mName] = Array.from(new Set([...(finalMap[mName] || []), ...legacyUrls]));
+  });
+
+  return finalMap;
+}
+
+async function fetchDonkasMenuImages(forceRefresh = false, settingsObj = null) {
+  const s = settingsObj || (typeof loadSettingsCache === "function" ? loadSettingsCache() : null) || {};
+  const sig = getMenuImagesSettingsSig(s);
+  const now = Date.now();
+  const isLoaded = __lastMenuImagesFetchAt > 0;
+  const isFresh = isLoaded && (now - __lastMenuImagesFetchAt) < MENU_IMAGES_CACHE_TTL_MS;
+  const isSameSig = sig === __lastMenuImagesSettingsSig;
+
+  if (!forceRefresh && isFresh && isSameSig) {
+    return window.donkasMenuImages || {};
+  }
+  if (!forceRefresh && __inflightMenuImagesPromise && isSameSig) {
+    return __inflightMenuImagesPromise;
+  }
+
+  __inflightMenuImagesPromise = (async () => {
+    try {
+      const data = await apiRequest("/api/menu-images", { method: "GET" });
+      const rows = Array.isArray(data.images)
+        ? data.images
+        : Array.isArray(data.rows)
+          ? data.rows
+          : [];
+      window.donkasMenuImages = buildMenuImagesMap(rows, s);
+      __lastMenuImagesFetchAt = Date.now();
+      __lastMenuImagesSettingsSig = sig;
+
+      if (typeof renderMenuAndSauceCards === "function") {
+        renderMenuAndSauceCards();
+      }
+      const editModalEl = document.getElementById("searchModal");
+      const isEditModalOpen =
+        editModalEl &&
+        (editModalEl.classList.contains("active") ||
+          window.getComputedStyle(editModalEl).display !== "none");
+      if (isEditModalOpen && typeof renderEditMenuAndSauceCards === "function") {
+        renderEditMenuAndSauceCards();
+      }
+      return window.donkasMenuImages;
+    } catch (e) {
+      console.warn("메뉴 사진 로드 실패:", e);
+      return window.donkasMenuImages || {};
+    } finally {
+      __inflightMenuImagesPromise = null;
+    }
+  })();
+
+  return __inflightMenuImagesPromise;
+}
+
 async function fetchDonkasSettingsDoc(forceRefresh = false) {
   const now = Date.now();
   if (!forceRefresh && now - __lastSettingsFetchAt < SETTINGS_CACHE_TTL_MS) {
     const cached = loadSettingsCache();
-    if (cached && Object.keys(cached).length > 0) return cached;
+    if (cached && Object.keys(cached).length > 0) {
+      void fetchDonkasMenuImages(false, cached);
+      return cached;
+    }
   }
   if (!forceRefresh && __inflightSettingsPromise) {
     return __inflightSettingsPromise;
@@ -490,11 +682,15 @@ async function fetchDonkasSettingsDoc(forceRefresh = false) {
         if (Array.isArray(normalized.menuList)) menuList = normalized.menuList;
         if (Array.isArray(normalized.sauceList)) sauceList = normalized.sauceList;
         saveSettingsCache(normalized);
+        void fetchDonkasMenuImages(false, normalized);
       }
       return normalized;
     } catch (e) {
       console.error("설정 로드 실패:", e);
       const cached = loadSettingsCache();
+      if (cached && Object.keys(cached).length > 0) {
+        void fetchDonkasMenuImages(false, cached);
+      }
       return cached || {};
     } finally {
       __inflightSettingsPromise = null;
@@ -2124,15 +2320,50 @@ window.openImageModal = function (listOrArg, ...rest) {
 
 window.openMenuImageModal = function (menuTitle) {
   const rawKey = String(menuTitle || "").trim();
-  const mapObj =
-    window.donkasMenuImages && typeof window.donkasMenuImages === "object"
-      ? window.donkasMenuImages
-      : {};
-  const list = Array.isArray(mapObj[rawKey]) ? mapObj[rawKey].filter(Boolean) : [];
-  if (list.length > 0 && typeof window.openImageModal === "function") {
-    window.openImageModal(list);
+  if (!rawKey) return;
+
+  const sourceMenus =
+    Array.isArray(window.menuList) && window.menuList.length > 0
+      ? window.menuList
+      : Array.isArray(menuList)
+        ? menuList
+        : [];
+  const matchedMenu = sourceMenus.find((m) => {
+    if (!m || typeof m !== "object") return false;
+    return [m.name, m.menuName, m.shortName, m.title]
+      .map((v) => String(v || "").trim())
+      .includes(rawKey);
+  });
+
+  let list = matchedMenu ? getMenuPhotoList(matchedMenu) : [];
+  if (list.length === 0) {
+    const mapObj =
+      window.donkasMenuImages && typeof window.donkasMenuImages === "object"
+        ? window.donkasMenuImages
+        : {};
+    list = Array.isArray(mapObj[rawKey]) ? mapObj[rawKey].filter(Boolean) : [];
+  }
+
+  if (list.length > 0 && typeof openImageModal === "function") {
+    if (typeof window.dkLockImageModalScroll === "function") {
+      window.dkLockImageModalScroll();
+    }
+    openImageModal(list);
   }
 };
+
+if (!window.__dkMenuThumbClickBound) {
+  window.__dkMenuThumbClickBound = true;
+  document.addEventListener("click", (e) => {
+    const thumb = e.target.closest("img.menu-thumb[data-menu-img-title]");
+    if (!thumb) return;
+    e.stopPropagation();
+    const title = thumb.getAttribute("data-menu-img-title") || "";
+    if (title && typeof window.openMenuImageModal === "function") {
+      window.openMenuImageModal(title);
+    }
+  });
+}
 
 function closeImageModal() {
   hideModal("imageModal");
@@ -2831,28 +3062,12 @@ function renderMenuAndSauceCards() {
     const qty =
       (orderItems && (Number(orderItems[name]) || Number(orderItems[displayTitle]))) || 0;
 
-    let imgUrl = "";
-    try {
-      const baseImages =
-        typeof extractMenuImageList === "function"
-          ? extractMenuImageList(item.image || item.img || item.imageUrl || "")
-          : item.image
-            ? [item.image]
-            : [];
-      const mapImages =
-        window.donkasMenuImages && typeof window.donkasMenuImages === "object"
-          ? window.donkasMenuImages[displayTitle] || window.donkasMenuImages[item.name] || []
-          : [];
-      const list = [...baseImages, ...(Array.isArray(mapImages) ? mapImages : [])].filter(Boolean);
-      imgUrl = list[0] || "";
-    } catch (_) {
-      imgUrl = "";
-    }
-
+    const photoList = getMenuPhotoList(item);
+    const imgUrl = photoList[0] || "";
     const safeName = escapeHtml(name || displayTitle);
     const safeTitle = escapeHtml(displayTitle);
     const safeImg = imgUrl ? escapeHtml(imgUrl) : "";
-    const safeModalTitle = safeTitle.replace(/'/g, "\\'");
+    const safeImgTitle = escapeHtml(String(item.name || item.menuName || displayTitle).trim());
 
     const isSoldOut = normalizeMenuFlag(item, [
       "isSoldOut",
@@ -2878,7 +3093,7 @@ function renderMenuAndSauceCards() {
         <div class="menu-item-card sold-out${isHot ? " hot-menu" : ""}">
           <div class="sold-out-badge-overlay"><div class="sold-out-badge-text">SOLD OUT</div></div>
           <div class="menu-card-top">
-            ${safeImg ? `<img src="${safeImg}" class="menu-thumb" alt="${safeTitle}" onclick="event.stopPropagation(); window.openMenuImageModal('${safeModalTitle}')">` : ""}
+            ${safeImg ? `<img src="${safeImg}" class="menu-thumb" alt="${safeTitle}" data-menu-img-title="${safeImgTitle}">` : ""}
             <div class="menu-details">
               ${isHot ? `<div class="hot-badge-pill"><span class="hot-badge-fire">🔥</span><span>인기메뉴</span></div>` : ""}
               <div class="menu-title">${safeTitle}</div>
@@ -2898,7 +3113,7 @@ function renderMenuAndSauceCards() {
       mHtml += `
         <div class="menu-item-card${isHot ? " hot-menu" : ""}${isSelected ? " selected-item" : ""}">
           <div class="menu-card-top">
-            ${safeImg ? `<img src="${safeImg}" class="menu-thumb" alt="${safeTitle}" onclick="event.stopPropagation(); window.openMenuImageModal('${safeModalTitle}')">` : ""}
+            ${safeImg ? `<img src="${safeImg}" class="menu-thumb" alt="${safeTitle}" data-menu-img-title="${safeImgTitle}">` : ""}
             <div class="menu-details">
               ${isHot ? `<div class="hot-badge-pill"><span class="hot-badge-fire">🔥</span><span>인기메뉴</span></div>` : ""}
               <div class="menu-title">${safeTitle}${qty > 0 ? `<span class="selected-qty-badge">${qty}개</span>` : ""}</div>
@@ -3151,6 +3366,10 @@ function renderEditMenuAndSauceCards() {
     const priceNum = formatPriceNumber(item.price);
     const qty = Number(curMenus[name] || 0);
     const origQty = Number(origMenus[name] || 0);
+    const photoList = getMenuPhotoList(item);
+    const imgUrl = photoList[0] || "";
+    const safeImg = imgUrl ? escapeHtml(imgUrl) : "";
+    const safeImgTitle = escapeHtml(String(item.name || item.menuName || displayTitle).trim());
     const safeName = escapeHtml(name);
     const safeTitle = escapeHtml(displayTitle);
     const isSoldOut = Boolean(item.isSoldOut || item.soldOut);
@@ -3162,6 +3381,7 @@ function renderEditMenuAndSauceCards() {
         <div class="menu-item-card sold-out${isHot ? " hot-menu" : ""}">
           <div class="sold-out-badge-overlay"><div class="sold-out-badge-text">SOLD OUT</div></div>
           <div class="menu-card-top">
+            ${safeImg ? `<img src="${safeImg}" class="menu-thumb" alt="${safeTitle}" data-menu-img-title="${safeImgTitle}">` : ""}
             <div class="menu-details">
               ${isHot ? `<div class="hot-badge-pill"><span class="hot-badge-fire">🔥</span><span>인기메뉴</span></div>` : ""}
               <div class="menu-title">${safeTitle}</div>
@@ -3181,6 +3401,7 @@ function renderEditMenuAndSauceCards() {
       mHtml += `
         <div class="menu-item-card sold-out-reserved${isHot ? " hot-menu" : ""}${isSelected ? " selected-item" : ""}">
           <div class="menu-card-top">
+            ${safeImg ? `<img src="${safeImg}" class="menu-thumb" alt="${safeTitle}" data-menu-img-title="${safeImgTitle}">` : ""}
             <div class="menu-details">
               ${isHot ? `<div class="hot-badge-pill"><span class="hot-badge-fire">🔥</span><span>인기메뉴</span></div>` : ""}
               <div class="menu-title">${safeTitle}<span class="sold-out-reserved-pill">품절·예약중${origQty > 0 ? ` · 기존 ${origQty}` : ""}</span></div>
@@ -3200,6 +3421,7 @@ function renderEditMenuAndSauceCards() {
       mHtml += `
         <div class="menu-item-card${isHot ? " hot-menu" : ""}${isSelected ? " selected-item" : ""}">
           <div class="menu-card-top">
+            ${safeImg ? `<img src="${safeImg}" class="menu-thumb" alt="${safeTitle}" data-menu-img-title="${safeImgTitle}">` : ""}
             <div class="menu-details">
               ${isHot ? `<div class="hot-badge-pill"><span class="hot-badge-fire">🔥</span><span>인기메뉴</span></div>` : ""}
               <div class="menu-title">${safeTitle}${qty > 0 ? `<span class="selected-qty-badge">${qty}개</span>` : ""}</div>
