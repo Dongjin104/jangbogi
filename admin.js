@@ -208,6 +208,7 @@ function normalizeWorkerOrder(raw) {
 function syncOrdersToActiveViews(orders) {
   const safeOrders = Array.isArray(orders) ? orders : [];
   window.cachedOrders = safeOrders;
+  window.latestOrders = safeOrders;
 
   if (typeof currentActiveAdminView === 'undefined' || currentActiveAdminView !== 'campaigns') {
     if (typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.setOrders === 'function') {
@@ -225,7 +226,7 @@ function isOrderCacheFresh(maxAgeMs = ORDER_CACHE_TTL_MS) {
   return (Date.now() - lastOrdersFetchedAt) < maxAgeMs;
 }
 
-// Workers/D1에서 주문 목록 조회 (캐시 우선 + 강제 갱신 옵션 + 로컬 폴백)
+// Workers/D1에서 주문 목록 조회 (캐시 우선 + 강제 갱신 옵션 + 네트워크 오류 시에만 로컬 폴백)
 async function fetchOrdersFromWorker(showToastOnError = false, options = {}) {
   const force = Boolean(options?.force);
   const maxAgeMs = typeof options?.maxAgeMs === 'number' ? options.maxAgeMs : ORDER_CACHE_TTL_MS;
@@ -259,17 +260,11 @@ async function fetchOrdersFromWorker(showToastOnError = false, options = {}) {
 
   inflightOrdersPromise = (async () => {
     try {
-      const rawOrders = typeof fetchAllOrders === 'function' ? await fetchAllOrders() : [];
-      let list = (Array.isArray(rawOrders) ? rawOrders : []).map(normalizeWorkerOrder);
-      if (list.length === 0) {
-        const localList = localFallback();
-        if (localList.length > 0) {
-          list = localList;
-        }
-      }
+      const rawOrders = typeof fetchAllOrders === 'function' ? await fetchAllOrders({ forceRefresh: force }) : [];
+      const list = (Array.isArray(rawOrders) ? rawOrders : []).map(normalizeWorkerOrder);
       cachedOrders = list;
       lastOrdersFetchedAt = Date.now();
-      if (list.length > 0 && typeof saveLocalOrders === 'function') {
+      if (typeof saveLocalOrders === 'function') {
         saveLocalOrders(cachedOrders);
       }
       syncOrdersToActiveViews(cachedOrders);
@@ -291,6 +286,22 @@ async function fetchOrdersFromWorker(showToastOnError = false, options = {}) {
   return inflightOrdersPromise;
 }
 
+function broadcastStockUpdated() {
+  try { window.FirestoreStore?.invalidateCampaignCache?.(); } catch (_) {}
+  try { window.FirestoreStore?.invalidateOrdersCache?.(); } catch (_) {}
+  try {
+    localStorage.removeItem('gonggu_campaigns_cache_v1');
+    sessionStorage.removeItem('gonggu_worker_campaigns_cache_v1');
+  } catch (_) {}
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      const ch = new BroadcastChannel('jangbogi_stock');
+      ch.postMessage({ type: 'stock-changed', at: Date.now() });
+      ch.close();
+    }
+  } catch (_) {}
+}
+
 // Workers/D1 트랜잭션으로 주문 상태/금액/품목 및 재고 반영
 async function updateOrderInWorker(payload) {
   const p = payload || {};
@@ -304,7 +315,15 @@ async function updateOrderInWorker(payload) {
     ...(p.status !== undefined ? { status: p.status } : {}),
     ...(p.totalPrice !== undefined ? { totalPrice: Number(p.totalPrice || 0) } : {}),
     ...(p.memo !== undefined ? { memo: p.memo } : {}),
-    ...(Array.isArray(p.items) ? { items: p.items, itemsSummary: formatOrderSummary(p.items) } : {})
+    ...(p.cancelBy !== undefined ? { cancelBy: p.cancelBy } : {}),
+    ...(p.depositorName !== undefined ? { depositorName: p.depositorName } : {}),
+    ...(p.depositor_name !== undefined ? { depositor_name: p.depositor_name } : {}),
+    ...(p.bankDepositor !== undefined ? { bankDepositor: p.bankDepositor } : {}),
+    ...(p.prepaid !== undefined ? { prepaid: p.prepaid } : {}),
+    ...(p.orderMemo !== undefined ? { orderMemo: p.orderMemo } : {}),
+    ...(Array.isArray(p.items)
+      ? { items: p.items, itemsSummary: p.itemsSummary || formatOrderSummary(p.items) }
+      : (p.itemsSummary !== undefined ? { itemsSummary: p.itemsSummary } : {}))
   };
 
   const updated = await updateOrderTransaction(txPayload);
@@ -315,8 +334,11 @@ async function updateOrderInWorker(payload) {
   });
 
   cachedOrders = cachedOrders.map((o) => (o.orderId === orderId ? merged : o));
+  window.cachedOrders = cachedOrders;
+  window.latestOrders = cachedOrders;
   lastOrdersFetchedAt = Date.now();
   saveLocalOrders(cachedOrders);
+  broadcastStockUpdated();
 
   if (typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.setOrders === 'function') {
     AdminDashboard.setOrders(cachedOrders);
@@ -337,7 +359,14 @@ function ensureAdminOrdersBound() {
           status: updatedOrder.status,
           totalPrice: updatedOrder.totalPrice,
           memo: updatedOrder.memo,
-          items: updatedOrder.items
+          items: updatedOrder.items,
+          itemsSummary: updatedOrder.itemsSummary,
+          cancelBy: updatedOrder.cancelBy,
+          depositorName: updatedOrder.depositorName,
+          depositor_name: updatedOrder.depositor_name,
+          bankDepositor: updatedOrder.bankDepositor,
+          prepaid: updatedOrder.prepaid,
+          orderMemo: updatedOrder.orderMemo
         });
         if (typeof AdminOrders.setOrders === 'function') {
           AdminOrders.setOrders(cachedOrders);
@@ -351,6 +380,8 @@ function ensureAdminOrdersBound() {
         if (typeof window.UI !== 'undefined' && typeof window.UI.toast === 'function') {
           window.UI.toast(err?.message || 'Workers 저장에 실패했습니다.', 'error');
         }
+        // AdminOrders.commitOrderChange가 이전 상태로 롤백하도록 에러를 다시 던짐
+        throw err;
       }
     }
   });
@@ -443,7 +474,8 @@ async function switchMenu(menuKey) {
       'camp-reorder-view',
       'camp-form-view',
       'camp-stock-view',
-      'camp-prod-register-view'
+      'camp-prod-register-view',
+      'camp-prod-edit-view'
     ];
     if (targetKey !== 'campaigns') {
       if (campSection) {
@@ -572,7 +604,7 @@ async function loadCampaignsView() {
   if (!host) return;
 
   const hideNonCampaignViews = () => {
-    ['view-dashboard', 'view-live-orders', 'view-realtime', 'view-orders', 'view-products', 'view-category', 'view-promo'].forEach((id) => {
+    ['view-dashboard', 'view-live-orders', 'view-realtime', 'view-orders', 'view-products', 'view-category', 'view-promo', 'view-order-options', 'view-settings'].forEach((id) => {
       const otherEl = document.getElementById(id);
       if (!otherEl || otherEl === host) return;
       otherEl.classList.remove('dash-active');
@@ -859,13 +891,17 @@ function enforceAdminViewVisibility() {
 window.enforceAdminViewVisibility = enforceAdminViewVisibility;
 
 function enforceLiveOrdersView() {
-  showAdminSection('view-realtime');
+  const liveContainer = document.getElementById('view-live-orders');
+  showAdminSection(liveContainer ? 'view-live-orders' : 'view-realtime');
 }
 
 window.enforceLiveOrdersView = enforceLiveOrdersView;
 
 function openOrdersScreen() {
   saveActiveAdminView('orders');
+  if (location.hash !== '#orders') {
+    try { history.replaceState({ adminMenu: 'orders' }, '', '#orders'); } catch (e) {}
+  }
   hideAllStandardViews();
   enforceAdminViewVisibility();
 
@@ -874,18 +910,25 @@ function openOrdersScreen() {
   });
 
   renderOrdersIntoView();
-  renderManageOrders();
   enforceAdminViewVisibility();
 
   if (typeof closeDrawer === 'function') {
     closeDrawer();
   }
+
+  fetchOrdersFromWorker(false).then(() => {
+    if (currentActiveAdminView === 'orders' && typeof AdminOrders !== 'undefined' && typeof AdminOrders.setOrders === 'function') {
+      AdminOrders.setOrders(cachedOrders);
+    }
+  });
 }
 
 function openLiveOrdersScreen() {
   saveActiveAdminView('live-orders');
+  if (location.hash !== '#live-orders') {
+    try { history.replaceState({ adminMenu: 'live-orders' }, '', '#live-orders'); } catch (e) {}
+  }
   hideAllStandardViews();
-  enforceLiveOrdersView();
 
   document.querySelectorAll('#drawerPanel .drawer-nav-btn[data-menu]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.menu === 'live-orders');
@@ -949,7 +992,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     if (ok) {
       AdminAuth.clearSession();
-      location.replace('/admin-login');
+      location.replace('/admin-login.html');
     }
   });
 
@@ -1023,10 +1066,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     const nextStatus = sel.value;
     const nextItems = Array.isArray(target.items) ? target.items.map((it) => ({ ...it })) : [];
     let nextTotal = Number(target.totalPrice || 0);
+    let nextCancelBy = target.cancelBy;
 
     if (nextStatus === '전체취소') {
       nextTotal = 0;
-      nextItems.forEach((it) => { it.itemStatus = '취소됨'; });
+      nextCancelBy = '매장';
+      nextItems.forEach((it) => {
+        const st = String(it.itemStatus || '').trim();
+        if (st !== '취소됨' && st !== '고객취소' && st !== '매장취소' && st !== '취소') {
+          it.itemStatus = '매장취소';
+          it.cancelBy = '매장';
+        }
+      });
     }
 
     try {
@@ -1034,7 +1085,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         orderId: target.orderId,
         status: nextStatus,
         totalPrice: nextTotal,
-        items: nextItems
+        items: nextItems,
+        ...(nextCancelBy !== undefined ? { cancelBy: nextCancelBy } : {})
       });
       renderManageOrders();
       UI.toast(`D1/Workers 상태가 '${nextStatus}'(으)로 저장되었습니다.`, 'success');
@@ -1106,10 +1158,27 @@ document.addEventListener('DOMContentLoaded', async () => {
   closeDrawer();
 
   const hashKey = String(location.hash || '').replace(/^#/, '').trim();
-  const initialSavedView =
+  const normHash =
     hashKey === 'phrases' || hashKey === 'phrase' || hashKey === 'promo'
       ? 'promo'
-      : (getSavedActiveAdminView() || 'dashboard');
+      : hashKey === 'orderOptions'
+        ? 'order-options'
+        : hashKey;
+  const knownViews = new Set([
+    'dashboard',
+    'live-orders',
+    'orders',
+    'products',
+    'campaigns',
+    'category',
+    'promo',
+    'order-options',
+    'settings'
+  ]);
+  const savedCandidate = getSavedActiveAdminView();
+  const initialSavedView = knownViews.has(normHash)
+    ? normHash
+    : (knownViews.has(savedCandidate) ? savedCandidate : 'dashboard');
 
   if (initialSavedView === 'promo') {
     await switchMenu('promo');
@@ -1124,6 +1193,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   } else if (initialSavedView === 'campaigns') {
     await switchMenu('campaigns');
+  } else if (initialSavedView === 'category') {
+    await switchMenu('category');
+  } else if (initialSavedView === 'order-options') {
+    await switchMenu('order-options');
+  } else if (initialSavedView === 'settings') {
+    await switchMenu('settings');
   } else {
     if (typeof AdminDashboard !== 'undefined' && typeof AdminDashboard.init === 'function') {
       AdminDashboard.init();
@@ -1196,6 +1271,9 @@ document.addEventListener('click', (e) => {
 
   const btn = target.closest('button, a');
   if (!btn) return;
+  const inNavArea = Boolean(btn.closest('.admin-shell, #drawerPanel, #view-dashboard, .d2-nav-grid, .quick-menu-bar, header, .admin-topbar, nav'));
+  if (!inNavArea) return;
+
   const txt = (btn.textContent || '').trim();
   if (txt === '실시간주문') {
     e.preventDefault();
@@ -1205,9 +1283,10 @@ document.addEventListener('click', (e) => {
     e.preventDefault();
     e.stopImmediatePropagation();
     openOrdersScreen();
-  } else if (txt === '대시보드' && btn.closest('.admin-shell, #drawerPanel, #view-dashboard, .quick-menu-bar, header')) {
-    saveActiveAdminView('dashboard');
-    enforceAdminViewVisibility();
+  } else if (txt === '대시보드') {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    switchMenu('dashboard');
   }
 }, true);
 
@@ -1424,7 +1503,14 @@ const AdminProducts = (() => {
   function saveStoredProducts() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(products));
-    } catch (e) { }
+    } catch (e) {
+      console.error('[AdminProducts] localStorage 저장 실패:', e);
+      if (window.UI && typeof window.UI.toast === 'function') {
+        window.UI.toast('저장 공간이 부족해 브라우저에 저장하지 못했습니다. 이미지 수를 줄이거나 크기를 줄여 주세요.', 'error');
+      } else {
+        alert('브라우저 저장 공간이 부족해 상품을 저장하지 못했습니다.');
+      }
+    }
     if (typeof onPersistProducts === 'function') {
       try { onPersistProducts(products.slice()); } catch (e) { }
     }
@@ -1548,7 +1634,34 @@ const AdminProducts = (() => {
   function readFileAsDataUrl(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onload = () => {
+        const rawUrl = String(reader.result || '');
+        if (!rawUrl.startsWith('data:image/') || rawUrl.startsWith('data:image/gif')) {
+          resolve(rawUrl);
+          return;
+        }
+        const img = new Image();
+        img.onload = () => {
+          const maxSide = 700;
+          let { width, height } = img;
+          if (width > maxSide || height > maxSide) {
+            if (width >= height) {
+              height = Math.max(1, Math.round((height * maxSide) / width));
+              width = maxSide;
+            } else {
+              width = Math.max(1, Math.round((width * maxSide) / height));
+              height = maxSide;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL('image/jpeg', 0.78));
+        };
+        img.onerror = () => resolve(rawUrl);
+        img.src = rawUrl;
+      };
       reader.onerror = reject;
       reader.readAsDataURL(file);
     });

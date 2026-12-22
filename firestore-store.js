@@ -524,22 +524,29 @@ export async function fetchOrderOptionPresets() {
       return [];
     }
 
-    const list = rawRows
+    const wrapperDoc = rawRows.find(
+      (r) => r && String(r.id || r.docId || "") === "presets" && Array.isArray(r.presets)
+    );
+    const sourceRows = wrapperDoc
+      ? wrapperDoc.presets
+      : rawRows.filter((r) => !(r && String(r.id || r.docId || "") === "presets"));
+
+    const list = sourceRows
       .map((raw, pIdx) => {
-        const id = String(raw.id || raw.docId || `preset_${pIdx}`).trim();
+        const id = String(raw?.id || raw?.docId || `preset_${pIdx}`).trim();
         if (!id) return null;
-        const items = Array.isArray(raw.items)
+        const items = Array.isArray(raw?.items)
           ? raw.items.map((it, idx) => ({
               id: String(it?.id || `opt_item_${idx}`),
-              name: String(it?.name || "").trim(),
+              name: String(it?.name ?? it?.label ?? "").trim(),
               sortOrder: Number(it?.sortOrder ?? idx)
             }))
           : [];
         items.sort((a, b) => a.sortOrder - b.sortOrder);
         return {
           id,
-          name: String(raw.name || "새 선택옵션").trim() || "새 선택옵션",
-          sortOrder: Number(raw.sortOrder ?? pIdx),
+          name: String(raw?.name || "새 선택옵션").trim() || "새 선택옵션",
+          sortOrder: Number(raw?.sortOrder ?? pIdx),
           items
         };
       })
@@ -559,39 +566,29 @@ export async function saveOrderOptionPresets(presets = []) {
     const id = String(p?.id || `preset_${Date.now()}_${idx}`).trim();
     const items = (Array.isArray(p?.items) ? p.items : []).map((it, itemIdx) => ({
       id: String(it?.id || `item_${Date.now()}_${idx}_${itemIdx}`).trim(),
-      name: String(it?.name || "").trim(),
+      name: String(it?.name ?? it?.label ?? "").trim(),
       sortOrder: itemIdx
     }));
     return {
       id,
       name: String(p?.name || "새 선택옵션").trim() || "새 선택옵션",
       sortOrder: idx,
-      items,
-      updatedAt: new Date().toISOString()
+      items
     };
   });
 
   writeLocalOrderOptionPresets(normalized);
 
   try {
-    const existingRes = await workerRequest("/api/admin/order_options");
-    const existingRows = extractList(existingRes, ["rows", "items", "presets"]);
-    const keepIds = new Set(normalized.map((p) => p.id));
-
-    await Promise.all([
-      ...existingRows
-        .map((r) => String(r?.id || ""))
-        .filter((id) => id && !keepIds.has(id))
-        .map((id) =>
-          workerRequest(`/api/admin/order_options/${encodeURIComponent(id)}`, { method: "DELETE" })
-        ),
-      ...normalized.map((p) =>
-        workerRequest(`/api/admin/order_options/${encodeURIComponent(p.id)}`, {
-          method: "PUT",
-          body: p
-        })
-      )
-    ]);
+    await workerRequest("/api/admin/order_options", {
+      method: "POST",
+      body: {
+        id: "presets",
+        docId: "presets",
+        presets: normalized,
+        updatedAt: new Date().toISOString()
+      }
+    });
   } catch (err) {
     console.warn("[saveOrderOptionPresets] Workers 저장 실패, 로컬에만 반영됨:", err);
   }

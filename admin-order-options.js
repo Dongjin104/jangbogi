@@ -8,6 +8,8 @@
   let editingPresetId = null;
   let draftPresetName = "";
   let initialized = false;
+  let saveChain = Promise.resolve();
+  let isMutating = false;
 
   function showNotice(msg, type = "info") {
     if (window.UI && typeof window.UI.toast === "function") {
@@ -22,7 +24,8 @@
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
   function normalizePresets(list) {
@@ -62,6 +65,7 @@
   async function fetchWorkerPresets() {
     const res = await fetch(`${WORKER_API_BASE}/api/admin/order_options`, {
       method: "GET",
+      cache: "no-store",
       headers: { Accept: "application/json" }
     });
     if (!res.ok) {
@@ -71,18 +75,19 @@
     const rows = Array.isArray(data?.rows)
       ? data.rows
       : Array.isArray(data?.items)
-      ? data.items
-      : [];
+        ? data.items
+        : [];
 
-    const doc =
-      rows.find((r) => String(r?.id || r?.docId || "") === PRESET_DOC_ID) ||
-      rows[0] ||
-      null;
+    const wrapperDoc = rows.find(
+      (r) => r && String(r.id || r.docId || "") === PRESET_DOC_ID && Array.isArray(r.presets)
+    );
+    if (wrapperDoc) {
+      return normalizePresets(wrapperDoc.presets);
+    }
 
-    if (!doc) return [];
-    if (Array.isArray(doc.presets)) return normalizePresets(doc.presets);
-    if (Array.isArray(doc.items)) return normalizePresets(doc.items);
-    return [];
+    // 개별 프리셋 행 형식(레거시)일 때 item 객체를 그룹으로 오인하지 않도록 분리 처리
+    const legacyRows = rows.filter((r) => r && String(r.id || r.docId || "") !== PRESET_DOC_ID);
+    return normalizePresets(legacyRows);
   }
 
   async function saveWorkerPresets(list) {
@@ -103,6 +108,9 @@
       throw new Error(`HTTP ${res.status}`);
     }
     const data = await res.json();
+    if (data && data.ok === false) {
+      throw new Error(data.error || "저장 실패");
+    }
     const savedPresets = data?.item?.presets;
     return Array.isArray(savedPresets) ? normalizePresets(savedPresets) : normalized;
   }
@@ -110,16 +118,18 @@
   async function loadPresets() {
     try {
       presets = await fetchWorkerPresets();
+      writeLocal(presets);
     } catch (err) {
       console.warn("[OrderOptions] Worker load failed, fallback to local:", err);
       presets = readLocal();
     }
-    writeLocal(presets);
     return presets;
   }
 
-  async function persistPresets() {
-    presets = presets.map((p, idx) => ({
+  // 연속 클릭/블러 시 이전 요청이 최신 저장을 덮어쓰지 않도록 순차 저장
+  function persistPresets(snapshotList = null) {
+    const prevSnapshot = normalizePresets(presets);
+    const targetList = (snapshotList || presets).map((p, idx) => ({
       ...p,
       sortOrder: idx,
       items: (Array.isArray(p.items) ? p.items : []).map((it, itemIdx) => ({
@@ -127,13 +137,39 @@
         sortOrder: itemIdx
       }))
     }));
-    writeLocal(presets);
 
-    presets = await saveWorkerPresets(presets);
-    writeLocal(presets);
+    const task = saveChain.then(async () => {
+      try {
+        const saved = await saveWorkerPresets(targetList);
+        writeLocal(saved);
+        return saved;
+      } catch (err) {
+        presets = prevSnapshot;
+        writeLocal(prevSnapshot);
+        console.error("[OrderOptions] Worker save failed:", err);
+        showNotice(`옵션 저장 실패: ${err?.message || "잠시 후 다시 시도해 주세요."}`, "error");
+        throw err;
+      }
+    });
+
+    saveChain = task.catch(() => {});
+    return task;
   }
 
-  // 고급 커스텀 확인 모달
+  function syncActiveItemsFromDom(host) {
+    const presetIdx = presets.findIndex((p) => p.id === activePresetId);
+    if (presetIdx < 0 || !host) return;
+    const preset = presets[presetIdx];
+    host.querySelectorAll(".lux-opt-item-row").forEach((rowEl) => {
+      const itemId = rowEl.dataset.itemId;
+      const inputEl = rowEl.querySelector(".lux-opt-item-input");
+      const target = preset.items.find((it) => it.id === itemId);
+      if (target && inputEl) {
+        target.name = String(inputEl.value || "").trim();
+      }
+    });
+  }
+
   function openLuxuryConfirmModal({ title, message, confirmLabel = "삭제", cancelLabel = "취소" }) {
     return new Promise((resolve) => {
       document.getElementById("luxuryOrderOptConfirmBackdrop")?.remove();
@@ -215,6 +251,16 @@
       mainEl.appendChild(host);
     }
     return host;
+  }
+
+  async function runSerializedMutation(fn) {
+    if (isMutating) return;
+    isMutating = true;
+    try {
+      await fn();
+    } finally {
+      isMutating = false;
+    }
   }
 
   function renderPresetListView(host) {
@@ -333,20 +379,26 @@
       </div>
     `;
 
-    host.querySelector("#btnAddOrderOptionPreset")?.addEventListener("click", async () => {
-      const nextNum = presets.length + 1;
-      const newPreset = {
-        id: `opt_grp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        name: `새 선택옵션${nextNum > 1 ? nextNum : ""}`,
-        sortOrder: presets.length,
-        items: []
-      };
-      presets.push(newPreset);
-      editingPresetId = null;
-      await persistPresets();
-      render();
-      showNotice("새 선택옵션이 추가되었습니다.", "success");
-    });
+    host.querySelector("#btnAddOrderOptionPreset")?.addEventListener("click", () =>
+      runSerializedMutation(async () => {
+        const nextNum = presets.length + 1;
+        const nextList = [
+          ...presets,
+          {
+            id: `opt_grp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            name: `새 선택옵션${nextNum > 1 ? nextNum : ""}`,
+            sortOrder: presets.length,
+            items: []
+          }
+        ];
+        try {
+          presets = await persistPresets(nextList);
+          editingPresetId = null;
+          render();
+          showNotice("새 선택옵션이 추가되었습니다.", "success");
+        } catch (_) {}
+      })
+    );
 
     host.querySelectorAll(".lux-opt-card").forEach((cardEl) => {
       const presetId = cardEl.dataset.presetId;
@@ -360,58 +412,77 @@
         }
       });
 
-      cardEl.querySelector('[data-act="move-up"]')?.addEventListener("click", async () => {
-        if (idx <= 0) return;
-        [presets[idx - 1], presets[idx]] = [presets[idx], presets[idx - 1]];
-        await persistPresets();
-        render();
-      });
+      cardEl.querySelector('[data-act="move-up"]')?.addEventListener("click", () =>
+        runSerializedMutation(async () => {
+          if (idx <= 0) return;
+          const nextList = presets.map((p) => ({ ...p }));
+          [nextList[idx - 1], nextList[idx]] = [nextList[idx], nextList[idx - 1]];
+          try {
+            presets = await persistPresets(nextList);
+            render();
+          } catch (_) {}
+        })
+      );
 
-      cardEl.querySelector('[data-act="move-down"]')?.addEventListener("click", async () => {
-        if (idx >= presets.length - 1) return;
-        [presets[idx + 1], presets[idx]] = [presets[idx], presets[idx + 1]];
-        await persistPresets();
-        render();
-      });
+      cardEl.querySelector('[data-act="move-down"]')?.addEventListener("click", () =>
+        runSerializedMutation(async () => {
+          if (idx >= presets.length - 1) return;
+          const nextList = presets.map((p) => ({ ...p }));
+          [nextList[idx + 1], nextList[idx]] = [nextList[idx], nextList[idx + 1]];
+          try {
+            presets = await persistPresets(nextList);
+            render();
+          } catch (_) {}
+        })
+      );
 
       cardEl.querySelector('[data-act="edit-preset"]')?.addEventListener("click", () => {
         editingPresetId = presetId;
         draftPresetName = presets[idx].name;
         render();
-        const nextInput = host.querySelector(`.lux-opt-card[data-preset-id="${presetId}"] .lux-opt-name-input`);
+        const escaped = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(presetId) : presetId;
+        const nextInput = host.querySelector(`.lux-opt-card[data-preset-id="${escaped}"] .lux-opt-name-input`);
         nextInput?.focus();
       });
 
-      cardEl.querySelector('[data-act="save-preset"]')?.addEventListener("click", async () => {
-        const cleanName = String(draftPresetName || "").trim();
-        if (!cleanName) {
-          showNotice("선택옵션 이름을 입력해 주세요.", "error");
-          return;
-        }
-        presets[idx].name = cleanName;
-        editingPresetId = null;
-        draftPresetName = "";
-        await persistPresets();
-        render();
-        showNotice("선택옵션 이름이 저장되었습니다.", "success");
-      });
+      cardEl.querySelector('[data-act="save-preset"]')?.addEventListener("click", () =>
+        runSerializedMutation(async () => {
+          const cleanName = String(draftPresetName || "").trim();
+          if (!cleanName) {
+            showNotice("선택옵션 이름을 입력해 주세요.", "error");
+            return;
+          }
+          const nextList = presets.map((p, i) => (i === idx ? { ...p, name: cleanName } : p));
+          try {
+            presets = await persistPresets(nextList);
+            editingPresetId = null;
+            draftPresetName = "";
+            render();
+            showNotice("선택옵션 이름이 저장되었습니다.", "success");
+          } catch (_) {}
+        })
+      );
 
-      cardEl.querySelector('[data-act="delete-preset"]')?.addEventListener("click", async () => {
-        const ok = await openLuxuryConfirmModal({
-          title: "선택옵션 삭제",
-          message: "정말 삭제하시겠습니까?\n연결된 행사에서 선택옵션이 해제됩니다.",
-          confirmLabel: "삭제",
-          cancelLabel: "취소"
-        });
-        if (!ok) return;
+      cardEl.querySelector('[data-act="delete-preset"]')?.addEventListener("click", () =>
+        runSerializedMutation(async () => {
+          const ok = await openLuxuryConfirmModal({
+            title: "선택옵션 삭제",
+            message: "정말 삭제하시겠습니까?\n연결된 행사에서 선택옵션이 해제됩니다.",
+            confirmLabel: "삭제",
+            cancelLabel: "취소"
+          });
+          if (!ok) return;
 
-        presets.splice(idx, 1);
-        editingPresetId = null;
-        draftPresetName = "";
-        await persistPresets();
-        render();
-        showNotice("선택옵션이 삭제되었습니다.", "success");
-      });
+          const nextList = presets.filter((_, i) => i !== idx);
+          try {
+            presets = await persistPresets(nextList);
+            editingPresetId = null;
+            draftPresetName = "";
+            render();
+            showNotice("선택옵션이 삭제되었습니다.", "success");
+          } catch (_) {}
+        })
+      );
 
       cardEl.querySelector('[data-act="open-items"]')?.addEventListener("click", () => {
         editingPresetId = null;
@@ -511,22 +582,41 @@
       </div>
     `;
 
-    host.querySelector("#btnBackToPresetList")?.addEventListener("click", async () => {
-      await persistPresets();
-      activePresetId = null;
-      render();
-    });
+    host.querySelector("#btnBackToPresetList")?.addEventListener("click", () =>
+      runSerializedMutation(async () => {
+        syncActiveItemsFromDom(host);
+        try {
+          presets = await persistPresets();
+        } catch (_) {}
+        activePresetId = null;
+        render();
+      })
+    );
 
-    host.querySelector("#btnAddPresetItem")?.addEventListener("click", async () => {
-      const nextIdx = preset.items.length + 1;
-      preset.items.push({
-        id: `opt_item_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        name: `새 항목${nextIdx}`,
-        sortOrder: preset.items.length
-      });
-      await persistPresets();
-      render();
-    });
+    host.querySelector("#btnAddPresetItem")?.addEventListener("click", () =>
+      runSerializedMutation(async () => {
+        syncActiveItemsFromDom(host);
+        const nextList = presets.map((p, i) => {
+          if (i !== presetIdx) return p;
+          const nextIdx = p.items.length + 1;
+          return {
+            ...p,
+            items: [
+              ...p.items,
+              {
+                id: `opt_item_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                name: `새 항목${nextIdx}`,
+                sortOrder: p.items.length
+              }
+            ]
+          };
+        });
+        try {
+          presets = await persistPresets(nextList);
+          render();
+        } catch (_) {}
+      })
+    );
 
     host.querySelectorAll(".lux-opt-item-row").forEach((rowEl) => {
       const itemId = rowEl.dataset.itemId;
@@ -534,42 +624,70 @@
       if (idx < 0) return;
 
       const inputEl = rowEl.querySelector(".lux-opt-item-input");
-      inputEl?.addEventListener("change", async () => {
-        preset.items[idx].name = String(inputEl.value || "").trim();
-        await persistPresets();
-      });
       inputEl?.addEventListener("input", () => {
         preset.items[idx].name = inputEl.value;
       });
-
-      rowEl.querySelector('[data-item-act="up"]')?.addEventListener("click", async () => {
-        if (idx <= 0) return;
-        [preset.items[idx - 1], preset.items[idx]] = [preset.items[idx], preset.items[idx - 1]];
-        await persistPresets();
-        render();
+      inputEl?.addEventListener("change", () => {
+        preset.items[idx].name = String(inputEl.value || "").trim();
+        persistPresets().catch(() => {});
       });
 
-      rowEl.querySelector('[data-item-act="down"]')?.addEventListener("click", async () => {
-        if (idx >= preset.items.length - 1) return;
-        [preset.items[idx + 1], preset.items[idx]] = [preset.items[idx], preset.items[idx + 1]];
-        await persistPresets();
-        render();
-      });
+      rowEl.querySelector('[data-item-act="up"]')?.addEventListener("click", () =>
+        runSerializedMutation(async () => {
+          if (idx <= 0) return;
+          syncActiveItemsFromDom(host);
+          const nextList = presets.map((p, i) => {
+            if (i !== presetIdx) return p;
+            const clonedItems = p.items.map((it) => ({ ...it }));
+            [clonedItems[idx - 1], clonedItems[idx]] = [clonedItems[idx], clonedItems[idx - 1]];
+            return { ...p, items: clonedItems };
+          });
+          try {
+            presets = await persistPresets(nextList);
+            render();
+          } catch (_) {}
+        })
+      );
 
-      rowEl.querySelector('[data-item-act="del"]')?.addEventListener("click", async () => {
-        const ok = await openLuxuryConfirmModal({
-          title: "항목 삭제",
-          message: "정말 삭제하시겠습니까?",
-          confirmLabel: "삭제",
-          cancelLabel: "취소"
-        });
-        if (!ok) return;
+      rowEl.querySelector('[data-item-act="down"]')?.addEventListener("click", () =>
+        runSerializedMutation(async () => {
+          if (idx >= preset.items.length - 1) return;
+          syncActiveItemsFromDom(host);
+          const nextList = presets.map((p, i) => {
+            if (i !== presetIdx) return p;
+            const clonedItems = p.items.map((it) => ({ ...it }));
+            [clonedItems[idx + 1], clonedItems[idx]] = [clonedItems[idx], clonedItems[idx + 1]];
+            return { ...p, items: clonedItems };
+          });
+          try {
+            presets = await persistPresets(nextList);
+            render();
+          } catch (_) {}
+        })
+      );
 
-        preset.items.splice(idx, 1);
-        await persistPresets();
-        render();
-        showNotice("항목이 삭제되었습니다.", "success");
-      });
+      rowEl.querySelector('[data-item-act="del"]')?.addEventListener("click", () =>
+        runSerializedMutation(async () => {
+          syncActiveItemsFromDom(host);
+          const ok = await openLuxuryConfirmModal({
+            title: "항목 삭제",
+            message: "정말 삭제하시겠습니까?",
+            confirmLabel: "삭제",
+            cancelLabel: "취소"
+          });
+          if (!ok) return;
+
+          const nextList = presets.map((p, i) => {
+            if (i !== presetIdx) return p;
+            return { ...p, items: p.items.filter((_, itemI) => itemI !== idx) };
+          });
+          try {
+            presets = await persistPresets(nextList);
+            render();
+            showNotice("항목이 삭제되었습니다.", "success");
+          } catch (_) {}
+        })
+      );
     });
   }
 

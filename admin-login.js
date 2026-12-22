@@ -1,9 +1,13 @@
 const ADMIN_SESSION_KEY = 'gonggu_admin_session_v1';
 const ADMIN_API_BASE = 'https://booking-api.dongjin3808.workers.dev/api/admin/members';
 
+function hasSubtleCrypto() {
+  return Boolean(window.crypto && window.crypto.subtle);
+}
+
 async function sha256Hex(text) {
   const input = String(text || '');
-  if (!window.crypto || !window.crypto.subtle) {
+  if (!hasSubtleCrypto()) {
     return input;
   }
   const encoder = new TextEncoder();
@@ -51,6 +55,7 @@ function hasMasterFlag(adminDoc) {
 
 async function requestAdminApi(url, options = {}) {
   const res = await fetch(url, {
+    cache: 'no-store',
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -112,7 +117,7 @@ const AdminAuth = (() => {
     const session = getSession();
     if (!session) {
       clearSession();
-      location.replace('/admin-login');
+      location.replace('/admin-login.html');
       throw new Error('ADMIN_AUTH_REQUIRED');
     }
     return session;
@@ -176,7 +181,6 @@ const AdminAuth = (() => {
           id: cleanId,
           adminId: cleanId,
           name: cleanId,
-          password: rawPw,
           passwordHash: pwHash,
           isMaster: false,
           role: 'admin',
@@ -211,13 +215,20 @@ const AdminAuth = (() => {
     const nowIso = new Date().toISOString();
     const recordId = encodeURIComponent(String(adminDoc.id || adminDoc.adminId || cleanId));
 
+    // 기존 계정에 평문 password가 남아 있으면 로그인 성공 시 해시로 자동 이관하고 평문 제거
+    const patchBody = {
+      status: effectiveStatus,
+      lastLoginAt: nowIso
+    };
+    if (hasSubtleCrypto() && String(adminDoc.password || '') !== '') {
+      patchBody.password = '';
+      patchBody.passwordHash = pwHash;
+    }
+
     try {
       await requestAdminApi(`${ADMIN_API_BASE}/${recordId}`, {
         method: 'PATCH',
-        body: JSON.stringify({
-          status: effectiveStatus,
-          lastLoginAt: nowIso
-        })
+        body: JSON.stringify(patchBody)
       });
     } catch (e) {}
 

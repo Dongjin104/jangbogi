@@ -15,12 +15,22 @@
   let pickerStep = 'start'; // 'start' | 'end'
   let calendarCursor = new Date();
   let eventsBound = false;
+  let isSubmittingReserve = false;
 
   let cachedReservations = [];
   let cachedEventItems = [];
 
   let modalThumbData = '';
   let modalGalleryList = [];
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
 
   function isPromoHash() {
     const h = String(location.hash || '').replace(/^#/, '').trim().toLowerCase();
@@ -258,13 +268,8 @@
           <div id="reserveListContainer"></div>
 
           <footer class="pr-page-footer">
-            <div>(주) 로지스트 통신판매의 당사자가 아니며, 상품·거래 정보 및 거래에 관한 책임은 판매자에게 있습니다.</div>
-            <div class="pr-footer-block">
-              <strong>우리동네주문서 제휴문의 : 1661-6515</strong><br />
-              <strong>(주) 로지스트 대표자 : 정동명</strong>
-            </div>
-            <div class="pr-footer-block">사업자 정보 &nbsp;개인정보 처리방침 &nbsp;서비스 이용약관</div>
-            <div>Copyright © 2024 로지스트 All Rights Reserved</div>
+            <div>장보기좋은날 동천점 · 판매문구 예약 관리</div>
+            <div>Copyright © 2026 All Rights Reserved.</div>
           </footer>
         </div>
       `;
@@ -545,8 +550,21 @@
 
   function saveLocalReservations(list) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-    } catch (e) {}
+      // localStorage 용량 초과 방지를 위해 백업 시에만 대용량 base64 이미지는 제외
+      const slim = (Array.isArray(list) ? list : []).slice(0, 50).map((item) => ({
+        ...item,
+        thumbUrl:
+          typeof item?.thumbUrl === 'string' && item.thumbUrl.startsWith('data:image/')
+            ? ''
+            : String(item?.thumbUrl || ''),
+        galleryUrls: Array.isArray(item?.galleryUrls)
+          ? item.galleryUrls.filter((u) => typeof u === 'string' && !u.startsWith('data:image/'))
+          : []
+      }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(slim));
+    } catch (e) {
+      console.warn('[saveLocalReservations] 로컬 백업 저장 생략:', e);
+    }
   }
 
   function loadReservations() {
@@ -562,6 +580,7 @@
     try {
       const res = await fetch(`${WORKER_API_BASE}/api/${PROMO_RESERVE_RESOURCE}`, {
         method: 'GET',
+        cache: 'no-store',
         headers: { Accept: 'application/json' }
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -587,8 +606,9 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(normalized)
     });
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.ok === false) {
+      throw new Error(data.error || `HTTP ${res.status}`);
     }
     const next = [normalized, ...loadReservations().filter((r) => String(r.id) !== String(normalized.id))];
     cachedReservations = next;
@@ -603,8 +623,9 @@
       `${WORKER_API_BASE}/api/${PROMO_RESERVE_RESOURCE}/${encodeURIComponent(idStr)}`,
       { method: 'DELETE' }
     );
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.ok === false) {
+      throw new Error(data.error || `HTTP ${res.status}`);
     }
     const next = loadReservations().filter((r) => String(r.id) !== idStr);
     cachedReservations = next;
@@ -615,15 +636,20 @@
     const selectEl = document.getElementById('resEventSelect');
     if (!selectEl) return;
 
-    const list = Array.isArray(items) && items.length > 0 ? items : fallbackEvents;
+    const list = Array.isArray(items) ? items : [];
     cachedEventItems = list;
+
+    if (!list.length) {
+      selectEl.innerHTML = `<option value="">등록된 행사가 없습니다</option>`;
+      return;
+    }
 
     selectEl.innerHTML =
       `<option value="">행사를 선택하세요</option>` +
       list
         .map(
           (ev, i) =>
-            `<option value="${i}" data-url="${String(ev.url || '').replace(/"/g, '&quot;')}" data-title="${String(ev.title || '').replace(/"/g, '&quot;')}">${ev.title}</option>`
+            `<option value="${i}" data-url="${escapeHtml(ev.url || '')}" data-title="${escapeHtml(ev.title || '')}">${escapeHtml(ev.title || '')}</option>`
         )
         .join('');
   }
@@ -633,25 +659,25 @@
     if (!selectEl) return;
 
     try {
-      const res = await fetch(`${WORKER_API_BASE}/api/${CAMPAIGNS_RESOURCE}`, {
+      // 상품 전체 읽기를 피하기 위해 includeProducts=0 지정
+      const res = await fetch(`${WORKER_API_BASE}/api/${CAMPAIGNS_RESOURCE}?includeProducts=0`, {
         method: 'GET',
+        cache: 'no-store',
         headers: { Accept: 'application/json' }
       });
       if (res.ok) {
         const data = await res.json();
         const rows = extractRowsFromPayload(data);
-        if (rows.length > 0) {
-          const items = rows.map((raw, idx) => {
-            const cid = String(raw?.campaignId || raw?.id || `camp_${idx}`).trim();
-            const title = String(raw?.title || raw?.name || raw?.campaignName || `행사 ${idx + 1}`).trim();
-            const url = String(
-              raw?.url || raw?.shareUrl || `${window.location.origin}/?campaign=${encodeURIComponent(cid)}`
-            ).trim();
-            return { id: cid, title, url };
-          });
-          renderEventSelectOptions(items);
-          return;
-        }
+        const items = rows.map((raw, idx) => {
+          const cid = String(raw?.campaignId || raw?.id || `camp_${idx}`).trim();
+          const title = String(raw?.title || raw?.name || raw?.campaignName || `행사 ${idx + 1}`).trim();
+          const url = String(
+            raw?.url || raw?.shareUrl || `${window.location.origin}/?campaign=${encodeURIComponent(cid)}`
+          ).trim();
+          return { id: cid, title, url };
+        });
+        renderEventSelectOptions(items);
+        return;
       }
     } catch (err) {
       console.warn('[loadEventsForSelect] Workers 행사 조회 실패, 폴백 사용:', err);
@@ -730,15 +756,15 @@
         (item) => `
         <div class="pr-reserve-card">
           <div class="pr-reserve-card-top">
-            <span class="pr-reserve-name">${item.reserveName}</span>
-            <span class="pr-reserve-badge">${item.repeatCount}회 · ${item.intervalMin}분간격</span>
+            <span class="pr-reserve-name">${escapeHtml(item.reserveName)}</span>
+            <span class="pr-reserve-badge">${Number(item.repeatCount || 1)}회 · ${Number(item.intervalMin || 5)}분간격</span>
           </div>
           <div class="pr-reserve-meta">
-            행사: <strong>${item.eventTitle || '-'}</strong> | 시작: ${item.sendDate || ''} ${item.sendTime || ''}
+            행사: <strong>${escapeHtml(item.eventTitle || '-')}</strong> | 시작: ${escapeHtml(item.sendDate || '')} ${escapeHtml(item.sendTime || '')}
           </div>
-          <div class="pr-reserve-preview-text">${item.promoContent}</div>
+          <div class="pr-reserve-preview-text">${escapeHtml(item.promoContent)}</div>
           <div class="pr-reserve-card-actions">
-            <button type="button" class="pr-btn-sm-del" data-del-id="${item.id}">삭제</button>
+            <button type="button" class="pr-btn-sm-del" data-del-id="${escapeHtml(item.id)}">삭제</button>
           </div>
         </div>
       `
@@ -747,13 +773,17 @@
 
     container.querySelectorAll('[data-del-id]').forEach((btn) => {
       btn.addEventListener('click', async () => {
+        if (btn.disabled) return;
+        if (!window.confirm('이 판매문구 예약을 삭제하시겠습니까?')) return;
         const targetId = btn.dataset.delId;
+        btn.disabled = true;
         try {
           await deleteReservationFromWorker(targetId);
           renderReservationList();
         } catch (err) {
           console.error('[deleteReservationFromWorker] 삭제 실패:', err);
           alert('서버에서 삭제하는 중 오류가 발생했습니다.');
+          btn.disabled = false;
         }
       });
     });
@@ -789,7 +819,7 @@
       .map(
         (imgUrl, idx) => `
         <div class="pr-gallery-item-tile">
-          <img src="${imgUrl}" alt="상품사진 ${idx + 1}" />
+          <img src="${escapeHtml(imgUrl)}" alt="상품사진 ${idx + 1}" />
           <button type="button" class="pr-gallery-remove-btn" data-gal-del="${idx}" title="삭제">&times;</button>
         </div>
       `
@@ -807,10 +837,7 @@
         renderGalleryTiles();
       });
     });
-
-    box.querySelector('#btnPickGallery')?.addEventListener('click', () => {
-      document.getElementById('resGalleryInput')?.click();
-    });
+    // #btnPickGallery 클릭은 bindEventsOnce의 위임 리스너 1곳에서만 처리 (중복 오픈 방지)
   }
 
   function resetModalForm() {
@@ -842,7 +869,7 @@
 
   async function openModal() {
     ensurePromoMarkup();
-    renderEventSelectOptions(cachedEventItems.length ? cachedEventItems : fallbackEvents);
+    renderEventSelectOptions(cachedEventItems);
     resetModalForm();
     document.getElementById('reserveModalBackdrop')?.classList.add('is-open');
     document.body.classList.add('pr-modal-open');
@@ -857,7 +884,35 @@
   function readFileDataUrl(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onload = () => {
+        const rawUrl = String(reader.result || '');
+        if (!rawUrl.startsWith('data:image/') || rawUrl.startsWith('data:image/gif')) {
+          resolve(rawUrl);
+          return;
+        }
+        const img = new Image();
+        img.onload = () => {
+          const maxSide = 900;
+          let { width, height } = img;
+          if (width > maxSide || height > maxSide) {
+            if (width >= height) {
+              height = Math.max(1, Math.round((height * maxSide) / width));
+              width = maxSide;
+            } else {
+              width = Math.max(1, Math.round((width * maxSide) / height));
+              height = maxSide;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL('image/jpeg', 0.72));
+        };
+        img.onerror = () => resolve(rawUrl);
+        img.src = rawUrl;
+      };
       reader.onerror = reject;
       reader.readAsDataURL(file);
     });
@@ -964,7 +1019,9 @@
         document.getElementById('resGalleryInput')?.click();
         return;
       }
-      if (e.target.closest('#btnSubmitReserve')) {
+      const submitBtn = e.target.closest('#btnSubmitReserve');
+      if (submitBtn) {
+        if (isSubmittingReserve) return;
         const reserveName = (document.getElementById('resName')?.value || '').trim();
         const eventSel = document.getElementById('resEventSelect');
         const eventOpt = eventSel?.selectedOptions?.[0];
@@ -1006,6 +1063,8 @@
           createdAt: new Date().toISOString()
         };
 
+        isSubmittingReserve = true;
+        submitBtn.disabled = true;
         try {
           await saveReservationToWorker(newItem);
           renderReservationList();
@@ -1013,7 +1072,10 @@
           alert('판매문구 예약이 등록되었습니다.');
         } catch (err) {
           console.error('[saveReservationToWorker] 저장 실패:', err);
-          alert('서버 저장 중 오류가 발생했습니다.');
+          alert(`서버 저장 중 오류가 발생했습니다.\n${err?.message || ''}`);
+        } finally {
+          isSubmittingReserve = false;
+          submitBtn.disabled = false;
         }
         return;
       }
@@ -1022,7 +1084,11 @@
       if (!menuBtn) return;
       const text = String(menuBtn.textContent || '').trim();
       const mKey = String(menuBtn.dataset?.menu || menuBtn.dataset?.view || '').trim().toLowerCase();
-      if (mKey === 'promo' || mKey === 'phrase' || mKey === 'phrases' || text === '판매문구') {
+      const isNavContainer = Boolean(
+        menuBtn.closest('#drawerPanel, .d2-nav-grid, .quick-menu-bar, nav, .drawer-nav-btn')
+      );
+
+      if (mKey === 'promo' || mKey === 'phrase' || mKey === 'phrases' || (text === '판매문구' && isNavContainer)) {
         renderReservationList();
         schedulePromoStick();
         await refreshAndRenderReservations();
@@ -1047,7 +1113,7 @@
         if (!file) return;
         modalThumbData = await readFileDataUrl(file);
         const preview = document.getElementById('resThumbPreview');
-        if (preview) preview.innerHTML = `<img src="${modalThumbData}" alt="대표사진" />`;
+        if (preview) preview.innerHTML = `<img src="${escapeHtml(modalThumbData)}" alt="대표사진" />`;
         e.target.value = '';
         return;
       }

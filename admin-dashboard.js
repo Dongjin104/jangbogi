@@ -4415,7 +4415,6 @@ async function refreshLookupOrdersFromServer() {
             id: cleanId,
             adminId: cleanId,
             name: cleanId,
-            password: rawPw,
             passwordHash: pwHash,
             status: '승인',
             role: 'admin',
@@ -4514,8 +4513,9 @@ async function refreshLookupOrdersFromServer() {
           const { nextId, nextPw } = editRes;
           const idChanged = nextId !== targetAcc.adminId;
           const pwChanged = Boolean(nextPw);
-          const nextPwHash = pwChanged ? await hashPasswordSha256(nextPw) : (targetAcc.passwordHash || '');
-          const nextPlainPw = pwChanged ? nextPw : (targetAcc.password || '');
+          const nextPwHash = pwChanged
+            ? await hashPasswordSha256(nextPw)
+            : (targetAcc.passwordHash || (targetAcc.password ? await hashPasswordSha256(targetAcc.password) : ''));
 
           if (idChanged) {
             const existsConflict = adminAccountsCache.some(
@@ -4535,7 +4535,7 @@ async function refreshLookupOrdersFromServer() {
                 id: nextId,
                 adminId: nextId,
                 name: targetAcc.name === targetAcc.adminId || !targetAcc.name ? nextId : targetAcc.name,
-                password: nextPlainPw,
+                password: '',
                 passwordHash: nextPwHash,
                 status: targetAcc.status || '승인',
                 role: targetAcc.isMaster ? 'master' : 'admin',
@@ -4556,8 +4556,8 @@ async function refreshLookupOrdersFromServer() {
             const patch = {
               updatedAt: new Date().toISOString()
             };
-            if (pwChanged) {
-              patch.password = nextPlainPw;
+            if (pwChanged || targetAcc.password) {
+              patch.password = '';
               patch.passwordHash = nextPwHash;
             }
             await requestAdminMembersApi(targetAcc.docId, {
