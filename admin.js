@@ -3502,37 +3502,57 @@ window.addEventListener('pageshow', restoreAdminTopbar);
       optBtn.onclick = (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
-        const prevWinY = window.scrollY;
-        const shellEl = document.querySelector(".admin-shell");
-        const prevShellTop = shellEl ? shellEl.scrollTop : 0;
-        const editView = document.getElementById("camp-prod-edit-view");
-        const prevEditTop = editView ? editView.scrollTop : 0;
 
         const chosenText = items[idx];
+        const editView = document.getElementById("camp-prod-edit-view");
+        const hostView = document.getElementById("view-campaigns");
+        const shellEl = document.querySelector(".admin-shell");
+        const mainEl = document.querySelector("main.admin-body");
+
+        const targets = [window, document.scrollingElement, document.documentElement, document.body, shellEl, mainEl, hostView, editView].filter(Boolean);
+        const savedPositions = targets.map((t) => ({
+          t,
+          top: t === window ? window.scrollY : t.scrollTop,
+          left: t === window ? window.scrollX : t.scrollLeft
+        }));
+
         const targetInp =
           (inputEl && document.body.contains(inputEl) ? inputEl : null) ||
           findRowPromoInput(btn);
+
         if (targetInp) {
           targetInp.value = chosenText;
           targetInp.dispatchEvent(new Event("input", { bubbles: true }));
-          targetInp.dispatchEvent(new Event("change", { bubbles: true }));
+          // change 이벤트가 상위 포커스/스크롤을 건드리지 않도록 draft 값만 직접 동기화
         }
+
         closeDropdown();
 
-        const restoreScroll = () => {
+        const restoreAll = () => {
           if (editView && (returnToEditAfterPromo || editView.dataset.peToolbarBound === "1")) {
             editView.classList.remove("hidden");
             editView.style.setProperty("display", "flex", "important");
             editView.style.setProperty("visibility", "visible", "important");
             editView.style.setProperty("opacity", "1", "important");
-            editView.scrollTop = prevEditTop;
           }
-          if (shellEl) shellEl.scrollTop = prevShellTop;
-          window.scrollTo({ top: prevWinY, left: 0, behavior: "instant" });
+          savedPositions.forEach(({ t, top, left }) => {
+            try {
+              if (t === window) {
+                window.scrollTo(left, top);
+              } else if (typeof t.scrollTop === "number") {
+                t.scrollTop = top;
+                t.scrollLeft = left;
+              }
+            } catch (_) {}
+          });
         };
 
-        restoreScroll();
-        requestAnimationFrame(restoreScroll);
+        restoreAll();
+        requestAnimationFrame(() => {
+          restoreAll();
+          setTimeout(restoreAll, 40);
+          setTimeout(restoreAll, 140);
+        });
       };
     });
 
