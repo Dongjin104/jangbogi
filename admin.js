@@ -3500,19 +3500,12 @@ window.addEventListener('pageshow', restoreAdminTopbar);
       optBtn.onmouseenter = () => { optBtn.style.background = "#f4ece0"; };
       optBtn.onmouseleave = () => { optBtn.style.background = "transparent"; };
 
-      const stopLeak = (ev) => {
+      optBtn.addEventListener("click", (ev) => {
+        ev.preventDefault();
         ev.stopPropagation();
         if (typeof ev.stopImmediatePropagation === "function") {
           ev.stopImmediatePropagation();
         }
-      };
-      optBtn.addEventListener("pointerdown", stopLeak, true);
-      optBtn.addEventListener("mousedown", stopLeak, true);
-      optBtn.addEventListener("click", stopLeak, true);
-
-      optBtn.onclick = (ev) => {
-        ev.preventDefault();
-        stopLeak(ev);
 
         const chosenText = items[idx];
         const editView = document.getElementById("camp-prod-edit-view");
@@ -3532,13 +3525,20 @@ window.addEventListener('pageshow', restoreAdminTopbar);
 
         if (targetInp) {
           targetInp.value = chosenText;
-          // pe-use-qty-discount 등으로 포커스가 넘어가지 않도록 input/change 전파 생략
+          // pe-use-qty-discount 포커스 점프 방지를 위해 input/change 전파는 생략
           try { targetInp.blur(); } catch (_) {}
         }
 
         closeDropdown();
 
-        const restoreOnce = () => {
+        const ensureEditVisibleAndScroll = () => {
+          if (hostView) {
+            hostView.classList.remove("hidden");
+            hostView.style.setProperty("display", "block", "important");
+            hostView.style.setProperty("visibility", "visible", "important");
+            hostView.style.setProperty("opacity", "1", "important");
+            hostView.scrollTop = savedHostTop;
+          }
           if (editView) {
             editView.classList.remove("hidden");
             editView.style.setProperty("display", "flex", "important");
@@ -3546,15 +3546,15 @@ window.addEventListener('pageshow', restoreAdminTopbar);
             editView.style.setProperty("opacity", "1", "important");
             editView.scrollTop = savedEditTop;
           }
-          if (hostView) hostView.scrollTop = savedHostTop;
           if (mainEl) mainEl.scrollTop = savedMainTop;
           if (shellEl) shellEl.scrollTop = savedShellTop;
           window.scrollTo(0, savedWinY);
         };
 
-        restoreOnce();
-        requestAnimationFrame(restoreOnce);
-      };
+        ensureEditVisibleAndScroll();
+        requestAnimationFrame(ensureEditVisibleAndScroll);
+        setTimeout(ensureEditVisibleAndScroll, 60);
+      }, true);
     });
 
     document.body.appendChild(menu);
