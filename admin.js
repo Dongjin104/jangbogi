@@ -3405,14 +3405,17 @@ window.addEventListener('pageshow', restoreAdminTopbar);
 
   function findRowPromoInput(triggerEl) {
     const row =
-      triggerEl.closest(".pe-ref-promo-row, .cpe-promo-row, .promo-row, [class*='promo']") ||
+      triggerEl.closest(".pe-ref-promo-row, .cpe-promo-row, .promo-row, [data-pe-promo-idx], [class*='promo']") ||
       triggerEl.parentElement?.parentElement;
-    if (!row) return null;
-    return (
-      row.querySelector("input.pe-promo-txt") ||
-      row.querySelector('input[type="text"]') ||
-      null
-    );
+    if (row) {
+      const found =
+        row.querySelector("input.pe-promo-txt") ||
+        row.querySelector("input[data-pe-promo-field]") ||
+        row.querySelector('input[type="text"]');
+      if (found) return found;
+    }
+    const editView = document.getElementById("camp-prod-edit-view");
+    return editView ? editView.querySelector("#pe-promo-body input[type='text']") : null;
   }
 
   function openPromoListDropdown(btn) {
@@ -3447,13 +3450,25 @@ window.addEventListener('pageshow', restoreAdminTopbar);
       optBtn.onmouseenter = () => { optBtn.style.background = "#f4ece0"; };
       optBtn.onmouseleave = () => { optBtn.style.background = "transparent"; };
       optBtn.onclick = (ev) => {
+        ev.preventDefault();
         ev.stopPropagation();
-        if (inputEl) {
-          inputEl.value = items[idx];
-          inputEl.dispatchEvent(new Event("input", { bubbles: true }));
-          inputEl.dispatchEvent(new Event("change", { bubbles: true }));
+        const chosenText = items[idx];
+        const targetInp =
+          (inputEl && document.body.contains(inputEl) ? inputEl : null) ||
+          findRowPromoInput(btn);
+        if (targetInp) {
+          targetInp.value = chosenText;
+          targetInp.dispatchEvent(new Event("input", { bubbles: true }));
+          targetInp.dispatchEvent(new Event("change", { bubbles: true }));
         }
         closeDropdown();
+        const editView = document.getElementById("camp-prod-edit-view");
+        if (editView && (returnToEditAfterPromo || editView.dataset.peToolbarBound === "1")) {
+          editView.classList.remove("hidden");
+          editView.style.setProperty("display", "flex", "important");
+          editView.style.setProperty("visibility", "visible", "important");
+          editView.style.setProperty("opacity", "1", "important");
+        }
       };
     });
 
@@ -3532,8 +3547,33 @@ window.addEventListener('pageshow', restoreAdminTopbar);
   window.addEventListener("hashchange", syncByHash);
   window.addEventListener("popstate", () => {
     const page = document.getElementById("pe-template-studio");
-    if (page && page.style.display !== "none") {
+    const wasOpen = page && page.style.display !== "none";
+    const shouldRestoreEdit = returnToEditAfterPromo;
+    if (wasOpen) {
       hideTemplateDomOnly();
+    }
+    if (wasOpen && shouldRestoreEdit) {
+      const editView = document.getElementById("camp-prod-edit-view");
+      if (editView) {
+        const host = document.getElementById("view-campaigns");
+        if (host) {
+          host.classList.remove("hidden");
+          host.style.setProperty("display", "block", "important");
+          host.style.setProperty("visibility", "visible", "important");
+          host.style.setProperty("opacity", "1", "important");
+        }
+        ["camp-list-view", "camp-reorder-view", "camp-form-view", "camp-stock-view", "camp-prod-register-view"].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) {
+            el.classList.add("hidden");
+            el.style.setProperty("display", "none", "important");
+          }
+        });
+        editView.classList.remove("hidden");
+        editView.style.setProperty("display", "flex", "important");
+        editView.style.setProperty("visibility", "visible", "important");
+        editView.style.setProperty("opacity", "1", "important");
+      }
     }
     pinTopbarAndBrand();
     updateDashboardLiveClock();
