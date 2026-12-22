@@ -800,6 +800,7 @@
 
   function openCreateForm() {
     editingId = null;
+    window.currentEditingCampaignId = null;
     selectedProdIds.clear();
     prodSearchQuery = "";
     if ($("camp-form-title")) $("camp-form-title").textContent = "행사 등록";
@@ -1039,6 +1040,7 @@
     const c = campaigns.find((item) => item.id === id);
     if (!c) return;
     editingId = c.id;
+    window.currentEditingCampaignId = c.id;
     selectedProdIds.clear();
     prodSearchQuery = "";
     if ($("prod-search-bar")) $("prod-search-bar").style.display = "none";
@@ -3681,8 +3683,7 @@
   }
 
   if (!camp && !campId) {
-    console.warn("[peSaveEdit] peCtx 상태:", peCtx);
-    peToast("행사 정보를 찾지 못했습니다. (콘솔에서 peCtx 확인 필요)");
+    peToast("행사 정보를 찾지 못했습니다.");
     return;
   }
 
@@ -3704,21 +3705,9 @@
     peEl("pe-price")?.focus();
     return;
   }
-  if (!unlimitedStock && (peEl("pe-stock")?.value === "" || Number(peEl("pe-stock")?.value) < 0)) {
-    peToast("판매재고를 입력하거나 재고 제한 없음을 선택해 주세요.");
-    peEl("pe-stock")?.focus();
-    return;
-  }
 
   const category = peEl("pe-category")?.value || targetProd.category || "오늘공구";
   const taxType = peEl("pe-tax-type")?.value || targetProd.taxType || "TAXABLE";
-
-  const promoEnabled = Boolean(
-    peEl("pe-promo-enabled")?.checked ?? peEl("pe-use-pitch")?.checked
-  );
-  const promos = promoEnabled && Array.isArray(peCtx?.draft?.promos)
-    ? peCtx.draft.promos.map((s) => String(s || "").trim()).filter(Boolean)
-    : [];
 
   const discountEnabled = Boolean(
     peEl("pe-qty-discount-enabled")?.checked ?? peEl("pe-use-qty-discount")?.checked
@@ -3736,34 +3725,45 @@
   const optionEnabled = Boolean(
     peEl("pe-option-enabled")?.checked ?? peEl("pe-use-options")?.checked
   );
+
+  const normalizePriceAdj = (raw) => {
+    const s = String(raw ?? "").trim();
+    if (!s || s === "-" || s === "0" || s === "∞") return "0";
+    const num = Number(s.replace(/[,원\s]/g, ""));
+    if (!Number.isFinite(num)) return "0";
+    if (num > 0) return `+${num}`;
+    return String(num);
+  };
+
+  const prevDetails = Array.isArray(targetProd.optionDetails) ? targetProd.optionDetails : [];
   const optionDetails = optionEnabled && Array.isArray(peCtx?.draft?.options)
     ? peCtx.draft.options
         .filter((o) => String(o?.label || "").trim())
-        .map((o) => ({
-          label: String(o.label).trim(),
-          priceAdj: String(o.priceAdj ?? "-").trim() || "-",
-          stock: Math.max(0, Number(o.stock) || 0)
-        }))
+        .map((o, idx) => {
+          const label = String(o.label).trim().slice(0, 15);
+          const prev = prevDetails.find((p) => p.label === label) || prevDetails[idx] || {};
+          const rawStock = String(o?.stock ?? "").trim();
+          const optUnlimited = rawStock === "∞" || Boolean(o?.unlimitedStock);
+          const optStock = optUnlimited ? 9999 : Math.max(0, Number(rawStock.replace(/[^\d.-]/g, "")) || 0);
+          const sold = Math.max(0, Number(prev.sold ?? o?.sold ?? 0));
+          return {
+            label,
+            priceAdj: normalizePriceAdj(o.priceAdj),
+            stock: optStock,
+            unlimitedStock: optUnlimited,
+            sold,
+            locked: sold > 0 || Boolean(prev.locked)
+          };
+        })
     : [];
 
-  const maxQtyEnabled = Boolean(
-    peEl("pe-max-qty-enabled")?.checked ?? peEl("pe-use-max-qty")?.checked
-  );
-  const maxOrderQty = maxQtyEnabled
-    ? Math.max(1, Number(peEl("pe-max-qty")?.value || 0))
-    : null;
+  const totalOptionStock = optionDetails.length
+    ? optionDetails.reduce((sum, o) => sum + (o.unlimitedStock ? 9999 : o.stock), 0)
+    : stock;
 
-  const memoEnabled = Boolean(
-    peEl("pe-memo-enabled")?.checked ?? peEl("pe-use-memo")?.checked
-  );
-  const memo = memoEnabled ? String(peEl("pe-memo")?.value || "").trim() : "";
-
-  const scheduleEnabled = Boolean(
-    peEl("pe-schedule-enabled")?.checked ?? peEl("pe-open-schedule")?.checked
-  );
-  const scheduleAt = scheduleEnabled ? String(peEl("pe-schedule-at")?.value || "").trim() : "";
-  const scheduleAction = peEl("pe-schedule-action")?.value || "SHOW";
-  const detailHtml = peEl("pe-detail-editor")?.innerHTML || "";
+  const totalOptionSold = optionDetails.length
+    ? optionDetails.reduce((sum, o) => sum + Number(o.sold || 0), 0)
+    : Number(targetProd.sold || 0);
 
   targetProd.id = targetProd.id || prodId || `p-${Date.now()}`;
   targetProd.productId = targetProd.productId || targetProd.id;
@@ -3771,29 +3771,20 @@
   targetProd.name = name;
   targetProd.category = category;
   targetProd.price = price;
-  targetProd.stock = stock;
-  targetProd.unlimitedStock = unlimitedStock;
+  targetProd.stock = optionDetails.length ? totalOptionStock : stock;
+  targetProd.unlimitedStock = optionDetails.length
+    ? optionDetails.some((o) => o.unlimitedStock)
+    : unlimitedStock;
+  targetProd.sold = totalOptionSold;
   targetProd.taxType = taxType;
-  targetProd.image = peCtx?.draft?.image || targetProd.image || PE_DEFAULT_IMG;
-  targetProd.promos = promos;
   targetProd.quantityDiscounts = quantityDiscounts;
   targetProd.optionDetails = optionDetails;
   targetProd.options = optionDetails.map((o) => o.label);
-  targetProd.maxOrderQty = maxOrderQty;
-  targetProd.memo = memo;
-  targetProd.scheduleAt = scheduleAt;
-  targetProd.scheduleAction = scheduleAction;
-  targetProd.pitch = peCtx?.draft?.pitch || promos[0] || targetProd.pitch || "";
-  targetProd.detailHtml = detailHtml;
-  targetProd.soldOut = !unlimitedStock && Math.max(0, Number(stock || 0) - Number(targetProd.sold || 0)) <= 0;
+  targetProd.optionLocked = optionDetails.some((o) => o.locked);
+  targetProd.soldOut = !targetProd.unlimitedStock &&
+    Math.max(0, Number(targetProd.stock || 0) - Number(targetProd.sold || 0)) <= 0;
 
   await peSaveProd(targetCampId, targetProd);
-
-  if (peCtx?.draft) {
-    peCtx.draft.discounts = quantityDiscounts.length
-      ? quantityDiscounts.map((d) => ({ ...d }))
-      : [{ minQty: 2, unitPrice: "" }];
-  }
 
   peToast("행사상품이 수정되었습니다.");
   peHideView(peCtx?.returnView);
@@ -6564,7 +6555,7 @@
     if (window.FirestoreStore && typeof window.FirestoreStore.fetchOrderOptionPresets === "function") {
       try {
         const remote = await window.FirestoreStore.fetchOrderOptionPresets();
-        if (Array.isArray(remote) && remote.length > 0) cachedOptionPresets = remote;
+        if (Array.isArray(remote)) cachedOptionPresets = remote;
       } catch (_) { }
     }
   }
@@ -6743,7 +6734,7 @@
         return;
       }
 
-      // 2) 행사 삭제 (#btn-act-delete)
+// 2) 행사 삭제 (#btn-act-delete)
       if (btn.id === "btn-act-delete") {
         e.preventDefault();
         e.stopPropagation();
@@ -6770,11 +6761,13 @@
           );
           if (!ok) return;
 
+          const fNameVal = (document.getElementById("f-name")?.value || "").trim();
           const cid = String(
+            window.currentEditingCampaignId ||
             window.currentCampaignId ||
             window.editingCampaignId ||
-            (Array.isArray(window.campaigns) && document.getElementById("f-name")
-              ? (window.campaigns.find((c) => c.name === document.getElementById("f-name").value.trim())?.id || "")
+            (fNameVal && Array.isArray(window.campaigns)
+              ? (window.campaigns.find((c) => String(c?.name || "").trim() === fNameVal)?.id || "")
               : "")
           ).trim();
 
@@ -6783,20 +6776,49 @@
             return;
           }
 
+          const store = window.CampaignsStore || window.FirestoreStore;
+          if (!store || typeof store.deleteCampaign !== "function") {
+            await showNoticeV18("삭제 실패", "저장소(Workers) 연결을 찾지 못했습니다.");
+            return;
+          }
+
+          // Workers(D1)에서 실제 삭제 성공 후 화면 목록 및 기존 임시 캐시 정리
+          await store.deleteCampaign(cid);
+
           if (Array.isArray(window.campaigns)) {
-            window.campaigns = window.campaigns.filter((c) => String(c.id) !== cid);
+            for (let i = window.campaigns.length - 1; i >= 0; i--) {
+              const rowId = String(window.campaigns[i]?.id || window.campaigns[i]?.campaignId || "");
+              if (rowId === cid) window.campaigns.splice(i, 1);
+            }
           }
-          if (typeof window.deleteCampaignFromFirestore === "function") {
-            await window.deleteCampaignFromFirestore(cid);
-          } else {
+
+          try {
+            const clonedArr = JSON.parse(localStorage.getItem(CLONED_KEY) || "[]");
+            if (Array.isArray(clonedArr)) {
+              localStorage.setItem(
+                CLONED_KEY,
+                JSON.stringify(clonedArr.filter((c) => String(c?.id || c?.campaignId || "") !== cid))
+              );
+            }
+          } catch (_) { }
+
+          try {
             const delArr = JSON.parse(localStorage.getItem(DELETED_KEY) || "[]");
-            if (!delArr.includes(cid)) delArr.push(cid);
-            localStorage.setItem(DELETED_KEY, JSON.stringify(delArr));
-          }
+            if (Array.isArray(delArr)) {
+              localStorage.setItem(
+                DELETED_KEY,
+                JSON.stringify(delArr.filter((id) => String(id) !== cid))
+              );
+            }
+          } catch (_) { }
+
+          window.currentEditingCampaignId = null;
 
           if (window.CampaignsModule?.renderCampaignList) window.CampaignsModule.renderCampaignList();
           if (window.CampaignsModule?.showView) window.CampaignsModule.showView("list");
           await showNoticeV18("삭제 완료", "선택한 행사가 삭제되었습니다.");
+        } catch (err) {
+          await showNoticeV18("삭제 오류", `행사 삭제 중 오류가 발생했습니다.\n${err?.message || ""}`);
         } finally {
           delete btn.dataset.jb18Busy;
         }
@@ -6820,17 +6842,41 @@
 
           const nowMs = Date.now();
           const newId = `camp_${nowMs}_${Math.random().toString(36).slice(2, 6)}`;
+          const currentId = String(
+            window.currentEditingCampaignId ||
+            window.currentCampaignId ||
+            window.editingCampaignId ||
+            ""
+          ).trim();
           const srcCamp = Array.isArray(window.campaigns)
-            ? window.campaigns.find((c) => c.name === nameVal) || window.campaigns[0] || null
+            ? (currentId && window.campaigns.find((c) => String(c?.id || c?.campaignId || "") === currentId)) ||
+              window.campaigns.find((c) => String(c?.name || "").trim() === nameVal) ||
+              window.campaigns[0] ||
+              null
             : null;
 
           const srcProds = includeProducts && Array.isArray(srcCamp?.products)
-            ? srcCamp.products.map((p, i) => ({
-              ...p,
-              id: `${p.id || p.productId || "prod"}_clone_${nowMs}_${i}`,
-              productId: `${p.productId || p.id || "prod"}_clone_${nowMs}_${i}`,
-              campaignId: newId
-            }))
+            ? srcCamp.products.map((p, i) => {
+              const copied = JSON.parse(JSON.stringify(p));
+              const newProdId = `${copied.id || copied.productId || "prod"}_clone_${nowMs}_${i}`;
+              if (Array.isArray(copied.optionDetails)) {
+                copied.optionDetails = copied.optionDetails.map((o) => ({
+                  ...o,
+                  sold: 0,
+                  locked: false
+                }));
+                copied.optionLocked = false;
+              }
+              return {
+                ...copied,
+                id: newProdId,
+                productId: newProdId,
+                campaignId: newId,
+                sold: 0,
+                pending: 0,
+                soldOut: false
+              };
+            })
             : [];
 
           const clonedCamp = {
@@ -6842,25 +6888,29 @@
             status: "ACTIVE",
             exposed: false,
             manualOrder: -nowMs,
+            manualOrders: [],
             products: srcProds,
             createdAt: new Date(nowMs).toISOString()
           };
 
-          const clonedList = JSON.parse(localStorage.getItem(CLONED_KEY) || "[]");
-          clonedList.unshift(clonedCamp);
-          localStorage.setItem(CLONED_KEY, JSON.stringify(clonedList.slice(0, 80)));
+          const store = window.CampaignsStore || window.FirestoreStore;
+          if (!store || typeof store.saveCampaign !== "function") {
+            await showNoticeV18("복제 실패", "저장소(Workers) 연결을 찾지 못했습니다.");
+            return;
+          }
+
+          // Workers(D1)에 먼저 저장 성공 후 화면 목록 반영 (localStorage 덮어쓰기 방지)
+          const savedCamp = (await store.saveCampaign(clonedCamp)) || clonedCamp;
 
           if (Array.isArray(window.campaigns)) {
-            window.campaigns.unshift(clonedCamp);
-          }
-          const store = window.CampaignsStore || window.FirestoreStore;
-          if (store && typeof store.saveCampaign === "function") {
-            try { await store.saveCampaign(clonedCamp); } catch (_) { }
+            window.campaigns.unshift(savedCamp);
           }
 
           if (window.CampaignsModule?.renderCampaignList) window.CampaignsModule.renderCampaignList();
           if (window.CampaignsModule?.showView) window.CampaignsModule.showView("list");
           await showNoticeV18("복제 완료", `'${clonedName}' 행사가 복제되었습니다.`);
+        } catch (err) {
+          await showNoticeV18("복제 오류", `행사 복제 중 오류가 발생했습니다.\n${err?.message || ""}`);
         } finally {
           delete btn.dataset.jb18Busy;
         }

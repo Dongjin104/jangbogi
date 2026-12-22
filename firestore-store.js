@@ -223,7 +223,7 @@ function normalizeOrderDoc(raw = {}) {
   };
 }
 
-// 1) 행사 + 상품 + 팁 조회 (캐시 + 중복 요청 합치기)
+// 1) 행사 + 상품 + 팁 조회 (includeProducts=1 단일 호출로 중복 읽기 제거)
 export async function fetchCampaignsWithProducts(options = {}) {
   const forceRefresh = Boolean(options && options.forceRefresh);
   const now = Date.now();
@@ -236,47 +236,28 @@ export async function fetchCampaignsWithProducts(options = {}) {
   }
 
   campaignBundleCache.inFlight = (async () => {
-    const [campRes, prodRes, tipRes] = await Promise.all([
+    const [campRes, tipRes] = await Promise.all([
       workerRequest("/api/campaigns", { query: { includeProducts: "1" } }),
-      workerRequest("/api/campaign-products").catch(() => ({ rows: [] })),
       workerRequest("/api/admin/tips").catch(() => ({ rows: [] }))
     ]);
 
     const rawCampaigns = extractList(campRes, ["campaigns", "rows", "items"]);
-    const rawProducts = extractList(prodRes, ["products", "rows", "items"]);
     const rawTips = extractList(tipRes, ["rows", "items", "tips"]);
-
-    const productsByCampaign = {};
-    rawProducts.forEach((p) => {
-      const item = normalizeProductDoc(p || {});
-      if (!item.productId || !item.campaignId) return;
-      if (!productsByCampaign[item.campaignId]) productsByCampaign[item.campaignId] = [];
-      productsByCampaign[item.campaignId].push(item);
-    });
-
-    Object.keys(productsByCampaign).forEach((cid) => {
-      productsByCampaign[cid].sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0));
-    });
 
     const campaigns = rawCampaigns
       .map((raw) => {
         const campaignId = String(raw.campaignId || raw.id || raw.docId || "").trim();
         if (!campaignId) return null;
-        const embeddedProds = Array.isArray(raw.products)
-          ? raw.products.map((p, idx) =>
-              normalizeProductDoc({ sortOrder: idx, ...p }, p?.id || `p-${idx}`, campaignId)
-            )
-          : [];
-        const mergedMap = new Map();
-        embeddedProds.forEach((p) => {
-          if (p.productId) mergedMap.set(p.productId, p);
+        const prodsMap = new Map();
+        (Array.isArray(raw.products) ? raw.products : []).forEach((p, idx) => {
+          const norm = normalizeProductDoc(
+            { sortOrder: idx, ...p },
+            p?.id || `p-${idx}`,
+            campaignId
+          );
+          if (norm.productId) prodsMap.set(norm.productId, norm);
         });
-        (productsByCampaign[campaignId] || []).forEach((p) => {
-          if (p.productId) {
-            mergedMap.set(p.productId, { ...(mergedMap.get(p.productId) || {}), ...p });
-          }
-        });
-        const mergedProds = Array.from(mergedMap.values()).sort(
+        const mergedProds = Array.from(prodsMap.values()).sort(
           (a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0)
         );
         return normalizeCampaignDoc(raw, campaignId, mergedProds);
@@ -536,7 +517,12 @@ export async function fetchOrderOptionPresets() {
   try {
     const res = await workerRequest("/api/admin/order_options");
     const rawRows = extractList(res, ["rows", "items", "presets"]);
-    if (!rawRows.length) return localList;
+
+    // 서버 응답이 비어 있으면 모두 삭제된 상태이므로 로컬 캐시도 비움
+    if (!rawRows.length) {
+      writeLocalOrderOptionPresets([]);
+      return [];
+    }
 
     const list = rawRows
       .map((raw, pIdx) => {

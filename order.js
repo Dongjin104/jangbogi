@@ -1,4 +1,8 @@
 import { createOrderTransaction } from './firestore-store.js';
+import {
+  normalizeQuantityDiscountsList,
+  calcLineItemTotal
+} from './pricing.js';
 
 const currentUser = Auth.requireLogin();
 
@@ -38,72 +42,11 @@ function formatWon(num) {
   return `${Number(num || 0).toLocaleString('ko-KR')}원`;
 }
 
-function normalizeQuantityDiscounts(raw) {
-  let list = raw;
-  if (typeof list === 'string' && list.trim()) {
-    try {
-      list = JSON.parse(list);
-    } catch (_) {
-      list = [];
-    }
-  }
-  if (!Array.isArray(list)) return [];
-  return list
-    .map((d) => ({
-      minQty: Number(d?.minQty ?? d?.min_qty ?? 0),
-      unitPrice: Number(d?.unitPrice ?? d?.unit_price ?? 0)
-    }))
-    .filter((d) => Number.isFinite(d.minQty) && d.minQty >= 2 && Number.isFinite(d.unitPrice) && d.unitPrice > 0)
-    .sort((a, b) => b.minQty - a.minQty);
-}
-
 function getItemDiscountData(item) {
   if (!item || typeof item !== 'object') return null;
-  const tiers = normalizeQuantityDiscounts(item.quantityDiscounts || item.quantity_discounts);
+  const tiers = normalizeQuantityDiscountsList(item.quantityDiscounts || item.quantity_discounts);
   if (tiers.length > 0) return tiers;
   return item.qtyDiscount || null;
-}
-
-function calcLineItemTotal(unitPrice, qty, qd) {
-  const count = Math.max(0, Number(qty || 0));
-  const basePrice = Math.max(0, Number(unitPrice || 0));
-  const baseTotal = basePrice * count;
-  if (count === 0) return 0;
-
-  // 1) 다중 구간 수량할인 배열 우선 적용 (예: [{ minQty: 2, unitPrice: 2500 }])
-  if (Array.isArray(qd) && qd.length > 0) {
-    const matched = qd
-      .map((t) => ({
-        minQty: Number(t?.minQty ?? t?.min_qty ?? 0),
-        unitPrice: Number(t?.unitPrice ?? t?.unit_price ?? 0)
-      }))
-      .filter((t) => t.minQty >= 2 && t.unitPrice > 0 && count >= t.minQty)
-      .sort((a, b) => b.minQty - a.minQty)[0];
-
-    if (matched) {
-      return matched.unitPrice * count;
-    }
-    return baseTotal;
-  }
-
-  // 2) 기존 단일 객체 형태 호환
-  if (!qd || typeof qd !== 'object' || count < Number(qd.minQty || 0)) {
-    return baseTotal;
-  }
-  if (Number(qd.unitPrice || 0) > 0) {
-    return Number(qd.unitPrice) * count;
-  }
-  const rate = Number(qd.discountRate || 0);
-  const unitDiscount = Number(qd.unitDiscount || 0);
-  if (rate > 0) {
-    const discountedUnit = Math.max(0, Math.round(basePrice * (1 - rate / 100)));
-    return discountedUnit * count;
-  }
-  if (unitDiscount > 0) {
-    const discountedUnit = Math.max(0, basePrice - unitDiscount);
-    return discountedUnit * count;
-  }
-  return baseTotal;
 }
 
 function getOrderTotalPrice(items) {
@@ -289,7 +232,7 @@ async function handleSubmitOrder() {
     totalPrice,
     items: orderState.items.map((item) => ({
       ...item,
-      quantityDiscounts: normalizeQuantityDiscounts(item.quantityDiscounts || item.quantity_discounts),
+      quantityDiscounts: normalizeQuantityDiscountsList(item.quantityDiscounts || item.quantity_discounts),
       itemStatus: '주문접수'
     }))
   };

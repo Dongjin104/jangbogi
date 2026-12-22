@@ -1,7 +1,6 @@
 const KAKAO_JS_KEY = 'db06049bca3d739bbf1d8d9d0cad1b5b';
 const KAKAO_REST_API_KEY = 'efc3848cbf8f3b13459cd0e773107535';
 const KAKAO_REDIRECT_URI = 'https://jangbogi-vhsk.onrender.com/login';
-const KAKAO_AUTH_EXCHANGE_URL = 'https://script.google.com/macros/s/AKfycby1gbK-xkntABPX__yqfG7NmMC_S3s36MtrTkTCGaNWduZ0L0YL6AnXd-oYopg7lFLlnQ/exec';
 const WORKER_API_BASE_URL = 'https://booking-api.dongjin3808.workers.dev';
 const AUTH_STORAGE_KEY = 'gonggu_user';
 const LAST_USER_BACKUP_KEY = 'jangbogi_last_kakao_user_v1';
@@ -607,65 +606,63 @@ const Auth = {
       return true;
     }
 
-    if (KAKAO_AUTH_EXCHANGE_URL && !KAKAO_AUTH_EXCHANGE_URL.includes('YOUR_APPS_SCRIPT_WEB_APP_URL')) {
-      try {
-        this.setStatusMessage('카카오 닉네임을 불러오는 중입니다...');
-        const res = await fetch(KAKAO_AUTH_EXCHANGE_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain' },
-          body: JSON.stringify({
-            action: 'exchangeKakaoCode',
-            code,
-            redirectUri: KAKAO_REDIRECT_URI
-          })
-        });
+    try {
+      this.setStatusMessage('카카오 닉네임을 불러오는 중입니다...');
+      const res = await fetch(`${getWorkerBaseUrl()}/api/auth/kakao`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'exchangeKakaoCode',
+          code,
+          redirectUri: KAKAO_REDIRECT_URI
+        })
+      });
 
-        if (res.ok) {
-          const data = await res.json();
-          const authUser = data && data.authUser ? data.authUser : null;
-          const rawId = (authUser && authUser.kakaoId) || (data && data.id) || '';
-          const rawNick = String((authUser && authUser.kakaoNickname) || (data && (data.nickname || data.name)) || '').trim();
-          const isOk = Boolean((data && data.ok) || (data && data.result === 'ok'));
+      if (res.ok) {
+        const data = await res.json();
+        const authUser = data && data.authUser ? data.authUser : null;
+        const rawId = (authUser && authUser.kakaoId) || (data && data.id) || '';
+        const rawNick = String((authUser && authUser.kakaoNickname) || (data && (data.nickname || data.name)) || '').trim();
+        const isOk = Boolean((data && data.ok) || (data && data.result === 'ok'));
 
-          if (isOk && rawNick && rawNick !== '카카오회원' && !/^카카오회원_/.test(rawNick)) {
-            const existingUser = await resolveExistingKakaoMember(this, rawId, rawNick);
-            const savedPhone4 = this.normalizePhone4(
-              (existingUser && existingUser.phone) ||
-              (existingUser && existingUser.phone4) ||
-              String((existingUser && existingUser.name) || '').slice(-4)
-            );
+        if (isOk && rawNick && rawNick !== '카카오회원' && !/^카카오회원_/.test(rawNick)) {
+          const existingUser = await resolveExistingKakaoMember(this, rawId, rawNick);
+          const savedPhone4 = this.normalizePhone4(
+            (existingUser && existingUser.phone) ||
+            (existingUser && existingUser.phone4) ||
+            String((existingUser && existingUser.name) || '').slice(-4)
+          );
 
-            if (existingUser && savedPhone4) {
-              const updatedNickName = `${rawNick}${savedPhone4}`;
-              const cleanUserId =
-                existingUser.id ||
-                (rawId ? `kakao_${String(rawId).replace(/^kakao_/, '')}` : `kakao_${Date.now()}`);
+          if (existingUser && savedPhone4) {
+            const updatedNickName = `${rawNick}${savedPhone4}`;
+            const cleanUserId =
+              existingUser.id ||
+              (rawId ? `kakao_${String(rawId).replace(/^kakao_/, '')}` : `kakao_${Date.now()}`);
 
-              await this.syncUserToWorker({
-                ...existingUser,
-                id: cleanUserId,
-                provider: 'kakao',
-                kakaoId: String(rawId || existingUser.kakaoId || ''),
-                kakaoNickname: rawNick,
-                name: updatedNickName,
-                phone: savedPhone4
-              });
+            await this.syncUserToWorker({
+              ...existingUser,
+              id: cleanUserId,
+              provider: 'kakao',
+              kakaoId: String(rawId || existingUser.kakaoId || ''),
+              kakaoNickname: rawNick,
+              name: updatedNickName,
+              phone: savedPhone4
+            });
 
-              this.clearPendingKakao();
-              const target = this.getRedirectTarget();
-              clearRedirectBackup();
-              location.replace(target);
-              return true;
-            }
-
-            this.setStatusMessage('');
-            this.showPhone4Step(rawId, rawNick);
+            this.clearPendingKakao();
+            const target = this.getRedirectTarget();
+            clearRedirectBackup();
+            location.replace(target);
             return true;
           }
+
+          this.setStatusMessage('');
+          this.showPhone4Step(rawId, rawNick);
+          return true;
         }
-      } catch (err) {
-        console.warn('카카오 인가코드 교환 실패:', err);
       }
+    } catch (err) {
+      console.warn('카카오 인가코드 교환 실패:', err);
     }
 
     this.setKakaoButtonLocked(false);
@@ -697,7 +694,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (btnShowPhone) {
       btnShowPhone.style.display = 'none';
 
-      // '또는' 구분선이 별도 래퍼나 형제 요소로 있을 때 같이 숨김
       const dividerWrap = btnShowPhone.closest('.auth-divider, .login-divider, .or-divider, .divider-wrap');
       if (dividerWrap) dividerWrap.style.display = 'none';
 

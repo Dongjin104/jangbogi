@@ -2,6 +2,13 @@ import {
   fetchCampaignsWithProducts,
   createOrderTransaction
 } from './firestore-store.js';
+import {
+  resolveOptionUnitPrice,
+  normalizeQuantityDiscountsList,
+  normalizeQtyDiscount,
+  formatQtyDiscountBadge,
+  calcLineItemTotal
+} from './pricing.js';
 
 const currentUser = Auth.requireLogin();
 
@@ -166,88 +173,6 @@ function formatOpenAtLabel(openDate) {
   return `${mm}/${dd} ${hh}:${min} 오픈예약`;
 }
 
-function normalizeQuantityDiscountsList(rawList) {
-  let list = rawList;
-  if (typeof list === 'string' && list.trim()) {
-    try {
-      list = JSON.parse(list);
-    } catch (_) {
-      list = [];
-    }
-  }
-  if (!Array.isArray(list)) return [];
-  return list
-    .map((d) => ({
-      minQty: Number(d?.minQty ?? d?.min_qty ?? d?.qty ?? 0),
-      unitPrice: Number(d?.unitPrice ?? d?.unit_price ?? 0)
-    }))
-    .filter((d) => Number.isFinite(d.minQty) && d.minQty >= 2 && Number.isFinite(d.unitPrice) && d.unitPrice > 0)
-    .sort((a, b) => a.minQty - b.minQty);
-}
-
-function normalizeQtyDiscount(rawDiscount) {
-  if (!rawDiscount || typeof rawDiscount !== 'object') return null;
-  const minQty = Number(rawDiscount.minQty ?? rawDiscount.qty ?? 0);
-  const unitPrice = Number(rawDiscount.unitPrice ?? 0);
-  if (minQty >= 2 && unitPrice > 0) {
-    return { minQty, unitPrice, unitDiscount: 0, discountRate: 0 };
-  }
-  const unitDiscount = Number(rawDiscount.unitDiscount ?? rawDiscount.discountPrice ?? rawDiscount.discountAmt ?? 0);
-  const discountRate = Number(rawDiscount.discountRate ?? rawDiscount.rate ?? 0);
-  if (minQty < 2 || (unitDiscount <= 0 && discountRate <= 0)) return null;
-  return {
-    minQty,
-    unitPrice: 0,
-    unitDiscount: Math.max(0, unitDiscount),
-    discountRate: Math.max(0, discountRate)
-  };
-}
-
-function formatQtyDiscountBadge(qd, tiers = []) {
-  if (Array.isArray(tiers) && tiers.length > 0) {
-    const first = tiers[0];
-    const extra = tiers.length > 1 ? ` 외 ${tiers.length - 1}구간` : '';
-    return `${first.minQty}개↑ 개당 ${formatWon(first.unitPrice)}${extra}`;
-  }
-  if (!qd) return '';
-  if (qd.unitPrice > 0) {
-    return `${qd.minQty}개↑ 개당 ${formatWon(qd.unitPrice)}`;
-  }
-  if (qd.discountRate > 0) {
-    return `${qd.minQty}개↑ ${qd.discountRate}%할인`;
-  }
-  return `${qd.minQty}개↑ ${formatWon(qd.unitDiscount)}할인`;
-}
-
-function calcLineItemTotal(unitPrice, qty, qd, tiers = []) {
-  const count = Math.max(0, Number(qty || 0));
-  const basePrice = Math.max(0, Number(unitPrice || 0));
-  const baseTotal = basePrice * count;
-  if (count === 0) return 0;
-
-  const normalizedTiers = normalizeQuantityDiscountsList(tiers);
-  if (normalizedTiers.length > 0) {
-    const matched = [...normalizedTiers]
-      .filter((t) => count >= t.minQty)
-      .sort((a, b) => b.minQty - a.minQty)[0];
-    if (matched) {
-      return matched.unitPrice * count;
-    }
-    return baseTotal;
-  }
-
-  if (!qd || count < Number(qd.minQty || 0)) return baseTotal;
-  if (Number(qd.unitPrice || 0) > 0) {
-    return Number(qd.unitPrice) * count;
-  }
-  if (qd.discountRate > 0) {
-    const discountedUnit = Math.max(0, Math.round(basePrice * (1 - qd.discountRate / 100)));
-    return discountedUnit * count;
-  }
-  const discountedUnit = Math.max(0, basePrice - Number(qd.unitDiscount || 0));
-  return discountedUnit * count;
-}
-
 function isSingleDefaultOption(product) {
   return (
     Array.isArray(product?.options) &&
@@ -366,7 +291,8 @@ function normalizeCampaignsData(rawCampaigns) {
           return {
             id: `${pid}__opt${oIdx}`,
             name: String(od.name || od.label || '기본 옵션'),
-            price: Number(od.price !== undefined ? od.price : basePrice),
+            price: resolveOptionUnitPrice(basePrice, od),
+            priceAdj: od.priceAdj ?? od.price_adj ?? '0',
             stock: rawStock,
             maxQty,
             unlimitedStock: optUnlimited
@@ -383,7 +309,8 @@ function normalizeCampaignsData(rawCampaigns) {
             return {
               id: `${pid}__opt${oIdx}`,
               name: String(opt.name || opt.label || '기본 옵션'),
-              price: Number(opt.price !== undefined ? opt.price : basePrice),
+              price: resolveOptionUnitPrice(basePrice, opt),
+              priceAdj: opt.priceAdj ?? opt.price_adj ?? '0',
               stock: rawStock,
               maxQty,
               unlimitedStock: optUnlimited
@@ -394,6 +321,7 @@ function normalizeCampaignsData(rawCampaigns) {
             id: `${pid}__opt${oIdx}`,
             name: String(opt),
             price: basePrice,
+            priceAdj: '0',
             stock: isSoldOut ? 0 : remainStock,
             maxQty,
             unlimitedStock: unlimited
@@ -405,6 +333,7 @@ function normalizeCampaignsData(rawCampaigns) {
           id: `${pid}__opt0`,
           name: '기본 구성',
           price: basePrice,
+          priceAdj: '0',
           stock: isSoldOut ? 0 : remainStock,
           maxQty,
           unlimitedStock: unlimited
@@ -769,7 +698,8 @@ function renderProductTagBadges(product) {
     tags.push(`<span style="display:inline-block;padding:2px 7px;border-radius:6px;background:#fef3c7;color:#92400e;font-size:11px;font-weight:800;">${escapeHtml(product.openAtLabel || '오픈예약 대기')}</span>`);
   }
   if ((Array.isArray(product.quantityDiscounts) && product.quantityDiscounts.length > 0) || product.qtyDiscount) {
-    tags.push(`<span style="display:inline-block;padding:2px 7px;border-radius:6px;background:#dcfce7;color:#166534;font-size:11px;font-weight:800;">${escapeHtml(formatQtyDiscountBadge(product.qtyDiscount, product.quantityDiscounts))}</span>`);
+    const badgeText = formatQtyDiscountBadge(product.qtyDiscount, product.quantityDiscounts, formatWon);
+    tags.push(`<span style="display:inline-block;padding:2px 7px;border-radius:6px;background:#dcfce7;color:#166534;font-size:11px;font-weight:800;">${escapeHtml(badgeText)}</span>`);
   }
   if (product.maxQty > 0) {
     tags.push(`<span style="display:inline-block;padding:2px 7px;border-radius:6px;background:#f3f4f6;color:#374151;font-size:11px;font-weight:800;">최대 ${product.maxQty}개</span>`);
@@ -990,6 +920,7 @@ function setOptionQty(product, option, nextQty) {
       optionId: option.id,
       optionName: option.name,
       price: option.price,
+      priceAdj: option.priceAdj ?? '0',
       qtyDiscount: product.qtyDiscount || null,
       quantityDiscounts: tiers,
       qty: clampedQty,
@@ -1126,6 +1057,7 @@ function loadCartState() {
           optionId: item.optionId,
           optionName: option?.name || item.optionName,
           price: Number(option?.price ?? item.price ?? 0),
+          priceAdj: option?.priceAdj ?? item.priceAdj ?? '0',
           qtyDiscount: product?.qtyDiscount || item.qtyDiscount || null,
           quantityDiscounts: tiers,
           qty: safeQty,
@@ -1447,6 +1379,7 @@ async function handleGoOrder() {
       optionId: option.id,
       optionName: option.name,
       price: Number(option.price ?? prevItem.price ?? 0),
+      priceAdj: option.priceAdj ?? prevItem.priceAdj ?? '0',
       quantityDiscounts: normalizeQuantityDiscountsList(product.quantityDiscounts || prevItem.quantityDiscounts),
       itemStatus: '주문접수'
     }));
