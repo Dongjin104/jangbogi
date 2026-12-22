@@ -3508,6 +3508,7 @@ window.addEventListener('pageshow', restoreAdminTopbar);
       };
       optBtn.addEventListener("pointerdown", stopLeak, true);
       optBtn.addEventListener("mousedown", stopLeak, true);
+      optBtn.addEventListener("click", stopLeak, true);
 
       optBtn.onclick = (ev) => {
         ev.preventDefault();
@@ -3551,7 +3552,10 @@ window.addEventListener('pageshow', restoreAdminTopbar);
         };
 
         restoreOnce();
-        requestAnimationFrame(restoreOnce);
+        requestAnimationFrame(() => {
+          restoreOnce();
+          setTimeout(restoreOnce, 50);
+        });
       };
     });
 
