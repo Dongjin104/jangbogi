@@ -14,6 +14,10 @@ function getWorkerApiBase() {
 
 function clearCampaignCache() {
   try {
+    window.FirestoreStore?.invalidateCampaignCache?.();
+    window.FirestoreStore?.invalidateOrdersCache?.();
+  } catch (e) {}
+  try {
     sessionStorage.removeItem(CAMPAIGN_CACHE_KEY);
   } catch (e) {}
   try {
@@ -36,12 +40,25 @@ export class OrderConflictError extends Error {
 
 export async function submitOrderToSheet(orderPayload = {}) {
   const items = Array.isArray(orderPayload.items) ? orderPayload.items : [];
+  const fallbackOrderId = `ORD-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
+  const orderId = String(orderPayload.orderId || orderPayload.id || fallbackOrderId).trim();
+  const customerName = String(orderPayload.customerName || orderPayload.nickname || '').trim();
+  const customerPhone = String(orderPayload.customerPhone || '').trim();
+  const userId = String(orderPayload.userId || orderPayload.kakaoId || '').trim();
+
   const normalizedOrder = {
-    orderId: orderPayload.orderId || `ORD-${Date.now()}`,
+    ...orderPayload,
+    id: orderId,
+    orderId,
     createdAt: orderPayload.createdAt || new Date().toISOString(),
-    customerName: orderPayload.customerName || '',
-    customerPhone: orderPayload.customerPhone || '',
-    userId: orderPayload.userId || '',
+    customerName,
+    nickname: customerName,
+    customerPhone,
+    phone4:
+      String(orderPayload.phone4 || '').replace(/[^0-9]/g, '').slice(-4) ||
+      customerPhone.replace(/[^0-9]/g, '').slice(-4),
+    userId,
+    kakaoId: String(orderPayload.kakaoId || userId).trim(),
     campaignId: orderPayload.campaignId || (items[0] && items[0].campaignId) || '',
     campaignName: orderPayload.campaignName || (items[0] && items[0].campaignName) || '',
     pickupDate: orderPayload.pickupDate || (items[0] && items[0].dateId) || '',
@@ -57,9 +74,9 @@ export async function submitOrderToSheet(orderPayload = {}) {
   const baseUrl = getWorkerApiBase();
   const res = await fetch(`${baseUrl}/api/orders`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json; charset=utf-8' },
     cache: 'no-store',
-    body: JSON.stringify({ order: normalizedOrder, ...normalizedOrder })
+    body: JSON.stringify({ order: normalizedOrder, adjustStock: true })
   });
 
   let data = null;
@@ -85,7 +102,7 @@ export async function submitOrderToSheet(orderPayload = {}) {
     throw new OrderConflictError(msg, data);
   }
 
-  if (!res.ok) {
+  if (!res.ok || (data && data.ok === false)) {
     const msg =
       (data && (data.message || data.error)) ||
       `주문 접수에 실패했습니다. (${res.status})`;

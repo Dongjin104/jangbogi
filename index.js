@@ -10,17 +10,22 @@ import {
   calcLineItemTotal
 } from './pricing.js';
 
-const currentUser = Auth.requireLogin();
+const currentUser =
+  typeof Auth !== 'undefined' && typeof Auth.requireLogin === 'function'
+    ? Auth.requireLogin()
+    : null;
 
 const CART_STORAGE_KEY = 'gonggu_cart';
 const ORDERS_STORAGE_KEY = 'gonggu_orders';
 const CAMPAIGN_CACHE_KEY = 'gonggu_campaigns_cache_v1';
 const LOCAL_CACHE_MAX_AGE_MS = 30 * 1000;
+const MAX_LOCAL_ORDERS = 30;
 
 const state = {
   dates: [],
   products: [],
   selectedDateId: '',
+  selectedCampaignId: '',
   selectedCategory: '전체',
   searchQuery: '',
   compactView: false,
@@ -30,6 +35,7 @@ const state = {
   cart: {},
   isLoadingCampaigns: true,
   isRefreshingCampaigns: false,
+  isSubmittingOrder: false,
   loadingTips: []
 };
 
@@ -90,6 +96,14 @@ function findProductById(productId) {
   );
 }
 
+function getSelectedDateObj() {
+  if (state.selectedCampaignId) {
+    const byCamp = state.dates.find((d) => String(d.campaignId || '') === String(state.selectedCampaignId));
+    if (byCamp) return byCamp;
+  }
+  return state.dates.find((d) => d.id === state.selectedDateId) || null;
+}
+
 function ensureRefreshIconButton() {
   if (!els.pickupBanner) return null;
   let btn = document.getElementById('btnRefreshCampaigns');
@@ -129,6 +143,30 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+function generateOrderId(now = new Date()) {
+  const yy = now.getFullYear().toString().slice(-2);
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mi = String(now.getMinutes()).padStart(2, '0');
+  const ss = String(now.getSeconds()).padStart(2, '0');
+  const rand = Math.floor(100 + Math.random() * 900);
+  return `ORD-${yy}${mm}${dd}-${hh}${mi}${ss}-${rand}`;
+}
+
+function notifyStockChanged() {
+  try {
+    sessionStorage.removeItem('gonggu_worker_campaigns_cache_v1');
+  } catch (e) {}
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      const ch = new BroadcastChannel('jangbogi_stock');
+      ch.postMessage({ type: 'stock-changed', at: Date.now() });
+      ch.close();
+    }
+  } catch (e) {}
 }
 
 function formatDateTabLabel(ymdStr) {
@@ -283,9 +321,13 @@ function normalizeCampaignsData(rawCampaigns) {
       if (Array.isArray(p.optionDetails) && p.optionDetails.length > 0) {
         options = p.optionDetails.map((od, oIdx) => {
           const optUnlimited = Boolean(od.unlimitedStock || unlimited);
-          const optStock = od.unlimitedStock
+          const optSold = Math.max(0, Number(od.sold || 0));
+          const optBaseStock = od.unlimitedStock
             ? 9999
-            : (od.stock !== undefined ? Number(od.stock) : remainStock);
+            : (od.stock !== undefined ? Math.max(0, Number(od.stock) - optSold) : remainStock);
+          const optStock = optUnlimited
+            ? 9999
+            : (unlimited ? optBaseStock : Math.min(optBaseStock, remainStock));
           const rawStock = isSoldOut ? 0 : Math.max(0, optStock);
           const maxQty = isSoldOut ? 0 : buildEffectiveMax(rawStock, optUnlimited, od.maxQty ?? od.maxOrderQty);
           return {
@@ -302,9 +344,14 @@ function normalizeCampaignsData(rawCampaigns) {
         options = p.options.map((opt, oIdx) => {
           if (typeof opt === 'object' && opt !== null) {
             const optUnlimited = Boolean(opt.unlimitedStock || unlimited);
-            const rawStock = isSoldOut
-              ? 0
-              : Math.max(0, opt.unlimitedStock ? 9999 : (opt.stock !== undefined ? Number(opt.stock) : remainStock));
+            const optSold = Math.max(0, Number(opt.sold || 0));
+            const optBaseStock = opt.unlimitedStock
+              ? 9999
+              : (opt.stock !== undefined ? Math.max(0, Number(opt.stock) - optSold) : remainStock);
+            const cappedStock = optUnlimited
+              ? 9999
+              : (unlimited ? optBaseStock : Math.min(optBaseStock, remainStock));
+            const rawStock = isSoldOut ? 0 : Math.max(0, cappedStock);
             const maxQty = isSoldOut ? 0 : buildEffectiveMax(rawStock, optUnlimited, opt.maxQty ?? opt.maxOrderQty);
             return {
               id: `${pid}__opt${oIdx}`,
@@ -360,6 +407,7 @@ function normalizeCampaignsData(rawCampaigns) {
         image: String(p.image || '').trim() || 'https://via.placeholder.com/200x200?text=Gonggu',
         desc: formattedDesc || `${campName} 공동구매 상품입니다.`,
         soldOut: isSoldOut,
+        unlimitedStock: unlimited,
         maxQty: prodMaxQty < 9999 ? prodMaxQty : 0,
         qtyDiscount,
         quantityDiscounts,
@@ -435,10 +483,18 @@ function applyCampaignListToState(rawList, tips = [], options = {}) {
     writeCachedCampaigns(state.dates, state.products, state.loadingTips);
   }
 
-  if (state.dates.length > 0 && !state.dates.some((d) => d.id === state.selectedDateId)) {
-    state.selectedDateId = state.dates[0].id;
-  } else if (state.dates.length === 0) {
+  if (state.dates.length > 0) {
+    const matched = state.dates.find((d) =>
+      state.selectedCampaignId
+        ? String(d.campaignId || '') === String(state.selectedCampaignId)
+        : d.id === state.selectedDateId
+    );
+    const chosen = matched || state.dates[0];
+    state.selectedDateId = chosen.id;
+    state.selectedCampaignId = String(chosen.campaignId || '');
+  } else {
     state.selectedDateId = '';
+    state.selectedCampaignId = '';
   }
 }
 
@@ -469,6 +525,7 @@ async function fetchCampaignsAndProducts(options = {}) {
       state.products = [];
       state.loadingTips = [];
       state.selectedDateId = '';
+      state.selectedCampaignId = '';
     }
   } finally {
     state.isLoadingCampaigns = false;
@@ -528,14 +585,21 @@ async function refreshCampaignsNow() {
   }
 }
 
-function getDateProducts(dateId) {
+function getDateProducts(dateId, campaignId = '') {
+  if (campaignId) {
+    return state.products.filter((p) => String(p.campaignId || '') === String(campaignId));
+  }
   return state.products.filter((p) => p.dateId === dateId);
 }
 
 function getFilteredProducts() {
   const q = state.searchQuery.trim().toLowerCase();
   return state.products.filter((p) => {
-    const matchDate = q ? true : p.dateId === state.selectedDateId;
+    const matchDate = q
+      ? true
+      : state.selectedCampaignId
+        ? String(p.campaignId || '') === String(state.selectedCampaignId)
+        : p.dateId === state.selectedDateId;
     const matchCat = state.selectedCategory === '전체' || p.category === state.selectedCategory;
     const matchQuery = !q || p.title.toLowerCase().includes(q) || p.options.some((o) => o.name.toLowerCase().includes(q));
     return matchDate && matchCat && matchQuery;
@@ -645,17 +709,20 @@ function renderDateTabs() {
   setLoadingChromeHidden(false);
 
   els.dateTabs.innerHTML = state.dates.map((d) => {
-    const count = getDateProducts(d.id).length;
-    const active = d.id === state.selectedDateId && !state.searchQuery.trim() ? 'active' : '';
+    const count = getDateProducts(d.id, d.campaignId).length;
+    const isMatch = state.selectedCampaignId
+      ? String(d.campaignId || '') === String(state.selectedCampaignId)
+      : d.id === state.selectedDateId;
+    const active = isMatch && !state.searchQuery.trim() ? 'active' : '';
     return `
-      <button type="button" class="date-tab ${active}" data-date-id="${d.id}">
-        <span class="d-label">${d.label}</span>
+      <button type="button" class="date-tab ${active}" data-date-id="${escapeHtml(d.id)}" data-camp-id="${escapeHtml(d.campaignId || '')}">
+        <span class="d-label">${escapeHtml(d.label)}</span>
         <span class="d-count">${count}개 상품</span>
       </button>
     `;
   }).join('');
 
-  const current = state.dates.find((d) => d.id === state.selectedDateId);
+  const current = getSelectedDateObj();
   renderCampaignNoticeStrip(current);
 
   if (state.searchQuery.trim()) {
@@ -668,7 +735,7 @@ function renderDateTabs() {
 }
 
 function renderCategoryTabs() {
-  const dateItems = getDateProducts(state.selectedDateId);
+  const dateItems = getDateProducts(state.selectedDateId, state.selectedCampaignId);
   const categories = ['전체', ...new Set(dateItems.map((p) => p.category))];
 
   if (!categories.includes(state.selectedCategory)) {
@@ -678,9 +745,10 @@ function renderCategoryTabs() {
   els.categoryTabs.innerHTML = categories.map((cat) => {
     const count = cat === '전체' ? dateItems.length : dateItems.filter((p) => p.category === cat).length;
     const active = cat === state.selectedCategory ? 'active' : '';
+    const safeCat = escapeHtml(cat);
     return `
-      <button type="button" class="cat-tab ${active}" data-cat="${cat}">
-        ${cat} ${count}
+      <button type="button" class="cat-tab ${active}" data-cat="${safeCat}">
+        ${safeCat} ${count}
       </button>
     `;
   }).join('');
@@ -699,7 +767,9 @@ function renderProductTagBadges(product) {
   }
   if ((Array.isArray(product.quantityDiscounts) && product.quantityDiscounts.length > 0) || product.qtyDiscount) {
     const badgeText = formatQtyDiscountBadge(product.qtyDiscount, product.quantityDiscounts, formatWon);
-    tags.push(`<span style="display:inline-block;padding:2px 7px;border-radius:6px;background:#dcfce7;color:#166534;font-size:11px;font-weight:800;">${escapeHtml(badgeText)}</span>`);
+    if (badgeText) {
+      tags.push(`<span style="display:inline-block;padding:2px 7px;border-radius:6px;background:#dcfce7;color:#166534;font-size:11px;font-weight:800;">${escapeHtml(badgeText)}</span>`);
+    }
   }
   if (product.maxQty > 0) {
     tags.push(`<span style="display:inline-block;padding:2px 7px;border-radius:6px;background:#f3f4f6;color:#374151;font-size:11px;font-weight:800;">최대 ${product.maxQty}개</span>`);
@@ -761,13 +831,16 @@ function renderProducts() {
       const isAllSoldout = !hasUnlimited && totalStock <= 0;
       const isLocked = Boolean(product.isPreOrderLocked);
       const selectedQty = product.options.reduce((sum, o) => sum + (state.cart[o.id]?.qty || 0), 0);
+      const safeTitle = escapeHtml(product.title);
+      const safeImg = escapeHtml(product.image);
+      const safePid = escapeHtml(product.id);
 
       return `
         <article class="product-card grid-card">
-          <div class="product-main-row" data-detail-id="${product.id}">
-            <img class="product-thumb" src="${product.image}" alt="${product.title}" loading="lazy" />
+          <div class="product-main-row" data-detail-id="${safePid}">
+            <img class="product-thumb" src="${safeImg}" alt="${safeTitle}" loading="lazy" />
             <div class="product-info">
-              <h3 class="product-title">${product.title}</h3>
+              <h3 class="product-title">${safeTitle}</h3>
               <div class="product-price">${formatWon(minPrice)}</div>
               <div class="product-stock ${isAllSoldout ? 'soldout' : ''}">
                 ${isAllSoldout ? '품절' : (hasUnlimited ? '예약 가능' : `${totalStock}개 남았어요!`)}
@@ -779,7 +852,7 @@ function renderProducts() {
           ? `<button type="button" class="option-select-btn is-soldout" disabled>품절</button>`
           : isLocked
             ? `<button type="button" class="option-select-btn is-soldout" disabled>${escapeHtml(product.openAtLabel || '오픈예약 대기')}</button>`
-            : `<button type="button" class="option-select-btn ${selectedQty > 0 ? 'has-qty' : ''}" data-open-options="${product.id}">
+            : `<button type="button" class="option-select-btn ${selectedQty > 0 ? 'has-qty' : ''}" data-open-options="${safePid}">
                    ${selectedQty > 0 ? `옵션 선택 (${selectedQty}개 담김)` : '옵션 선택'}
                  </button>`
         }
@@ -796,6 +869,9 @@ function renderProducts() {
     const isAllSoldout = !hasUnlimited && totalStock <= 0;
     const isLocked = Boolean(product.isPreOrderLocked);
     const hasMultiPrice = new Set(product.options.map((o) => Number(o.price || 0))).size > 1;
+    const safeTitle = escapeHtml(product.title);
+    const safeImg = escapeHtml(product.image);
+    const safePid = escapeHtml(product.id);
     const memoHtml = product.memoText
       ? `<div style="margin-top:6px;padding:6px 10px;border-radius:8px;background:#faf5ea;color:#5c5349;font-size:12px;font-weight:600;">📌 ${escapeHtml(product.memoText)}</div>`
       : '';
@@ -806,13 +882,14 @@ function renderProducts() {
       const optSoldout = isAllSoldout || (!opt.unlimitedStock && Number(opt.stock || 0) <= 0);
       const effectiveMax = Number(opt.maxQty ?? (opt.unlimitedStock ? 9999 : Number(opt.stock || 0)));
       const canPlus = !isLocked && qty < effectiveMax;
+      const safeOid = escapeHtml(opt.id);
 
       return `
         <article class="product-card">
-          <div class="product-main-row" data-detail-id="${product.id}">
-            <img class="product-thumb" src="${product.image}" alt="${product.title}" loading="lazy" />
+          <div class="product-main-row" data-detail-id="${safePid}">
+            <img class="product-thumb" src="${safeImg}" alt="${safeTitle}" loading="lazy" />
             <div class="product-info">
-              <h3 class="product-title">${product.title}</h3>
+              <h3 class="product-title">${safeTitle}</h3>
               <div class="product-price">${formatWon(minPrice)}</div>
               <div class="product-stock ${optSoldout ? 'soldout' : ''}">
                 ${formatStockLabel(product, totalStock, hasUnlimited)}
@@ -828,9 +905,9 @@ function renderProducts() {
             ? `<button type="button" class="option-select-btn is-soldout" disabled>${escapeHtml(product.openAtLabel || '오픈예약 대기')}</button>`
             : `
                   <div class="qty-control">
-                    <button type="button" class="qty-btn" data-action="minus" data-pid="${product.id}" data-oid="${opt.id}" ${qty <= 0 ? 'disabled' : ''}>-</button>
+                    <button type="button" class="qty-btn" data-action="minus" data-pid="${safePid}" data-oid="${safeOid}" ${qty <= 0 ? 'disabled' : ''}>-</button>
                     <span class="qty-value">${qty}개</span>
-                    <button type="button" class="qty-btn" data-action="plus" data-pid="${product.id}" data-oid="${opt.id}" ${!canPlus ? 'disabled' : ''}>+</button>
+                    <button type="button" class="qty-btn" data-action="plus" data-pid="${safePid}" data-oid="${safeOid}" ${!canPlus ? 'disabled' : ''}>+</button>
                   </div>
                 `
         }
@@ -844,11 +921,12 @@ function renderProducts() {
       const optSoldout = !opt.unlimitedStock && Number(opt.stock || 0) <= 0;
       const effectiveMax = Number(opt.maxQty ?? (opt.unlimitedStock ? 9999 : Number(opt.stock || 0)));
       const canPlus = !isLocked && qty < effectiveMax;
+      const safeOid = escapeHtml(opt.id);
 
       return `
         <div class="option-row">
           <div>
-            <span class="option-name">${opt.name}</span>
+            <span class="option-name">${escapeHtml(opt.name)}</span>
             <span class="option-sub">${formatWon(opt.price)}${opt.unlimitedStock ? ' · 예약 가능' : ''}</span>
           </div>
           ${optSoldout
@@ -857,9 +935,9 @@ function renderProducts() {
             ? `<span class="soldout-pill">${escapeHtml(product.openAtLabel || '오픈대기')}</span>`
             : `
                 <div class="qty-control">
-                  <button type="button" class="qty-btn" data-action="minus" data-pid="${product.id}" data-oid="${opt.id}" ${qty <= 0 ? 'disabled' : ''}>-</button>
+                  <button type="button" class="qty-btn" data-action="minus" data-pid="${safePid}" data-oid="${safeOid}" ${qty <= 0 ? 'disabled' : ''}>-</button>
                   <span class="qty-value">${qty}개</span>
-                  <button type="button" class="qty-btn" data-action="plus" data-pid="${product.id}" data-oid="${opt.id}" ${!canPlus ? 'disabled' : ''}>+</button>
+                  <button type="button" class="qty-btn" data-action="plus" data-pid="${safePid}" data-oid="${safeOid}" ${!canPlus ? 'disabled' : ''}>+</button>
                 </div>
               `
         }
@@ -869,10 +947,10 @@ function renderProducts() {
 
     return `
       <article class="product-card">
-        <div class="product-main-row" data-detail-id="${product.id}">
-          <img class="product-thumb" src="${product.image}" alt="${product.title}" loading="lazy" />
+        <div class="product-main-row" data-detail-id="${safePid}">
+          <img class="product-thumb" src="${safeImg}" alt="${safeTitle}" loading="lazy" />
           <div class="product-info">
-            <h3 class="product-title">${product.title}</h3>
+            <h3 class="product-title">${safeTitle}</h3>
             <div class="product-price">${formatWon(minPrice)}${hasMultiPrice ? '~' : ''}</div>
             <div class="product-stock ${isAllSoldout ? 'soldout' : ''}">
               ${formatStockLabel(product, totalStock, hasUnlimited)}
@@ -963,16 +1041,18 @@ function renderOptionModal() {
   if (!product || !els.optionModalBody) return;
 
   const isLocked = Boolean(product.isPreOrderLocked);
+  const safePid = escapeHtml(product.id);
 
   els.optionModalBody.innerHTML = product.options.map((opt) => {
     const qty = state.cart[opt.id]?.qty || 0;
     const optSoldout = !opt.unlimitedStock && Number(opt.stock || 0) <= 0;
     const effectiveMax = Number(opt.maxQty ?? (opt.unlimitedStock ? 9999 : Number(opt.stock || 0)));
     const canPlus = !isLocked && qty < effectiveMax;
+    const safeOid = escapeHtml(opt.id);
     return `
       <div class="option-row">
         <div>
-          <span class="option-name">${opt.name}</span>
+          <span class="option-name">${escapeHtml(opt.name)}</span>
           <span class="option-sub">${formatWon(opt.price)} ${optSoldout ? '(품절)' : (opt.unlimitedStock ? '(예약 가능)' : `(최대 ${effectiveMax}개)`)}</span>
         </div>
         ${optSoldout
@@ -981,9 +1061,9 @@ function renderOptionModal() {
           ? `<span class="soldout-pill">${escapeHtml(product.openAtLabel || '오픈대기')}</span>`
           : `
               <div class="qty-control">
-                <button type="button" class="qty-btn" data-action="minus" data-pid="${product.id}" data-oid="${opt.id}" ${qty <= 0 ? 'disabled' : ''}>-</button>
+                <button type="button" class="qty-btn" data-action="minus" data-pid="${safePid}" data-oid="${safeOid}" ${qty <= 0 ? 'disabled' : ''}>-</button>
                 <span class="qty-value">${qty}개</span>
-                <button type="button" class="qty-btn" data-action="plus" data-pid="${product.id}" data-oid="${opt.id}" ${!canPlus ? 'disabled' : ''}>+</button>
+                <button type="button" class="qty-btn" data-action="plus" data-pid="${safePid}" data-oid="${safeOid}" ${!canPlus ? 'disabled' : ''}>+</button>
               </div>
             `
       }
@@ -1039,8 +1119,14 @@ function loadCartState() {
     parsed.forEach((item) => {
       if (!item || !item.optionId) return;
       const product = findProductById(item.productId);
+
+      // 최신 행사/상품 목록을 다 불러온 뒤에도 없으면 삭제/숨김/종료된 상품이므로 장바구니에서 제외
+      if (!product && !state.isLoadingCampaigns) return;
       if (product?.isPreOrderLocked) return;
+
       const option = product?.options.find((o) => o.id === item.optionId);
+      if (product && !option) return;
+
       const maxStock = option
         ? Number(option.maxQty ?? (option.unlimitedStock ? 9999 : Number(option.stock || 0)))
         : Number(item.maxStock || item.qty || 0);
@@ -1073,8 +1159,8 @@ function loadCartState() {
 
 function updateBottomBar() {
   const { totalQty, totalPrice } = getCartSummary();
-  els.cartBadge.textContent = totalQty;
-  els.bottomTotalPrice.textContent = formatWon(totalPrice);
+  if (els.cartBadge) els.cartBadge.textContent = totalQty;
+  if (els.bottomTotalPrice) els.bottomTotalPrice.textContent = formatWon(totalPrice);
 }
 
 function getDetailMaxStock(product) {
@@ -1089,7 +1175,9 @@ function renderDetailModalContent() {
   const product = findProductById(state.activeDetailProductId);
   if (!product || !els.detailModal) return;
 
-  const dateObj = state.dates.find((d) => d.id === product.dateId);
+  const dateObj =
+    state.dates.find((d) => String(d.campaignId || '') === String(product.campaignId || '')) ||
+    state.dates.find((d) => d.id === product.dateId);
   const primaryOpt = product.options[0];
   const priceVal = Number(primaryOpt?.price ?? Math.min(...product.options.map((o) => Number(o.price || 0))));
   const hasUnlimited = product.options.some((o) => o.unlimitedStock) || product.unlimitedStock;
@@ -1098,6 +1186,10 @@ function renderDetailModalContent() {
   const isLocked = Boolean(product.isPreOrderLocked);
   const maxStock = getDetailMaxStock(product);
   const eventLabel = dateObj?.subText || formatEventSubText(product.dateId) || dateObj?.fullText || '';
+  const safeTitle = escapeHtml(product.title);
+  const safeImg = escapeHtml(product.image);
+  const safeDesc = escapeHtml(product.desc);
+  const safeMemo = product.memoText ? `\n\n📌 ${escapeHtml(product.memoText)}` : '';
 
   const modalCard = els.detailModal.querySelector('.modal-card');
   if (!modalCard) return;
@@ -1110,11 +1202,11 @@ function renderDetailModalContent() {
 
     <div class="vendor-detail-scroll">
       <div class="vendor-hero-wrap">
-        <img class="vendor-hero-img" src="${product.image}" alt="${product.title}" />
+        <img class="vendor-hero-img" src="${safeImg}" alt="${safeTitle}" />
       </div>
 
       <div class="vendor-info-block">
-        <h2 class="vendor-prod-title">${product.title}</h2>
+        <h2 class="vendor-prod-title">${safeTitle}</h2>
         <div class="vendor-price-stock-row">
           <span class="vendor-prod-price">${formatWon(priceVal)}</span>
           <span class="vendor-prod-stock ${isSoldout ? 'soldout' : ''}">
@@ -1122,12 +1214,12 @@ function renderDetailModalContent() {
           </span>
         </div>
         ${renderProductTagBadges(product)}
-        ${eventLabel ? `<div class="vendor-event-date">${eventLabel}</div>` : ''}
+        ${eventLabel ? `<div class="vendor-event-date">${escapeHtml(eventLabel)}</div>` : ''}
       </div>
 
       <div class="vendor-desc-section">
         <div class="vendor-desc-heading">상세 정보</div>
-        <div class="vendor-desc-body">${product.desc}${product.memoText ? `\n\n📌 ${product.memoText}` : ''}</div>
+        <div class="vendor-desc-body">${safeDesc}${safeMemo}</div>
       </div>
     </div>
 
@@ -1138,7 +1230,7 @@ function renderDetailModalContent() {
         <button type="button" class="vendor-qty-btn" id="btnDetailQtyPlus" ${isSoldout || isLocked || state.detailQty >= maxStock ? 'disabled' : ''}>+</button>
       </div>
       <button type="button" class="vendor-add-cart-btn" id="btnDetailAddCart" ${isSoldout || isLocked ? 'disabled' : ''}>
-        ${isSoldout ? '품절' : (isLocked ? (product.openAtLabel || '오픈예약 대기') : '담기')}
+        ${isSoldout ? '품절' : (isLocked ? escapeHtml(product.openAtLabel || '오픈예약 대기') : '담기')}
       </button>
     </div>
   `;
@@ -1212,31 +1304,55 @@ function renderCartModal() {
     const hasDiscount =
       (tiers.length > 0 && tiers.some((t) => item.qty >= t.minQty)) ||
       (item.qtyDiscount && item.qty >= item.qtyDiscount.minQty);
+    const safePid = escapeHtml(item.productId);
+    const safeOid = escapeHtml(item.optionId);
     return `
       <div class="cart-item-box">
         <div>
-          <div class="cart-item-title">${item.productTitle}</div>
-          <div class="cart-item-sub">${item.optionName} · ${formatWon(lineTotal)}${hasDiscount ? ' (수량할인 적용)' : ''}</div>
+          <div class="cart-item-title">${escapeHtml(item.productTitle)}</div>
+          <div class="cart-item-sub">${escapeHtml(item.optionName)} · ${formatWon(lineTotal)}${hasDiscount ? ' (수량할인 적용)' : ''}</div>
         </div>
         <div class="qty-control">
-          <button type="button" class="qty-btn" data-action="minus" data-pid="${item.productId}" data-oid="${item.optionId}">-</button>
+          <button type="button" class="qty-btn" data-action="minus" data-pid="${safePid}" data-oid="${safeOid}">-</button>
           <span class="qty-value">${item.qty}개</span>
-          <button type="button" class="qty-btn" data-action="plus" data-pid="${item.productId}" data-oid="${item.optionId}" ${item.qty >= item.maxStock ? 'disabled' : ''}>+</button>
+          <button type="button" class="qty-btn" data-action="plus" data-pid="${safePid}" data-oid="${safeOid}" ${item.qty >= item.maxStock ? 'disabled' : ''}>+</button>
         </div>
       </div>
     `;
   }).join('');
 }
 
+function stripHeavyLocalImages(orderObj) {
+  if (!orderObj || typeof orderObj !== 'object') return orderObj;
+  const items = Array.isArray(orderObj.items)
+    ? orderObj.items.map((it) => {
+        if (!it || typeof it !== 'object') return it;
+        const copy = { ...it };
+        if (typeof copy.image === 'string' && copy.image.startsWith('data:image/')) {
+          delete copy.image;
+        }
+        if (typeof copy.img === 'string' && copy.img.startsWith('data:image/')) {
+          delete copy.img;
+        }
+        return copy;
+      })
+    : [];
+  return { ...orderObj, items };
+}
+
 function saveCompletedOrderLocal(orderObj) {
   try {
+    const slimOrder = stripHeavyLocalImages(orderObj);
+    const targetId = String(slimOrder?.orderId || slimOrder?.id || '');
     const raw = localStorage.getItem(ORDERS_STORAGE_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
-    const list = Array.isArray(parsed) ? parsed : [];
-    list.unshift(orderObj);
-    localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(list));
+    const list = (Array.isArray(parsed) ? parsed : []).filter(
+      (o) => String(o?.orderId || o?.id || '') !== targetId
+    );
+    list.unshift(slimOrder);
+    localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(list.slice(0, MAX_LOCAL_ORDERS)));
   } catch (e) {
-    console.error('로컬 주문 저장 오류:', e);
+    console.warn('로컬 주문 저장 생략:', e);
   }
 }
 
@@ -1258,6 +1374,8 @@ function setOrderButtonsBusy(busy) {
 }
 
 async function handleGoOrder() {
+  if (state.isSubmittingOrder || !currentUser) return;
+
   const { items } = getCartSummary();
   if (items.length < 1) {
     await openCustomPopup({
@@ -1268,11 +1386,13 @@ async function handleGoOrder() {
     return;
   }
 
+  state.isSubmittingOrder = true;
   setOrderButtonsBusy(true);
 
   try {
     await fetchCampaignsAndProducts({ silent: true, forceRefresh: true });
     renderAllStorefront();
+    saveCartState();
 
     const { items: latestItems, totalQty: latestQty, totalPrice: latestPrice } = getCartSummary();
     if (latestQty < 1 || latestItems.length === 0) {
@@ -1365,10 +1485,10 @@ async function handleGoOrder() {
       return;
     }
 
-    const customerName = currentUser?.name || '단골고객';
-    const customerPhone = currentUser?.phone || '';
+    const customerName = currentUser.name || '단골고객';
+    const customerPhone = currentUser.phone || '';
     const now = new Date();
-    const orderId = `ORD-${now.getFullYear().toString().slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const orderId = generateOrderId(now);
 
     const normalizedItems = matchedPairs.map(({ prevItem, product, option }) => ({
       ...prevItem,
@@ -1376,10 +1496,12 @@ async function handleGoOrder() {
       campaignId: product.campaignId || prevItem.campaignId || '',
       campaignName: product.campaignName || prevItem.campaignName || '',
       productTitle: product.title,
+      dateId: product.dateId || prevItem.dateId || '',
       optionId: option.id,
       optionName: option.name,
       price: Number(option.price ?? prevItem.price ?? 0),
       priceAdj: option.priceAdj ?? prevItem.priceAdj ?? '0',
+      qtyDiscount: product.qtyDiscount || prevItem.qtyDiscount || null,
       quantityDiscounts: normalizeQuantityDiscountsList(product.quantityDiscounts || prevItem.quantityDiscounts),
       itemStatus: '주문접수'
     }));
@@ -1391,7 +1513,7 @@ async function handleGoOrder() {
 
     const newOrder = {
       orderId,
-      userId: currentUser?.id || customerName,
+      userId: currentUser.id || customerName,
       customerName,
       customerPhone,
       campaignId: matchedDateObj?.campaignId || firstItem.campaignId || '',
@@ -1408,10 +1530,13 @@ async function handleGoOrder() {
 
     const savedOrder = await createOrderTransaction(newOrder);
     const finalOrderId = savedOrder?.orderId || orderId;
+    notifyStockChanged();
     saveCompletedOrderLocal(savedOrder || newOrder);
 
     state.cart = {};
-    localStorage.removeItem(CART_STORAGE_KEY);
+    try {
+      localStorage.removeItem(CART_STORAGE_KEY);
+    } catch (_) {}
     els.cartModal?.classList.add('hidden');
     els.optionModal?.classList.add('hidden');
 
@@ -1424,6 +1549,7 @@ async function handleGoOrder() {
     els.orderCompleteModal?.classList.remove('hidden');
   } catch (err) {
     console.error('Workers 주문 접수 오류:', err);
+    notifyStockChanged();
     await fetchCampaignsAndProducts({ silent: true, forceRefresh: true });
     renderAllStorefront();
 
@@ -1433,6 +1559,7 @@ async function handleGoOrder() {
       confirmText: '확인'
     });
   } finally {
+    state.isSubmittingOrder = false;
     setOrderButtonsBusy(false);
   }
 }
@@ -1530,6 +1657,7 @@ function bindEvents() {
     state.searchQuery = '';
     els.searchInput.value = '';
     state.selectedDateId = btn.dataset.dateId;
+    state.selectedCampaignId = btn.dataset.campId || '';
     renderDateTabs();
     renderCategoryTabs();
     renderProducts();
@@ -1635,13 +1763,18 @@ function bindEvents() {
   els.btnIndexSaveName?.addEventListener('click', () => {
     const nextName = (els.indexInputEditName?.value || '').trim();
     if (!nextName) return;
-    if (typeof currentUser !== 'undefined' && currentUser) {
+    const updatedUser = { ...(currentUser || {}), name: nextName };
+    if (currentUser) {
       currentUser.name = nextName;
     }
-    try {
-      const saved = JSON.parse(localStorage.getItem('gonggu_user') || '{}');
-      localStorage.setItem('gonggu_user', JSON.stringify({ ...saved, name: nextName }));
-    } catch (e) { }
+    if (typeof Auth !== 'undefined' && typeof Auth.setUser === 'function') {
+      Auth.setUser(updatedUser);
+    } else {
+      try {
+        const saved = JSON.parse(localStorage.getItem('gonggu_user') || '{}');
+        localStorage.setItem('gonggu_user', JSON.stringify({ ...saved, name: nextName }));
+      } catch (e) { }
+    }
     if (els.indexInfoCustomerName) {
       els.indexInfoCustomerName.textContent = nextName;
     }
@@ -1661,6 +1794,7 @@ function bindEvents() {
 }
 
 (async function initStorefront() {
+  if (!currentUser) return;
   ensureRefreshIconButton();
   bindEvents();
   syncViewToggleButton();
@@ -1673,8 +1807,10 @@ function bindEvents() {
     state.products = cached.products;
     state.loadingTips = cached.tips || [];
     state.isLoadingCampaigns = false;
+    const first = state.dates[0];
     if (!state.dates.some((d) => d.id === state.selectedDateId)) {
-      state.selectedDateId = state.dates[0].id;
+      state.selectedDateId = first.id;
+      state.selectedCampaignId = String(first.campaignId || '');
     }
     renderAllStorefront();
     if (isCacheFresh) {

@@ -1,10 +1,17 @@
-import { createOrderTransaction } from './firestore-store.js';
+import {
+  invalidateCampaignCache,
+  invalidateOrdersCache,
+  formatOrderSummary
+} from './firestore-store.js';
 import {
   normalizeQuantityDiscountsList,
   calcLineItemTotal
 } from './pricing.js';
 
-const currentUser = Auth.requireLogin();
+const currentUser =
+  typeof Auth !== 'undefined' && typeof Auth.requireLogin === 'function'
+    ? Auth.requireLogin()
+    : null;
 
 const WORKER_API_BASE =
   (typeof window !== 'undefined' &&
@@ -13,10 +20,13 @@ const WORKER_API_BASE =
 
 const CART_STORAGE_KEY = 'gonggu_cart';
 const ORDERS_STORAGE_KEY = 'gonggu_orders';
+const CAMPAIGN_CACHE_KEY = 'gonggu_worker_campaigns_cache_v1';
+const MAX_LOCAL_ORDERS = 30;
 
 const orderState = {
   items: [],
-  lastOrder: null
+  lastOrder: null,
+  isSubmitting: false
 };
 
 const orderEls = {
@@ -37,6 +47,23 @@ const orderEls = {
   receiptTotalPrice: document.getElementById('receiptTotalPrice'),
   btnSaveToKakao: document.getElementById('btnSaveToKakao')
 };
+
+function showToastSafe(message, type = 'info', duration = 2200) {
+  if (typeof UI !== 'undefined' && typeof UI.toast === 'function') {
+    UI.toast(message, type, duration);
+  } else if (typeof window !== 'undefined' && typeof window.alert === 'function') {
+    window.alert(message);
+  }
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 function formatWon(num) {
   return `${Number(num || 0).toLocaleString('ko-KR')}원`;
@@ -60,8 +87,11 @@ function generateOrderId(now = new Date()) {
   const yy = now.getFullYear().toString().slice(-2);
   const mm = String(now.getMonth() + 1).padStart(2, '0');
   const dd = String(now.getDate()).padStart(2, '0');
-  const rand = Math.floor(1000 + Math.random() * 9000);
-  return `ORD-${yy}${mm}${dd}-${rand}`;
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mi = String(now.getMinutes()).padStart(2, '0');
+  const ss = String(now.getSeconds()).padStart(2, '0');
+  const rand = Math.floor(100 + Math.random() * 900);
+  return `ORD-${yy}${mm}${dd}-${hh}${mi}${ss}-${rand}`;
 }
 
 function readJsonArray(key) {
@@ -74,10 +104,59 @@ function readJsonArray(key) {
   }
 }
 
+function notifyStockChanged() {
+  try {
+    invalidateCampaignCache();
+  } catch (_) {}
+  try {
+    invalidateOrdersCache();
+  } catch (_) {}
+  try {
+    sessionStorage.removeItem(CAMPAIGN_CACHE_KEY);
+  } catch (_) {}
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      const ch = new BroadcastChannel('jangbogi_stock');
+      ch.postMessage({ type: 'stock-changed', at: Date.now() });
+      ch.close();
+    }
+  } catch (_) {}
+}
+
+function stripHeavyLocalImages(orderObj) {
+  if (!orderObj || typeof orderObj !== 'object') return orderObj;
+  const items = Array.isArray(orderObj.items)
+    ? orderObj.items.map((it) => {
+        if (!it || typeof it !== 'object') return it;
+        const copy = { ...it };
+        if (typeof copy.image === 'string' && copy.image.startsWith('data:image/')) {
+          delete copy.image;
+        }
+        if (typeof copy.img === 'string' && copy.img.startsWith('data:image/')) {
+          delete copy.img;
+        }
+        return copy;
+      })
+    : [];
+  return { ...orderObj, items };
+}
+
 function saveOrderRecord(orderObj) {
-  const list = readJsonArray(ORDERS_STORAGE_KEY);
-  list.unshift(orderObj);
-  localStorage.setItem(ORDERS_STORAGE_KEY, JSON.stringify(list));
+  try {
+    const slimOrder = stripHeavyLocalImages(orderObj);
+    const targetId = String(slimOrder?.orderId || slimOrder?.id || '');
+    const list = readJsonArray(ORDERS_STORAGE_KEY).filter(
+      (o) => String(o?.orderId || o?.id || '') !== targetId
+    );
+    list.unshift(slimOrder);
+    localStorage.setItem(
+      ORDERS_STORAGE_KEY,
+      JSON.stringify(list.slice(0, MAX_LOCAL_ORDERS))
+    );
+  } catch (err) {
+    // 서버 주문 저장 이후 로컬 캐시 저장 실패가 주문을 실패로 오인시키지 않게 보호
+    console.warn('[saveOrderRecord] 로컬 백업 저장 생략:', err);
+  }
 }
 
 function fillInitialUserInfo() {
@@ -99,13 +178,17 @@ function fillInitialUserInfo() {
 }
 
 function renderItemRowsHtml(items) {
-  return items.map((item) => {
+  return (Array.isArray(items) ? items : []).map((item) => {
     const lineTotal = calcLineItemTotal(item.price, item.qty, getItemDiscountData(item));
+    const title = escapeHtml(item.productTitle || item.name || '상품');
+    const opt = escapeHtml(item.optionName || '기본');
+    const qty = Number(item.qty || 0);
+    const dateId = escapeHtml(item.dateId || '-');
     return `
       <div class="order-item-row">
         <div>
-          <div class="order-item-name">${item.productTitle}</div>
-          <div class="order-item-sub">${item.optionName} · ${item.qty}개 (픽업일: ${item.dateId})</div>
+          <div class="order-item-name">${title}</div>
+          <div class="order-item-sub">${opt} · ${qty}개 (픽업일: ${dateId})</div>
         </div>
         <div class="order-item-price">${formatWon(lineTotal)}</div>
       </div>
@@ -115,26 +198,41 @@ function renderItemRowsHtml(items) {
 
 function renderOrderItems() {
   if (orderState.items.length === 0) {
-    orderEls.orderItemList.innerHTML = `<div class="empty-state">담긴 상품이 없습니다. 목록에서 상품을 먼저 담아주세요.</div>`;
-    orderEls.orderTotalPrice.textContent = '0원';
-    orderEls.btnSubmitOrder.disabled = true;
+    if (orderEls.orderItemList) {
+      orderEls.orderItemList.innerHTML = `<div class="empty-state">담긴 상품이 없습니다. 목록에서 상품을 먼저 담아주세요.</div>`;
+    }
+    if (orderEls.orderTotalPrice) orderEls.orderTotalPrice.textContent = '0원';
+    if (orderEls.btnSubmitOrder) orderEls.btnSubmitOrder.disabled = true;
     return;
   }
 
-  orderEls.btnSubmitOrder.disabled = false;
-  orderEls.orderItemList.innerHTML = renderItemRowsHtml(orderState.items);
-  orderEls.orderTotalPrice.textContent = formatWon(getOrderTotalPrice(orderState.items));
+  if (orderEls.btnSubmitOrder) orderEls.btnSubmitOrder.disabled = false;
+  if (orderEls.orderItemList) {
+    orderEls.orderItemList.innerHTML = renderItemRowsHtml(orderState.items);
+  }
+  if (orderEls.orderTotalPrice) {
+    orderEls.orderTotalPrice.textContent = formatWon(getOrderTotalPrice(orderState.items));
+  }
 }
 
 function buildOrderSummaryText(order) {
+  const isDelivery = order.deliveryType === 'delivery';
+  const phonePart = order.customerPhone ? ` (${order.customerPhone})` : '';
+  const deliveryLine = isDelivery
+    ? `수령방식: 배송${order.address ? ` (${order.address})` : ''}`
+    : `수령방식: 매장 직접 픽업`;
+
   const lines = [
     `[우리동네 공동구매 주문완료]`,
     `주문번호: ${order.orderId}`,
-    `주문자: ${order.customerName} (${order.customerPhone})`,
-    `수령방식: 매장 직접 픽업`,
-    ...order.items.map((it) => {
+    `주문자: ${order.customerName}${phonePart}`,
+    deliveryLine,
+    ...(Array.isArray(order.items) ? order.items : []).map((it) => {
       const lineTotal = calcLineItemTotal(it.price, it.qty, getItemDiscountData(it));
-      return `- ${it.productTitle} / ${it.optionName} x ${it.qty}개 (${formatWon(lineTotal)})`;
+      const title = it.productTitle || it.name || '상품';
+      const opt = it.optionName || '기본';
+      const dateTag = it.dateId ? ` / 픽업: ${it.dateId}` : '';
+      return `- ${title} / ${opt} x ${Number(it.qty || 0)}개 (${formatWon(lineTotal)})${dateTag}`;
     }),
     `총 금액: ${formatWon(order.totalPrice)}`
   ];
@@ -146,15 +244,29 @@ function buildOrderSummaryText(order) {
 
 function renderReceipt(order) {
   orderState.lastOrder = order;
-  orderEls.orderFormView.classList.add('hidden');
-  orderEls.receiptView.classList.remove('hidden');
+  orderEls.orderFormView?.classList.add('hidden');
+  orderEls.receiptView?.classList.remove('hidden');
 
-  orderEls.receiptOrderNo.textContent = `주문번호: ${order.orderId}`;
-  orderEls.receiptCustomer.textContent = `${order.customerName} (${order.customerPhone})`;
-  orderEls.receiptDelivery.textContent = order.deliveryType === 'delivery' ? '배송' : '매장 직접 픽업';
-  orderEls.receiptMemo.textContent = order.memo || '-';
-  orderEls.receiptItemList.innerHTML = renderItemRowsHtml(order.items);
-  orderEls.receiptTotalPrice.textContent = formatWon(order.totalPrice);
+  if (orderEls.receiptOrderNo) {
+    orderEls.receiptOrderNo.textContent = `주문번호: ${order.orderId}`;
+  }
+  if (orderEls.receiptCustomer) {
+    const phonePart = order.customerPhone ? ` (${order.customerPhone})` : '';
+    orderEls.receiptCustomer.textContent = `${order.customerName}${phonePart}`;
+  }
+  if (orderEls.receiptDelivery) {
+    orderEls.receiptDelivery.textContent =
+      order.deliveryType === 'delivery' ? '배송' : '매장 직접 픽업';
+  }
+  if (orderEls.receiptMemo) {
+    orderEls.receiptMemo.textContent = order.memo || '-';
+  }
+  if (orderEls.receiptItemList) {
+    orderEls.receiptItemList.innerHTML = renderItemRowsHtml(order.items);
+  }
+  if (orderEls.receiptTotalPrice) {
+    orderEls.receiptTotalPrice.textContent = formatWon(order.totalPrice);
+  }
 }
 
 async function submitOrderToWorker(orderDoc) {
@@ -184,8 +296,18 @@ async function submitOrderToWorker(orderDoc) {
 }
 
 async function handleSubmitOrder() {
+  if (orderState.isSubmitting) return;
+
+  if (!currentUser) {
+    showToastSafe('로그인 정보를 확인한 뒤 다시 시도해 주세요.', 'error');
+    if (typeof Auth !== 'undefined' && typeof Auth.requireLogin === 'function') {
+      Auth.requireLogin();
+    }
+    return;
+  }
+
   if (orderState.items.length === 0) {
-    UI.toast('담긴 상품이 없습니다.', 'error');
+    showToastSafe('담긴 상품이 없습니다.', 'error');
     return;
   }
 
@@ -195,27 +317,38 @@ async function handleSubmitOrder() {
   const deliveryType = 'pickup';
   const address = orderEls.deliveryAddress ? orderEls.deliveryAddress.value.trim() : '';
 
-  const customerName = inputName || currentUser?.name || '카카오단골';
-  const customerPhone = inputPhone || currentUser?.phone || '';
+  const customerName = inputName || currentUser.name || '카카오단골';
+  const customerPhone = inputPhone || currentUser.phone || '';
 
-  Auth.setUser({
-    ...(currentUser || {}),
-    id: currentUser?.id || `kakao_${Date.now()}`,
-    provider: currentUser?.provider || 'kakao',
-    name: customerName,
-    phone: customerPhone
-  });
+  // 기존 회원 프로필(특히 카카오 닉네임·뒷자리)을 임의로 덮어쓰지 않고 비어 있는 값만 채움
+  if ((!currentUser.name && customerName) || (!currentUser.phone && customerPhone)) {
+    if (typeof Auth !== 'undefined' && typeof Auth.setUser === 'function') {
+      Auth.setUser({
+        ...currentUser,
+        name: currentUser.name || customerName,
+        phone: currentUser.phone || customerPhone
+      });
+    }
+  }
 
-  const totalPrice = getOrderTotalPrice(orderState.items);
+  const normalizedItems = orderState.items.map((item) => ({
+    ...item,
+    quantityDiscounts: normalizeQuantityDiscountsList(
+      item.quantityDiscounts || item.quantity_discounts
+    ),
+    itemStatus: '주문접수'
+  }));
+
+  const totalPrice = getOrderTotalPrice(normalizedItems);
   const now = new Date();
   const orderId = generateOrderId(now);
-  const firstItem = orderState.items[0] || {};
+  const firstItem = normalizedItems[0] || {};
 
   const newOrder = {
     id: orderId,
     orderId,
-    userId: currentUser?.id || customerName,
-    kakaoId: currentUser?.id || customerName,
+    userId: currentUser.id || customerName,
+    kakaoId: currentUser.id || customerName,
     customerName,
     nickname: customerName,
     customerPhone,
@@ -230,39 +363,42 @@ async function handleSubmitOrder() {
     status: '주문접수',
     createdAt: now.toISOString(),
     totalPrice,
-    items: orderState.items.map((item) => ({
-      ...item,
-      quantityDiscounts: normalizeQuantityDiscountsList(item.quantityDiscounts || item.quantity_discounts),
-      itemStatus: '주문접수'
-    }))
+    itemsSummary: formatOrderSummary(normalizedItems),
+    items: normalizedItems
   };
 
+  orderState.isSubmitting = true;
   if (orderEls.btnSubmitOrder) {
     orderEls.btnSubmitOrder.disabled = true;
     orderEls.btnSubmitOrder.textContent = '주문 접수 중...';
   }
 
   try {
-    let savedOrder = null;
-    try {
-      savedOrder = await submitOrderToWorker(newOrder);
-    } catch (workerErr) {
-      console.warn('Workers 주문 저장 실패, 스토어 폴백 시도:', workerErr);
-      savedOrder = await createOrderTransaction(newOrder);
-    }
-
-    const finalOrder = savedOrder || newOrder;
+    const finalOrder = (await submitOrderToWorker(newOrder)) || newOrder;
+    notifyStockChanged();
     saveOrderRecord(finalOrder);
-    localStorage.removeItem(CART_STORAGE_KEY);
+    try {
+      localStorage.removeItem(CART_STORAGE_KEY);
+    } catch (_) {}
     orderState.items = [];
     renderReceipt(finalOrder);
-    UI.toast('주문이 정상 접수되었습니다.', 'success');
+    showToastSafe('주문이 정상 접수되었습니다.', 'success');
   } catch (err) {
     console.error('Workers 주문 저장 오류:', err);
-    UI.toast(`주문 저장에 실패했습니다: ${err.message || err}`, 'error');
+    if (err && Number(err.status) === 409) {
+      notifyStockChanged();
+      showToastSafe(
+        err.message || '방금 품절되었거나 남은 수량이 부족합니다. 수량을 조정해 주세요.',
+        'error',
+        3500
+      );
+    } else {
+      showToastSafe(`주문 저장에 실패했습니다: ${err?.message || err}`, 'error', 3000);
+    }
   } finally {
+    orderState.isSubmitting = false;
     if (orderEls.btnSubmitOrder) {
-      orderEls.btnSubmitOrder.disabled = false;
+      orderEls.btnSubmitOrder.disabled = orderState.items.length === 0;
       orderEls.btnSubmitOrder.textContent = '주문 완료하기';
     }
   }
@@ -272,7 +408,13 @@ function handleSaveToKakao() {
   if (!orderState.lastOrder) return;
   const text = buildOrderSummaryText(orderState.lastOrder);
 
-  if (typeof KAKAO_JS_KEY !== 'undefined' && KAKAO_JS_KEY && window.Kakao && window.Kakao.isInitialized() && window.Kakao.Auth.getAccessToken()) {
+  if (
+    typeof KAKAO_JS_KEY !== 'undefined' &&
+    KAKAO_JS_KEY &&
+    window.Kakao &&
+    window.Kakao.isInitialized() &&
+    window.Kakao.Auth.getAccessToken()
+  ) {
     window.Kakao.API.request({
       url: '/v2/api/talk/memo/default/send',
       data: {
@@ -300,17 +442,21 @@ function handleSaveToKakao() {
 
 function copyOrderTextFallback(text) {
   if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(() => {
-      UI.toast('주문내역이 복사되었습니다! 카톡에 붙여넣어 주세요.', 'success', 2600);
-    }).catch(() => {
-      prompt('아래 주문내역을 복사해서 카톡에 붙여넣어 주세요:', text);
-    });
+    navigator.clipboard
+      .writeText(text)
+      .then(() => {
+        showToastSafe('주문내역이 복사되었습니다! 카톡에 붙여넣어 주세요.', 'success', 2600);
+      })
+      .catch(() => {
+        prompt('아래 주문내역을 복사해서 카톡에 붙여넣어 주세요:', text);
+      });
   } else {
     prompt('아래 주문내역을 복사해서 카톡에 붙여넣어 주세요:', text);
   }
 }
 
 function initOrderPage() {
+  if (!currentUser) return;
   orderState.items = readJsonArray(CART_STORAGE_KEY);
   fillInitialUserInfo();
   renderOrderItems();

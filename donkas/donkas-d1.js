@@ -345,6 +345,19 @@ let KakaoAuthManager = window.KakaoAuthManager || {
     if (!norm) return "";
     return /^\d+$/.test(norm) ? "kakao_" + norm : norm;
   },
+  buildIdentifier: function (rawNick, rawPhone4) {
+    const p4 = String(rawPhone4 || "").replace(/[^0-9]/g, "").slice(-4);
+    let nick = String(rawNick || "").trim();
+    if (p4.length === 4) {
+      while (nick.endsWith(p4 + p4)) {
+        nick = nick.slice(0, -p4.length);
+      }
+      if (!nick) return p4;
+      if (nick.endsWith(p4)) return nick;
+      return nick + p4;
+    }
+    return nick;
+  },
   readGongguUser: function () {
     try {
       if (window.__GONGGU_USER__ && typeof window.__GONGGU_USER__ === "object") {
@@ -369,20 +382,23 @@ let KakaoAuthManager = window.KakaoAuthManager || {
     const normId = this.normalizeId(
       data.kakaoId !== undefined ? data.kakaoId : this.session.kakaoId
     );
-    const kNick =
-      data.kakaoNickname !== undefined
-        ? String(data.kakaoNickname).trim()
-        : this.session.kakaoNickname;
     const p4 =
       data.phone4 !== undefined
         ? String(data.phone4).replace(/[^0-9]/g, "").slice(-4)
         : this.session.phone4;
-    const ident =
-      data.identifier !== undefined
-        ? String(data.identifier).trim()
-        : kNick && p4
-          ? kNick + p4
-          : this.session.identifier;
+    const rawNick =
+      data.kakaoNickname !== undefined
+        ? String(data.kakaoNickname).trim()
+        : this.session.kakaoNickname;
+    const kNick =
+      p4.length === 4 && rawNick.endsWith(p4) && rawNick.length > 4
+        ? rawNick.slice(0, -4).trim()
+        : rawNick;
+    const ident = this.buildIdentifier(
+      data.identifier !== undefined ? data.identifier : (kNick || this.session.identifier),
+      p4
+    );
+
     this.session = {
       kakaoId: normId,
       kakaoNickname: kNick,
@@ -403,60 +419,35 @@ let KakaoAuthManager = window.KakaoAuthManager || {
     return this.session;
   },
   async restoreSession() {
-    const readVal = async (key) => {
-      try {
-        if (typeof TripleStorage !== "undefined" && typeof TripleStorage.load === "function") {
-          const v = await TripleStorage.load(key);
-          if (v !== null && v !== undefined && String(v).trim() !== "") return v;
-        }
-      } catch (_) {}
-      try {
-        const ls = localStorage.getItem(key);
-        if (ls !== null && ls !== undefined && String(ls).trim() !== "") return ls;
-      } catch (_) {}
-      try {
-        if (typeof TripleStorage !== "undefined" && typeof TripleStorage.getCookie === "function") {
-          return TripleStorage.getCookie(key) || "";
-        }
-      } catch (_) {}
-      return "";
-    };
+    // 1순위: 공동구매 로그인 세션(gonggu_user / jangbogi_shared_user_v1)을 항상 최우선으로 동기화
+    const gongguUser = this.readGongguUser();
+    if (gongguUser) {
+      const rawId = gongguUser.kakaoId || gongguUser.id || "";
+      const phoneDigits = String(gongguUser.phone || gongguUser.phone4 || "").replace(/[^0-9]/g, "");
+      const p4FromGonggu = phoneDigits.slice(-4);
+      const rawName = String(gongguUser.name || "").trim();
+      const baseNick =
+        String(gongguUser.kakaoNickname || gongguUser.nickname || "").trim() ||
+        (p4FromGonggu.length === 4 && rawName.endsWith(p4FromGonggu) && rawName.length > 4
+          ? rawName.slice(0, -4).trim()
+          : rawName) ||
+        "공동구매회원";
+      const identFromGonggu =
+        this.buildIdentifier(gongguUser.identifier || rawName || baseNick, p4FromGonggu) ||
+        baseNick;
 
-    let savedKakaoId = await readVal("donkatsu_kakao_id");
-    let savedKakaoNick = await readVal("donkatsu_kakao_nick");
-    let savedPhone4 = await readVal("donkatsu_phone4");
-    let savedIdent = await readVal("savedNickname");
-
-    if (!savedKakaoId && !savedKakaoNick && !savedIdent) {
-      const gongguUser = this.readGongguUser();
-      if (gongguUser) {
-        const rawId = gongguUser.id || gongguUser.kakaoId || "";
-        const nick = gongguUser.name || gongguUser.nickname || gongguUser.kakaoNickname || "공동구매회원";
-        const phoneDigits = String(gongguUser.phone || "").replace(/[^0-9]/g, "");
-        const p4FromGonggu = phoneDigits.slice(-4);
-        const identFromGonggu = gongguUser.identifier || nick + p4FromGonggu || nick;
-
-        savedKakaoId = rawId;
-        savedKakaoNick = nick;
-        savedPhone4 = p4FromGonggu;
-        savedIdent = identFromGonggu;
-
-        this.saveSession({
-          kakaoId: rawId,
-          kakaoNickname: nick,
-          phone4: p4FromGonggu,
-          identifier: identFromGonggu
-        });
-      }
+      return this.saveSession({
+        kakaoId: rawId,
+        kakaoNickname: baseNick,
+        phone4: p4FromGonggu,
+        identifier: identFromGonggu
+      });
     }
 
-    const normId = this.normalizeId(savedKakaoId);
-    this.session = {
-      kakaoId: normId,
-      kakaoNickname: savedKakaoNick ? String(savedKakaoNick).trim() : "",
-      phone4: savedPhone4 ? String(savedPhone4).replace(/[^0-9]/g, "").slice(-4) : "",
-      identifier: savedIdent ? String(savedIdent).trim() : ""
-    };
+    // 공동구매에서 로그아웃된 상태면 예전 돈가스 세션도 비움
+    this.clearLocalSessionOnly();
+    globalUserNickname = "";
+    syncNicknameUI();
     return this.session;
   },
   clearLocalSessionOnly: function () {
@@ -529,48 +520,26 @@ async function fetchActiveReservationForUser(sess, nickOverride = "") {
     }
   })();
 
-  const backupClientId = String(TripleStorage.getItem("donkatsu_client_id") || "").trim();
-  const backupKakaoId = String(TripleStorage.getItem("donkatsu_kakao_id") || "").trim().replace(/^kakao_/, "");
-  const backupPhone4 = String(TripleStorage.getItem("donkatsu_phone4") || "").replace(/[^0-9]/g, "").slice(-4);
-  const backupNick = String(TripleStorage.getItem("savedNickname") || "").trim();
-
-  let lastOrderNick = "";
-  try {
-    const lastRaw = localStorage.getItem("lastOrderSummary");
-    if (lastRaw) {
-      const parsedLast = JSON.parse(lastRaw);
-      if (parsedLast && parsedLast.nickname) lastOrderNick = String(parsedLast.nickname).trim();
-    }
-  } catch (_) {}
-
   const nickCandidates = new Set(
-    [
-      nickOverride,
-      s && s.identifier,
-      s && s.kakaoNickname,
-      globalUserNickname,
-      nickInputVal,
-      backupNick,
-      lastOrderNick
-    ]
+    [nickOverride, s && s.identifier, s && s.kakaoNickname, globalUserNickname, nickInputVal]
       .map((v) => String(v || "").trim())
       .filter(Boolean)
   );
 
   const clientIdCandidates = new Set(
-    [effClientId, backupClientId]
+    [effClientId, rawKakaoId ? `kakao_${rawKakaoId}` : "", rawKakaoId]
       .map((v) => String(v || "").trim())
       .filter(Boolean)
   );
 
   const kakaoIdCandidates = new Set(
-    [rawKakaoId, backupKakaoId]
+    [rawKakaoId]
       .map((v) => String(v || "").trim().replace(/^kakao_/, ""))
       .filter(Boolean)
   );
 
   const phone4Candidates = new Set(
-    [phone4, backupPhone4]
+    [phone4]
       .map((v) => String(v || "").replace(/[^0-9]/g, "").slice(-4))
       .filter(Boolean)
   );
@@ -594,21 +563,38 @@ async function fetchActiveReservationForUser(sess, nickOverride = "") {
     if (rKakaoId && kakaoIdCandidates.has(rKakaoId)) return true;
     if (rClientId && [...kakaoIdCandidates].some((kid) => rClientId === `kakao_${kid}`)) return true;
     if (rNick && nickCandidates.has(rNick)) return true;
-    if (rPhone4 && phone4Candidates.has(rPhone4)) return true;
-    if (rNick && [...phone4Candidates].some((p4) => rNick.endsWith(p4))) return true;
+    if (!rKakaoId && rPhone4 && phone4Candidates.has(rPhone4)) return true;
     return false;
   };
 
   try {
-    const resp = await apiRequest("/api/reservations", {
-      method: "GET"
-    });
+    let rawRows = [];
 
-    const allRows = Array.isArray(resp.reservations)
-      ? resp.reservations.map(normalizeReservationRow).filter(Boolean)
-      : [];
+    if (effClientId) {
+      const respByClient = await apiRequest("/api/reservations", {
+        method: "GET",
+        query: { client_id: effClientId }
+      });
+      if (Array.isArray(respByClient.reservations)) {
+        rawRows = respByClient.reservations;
+      }
+    }
 
-    const matchedRows = allRows.filter(matchesUser);
+    if (rawRows.length === 0 && phone4) {
+      const respByPhone = await apiRequest("/api/reservations", {
+        method: "GET",
+        query: { phone4 }
+      });
+      if (Array.isArray(respByPhone.reservations)) {
+        rawRows = respByPhone.reservations;
+      }
+    }
+
+    const matchedRows = rawRows
+      .map(normalizeReservationRow)
+      .filter(Boolean)
+      .filter(matchesUser);
+
     if (matchedRows.length === 0) {
       return { result: "not_found" };
     }
@@ -3682,10 +3668,30 @@ function bindDonkasOrderFormOnce() {
     const activeAuth = window.KakaoAuthManager || KakaoAuthManager;
     const sess = activeAuth && activeAuth.session ? activeAuth.session : {};
     const effClientId = getEffectiveClientId(sess);
+    const isAdminTest = (() => {
+      try {
+        return sessionStorage.getItem("isAdminTestMode") === "true";
+      } catch (_) {
+        return false;
+      }
+    })();
+
     const nick = String(
-      sess.identifier || sess.kakaoNickname || globalUserNickname || "테스트손님"
+      sess.identifier || sess.kakaoNickname || globalUserNickname || ""
     ).trim();
 
+    if (!nick && !isAdminTest) {
+      const loginUrl =
+        location.hostname === "127.0.0.1" || location.hostname === "localhost"
+          ? "../login.html?redirect=" + encodeURIComponent("donkas/")
+          : "/login?redirect=" + encodeURIComponent("donkas/");
+      showCustomAlert("로그인 필요", "공동구매 로그인 후 돈가스 예약이 가능합니다.", () => {
+        location.href = loginUrl;
+      });
+      return;
+    }
+
+    const finalNick = nick || "관리자테스트";
     const cookTypeEl = document.querySelector('input[name="cookType"]:checked');
     const cookTypeVal = cookTypeEl ? cookTypeEl.value : "튀겨서 포장";
     const pickupTimeVal = readSelectedPickupTime();
@@ -3710,6 +3716,14 @@ function bindDonkasOrderFormOnce() {
       if (foundMenu) totalPriceNum += formatPriceNumber(foundMenu.price) * qty;
     }
 
+    for (const [key, rawQty] of Object.entries(sauceItems || {})) {
+      const qty = Number(rawQty || 0);
+      if (qty <= 0) continue;
+      const foundSauce = sauceList.find((s) => s && (s.name === key || s.shortName === key));
+      sauceParts.push(`${(foundSauce && (foundSauce.shortName || foundSauce.name)) || key} ${qty}개`);
+      if (foundSauce) totalPriceNum += formatPriceNumber(foundSauce.price) * qty;
+    }
+
     if (menuParts.length === 0) {
       showCustomAlert("메뉴 선택", "메뉴를 1개 이상 선택해 주세요.");
       return;
@@ -3722,7 +3736,7 @@ function bindDonkasOrderFormOnce() {
 
     await submitOrderToServer(
       {
-        nickname: nick,
+        nickname: finalNick,
         clientId: effClientId,
         kakaoId: String(sess.kakaoId || "").trim(),
         kakaoNickname: String(sess.kakaoNickname || "").trim(),

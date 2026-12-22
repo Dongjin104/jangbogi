@@ -1,20 +1,28 @@
+function parseMoneyNumber(rawVal) {
+  if (typeof rawVal === 'number') {
+    return Number.isFinite(rawVal) ? rawVal : NaN;
+  }
+  const s = String(rawVal ?? '')
+    .trim()
+    .replace(/[−–]/g, '-')
+    .replace(/[,원\s]/g, '');
+  if (!s || s === '-' || s === '∞') return NaN;
+  const num = Number(s);
+  return Number.isFinite(num) ? num : NaN;
+}
+
 export function parseOptionPriceAdj(rawAdj) {
-  const s = String(rawAdj ?? '').trim();
-  if (!s || s === '-' || s === '∞') return 0;
-  const cleaned = s.replace(/[,원\s]/g, '');
-  if (!cleaned) return 0;
-  const num = Number(cleaned);
+  const num = parseMoneyNumber(rawAdj);
   return Number.isFinite(num) ? num : 0;
 }
 
 export function resolveOptionUnitPrice(basePrice, optionLike = {}) {
-  const base = Math.max(0, Number(basePrice || 0));
+  const parsedBase = parseMoneyNumber(basePrice);
+  const base = Number.isFinite(parsedBase) ? Math.max(0, parsedBase) : 0;
   if (!optionLike || typeof optionLike !== 'object') return base;
 
-  const hasExplicitPrice =
-    optionLike.price !== undefined &&
-    optionLike.price !== null &&
-    optionLike.price !== '';
+  const parsedDirect = parseMoneyNumber(optionLike.price);
+  const hasExplicitPrice = Number.isFinite(parsedDirect) && parsedDirect >= 0;
 
   const rawAdj =
     optionLike.priceAdj ??
@@ -23,21 +31,20 @@ export function resolveOptionUnitPrice(basePrice, optionLike = {}) {
     optionLike.delta ??
     '';
 
-  const hasAdj = String(rawAdj ?? '').trim() !== '' && String(rawAdj).trim() !== '-';
-  const adjNum = parseOptionPriceAdj(rawAdj);
+  const trimmedAdj = String(rawAdj ?? '').trim().replace(/[−–]/g, '-');
+  const hasAdj = trimmedAdj !== '' && trimmedAdj !== '-';
+  const adjNum = parseOptionPriceAdj(trimmedAdj);
 
   // 차액(+3000, -500)이 명시된 경우 기본가 + 차액 우선
   if (hasAdj) {
-    const str = String(rawAdj).trim();
-    if (str.startsWith('+') || str.startsWith('-') || adjNum !== 0) {
+    if (trimmedAdj.startsWith('+') || trimmedAdj.startsWith('-') || adjNum !== 0) {
       return Math.max(0, base + adjNum);
     }
     return base;
   }
 
   if (hasExplicitPrice) {
-    const direct = Number(optionLike.price);
-    if (Number.isFinite(direct) && direct >= 0) return direct;
+    return parsedDirect;
   }
 
   return base;
@@ -55,8 +62,8 @@ export function normalizeQuantityDiscountsList(rawList) {
   if (!Array.isArray(list)) return [];
   return list
     .map((d) => ({
-      minQty: Number(d?.minQty ?? d?.min_qty ?? d?.qty ?? 0),
-      unitPrice: Number(d?.unitPrice ?? d?.unit_price ?? 0)
+      minQty: parseMoneyNumber(d?.minQty ?? d?.min_qty ?? d?.qty),
+      unitPrice: parseMoneyNumber(d?.unitPrice ?? d?.unit_price)
     }))
     .filter(
       (d) =>
@@ -65,21 +72,29 @@ export function normalizeQuantityDiscountsList(rawList) {
         Number.isFinite(d.unitPrice) &&
         d.unitPrice > 0
     )
-    .sort((a, b) => a.minQty - b.minQty);
+    .sort((a, b) => a.minQty - b.minQty || a.unitPrice - b.unitPrice);
 }
 
 export function normalizeQtyDiscount(rawDiscount) {
   if (!rawDiscount || typeof rawDiscount !== 'object') return null;
-  const minQty = Number(rawDiscount.minQty ?? rawDiscount.qty ?? 0);
-  const unitPrice = Number(rawDiscount.unitPrice ?? 0);
-  if (minQty >= 2 && unitPrice > 0) {
+  const minQty = parseMoneyNumber(rawDiscount.minQty ?? rawDiscount.qty);
+  const parsedUnitPrice = parseMoneyNumber(rawDiscount.unitPrice);
+  const unitPrice = Number.isFinite(parsedUnitPrice) ? parsedUnitPrice : 0;
+
+  if (Number.isFinite(minQty) && minQty >= 2 && unitPrice > 0) {
     return { minQty, unitPrice, unitDiscount: 0, discountRate: 0 };
   }
-  const unitDiscount = Number(
-    rawDiscount.unitDiscount ?? rawDiscount.discountPrice ?? rawDiscount.discountAmt ?? 0
+
+  const parsedUnitDiscount = parseMoneyNumber(
+    rawDiscount.unitDiscount ?? rawDiscount.discountPrice ?? rawDiscount.discountAmt
   );
-  const discountRate = Number(rawDiscount.discountRate ?? rawDiscount.rate ?? 0);
-  if (minQty < 2 || (unitDiscount <= 0 && discountRate <= 0)) return null;
+  const parsedRate = parseMoneyNumber(rawDiscount.discountRate ?? rawDiscount.rate);
+  const unitDiscount = Number.isFinite(parsedUnitDiscount) ? parsedUnitDiscount : 0;
+  const discountRate = Number.isFinite(parsedRate) ? parsedRate : 0;
+
+  if (!Number.isFinite(minQty) || minQty < 2 || (unitDiscount <= 0 && discountRate <= 0)) {
+    return null;
+  }
   return {
     minQty,
     unitPrice: 0,
@@ -88,16 +103,68 @@ export function normalizeQtyDiscount(rawDiscount) {
   };
 }
 
+export function formatQtyDiscountBadge(qd, tiers = [], formatPriceFn = null) {
+  const fmt =
+    typeof formatPriceFn === 'function'
+      ? formatPriceFn
+      : (n) => `${Number(n || 0).toLocaleString('ko-KR')}원`;
+
+  const normalizedTiers = normalizeQuantityDiscountsList(tiers);
+  if (normalizedTiers.length > 0) {
+    const first = normalizedTiers[0];
+    if (normalizedTiers.length === 1) {
+      return `${first.minQty}개 이상 개당 ${fmt(first.unitPrice)}`;
+    }
+    return `${first.minQty}개↑ 개당 ${fmt(first.unitPrice)} 외 ${normalizedTiers.length - 1}구간`;
+  }
+
+  if (Array.isArray(qd) && qd.length > 0) {
+    const listFromQd = normalizeQuantityDiscountsList(qd);
+    if (listFromQd.length > 0) {
+      const first = listFromQd[0];
+      if (listFromQd.length === 1) {
+        return `${first.minQty}개 이상 개당 ${fmt(first.unitPrice)}`;
+      }
+      return `${first.minQty}개↑ 개당 ${fmt(first.unitPrice)} 외 ${listFromQd.length - 1}구간`;
+    }
+  }
+
+  if (!qd || typeof qd !== 'object') return '';
+  const minQty = parseMoneyNumber(qd.minQty ?? qd.qty);
+  if (!Number.isFinite(minQty) || minQty < 2) return '';
+
+  const unitPrice = parseMoneyNumber(qd.unitPrice);
+  if (Number.isFinite(unitPrice) && unitPrice > 0) {
+    return `${minQty}개 이상 개당 ${fmt(unitPrice)}`;
+  }
+
+  const rate = parseMoneyNumber(qd.discountRate ?? qd.rate);
+  if (Number.isFinite(rate) && rate > 0) {
+    return `${minQty}개 이상 ${rate}% 할인`;
+  }
+
+  const unitDiscount = parseMoneyNumber(
+    qd.unitDiscount ?? qd.discountPrice ?? qd.discountAmt
+  );
+  if (Number.isFinite(unitDiscount) && unitDiscount > 0) {
+    return `${minQty}개 이상 개당 ${fmt(unitDiscount)} 할인`;
+  }
+
+  return '';
+}
+
 export function calcDiscountedUnitPrice(baseUnitPrice, qty, qd, tiers = []) {
-  const unitPrice = Math.max(0, Number(baseUnitPrice || 0));
-  const count = Math.max(0, Number(qty || 0));
+  const parsedBase = parseMoneyNumber(baseUnitPrice);
+  const unitPrice = Number.isFinite(parsedBase) ? Math.max(0, parsedBase) : 0;
+  const parsedQty = Number(qty || 0);
+  const count = Number.isFinite(parsedQty) ? Math.max(0, parsedQty) : 0;
   if (count === 0) return unitPrice;
 
   const normalizedTiers = normalizeQuantityDiscountsList(tiers);
   if (normalizedTiers.length > 0) {
     const matched = [...normalizedTiers]
       .filter((t) => count >= t.minQty)
-      .sort((a, b) => b.minQty - a.minQty)[0];
+      .sort((a, b) => b.minQty - a.minQty || a.unitPrice - b.unitPrice)[0];
     if (matched && matched.unitPrice < unitPrice) {
       return matched.unitPrice;
     }
@@ -107,24 +174,29 @@ export function calcDiscountedUnitPrice(baseUnitPrice, qty, qd, tiers = []) {
   if (Array.isArray(qd) && qd.length > 0) {
     const matched = normalizeQuantityDiscountsList(qd)
       .filter((t) => count >= t.minQty)
-      .sort((a, b) => b.minQty - a.minQty)[0];
+      .sort((a, b) => b.minQty - a.minQty || a.unitPrice - b.unitPrice)[0];
     if (matched && matched.unitPrice < unitPrice) {
       return matched.unitPrice;
     }
     return unitPrice;
   }
 
-  if (!qd || typeof qd !== 'object' || count < Number(qd.minQty || 0)) {
+  const parsedMinQty = Number(qd?.minQty || 0);
+  if (!qd || typeof qd !== 'object' || count < parsedMinQty) {
     return unitPrice;
   }
 
   let candidate = unitPrice;
-  if (Number(qd.unitPrice || 0) > 0) {
-    candidate = Number(qd.unitPrice);
-  } else if (Number(qd.discountRate || 0) > 0) {
-    candidate = Math.max(0, Math.round(unitPrice * (1 - Number(qd.discountRate) / 100)));
-  } else if (Number(qd.unitDiscount || 0) > 0) {
-    candidate = Math.max(0, unitPrice - Number(qd.unitDiscount));
+  const parsedUnitPrice = parseMoneyNumber(qd.unitPrice);
+  const parsedRate = parseMoneyNumber(qd.discountRate);
+  const parsedDiscount = parseMoneyNumber(qd.unitDiscount);
+
+  if (Number.isFinite(parsedUnitPrice) && parsedUnitPrice > 0) {
+    candidate = parsedUnitPrice;
+  } else if (Number.isFinite(parsedRate) && parsedRate > 0) {
+    candidate = Math.max(0, Math.round(unitPrice * (1 - parsedRate / 100)));
+  } else if (Number.isFinite(parsedDiscount) && parsedDiscount > 0) {
+    candidate = Math.max(0, unitPrice - parsedDiscount);
   }
 
   // 역전 방지: 할인 단가가 옵션 확정 단가 이상이면 원래 단가 유지
@@ -132,7 +204,8 @@ export function calcDiscountedUnitPrice(baseUnitPrice, qty, qd, tiers = []) {
 }
 
 export function calcLineItemTotal(unitPrice, qty, qd, tiers = []) {
-  const count = Math.max(0, Number(qty || 0));
+  const parsedQty = Number(qty || 0);
+  const count = Number.isFinite(parsedQty) ? Math.max(0, parsedQty) : 0;
   if (count === 0) return 0;
   const finalUnit = calcDiscountedUnitPrice(unitPrice, count, qd, tiers);
   return finalUnit * count;

@@ -89,6 +89,98 @@ const AdminOrders = (() => {
     } catch (e) {}
   }
 
+  function parseMoneySafe(rawVal) {
+    if (typeof rawVal === 'number') return Number.isFinite(rawVal) ? rawVal : NaN;
+    const s = String(rawVal ?? '')
+      .trim()
+      .replace(/[−–]/g, '-')
+      .replace(/[,원\s]/g, '');
+    if (!s || s === '-' || s === '∞') return NaN;
+    const num = Number(s);
+    return Number.isFinite(num) ? num : NaN;
+  }
+
+  function calcItemLineTotal(it) {
+    if (!it || typeof it !== 'object') return 0;
+    const parsedPrice = parseMoneySafe(it.price);
+    const unitPrice = Number.isFinite(parsedPrice) ? Math.max(0, parsedPrice) : 0;
+    const parsedQty = Number(it.qty || 0);
+    const count = Number.isFinite(parsedQty) ? Math.max(0, parsedQty) : 0;
+    if (count === 0) return 0;
+
+    let rawTiers = it.quantityDiscounts ?? it.quantity_discounts ?? [];
+    if (typeof rawTiers === 'string' && rawTiers.trim()) {
+      try { rawTiers = JSON.parse(rawTiers); } catch (_) { rawTiers = []; }
+    }
+    if (Array.isArray(rawTiers) && rawTiers.length > 0) {
+      const matched = rawTiers
+        .map((d) => ({
+          minQty: parseMoneySafe(d?.minQty ?? d?.min_qty ?? d?.qty),
+          unitPrice: parseMoneySafe(d?.unitPrice ?? d?.unit_price)
+        }))
+        .filter((d) => Number.isFinite(d.minQty) && d.minQty >= 2 && Number.isFinite(d.unitPrice) && d.unitPrice > 0 && count >= d.minQty)
+        .sort((a, b) => b.minQty - a.minQty || a.unitPrice - b.unitPrice)[0];
+      if (matched && matched.unitPrice < unitPrice) return matched.unitPrice * count;
+      return unitPrice * count;
+    }
+
+    const qd = it.qtyDiscount;
+    if (qd && typeof qd === 'object' && count >= Number(qd.minQty || 0)) {
+      let candidate = unitPrice;
+      const uPrice = parseMoneySafe(qd.unitPrice);
+      const rate = parseMoneySafe(qd.discountRate ?? qd.rate);
+      const uDisc = parseMoneySafe(qd.unitDiscount ?? qd.discountPrice ?? qd.discountAmt);
+      if (Number.isFinite(uPrice) && uPrice > 0) candidate = uPrice;
+      else if (Number.isFinite(rate) && rate > 0) candidate = Math.max(0, Math.round(unitPrice * (1 - rate / 100)));
+      else if (Number.isFinite(uDisc) && uDisc > 0) candidate = Math.max(0, unitPrice - uDisc);
+      return (candidate < unitPrice ? candidate : unitPrice) * count;
+    }
+    return unitPrice * count;
+  }
+
+  function buildOrderSummaryFromItems(items) {
+    if (!Array.isArray(items) || items.length === 0) return '';
+    return items
+      .map((it) => {
+        const title = it.productTitle || it.name || '상품';
+        const opt = it.optionName ? `(${it.optionName})` : '';
+        const qty = Number(it.qty || 0);
+        const tag = isItemCanceled(it) ? ' [취소됨]' : '';
+        return `${title}${opt} x ${qty}개${tag}`;
+      })
+      .join(', ');
+  }
+
+  function notifyStockChanged() {
+    try { window.FirestoreStore?.invalidateCampaignCache?.(); } catch (_) {}
+    try { window.FirestoreStore?.invalidateOrdersCache?.(); } catch (_) {}
+    try {
+      localStorage.removeItem('gonggu_campaigns_cache_v1');
+      sessionStorage.removeItem('gonggu_worker_campaigns_cache_v1');
+    } catch (_) {}
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        const ch = new BroadcastChannel('jangbogi_stock');
+        ch.postMessage({ type: 'stock-changed', at: Date.now() });
+        ch.close();
+      }
+    } catch (_) {}
+  }
+
+  async function patchOrderMetaToWorker(orderId, metaPatch) {
+    const cleanId = String(orderId || '').trim();
+    if (!cleanId || !metaPatch || typeof metaPatch !== 'object') return;
+    try {
+      await fetch(`${WORKER_API_BASE}/api/deals-orders/${encodeURIComponent(cleanId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ order: { id: cleanId, orderId: cleanId, ...metaPatch } })
+      });
+    } catch (err) {
+      console.warn('[patchOrderMetaToWorker] 메타 동기화 실패:', err);
+    }
+  }
+
   async function updateOrderViaWorker(order) {
     const orderId = String(order?.orderId || order?.id || '').trim();
     if (!orderId) {
@@ -1013,8 +1105,23 @@ const AdminOrders = (() => {
   function getStatusDisplayLabel(order) {
     const st = String(order.status || '').trim();
     const meta = getMetaMap()[order.orderId] || {};
-    if (st === '전체취소' || st === '취소') {
-      return meta.cancelBy ? `취소됨(${meta.cancelBy})` : '취소됨(매장)';
+    if (
+      st === '전체취소' ||
+      st === '취소' ||
+      st === '매장취소' ||
+      st === '취소(매장)' ||
+      st === '취소(고객)' ||
+      st.startsWith('취소됨')
+    ) {
+      if (st === '취소(고객)') return '취소됨(고객)';
+      if (st === '취소(매장)' || st === '매장취소') return '취소됨(매장)';
+      const actor = String(order.cancelBy || meta.cancelBy || '').trim();
+      if (actor) return `취소됨(${actor})`;
+      const items = Array.isArray(order.items) ? order.items : [];
+      if (items.length > 0 && items.every((it) => String(it?.itemStatus || '').trim() === '고객취소')) {
+        return '취소됨(고객)';
+      }
+      return '취소됨(매장)';
     }
     if (st === '부분취소') return '부분취소';
     if (st === '픽업완료' || st === '완료') return '완료';
@@ -1038,12 +1145,12 @@ const AdminOrders = (() => {
       campaignName,
       campaignId,
       campaignUrl,
-      paymentType: meta.paymentType || '오프라인 결제',
-      prepaid: Boolean(meta.prepaid),
-      movedAt: meta.movedAt || '',
-      completedAt: meta.completedAt || '',
-      canceledAt: meta.canceledAt || '',
-      orderMemo: meta.orderMemo !== undefined ? meta.orderMemo : ''
+      paymentType: meta.paymentType || order.paymentType || '오프라인 결제',
+      prepaid: meta.prepaid !== undefined ? Boolean(meta.prepaid) : Boolean(order.prepaid),
+      movedAt: meta.movedAt || order.movedAt || '',
+      completedAt: meta.completedAt || order.completedAt || '',
+      canceledAt: meta.canceledAt || order.canceledAt || '',
+      orderMemo: meta.orderMemo !== undefined ? meta.orderMemo : String(order.orderMemo || '')
     };
   }
 
@@ -1057,6 +1164,20 @@ const AdminOrders = (() => {
       if (!name || map.has(name)) return;
       const eventDate = o.pickupYmd || todayYmd;
       const isEnded = getStageBucket(o.status) === '취소' || (eventDate && eventDate < todayYmd);
+      map.set(name, {
+        name,
+        eventDate,
+        statusText: isEnded ? '종료' : '진행중',
+        isEnded
+      });
+    });
+
+    const liveCamps = Array.isArray(window.campaigns) ? window.campaigns : [];
+    liveCamps.forEach((c) => {
+      const name = c?.title || c?.name;
+      if (!name || map.has(name)) return;
+      const eventDate = toYmd(c.pickupDate || c.dateId) || todayYmd;
+      const isEnded = c.status === 'ENDED' || (eventDate && eventDate < todayYmd);
       map.set(name, {
         name,
         eventDate,
@@ -1445,7 +1566,7 @@ const AdminOrders = (() => {
     if (getStageBucket(ord.status) === '취소') return 0;
     const activeItems = (ord.items || []).filter((it) => !isItemCanceled(it));
     if (activeItems.length > 0) {
-      return activeItems.reduce((sum, it) => sum + Number(it.price || 0) * Number(it.qty || 0), 0);
+      return activeItems.reduce((sum, it) => sum + calcItemLineTotal(it), 0);
     }
     return Number(ord.totalPrice || 0);
   }
@@ -1491,17 +1612,21 @@ const AdminOrders = (() => {
       const itemIsStoreCancel = st === '매장취소' || ['매장취소', '매장', 'ADMIN', 'STORE', 'MANAGER'].includes(itemActorRaw);
       const itemCanceled = isItemCanceled(it) || Boolean(isCanceledOrder);
       const itemPicked = st === '픽업완료' || (Boolean(isCompletedOrder) && !itemCanceled);
-      const lineAmt = Number(it.price || 0) * Number(it.qty || 0);
+      const lineAmt = calcItemLineTotal(it);
       const optPart = it.optionName ? ` [${it.optionName}]` : '';
       const strikeClass = itemCanceled ? 'ao-strike' : '';
 
       let rightHtml = '';
       if (itemCanceled) {
         let cLabel = '고객취소';
-        if (itemIsCustomerCancel || orderIsCustomerCancel || st === '취소됨' || st === '취소') {
-          cLabel = '고객취소';
-        } else if (itemIsStoreCancel || orderIsStoreCancel) {
+        if (itemIsStoreCancel) {
           cLabel = '매장취소';
+        } else if (itemIsCustomerCancel) {
+          cLabel = '고객취소';
+        } else if (orderIsStoreCancel) {
+          cLabel = '매장취소';
+        } else if (orderIsCustomerCancel || st === '취소됨' || st === '취소') {
+          cLabel = '고객취소';
         }
         const badgeModClass = cLabel === '고객취소' ? 'is-customer-cancel' : 'is-store-cancel';
         rightHtml = `<span class="ao-badge is-cancel ${badgeModClass}">${cLabel}</span>`;
@@ -1804,13 +1929,15 @@ const AdminOrders = (() => {
     const active = draft.items.filter((it) => !isItemCanceled(it));
     const calcTotal = getStageBucket(draft.status) === '취소'
       ? 0
-      : active.reduce((s, it) => s + Number(it.price || 0) * Number(it.qty || 0), 0);
+      : active.reduce((s, it) => s + calcItemLineTotal(it), 0);
 
     const updatedOrder = {
       ...sourceOrders[idx],
       status: draft.status,
       totalPrice: calcTotal,
-      items: draft.items
+      items: draft.items,
+      itemsSummary: draft.items.length > 0 ? buildOrderSummaryFromItems(draft.items) : sourceOrders[idx].itemsSummary,
+      ...(draft.cancelBy !== undefined ? { cancelBy: draft.cancelBy } : {})
     };
 
     sourceOrders[idx] = updatedOrder;
@@ -1826,6 +1953,7 @@ const AdminOrders = (() => {
       }
       sourceOrders[idx] = { ...updatedOrder, ...persisted };
       syncLocalOrders(sourceOrders);
+      notifyStockChanged();
       return true;
     } catch (err) {
       sourceOrders[idx] = prevOrderSnapshot;
@@ -1861,12 +1989,12 @@ const AdminOrders = (() => {
       const totalQty = activeItems.reduce((sum, it) => sum + Number(it.qty || 0), 0);
       const totalAmt = getStageBucket(o.status) === '취소'
         ? 0
-        : activeItems.reduce((sum, it) => sum + Number(it.price || 0) * Number(it.qty || 0), 0);
+        : activeItems.reduce((sum, it) => sum + calcItemLineTotal(it), 0);
 
       const itemRows = items.length > 0
         ? items.map((it) => {
             const canceled = isItemCanceled(it);
-            const lineAmt = canceled ? 0 : Number(it.price || 0) * Number(it.qty || 0);
+            const lineAmt = canceled ? 0 : calcItemLineTotal(it);
             const label = `${it.productTitle || '상품'}${it.optionName ? ` [${it.optionName}]` : ''}${canceled ? ' (취소)' : ''}`;
             return `
               <tr>
@@ -1964,10 +2092,16 @@ const AdminOrders = (() => {
   function handleTogglePrepay(btn) {
     const orderId = String(btn.dataset.orderId || '').trim();
     if (!orderId) return;
+    const ord = sourceOrders.find((o) => String(o.orderId) === orderId);
     const map = getMetaMap();
-    const nextPaid = !Boolean(map[orderId]?.prepaid);
+    const curPaid = map[orderId]?.prepaid !== undefined
+      ? Boolean(map[orderId].prepaid)
+      : Boolean(ord?.prepaid);
+    const nextPaid = !curPaid;
     saveOrderMeta(orderId, { prepaid: nextPaid });
+    if (ord) ord.prepaid = nextPaid;
     render();
+    patchOrderMetaToWorker(orderId, { prepaid: nextPaid });
   }
 
   function handleOpenCampaign(btn) {
@@ -1985,12 +2119,8 @@ const AdminOrders = (() => {
       }
     }
 
-    if (directUrl) {
+    if (directUrl && /^https?:\/\//i.test(directUrl)) {
       window.open(directUrl, '_blank', 'noopener,noreferrer');
-      return;
-    }
-    if (campId) {
-      window.open(`/merchant/campaigns/${encodeURIComponent(campId)}`, '_blank', 'noopener,noreferrer');
       return;
     }
 
@@ -2003,7 +2133,7 @@ const AdminOrders = (() => {
     openActionModal({
       title: '행사 관리',
       message: `${campName || '해당 행사'} 페이지 연결 정보가 아직 없습니다.`,
-      subMessage: '주문 데이터에 campaignId 또는 campaignUrl을 연결하면 해당 행사 관리 페이지로 바로 이동합니다.',
+      subMessage: '주문 데이터에 campaignId를 연결하면 해당 행사 관리 화면으로 바로 이동합니다.',
       confirmText: '확인',
       showCancel: false
     });
@@ -2101,8 +2231,14 @@ const AdminOrders = (() => {
           if (!ok) return;
           const saved = await commitOrderChange(orderId, (d) => {
             d.status = '전체취소';
+            d.cancelBy = '매장';
             d.totalPrice = 0;
-            d.items.forEach((it) => { it.itemStatus = '매장취소'; });
+            d.items.forEach((it) => {
+              if (!isItemCanceled(it)) {
+                it.itemStatus = '매장취소';
+                it.cancelBy = '매장';
+              }
+            });
             saveOrderMeta(orderId, { cancelBy: '매장', canceledAt: new Date().toISOString() });
           });
           if (saved) await showProcessedPopup();
@@ -2125,9 +2261,11 @@ const AdminOrders = (() => {
           const saved = await commitOrderChange(orderId, (d) => {
             if (!d.items[idx]) return;
             d.items[idx].itemStatus = '매장취소';
+            d.items[idx].cancelBy = '매장';
             const active = d.items.filter((it) => !isItemCanceled(it));
             if (active.length === 0) {
               d.status = '전체취소';
+              d.cancelBy = '매장';
               saveOrderMeta(orderId, { cancelBy: '매장', canceledAt: new Date().toISOString() });
             } else if (d.status !== '준비' && d.status !== '픽업완료' && d.status !== '완료') {
               d.status = '부분취소';
@@ -2136,10 +2274,14 @@ const AdminOrders = (() => {
           if (saved) await showProcessedPopup();
         } else if (act === 'order-memo') {
           const curMeta = getMetaMap()[orderId] || {};
-          const nextMemo = await openMemoModal({ title: '메모 관리', initialValue: curMeta.orderMemo || '', placeholder: '255자까지만 입력 가능합니다.' });
+          const initMemo = curMeta.orderMemo !== undefined ? curMeta.orderMemo : (ord.orderMemo || '');
+          const nextMemo = await openMemoModal({ title: '메모 관리', initialValue: initMemo, placeholder: '255자까지만 입력 가능합니다.' });
           if (nextMemo !== null) {
-            saveOrderMeta(orderId, { orderMemo: nextMemo.trim() });
+            const trimmedMemo = nextMemo.trim();
+            saveOrderMeta(orderId, { orderMemo: trimmedMemo });
+            ord.orderMemo = trimmedMemo;
             render();
+            patchOrderMetaToWorker(orderId, { orderMemo: trimmedMemo });
             await showProcessedPopup();
           }
         } else if (act === 'customer-memo') {

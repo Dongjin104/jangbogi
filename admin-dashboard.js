@@ -115,11 +115,54 @@ window.AdminDashboard = (() => {
     }];
   }
 
+  function parseMoneySafe(rawVal) {
+    if (typeof rawVal === 'number') return Number.isFinite(rawVal) ? rawVal : NaN;
+    const s = String(rawVal ?? '')
+      .trim()
+      .replace(/[−–]/g, '-')
+      .replace(/[,원\s]/g, '');
+    if (!s || s === '-' || s === '∞') return NaN;
+    const num = Number(s);
+    return Number.isFinite(num) ? num : NaN;
+  }
+
   function getItemLineAmount(it) {
-    const qty = Number((it && it.qty) || 1);
-    const unitOrLine = Number((it && it.price) || 0);
-    if (it && typeof it.lineTotal === 'number') return it.lineTotal;
-    return unitOrLine * qty;
+    if (!it || typeof it !== 'object') return 0;
+    if (typeof it.lineTotal === 'number' && Number.isFinite(it.lineTotal)) return it.lineTotal;
+    const parsedPrice = parseMoneySafe(it.price);
+    const unitPrice = Number.isFinite(parsedPrice) ? Math.max(0, parsedPrice) : 0;
+    const parsedQty = Number(it.qty ?? 1);
+    const count = Number.isFinite(parsedQty) ? Math.max(0, parsedQty) : 0;
+    if (count === 0) return 0;
+
+    let rawTiers = it.quantityDiscounts ?? it.quantity_discounts ?? [];
+    if (typeof rawTiers === 'string' && rawTiers.trim()) {
+      try { rawTiers = JSON.parse(rawTiers); } catch (_) { rawTiers = []; }
+    }
+    if (Array.isArray(rawTiers) && rawTiers.length > 0) {
+      const matched = rawTiers
+        .map((d) => ({
+          minQty: parseMoneySafe(d?.minQty ?? d?.min_qty ?? d?.qty),
+          unitPrice: parseMoneySafe(d?.unitPrice ?? d?.unit_price)
+        }))
+        .filter((d) => Number.isFinite(d.minQty) && d.minQty >= 2 && Number.isFinite(d.unitPrice) && d.unitPrice > 0 && count >= d.minQty)
+        .sort((a, b) => b.minQty - a.minQty || a.unitPrice - b.unitPrice)[0];
+      if (matched && matched.unitPrice < unitPrice) return matched.unitPrice * count;
+      return unitPrice * count;
+    }
+
+    const qd = it.qtyDiscount;
+    if (qd && typeof qd === 'object' && count >= Number(qd.minQty || 0)) {
+      let candidate = unitPrice;
+      const uPrice = parseMoneySafe(qd.unitPrice);
+      const rate = parseMoneySafe(qd.discountRate ?? qd.rate);
+      const uDisc = parseMoneySafe(qd.unitDiscount ?? qd.discountPrice ?? qd.discountAmt);
+      if (Number.isFinite(uPrice) && uPrice > 0) candidate = uPrice;
+      else if (Number.isFinite(rate) && rate > 0) candidate = Math.max(0, Math.round(unitPrice * (1 - rate / 100)));
+      else if (Number.isFinite(uDisc) && uDisc > 0) candidate = Math.max(0, unitPrice - uDisc);
+      return (candidate < unitPrice ? candidate : unitPrice) * count;
+    }
+    return unitPrice * count;
   }
 
   function isItemCanceled(it) {
@@ -133,13 +176,12 @@ window.AdminDashboard = (() => {
   }
 
   function buildSummaryFromItems(items) {
-    const active = items.filter((it) => !isItemCanceled(it));
-    const list = active.length > 0 ? active : items;
-    return list.map((it) => {
+    return (Array.isArray(items) ? items : []).map((it) => {
       const title = it.productTitle || it.name || '상품';
       const opt = it.optionName ? `(${it.optionName})` : '';
       const qty = Number(it.qty || 1);
-      return `${title}${opt} x ${qty}개`;
+      const tag = isItemCanceled(it) ? ' [취소됨]' : '';
+      return `${title}${opt} x ${qty}개${tag}`;
     }).join(', ');
   }
 
@@ -190,6 +232,9 @@ window.AdminDashboard = (() => {
   }
 
   function getStoredCampaigns() {
+    if (Array.isArray(window.campaigns) && window.campaigns.length > 0) {
+      return window.campaigns.filter((c) => String(c?.status || 'ACTIVE').toUpperCase() !== 'ENDED');
+    }
     const candidates = ['gonggu_campaigns', 'admin_campaigns', 'campaigns', 'gonggu_deals'];
     for (let i = 0; i < candidates.length; i++) {
       try {
@@ -1819,7 +1864,7 @@ window.AdminDashboard = (() => {
       if (isItemCanceled(it)) return sum;
       const paid = Object.prototype.hasOwnProperty.call(map, String(idx))
         ? Boolean(map[String(idx)])
-        : false;
+        : Boolean(ord && (ord.prepaid || ord.isPaid));
       return sum + (paid ? getItemLineAmount(it) : 0);
     }, 0);
   }
@@ -2271,6 +2316,11 @@ window.AdminDashboard = (() => {
     const target = latestOrders.find((o) => String(o.orderId) === String(orderId));
     if (!target) return;
 
+    const prevSnapshot = {
+      ...target,
+      items: Array.isArray(target.items) ? target.items.map((it) => ({ ...it })) : target.items
+    };
+
     const sheetStatusMap = {
       완료: '픽업완료',
       대기: '주문접수'
@@ -2284,15 +2334,24 @@ window.AdminDashboard = (() => {
     if (!target.items && Array.isArray(nextPatch.items)) {
       target.items = nextPatch.items;
     }
+    window.latestOrders = latestOrders;
 
-    try {
-      if (typeof saveLocalOrders === 'function') {
-        saveLocalOrders(latestOrders);
-      } else {
-        localStorage.setItem('gonggu_orders', JSON.stringify(latestOrders));
-      }
-    } catch (e) {}
+    const syncLocalStores = () => {
+      try {
+        if (typeof saveLocalOrders === 'function') {
+          saveLocalOrders(latestOrders);
+        } else {
+          localStorage.setItem('gonggu_orders', JSON.stringify(latestOrders));
+        }
+      } catch (e) {}
+      try {
+        if (localStorage.getItem('jangbogi_orders') !== null) {
+          localStorage.setItem('jangbogi_orders', JSON.stringify(latestOrders));
+        }
+      } catch (e) {}
+    };
 
+    syncLocalStores();
     if (typeof AdminOrders !== 'undefined' && typeof AdminOrders.setOrders === 'function') {
       AdminOrders.setOrders(latestOrders);
     }
@@ -2301,19 +2360,47 @@ window.AdminDashboard = (() => {
     refreshLookupModalList();
 
     try {
-      const updated = await updateOrderTransaction({
+      const payload = {
         orderId: target.orderId,
         status: target.status,
         totalPrice: target.totalPrice,
         memo: target.memo,
         items: target.items || parseOrderItems(target),
-        itemsSummary: target.itemsSummary
-      });
+        itemsSummary: target.itemsSummary || buildSummaryFromItems(target.items || parseOrderItems(target))
+      };
+      if (target.cancelBy !== undefined) payload.cancelBy = target.cancelBy;
+      if (target.depositorName !== undefined) payload.depositorName = target.depositorName;
+      if (target.depositor_name !== undefined) payload.depositor_name = target.depositor_name;
+      if (target.bankDepositor !== undefined) payload.bankDepositor = target.bankDepositor;
+
+      const updated = await updateOrderTransaction(payload);
       if (updated && typeof updated === 'object') {
         Object.assign(target, updated);
+        syncLocalStores();
       }
+      try {
+        localStorage.removeItem('gonggu_campaigns_cache_v1');
+        sessionStorage.removeItem('gonggu_worker_campaigns_cache_v1');
+        if (typeof BroadcastChannel !== 'undefined') {
+          const ch = new BroadcastChannel('jangbogi_stock');
+          ch.postMessage({ type: 'stock-changed', at: Date.now() });
+          ch.close();
+        }
+      } catch (_) {}
     } catch (err) {
-      console.warn('[Firestore 주문 반영 안내]', err);
+      // 서버 반영 실패(예: 재고 부족 409) 시 화면 상태를 이전 상태로 롤백
+      Object.assign(target, prevSnapshot);
+      window.latestOrders = latestOrders;
+      syncLocalStores();
+      if (typeof AdminOrders !== 'undefined' && typeof AdminOrders.setOrders === 'function') {
+        AdminOrders.setOrders(latestOrders);
+      }
+      render();
+      refreshLookupModalList();
+      if (window.UI && typeof UI.toast === 'function') {
+        UI.toast(err?.message || '주문 상태 저장에 실패했습니다.', 'error');
+      }
+      console.warn('[persistLookupOrderChange] 저장 실패:', err);
     }
   }
 
@@ -3130,17 +3217,21 @@ async function refreshLookupOrdersFromServer() {
           const ok = window.confirm(`"${itemName}" 항목을 매장취소 처리할까요?`);
           if (!ok) return;
 
-          const nextItems = items.map((it, i) => (i === idx ? { ...it, itemStatus: '취소됨' } : it));
+          const nextItems = items.map((it, i) => (i === idx ? { ...it, itemStatus: '매장취소', cancelBy: '매장' } : it));
           const allCanceled = nextItems.every((it) => isItemCanceled(it));
+          const metaPatch = {};
           if (allCanceled) {
-            writeOrderMeta(oid, { canceledAt: formatFullStamp(new Date()) });
+            metaPatch.canceledAt = formatFullStamp(new Date());
+            metaPatch.cancelBy = '매장';
           }
+          writeOrderMeta(oid, metaPatch);
           await persistLookupOrderChange(oid, {
             items: nextItems,
             itemsJson: JSON.stringify(nextItems),
             itemsSummary: buildSummaryFromItems(nextItems),
             totalPrice: allCanceled ? 0 : calcActiveTotal(nextItems),
-            status: allCanceled ? '전체취소' : (isDoneOrder(target) ? '완료' : (isPrepOrder(target) ? '준비' : '주문접수'))
+            status: allCanceled ? '전체취소' : (isDoneOrder(target) ? '완료' : (isPrepOrder(target) ? '준비' : '부분취소')),
+            cancelBy: allCanceled ? '매장' : target.cancelBy
           });
         } else if (act === 'pickItem') {
           const idx = Number(btn.dataset.idx);
@@ -3160,19 +3251,20 @@ async function refreshLookupOrdersFromServer() {
         } else if (act === 'restoreItem' || act === 'unpickItem') {
           const idx = Number(btn.dataset.idx);
           if (Number.isNaN(idx) || !items[idx]) return;
-          const nextItems = items.map((it, i) => (i === idx ? { ...it, itemStatus: '대기' } : it));
+          const nextItems = items.map((it, i) => (i === idx ? { ...it, itemStatus: '대기', cancelBy: '' } : it));
           const anyPicked = nextItems.some((x) => isItemPicked(x));
           const nextStatus = anyPicked ? '준비' : (isPrepOrder(target) ? '준비' : '주문접수');
-          writeOrderMeta(oid, { canceledAt: '' });
+          if (act === 'restoreItem') writeOrderMeta(oid, { canceledAt: '', cancelBy: '' });
           await persistLookupOrderChange(oid, {
             items: nextItems,
             itemsJson: JSON.stringify(nextItems),
             itemsSummary: buildSummaryFromItems(nextItems),
             totalPrice: calcActiveTotal(nextItems),
-            status: nextStatus
+            status: nextStatus,
+            cancelBy: ''
           });
           if (window.UI && typeof UI.toast === 'function') {
-            UI.toast('취소 항목이 복구되었습니다.', 'success');
+            UI.toast(act === 'unpickItem' ? '픽업 상태가 복구되었습니다.' : '취소 항목이 복구되었습니다.', 'success');
           }
         } else if (act === 'confirmOrder') {
           await persistLookupOrderChange(oid, { status: '준비' });
@@ -3182,6 +3274,7 @@ async function refreshLookupOrdersFromServer() {
           await persistLookupOrderChange(oid, {
             items: nextItems,
             itemsJson: JSON.stringify(nextItems),
+            itemsSummary: buildSummaryFromItems(nextItems),
             status: '완료'
           });
         } else if (act === 'revertPickup') {
@@ -3189,45 +3282,50 @@ async function refreshLookupOrdersFromServer() {
           await persistLookupOrderChange(oid, {
             items: nextItems,
             itemsJson: JSON.stringify(nextItems),
+            itemsSummary: buildSummaryFromItems(nextItems),
             status: '준비'
           });
         } else if (act === 'cancelOrder') {
-          const nextItems = items.map((it) => ({ ...it, itemStatus: '취소됨' }));
-          writeOrderMeta(oid, { canceledAt: formatFullStamp(new Date()) });
+          const nextItems = items.map((it) => (isItemCanceled(it) ? it : { ...it, itemStatus: '매장취소', cancelBy: '매장' }));
+          writeOrderMeta(oid, { canceledAt: formatFullStamp(new Date()), cancelBy: '매장' });
           await persistLookupOrderChange(oid, {
             items: nextItems,
             itemsJson: JSON.stringify(nextItems),
+            itemsSummary: buildSummaryFromItems(nextItems),
             totalPrice: 0,
-            status: '전체취소'
+            status: '전체취소',
+            cancelBy: '매장'
           });
         } else if (act === 'restoreOrder') {
           const hasIdxAttr = btn.dataset.idx !== undefined && btn.dataset.idx !== '';
           const idx = hasIdxAttr ? Number(btn.dataset.idx) : NaN;
 
           if (!Number.isNaN(idx) && items[idx]) {
-            const nextItems = items.map((it, i) => (i === idx ? { ...it, itemStatus: '대기' } : it));
+            const nextItems = items.map((it, i) => (i === idx ? { ...it, itemStatus: '대기', cancelBy: '' } : it));
             const anyPicked = nextItems.some((x) => isItemPicked(x));
             const nextStatus = anyPicked ? '준비' : (isPrepOrder(target) ? '준비' : '주문접수');
-            writeOrderMeta(oid, { canceledAt: '' });
+            writeOrderMeta(oid, { canceledAt: '', cancelBy: '' });
             await persistLookupOrderChange(oid, {
               items: nextItems,
               itemsJson: JSON.stringify(nextItems),
               itemsSummary: buildSummaryFromItems(nextItems),
               totalPrice: calcActiveTotal(nextItems),
-              status: nextStatus
+              status: nextStatus,
+              cancelBy: ''
             });
             if (window.UI && typeof UI.toast === 'function') {
               UI.toast('취소 항목이 복구되었습니다.', 'success');
             }
           } else {
-            const nextItems = items.map((it) => ({ ...it, itemStatus: '대기' }));
-            writeOrderMeta(oid, { canceledAt: '' });
+            const nextItems = items.map((it) => ({ ...it, itemStatus: '대기', cancelBy: '' }));
+            writeOrderMeta(oid, { canceledAt: '', cancelBy: '' });
             await persistLookupOrderChange(oid, {
               items: nextItems,
               itemsJson: JSON.stringify(nextItems),
               itemsSummary: buildSummaryFromItems(nextItems),
               totalPrice: calcActiveTotal(nextItems),
-              status: '주문접수'
+              status: '주문접수',
+              cancelBy: ''
             });
             if (window.UI && typeof UI.toast === 'function') {
               UI.toast('주문이 복구되었습니다.', 'success');
@@ -3403,13 +3501,13 @@ async function refreshLookupOrdersFromServer() {
             <div class="d2-row-item">
               <div class="d2-row-main">
                 <div class="d2-row-title-line">
-                  <span class="d2-dday">${c.dDayText}</span>
-                  <span class="d2-row-title">${c.name}</span>
+                  <span class="d2-dday">${escapeHtml(c.dDayText)}</span>
+                  <span class="d2-row-title">${escapeHtml(c.name)}</span>
                 </div>
                 <div class="d2-row-sub">${c.orderCount}건 · ${won(c.amount)}</div>
               </div>
               <div class="d2-row-actions">
-                <button type="button" class="d2-mini-btn ghost" data-copy-url="${c.url}">복사</button>
+                <button type="button" class="d2-mini-btn ghost" data-copy-url="${escapeHtml(c.url)}">복사</button>
                 <button type="button" class="d2-mini-btn dark" data-dash-nav="campaigns">이동</button>
               </div>
             </div>
@@ -3602,6 +3700,7 @@ async function refreshLookupOrdersFromServer() {
 
   function setOrders(orders) {
     latestOrders = Array.isArray(orders) ? orders : [];
+    window.latestOrders = latestOrders;
     const activeEl = document.activeElement;
     const isTypingInQuickBox = Boolean(
       activeEl &&
@@ -3661,6 +3760,7 @@ async function refreshLookupOrdersFromServer() {
       ? `${ADMIN_MEMBERS_API}/${encodeURIComponent(String(pathOrUrl))}`
       : ADMIN_MEMBERS_API;
     const res = await fetch(targetUrl, {
+      cache: 'no-store',
       ...options,
       headers: {
         'Content-Type': 'application/json',
@@ -4554,6 +4654,7 @@ async function refreshLookupOrdersFromServer() {
     window.__dkAdminSessionWatcherBound = true;
 
     const checkSessionStatus = async () => {
+      if (document.hidden) return;
       const currentId = getCurrentAdminSessionId();
       if (!currentId) return;
       try {
@@ -4598,7 +4699,7 @@ async function refreshLookupOrdersFromServer() {
 
     checkSessionStatus();
     if (adminSessionPollTimer) clearInterval(adminSessionPollTimer);
-    adminSessionPollTimer = setInterval(checkSessionStatus, 15000);
+    adminSessionPollTimer = setInterval(checkSessionStatus, 60000);
   }
 
   function hookSettingsMenuNavigation() {
@@ -4716,100 +4817,110 @@ async function refreshLookupOrdersFromServer() {
   }
 
   function updateOrderCardDepositorDom(btn, orderId, depositorName) {
-  const cleanName = String(depositorName || "").trim();
-  if (!cleanName) return;
+    const cleanName = String(depositorName || "").trim();
+    if (!cleanName) return;
 
-  const orderCard =
-    btn?.closest(".ql-order-card, .ql-order-box, section, article") || document;
+    const orderCard =
+      btn?.closest(".ql-single-order, .ql-order-card, .ql-order-box, section, article") || document;
 
-  const grids = [...new Set([
-    ...(orderCard ? [...orderCard.querySelectorAll(".ql-kv-grid")] : []),
-    ...document.querySelectorAll(".ql-kv-grid")
-  ])];
+    const grids = [...new Set([
+      ...(orderCard ? [...orderCard.querySelectorAll(".ql-kv-grid")] : []),
+      ...document.querySelectorAll(".ql-kv-grid")
+    ])];
 
-  const targetGrids = orderId
-    ? grids.filter((g) => g.querySelector(`[data-oid="${CSS.escape(String(orderId))}"]`))
-    : grids;
-  const listToUpdate = targetGrids.length ? targetGrids : grids;
+    const targetGrids = orderId
+      ? grids.filter((g) => g.querySelector(`[data-oid="${CSS.escape(String(orderId))}"]`))
+      : grids;
+    const listToUpdate = targetGrids.length ? targetGrids : grids;
 
-  listToUpdate.forEach((grid) => {
-    const kids = [...grid.children];
-    const idx = kids.findIndex(
-      (el) => el.classList?.contains("ql-kv-k") && el.textContent.trim() === "입금자명"
-    );
-    if (idx === -1) return;
-    const valEl = kids[idx + 1];
-    if (!valEl) return;
+    listToUpdate.forEach((grid) => {
+      const kids = [...grid.children];
+      const idx = kids.findIndex(
+        (el) => el.classList?.contains("ql-kv-k") && el.textContent.trim() === "입금자명"
+      );
+      if (idx === -1) return;
+      const valEl = kids[idx + 1];
+      if (!valEl) return;
 
-    const textNode = [...valEl.childNodes].find(
-      (n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim()
-    );
-    if (textNode) {
-      textNode.textContent = ` ${cleanName} `;
-      return;
-    }
-    const firstSpan = valEl.querySelector("span:not([data-ql-act])");
-    if (firstSpan) {
-      firstSpan.textContent = cleanName;
-      return;
-    }
-    const editBtn = valEl.querySelector('button[data-ql-act="editDepositor"]');
-    if (editBtn) {
-      valEl.insertBefore(document.createTextNode(`${cleanName} `), editBtn);
-    } else {
-      valEl.textContent = cleanName;
-    }
-  });
+      const textNode = [...valEl.childNodes].find(
+        (n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim()
+      );
+      if (textNode) {
+        textNode.textContent = ` ${cleanName} `;
+        return;
+      }
+      const firstSpan = valEl.querySelector("span:not([data-ql-act])");
+      if (firstSpan) {
+        firstSpan.textContent = cleanName;
+        return;
+      }
+      const editBtn = valEl.querySelector('button[data-ql-act="editDepositor"]');
+      if (editBtn) {
+        valEl.insertBefore(document.createTextNode(`${cleanName} `), editBtn);
+      } else {
+        valEl.textContent = cleanName;
+      }
+    });
 
-  if (orderId) {
-    const idStr = String(orderId).trim();
-    const up = idStr.toUpperCase();
-    const lo = idStr.toLowerCase();
+    if (orderId) {
+      const idStr = String(orderId).trim();
+      const up = idStr.toUpperCase();
+      const lo = idStr.toLowerCase();
 
-    try {
-      const metaKey = "jangbogi_order_meta_v1";
-      const map = JSON.parse(localStorage.getItem(metaKey) || "{}") || {};
-      [...new Set([idStr, up, lo])].forEach((k) => {
-        if (!k) return;
-        map[k] = {
-          ...(map[k] || {}),
-          depositorName: cleanName,
-          depositor_name: cleanName,
-          bankDepositor: cleanName,
-        };
+      try {
+        const metaKey = "jangbogi_order_meta_v1";
+        const map = JSON.parse(localStorage.getItem(metaKey) || "{}") || {};
+        [...new Set([idStr, up, lo])].forEach((k) => {
+          if (!k) return;
+          map[k] = {
+            ...(map[k] || {}),
+            depositorName: cleanName,
+            depositor_name: cleanName,
+            bankDepositor: cleanName,
+          };
+        });
+        localStorage.setItem(metaKey, JSON.stringify(map));
+      } catch (_) {}
+
+      ['gonggu_orders', 'jangbogi_orders'].forEach((ordersKey) => {
+        try {
+          const cachedList = JSON.parse(localStorage.getItem(ordersKey) || '[]');
+          if (Array.isArray(cachedList)) {
+            const nextList = cachedList.map((o) => {
+              const oidCheck = String(o?.orderId || o?.id || o?.docId || '').trim().toUpperCase();
+              return oidCheck === up
+                ? { ...o, depositorName: cleanName, depositor_name: cleanName, bankDepositor: cleanName }
+                : o;
+            });
+            localStorage.setItem(ordersKey, JSON.stringify(nextList));
+          }
+        } catch (_) {}
       });
-      localStorage.setItem(metaKey, JSON.stringify(map));
-    } catch (_) {}
 
-    if (Array.isArray(window.cachedOrders)) {
-      window.cachedOrders = window.cachedOrders.map((o) => {
-        const oid = String(o?.orderId || o?.id || o?.docId || "").trim().toUpperCase();
-        return oid === up
-          ? {
-              ...o,
-              depositorName: cleanName,
-              depositor_name: cleanName,
-              bankDepositor: cleanName,
-            }
-          : o;
-      });
+      if (Array.isArray(window.cachedOrders)) {
+        window.cachedOrders = window.cachedOrders.map((o) => {
+          const oid = String(o?.orderId || o?.id || o?.docId || "").trim().toUpperCase();
+          return oid === up
+            ? { ...o, depositorName: cleanName, depositor_name: cleanName, bankDepositor: cleanName }
+            : o;
+        });
+      }
+    }
+
+    if (Array.isArray(window.latestOrders)) {
+      const up = String(orderId || "").trim().toUpperCase();
+      const ord = window.latestOrders.find(
+        (o) =>
+          String(o?.orderId || o?.id || o?.docId || "").trim() === String(orderId || "").trim() ||
+          (up && String(o?.orderId || o?.id || o?.docId || "").trim().toUpperCase() === up)
+      );
+      if (ord) {
+        ord.depositorName = cleanName;
+        ord.depositor_name = cleanName;
+        ord.bankDepositor = cleanName;
+      }
     }
   }
-
-  if (Array.isArray(window.latestOrders)) {
-    const up = String(orderId || "").trim().toUpperCase();
-    const ord = window.latestOrders.find(
-      (o) =>
-        String(o?.orderId || o?.id || o?.docId || "").trim() === String(orderId || "").trim() ||
-        (up && String(o?.orderId || o?.id || o?.docId || "").trim().toUpperCase() === up)
-    );
-    if (ord) {
-      ord.depositorName = cleanName;
-      ord.depositor_name = cleanName;
-      ord.bankDepositor = cleanName;
-    }
-  }
-}
 
   function parseAmountFromText(txt) {
     const m = String(txt || "").match(/([0-9,]+)\s*원/);
@@ -4823,7 +4934,7 @@ async function refreshLookupOrdersFromServer() {
     const ord = orders.find((o) => String(o.orderId || o.id) === String(orderId));
 
     const itemLine = btn.closest(".ql-item-line");
-    const orderCard = btn.closest(".ql-order-card, .ql-order-box, section, article") || document;
+    const orderCard = btn.closest(".ql-single-order, .ql-order-card, .ql-order-box, section, article") || document;
     const groupCard = btn.closest(".ql-cust-group, .ql-customer-group") || document;
 
     const domDepositor =
@@ -4846,14 +4957,10 @@ async function refreshLookupOrdersFromServer() {
     let itemTitle = domItemText || "선택 상품";
     let itemAmt = parseAmountFromText(domItemText);
 
-    if (ord && typeof parseOrderItems === "function") {
-      try {
-        const it = parseOrderItems(ord)[itemIdx];
-        if (it) {
-          itemTitle = `${it.productTitle || it.name || "상품"} × ${it.qty || 1}`;
-          if (typeof getItemLineAmount === "function") itemAmt = Number(getItemLineAmount(it) || 0);
-        }
-      } catch (_) {}
+    if (ord && Array.isArray(ord.items) && ord.items[itemIdx]) {
+      const it = ord.items[itemIdx];
+      itemTitle = `${it.productTitle || it.name || "상품"} × ${it.qty || 1}`;
+      if (itemAmt <= 0) itemAmt = Number(it.price || 0) * Number(it.qty || 1);
     }
 
     return {
