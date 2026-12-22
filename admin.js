@@ -3515,7 +3515,8 @@ window.addEventListener('pageshow', restoreAdminTopbar);
         const chosenText = items[idx];
         const editView = document.getElementById("camp-prod-edit-view");
         const hostView = document.getElementById("view-campaigns");
-        const anchorBeforeTop = btn.getBoundingClientRect().top;
+        const prevScrollY = window.scrollY;
+        const prevEditScrollTop = editView ? editView.scrollTop : 0;
 
         const targetInp =
           (inputEl && document.body.contains(inputEl) ? inputEl : null) ||
@@ -3527,31 +3528,21 @@ window.addEventListener('pageshow', restoreAdminTopbar);
 
         closeDropdown();
 
-        const keepAnchor = () => {
-          if (hostView) {
-            hostView.classList.remove("hidden");
-            hostView.style.setProperty("display", "block", "important");
-            hostView.style.setProperty("visibility", "visible", "important");
-            hostView.style.setProperty("opacity", "1", "important");
-          }
-          if (editView) {
-            editView.classList.remove("hidden");
-            editView.style.setProperty("display", "flex", "important");
-            editView.style.setProperty("visibility", "visible", "important");
-            editView.style.setProperty("opacity", "1", "important");
-          }
-          const delta = btn.getBoundingClientRect().top - anchorBeforeTop;
-          if (Math.abs(delta) > 2) {
-            window.scrollBy(0, delta);
-          }
-        };
+        if (hostView) {
+          hostView.classList.remove("hidden");
+          hostView.style.setProperty("display", "block", "important");
+          hostView.style.setProperty("visibility", "visible", "important");
+          hostView.style.setProperty("opacity", "1", "important");
+        }
+        if (editView) {
+          editView.classList.remove("hidden");
+          editView.style.setProperty("display", "flex", "important");
+          editView.style.setProperty("visibility", "visible", "important");
+          editView.style.setProperty("opacity", "1", "important");
+          editView.scrollTop = prevEditScrollTop;
+        }
 
-        keepAnchor();
-        requestAnimationFrame(() => {
-          keepAnchor();
-          setTimeout(keepAnchor, 50);
-          setTimeout(keepAnchor, 180);
-        });
+        window.scrollTo(0, prevScrollY);
       });
     });
 
