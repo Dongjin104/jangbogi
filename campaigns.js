@@ -3859,6 +3859,12 @@
     if (peCtx?.draft?.image && peCtx.draft.image !== PE_DEFAULT_IMG) {
       targetProd.image = peCtx.draft.image;
     }
+
+    const domPromoInputs = Array.from(document.querySelectorAll("#pe-promo-body input[type='text']"));
+    if (domPromoInputs.length && peCtx?.draft) {
+      peCtx.draft.promos = domPromoInputs.map((i) => String(i.value || "").trim());
+    }
+
     if (promoChk) {
       targetProd.promos = promoChk.checked && Array.isArray(peCtx?.draft?.promos)
         ? peCtx.draft.promos.map((s) => String(s || "").trim()).filter(Boolean)
