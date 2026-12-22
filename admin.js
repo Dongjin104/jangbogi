@@ -3478,6 +3478,7 @@ window.addEventListener('pageshow', restoreAdminTopbar);
 
     const menu = document.createElement("div");
     menu._ownerBtn = btn;
+    menu.className = "pe-promo-dropdown-menu";
     menu.style.cssText =
       "position:fixed;z-index:2147483010;min-width:250px;max-width:340px;max-height:290px;" +
       "overflow-y:auto;background:#fffdf9;border:1px solid #dfd4c3;border-radius:14px;" +
@@ -3496,23 +3497,17 @@ window.addEventListener('pageshow', restoreAdminTopbar);
       )
       .join("");
 
+    // 메뉴 안쪽 클릭이 document의 '바깥 클릭 닫기'로 새지 않게만 차단
+    menu.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+    menu.addEventListener("mousedown", (ev) => ev.stopPropagation());
+
     menu.querySelectorAll(".pe-dd-option").forEach((optBtn, idx) => {
       optBtn.onmouseenter = () => { optBtn.style.background = "#f4ece0"; };
       optBtn.onmouseleave = () => { optBtn.style.background = "transparent"; };
 
-      const stopLeak = (ev) => {
-        ev.stopPropagation();
-        if (typeof ev.stopImmediatePropagation === "function") {
-          ev.stopImmediatePropagation();
-        }
-      };
-      optBtn.addEventListener("pointerdown", stopLeak, true);
-      optBtn.addEventListener("mousedown", stopLeak, true);
-      optBtn.addEventListener("click", stopLeak, true);
-
-      optBtn.onclick = (ev) => {
+      optBtn.addEventListener("click", (ev) => {
         ev.preventDefault();
-        stopLeak(ev);
+        ev.stopPropagation();
 
         const chosenText = items[idx];
         const editView = document.getElementById("camp-prod-edit-view");
@@ -3520,22 +3515,13 @@ window.addEventListener('pageshow', restoreAdminTopbar);
         const shellEl = document.querySelector(".admin-shell");
         const mainEl = document.querySelector("main.admin-body");
 
-        const targets = [
-          window,
-          document.scrollingElement,
-          document.documentElement,
-          document.body,
-          shellEl,
-          mainEl,
-          hostView,
-          editView
-        ].filter(Boolean);
-
-        const saved = targets.map((t) => ({
-          t,
-          top: t === window ? window.scrollY : t.scrollTop,
-          left: t === window ? window.scrollX : t.scrollLeft
-        }));
+        const saved = [
+          { el: window, top: window.scrollY, left: window.scrollX },
+          ...(shellEl ? [{ el: shellEl, top: shellEl.scrollTop, left: shellEl.scrollLeft }] : []),
+          ...(mainEl ? [{ el: mainEl, top: mainEl.scrollTop, left: mainEl.scrollLeft }] : []),
+          ...(hostView ? [{ el: hostView, top: hostView.scrollTop, left: hostView.scrollLeft }] : []),
+          ...(editView ? [{ el: editView, top: editView.scrollTop, left: editView.scrollLeft }] : [])
+        ];
 
         const targetInp =
           (inputEl && document.body.contains(inputEl) ? inputEl : null) ||
@@ -3548,45 +3534,30 @@ window.addEventListener('pageshow', restoreAdminTopbar);
 
         closeDropdown();
 
-        const restorePositions = () => {
+        const restore = () => {
+          if (hostView) {
+            hostView.classList.remove("hidden");
+            hostView.style.setProperty("display", "block", "important");
+            hostView.style.setProperty("visibility", "visible", "important");
+            hostView.style.setProperty("opacity", "1", "important");
+          }
           if (editView) {
             editView.classList.remove("hidden");
             editView.style.setProperty("display", "flex", "important");
             editView.style.setProperty("visibility", "visible", "important");
             editView.style.setProperty("opacity", "1", "important");
           }
-          saved.forEach(({ t, top, left }) => {
+          saved.forEach(({ el, top, left }) => {
             try {
-              if (t === window) {
-                window.scrollTo({ left, top, behavior: "instant" });
-              } else if (typeof t.scrollTop === "number") {
-                t.scrollTop = top;
-                t.scrollLeft = left;
-              }
+              if (el === window) window.scrollTo(left, top);
+              else el.scrollTop = top;
             } catch (_) {}
           });
         };
 
-        // 선택 직후 짧은 구간 동안만 스크롤 초기화가 끼어들어도 원래 위치로 되돌림
-        restorePositions();
-        let rafId = 0;
-        const deadline = Date.now() + 350;
-        const tick = () => {
-          restorePositions();
-          if (Date.now() < deadline) {
-            rafId = requestAnimationFrame(tick);
-          }
-        };
-        rafId = requestAnimationFrame(tick);
-
-        const cancelPinOnUserScroll = () => {
-          if (rafId) cancelAnimationFrame(rafId);
-          window.removeEventListener("wheel", cancelPinOnUserScroll, true);
-          window.removeEventListener("touchmove", cancelPinOnUserScroll, true);
-        };
-        window.addEventListener("wheel", cancelPinOnUserScroll, { passive: true, capture: true });
-        window.addEventListener("touchmove", cancelPinOnUserScroll, { passive: true, capture: true });
-      };
+        restore();
+        requestAnimationFrame(restore);
+      });
     });
 
     document.body.appendChild(menu);
@@ -3622,6 +3593,11 @@ window.addEventListener('pageshow', restoreAdminTopbar);
   document.addEventListener("click", (e) => {
     const target = e.target;
     if (!target || typeof target.closest !== "function") return;
+
+    // 드롭다운 메뉴 안쪽 옵션 클릭은 자체 핸들러에서만 처리
+    if (activeDropdown && activeDropdown.contains(target)) {
+      return;
+    }
 
     const btn = target.closest("button, a, [role='button']");
     const label = (btn?.textContent || "").trim();
