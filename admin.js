@@ -3515,14 +3515,7 @@ window.addEventListener('pageshow', restoreAdminTopbar);
         const chosenText = items[idx];
         const editView = document.getElementById("camp-prod-edit-view");
         const hostView = document.getElementById("view-campaigns");
-        const shellEl = document.querySelector(".admin-shell");
-        const mainEl = document.querySelector("main.admin-body");
-
-        const savedWinY = window.scrollY;
-        const savedShellTop = shellEl ? shellEl.scrollTop : 0;
-        const savedMainTop = mainEl ? mainEl.scrollTop : 0;
-        const savedHostTop = hostView ? hostView.scrollTop : 0;
-        const savedEditTop = editView ? editView.scrollTop : 0;
+        const anchorBeforeTop = btn.getBoundingClientRect().top;
 
         const targetInp =
           (inputEl && document.body.contains(inputEl) ? inputEl : null) ||
@@ -3534,28 +3527,31 @@ window.addEventListener('pageshow', restoreAdminTopbar);
 
         closeDropdown();
 
-        const restoreViewAndScroll = () => {
+        const keepAnchor = () => {
           if (hostView) {
             hostView.classList.remove("hidden");
             hostView.style.setProperty("display", "block", "important");
             hostView.style.setProperty("visibility", "visible", "important");
             hostView.style.setProperty("opacity", "1", "important");
-            hostView.scrollTop = savedHostTop;
           }
           if (editView) {
             editView.classList.remove("hidden");
             editView.style.setProperty("display", "flex", "important");
             editView.style.setProperty("visibility", "visible", "important");
             editView.style.setProperty("opacity", "1", "important");
-            editView.scrollTop = savedEditTop;
           }
-          if (mainEl) mainEl.scrollTop = savedMainTop;
-          if (shellEl) shellEl.scrollTop = savedShellTop;
-          window.scrollTo(0, savedWinY);
+          const delta = btn.getBoundingClientRect().top - anchorBeforeTop;
+          if (Math.abs(delta) > 2) {
+            window.scrollBy(0, delta);
+          }
         };
 
-        restoreViewAndScroll();
-        requestAnimationFrame(restoreViewAndScroll);
+        keepAnchor();
+        requestAnimationFrame(() => {
+          keepAnchor();
+          setTimeout(keepAnchor, 50);
+          setTimeout(keepAnchor, 180);
+        });
       });
     });
 
