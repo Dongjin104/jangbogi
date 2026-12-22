@@ -3386,12 +3386,62 @@ window.addEventListener('pageshow', restoreAdminTopbar);
     if (page) page.style.setProperty("display", "none", "important");
     restoreDrawerStyles();
     pinTopbarAndBrand();
-    if (returnToEditAfterPromo && activeTargetInput) {
-      activeTargetInput.focus();
-    }
     returnToEditAfterPromo = false;
     templateHistoryPushed = false;
   }
+
+  window.addEventListener(
+    "popstate",
+    (e) => {
+      const page = document.getElementById("pe-template-studio");
+      const wasOpen = page && page.style.display !== "none";
+      const shouldRestoreEdit = returnToEditAfterPromo;
+      if (!wasOpen) {
+        pinTopbarAndBrand();
+        updateDashboardLiveClock();
+        return;
+      }
+
+      if (typeof e.stopImmediatePropagation === "function") {
+        e.stopImmediatePropagation();
+      }
+      hideTemplateDomOnly();
+
+      if (shouldRestoreEdit) {
+        const editView = document.getElementById("camp-prod-edit-view");
+        const restoreEditView = () => {
+          const host = document.getElementById("view-campaigns");
+          if (host) {
+            host.classList.remove("hidden");
+            host.style.setProperty("display", "block", "important");
+            host.style.setProperty("visibility", "visible", "important");
+            host.style.setProperty("opacity", "1", "important");
+          }
+          ["camp-list-view", "camp-reorder-view", "camp-form-view", "camp-stock-view", "camp-prod-register-view"].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) {
+              el.classList.add("hidden");
+              el.style.setProperty("display", "none", "important");
+            }
+          });
+          if (editView) {
+            editView.classList.remove("hidden");
+            editView.classList.remove("is-active", "active", "open");
+            editView.style.setProperty("display", "flex", "important");
+            editView.style.setProperty("visibility", "visible", "important");
+            editView.style.setProperty("opacity", "1", "important");
+          }
+        };
+        restoreEditView();
+        requestAnimationFrame(restoreEditView);
+        setTimeout(restoreEditView, 80);
+      }
+
+      pinTopbarAndBrand();
+      updateDashboardLiveClock();
+    },
+    true
+  );
 
   function closeTemplatePage() {
     const wasPushed = templateHistoryPushed;
@@ -3452,6 +3502,12 @@ window.addEventListener('pageshow', restoreAdminTopbar);
       optBtn.onclick = (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
+        const prevWinY = window.scrollY;
+        const shellEl = document.querySelector(".admin-shell");
+        const prevShellTop = shellEl ? shellEl.scrollTop : 0;
+        const editView = document.getElementById("camp-prod-edit-view");
+        const prevEditTop = editView ? editView.scrollTop : 0;
+
         const chosenText = items[idx];
         const targetInp =
           (inputEl && document.body.contains(inputEl) ? inputEl : null) ||
@@ -3462,13 +3518,21 @@ window.addEventListener('pageshow', restoreAdminTopbar);
           targetInp.dispatchEvent(new Event("change", { bubbles: true }));
         }
         closeDropdown();
-        const editView = document.getElementById("camp-prod-edit-view");
-        if (editView && (returnToEditAfterPromo || editView.dataset.peToolbarBound === "1")) {
-          editView.classList.remove("hidden");
-          editView.style.setProperty("display", "flex", "important");
-          editView.style.setProperty("visibility", "visible", "important");
-          editView.style.setProperty("opacity", "1", "important");
-        }
+
+        const restoreScroll = () => {
+          if (editView && (returnToEditAfterPromo || editView.dataset.peToolbarBound === "1")) {
+            editView.classList.remove("hidden");
+            editView.style.setProperty("display", "flex", "important");
+            editView.style.setProperty("visibility", "visible", "important");
+            editView.style.setProperty("opacity", "1", "important");
+            editView.scrollTop = prevEditTop;
+          }
+          if (shellEl) shellEl.scrollTop = prevShellTop;
+          window.scrollTo({ top: prevWinY, left: 0, behavior: "instant" });
+        };
+
+        restoreScroll();
+        requestAnimationFrame(restoreScroll);
       };
     });
 
