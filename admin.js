@@ -3532,7 +3532,8 @@ window.addEventListener('pageshow', restoreAdminTopbar);
 
         if (targetInp) {
           targetInp.value = chosenText;
-          targetInp.dispatchEvent(new Event("input", { bubbles: true }));
+          // pe-use-qty-discount 등으로 포커스가 넘어가지 않도록 input/change 전파 생략
+          try { targetInp.blur(); } catch (_) {}
         }
 
         closeDropdown();
@@ -3552,10 +3553,7 @@ window.addEventListener('pageshow', restoreAdminTopbar);
         };
 
         restoreOnce();
-        requestAnimationFrame(() => {
-          restoreOnce();
-          setTimeout(restoreOnce, 50);
-        });
+        requestAnimationFrame(restoreOnce);
       };
     });
 
