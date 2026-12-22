@@ -3508,6 +3508,9 @@ window.addEventListener('pageshow', restoreAdminTopbar);
       optBtn.addEventListener("click", (ev) => {
         ev.preventDefault();
         ev.stopPropagation();
+        if (typeof ev.stopImmediatePropagation === "function") {
+          ev.stopImmediatePropagation();
+        }
 
         const chosenText = items[idx];
         const editView = document.getElementById("camp-prod-edit-view");
@@ -3515,13 +3518,11 @@ window.addEventListener('pageshow', restoreAdminTopbar);
         const shellEl = document.querySelector(".admin-shell");
         const mainEl = document.querySelector("main.admin-body");
 
-        const saved = [
-          { el: window, top: window.scrollY, left: window.scrollX },
-          ...(shellEl ? [{ el: shellEl, top: shellEl.scrollTop, left: shellEl.scrollLeft }] : []),
-          ...(mainEl ? [{ el: mainEl, top: mainEl.scrollTop, left: mainEl.scrollLeft }] : []),
-          ...(hostView ? [{ el: hostView, top: hostView.scrollTop, left: hostView.scrollLeft }] : []),
-          ...(editView ? [{ el: editView, top: editView.scrollTop, left: editView.scrollLeft }] : [])
-        ];
+        const savedWinY = window.scrollY;
+        const savedShellTop = shellEl ? shellEl.scrollTop : 0;
+        const savedMainTop = mainEl ? mainEl.scrollTop : 0;
+        const savedHostTop = hostView ? hostView.scrollTop : 0;
+        const savedEditTop = editView ? editView.scrollTop : 0;
 
         const targetInp =
           (inputEl && document.body.contains(inputEl) ? inputEl : null) ||
@@ -3529,34 +3530,32 @@ window.addEventListener('pageshow', restoreAdminTopbar);
 
         if (targetInp) {
           targetInp.value = chosenText;
-          try { targetInp.blur(); } catch (_) {}
         }
 
         closeDropdown();
 
-        const restore = () => {
+        const restoreViewAndScroll = () => {
           if (hostView) {
             hostView.classList.remove("hidden");
             hostView.style.setProperty("display", "block", "important");
             hostView.style.setProperty("visibility", "visible", "important");
             hostView.style.setProperty("opacity", "1", "important");
+            hostView.scrollTop = savedHostTop;
           }
           if (editView) {
             editView.classList.remove("hidden");
             editView.style.setProperty("display", "flex", "important");
             editView.style.setProperty("visibility", "visible", "important");
             editView.style.setProperty("opacity", "1", "important");
+            editView.scrollTop = savedEditTop;
           }
-          saved.forEach(({ el, top, left }) => {
-            try {
-              if (el === window) window.scrollTo(left, top);
-              else el.scrollTop = top;
-            } catch (_) {}
-          });
+          if (mainEl) mainEl.scrollTop = savedMainTop;
+          if (shellEl) shellEl.scrollTop = savedShellTop;
+          window.scrollTo(0, savedWinY);
         };
 
-        restore();
-        requestAnimationFrame(restore);
+        restoreViewAndScroll();
+        requestAnimationFrame(restoreViewAndScroll);
       });
     });
 
