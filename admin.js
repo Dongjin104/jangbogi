@@ -3497,78 +3497,63 @@ window.addEventListener('pageshow', restoreAdminTopbar);
       .join("");
 
     menu.querySelectorAll(".pe-dd-option").forEach((optBtn, idx) => {
-  optBtn.onmouseenter = () => { optBtn.style.background = "#f4ece0"; };
-  optBtn.onmouseleave = () => { optBtn.style.background = "transparent"; };
-  optBtn.onclick = (ev) => {
-    ev.preventDefault();
-    ev.stopPropagation();
+      optBtn.onmouseenter = () => { optBtn.style.background = "#f4ece0"; };
+      optBtn.onmouseleave = () => { optBtn.style.background = "transparent"; };
 
-    const chosenText = items[idx];
-    const editView = document.getElementById("camp-prod-edit-view");
-    const hostView = document.getElementById("view-campaigns");
-    const shellEl = document.querySelector(".admin-shell");
-    const mainEl = document.querySelector("main.admin-body");
+      const stopLeak = (ev) => {
+        ev.stopPropagation();
+        if (typeof ev.stopImmediatePropagation === "function") {
+          ev.stopImmediatePropagation();
+        }
+      };
+      optBtn.addEventListener("pointerdown", stopLeak, true);
+      optBtn.addEventListener("mousedown", stopLeak, true);
 
-    const scrollTargets = [
-      window,
-      document.scrollingElement,
-      document.documentElement,
-      document.body,
-      shellEl,
-      mainEl,
-      hostView,
-      editView
-    ].filter(Boolean);
+      optBtn.onclick = (ev) => {
+        ev.preventDefault();
+        stopLeak(ev);
 
-    const savedPositions = scrollTargets.map((t) => ({
-      t,
-      top: t === window ? window.scrollY : t.scrollTop,
-      left: t === window ? window.scrollX : t.scrollLeft
-    }));
+        const chosenText = items[idx];
+        const editView = document.getElementById("camp-prod-edit-view");
+        const hostView = document.getElementById("view-campaigns");
+        const shellEl = document.querySelector(".admin-shell");
+        const mainEl = document.querySelector("main.admin-body");
 
-    const targetInp =
-      (inputEl && document.body.contains(inputEl) ? inputEl : null) ||
-      findRowPromoInput(btn);
+        const savedWinY = window.scrollY;
+        const savedShellTop = shellEl ? shellEl.scrollTop : 0;
+        const savedMainTop = mainEl ? mainEl.scrollTop : 0;
+        const savedHostTop = hostView ? hostView.scrollTop : 0;
+        const savedEditTop = editView ? editView.scrollTop : 0;
 
-    if (targetInp) {
-      targetInp.value = chosenText;
-      targetInp.dispatchEvent(new Event("input", { bubbles: true }));
-    }
+        const targetInp =
+          (inputEl && document.body.contains(inputEl) ? inputEl : null) ||
+          findRowPromoInput(btn);
 
-    closeDropdown();
+        if (targetInp) {
+          targetInp.value = chosenText;
+          targetInp.dispatchEvent(new Event("input", { bubbles: true }));
+        }
 
-    const restoreAll = () => {
-      if (editView && (returnToEditAfterPromo || editView.dataset.peToolbarBound === "1")) {
-        editView.classList.remove("hidden");
-        editView.style.setProperty("display", "flex", "important");
-        editView.style.setProperty("visibility", "visible", "important");
-        editView.style.setProperty("opacity", "1", "important");
-      }
-      savedPositions.forEach(({ t, top, left }) => {
-        try {
-          if (t === window) {
-            window.scrollTo(left, top);
-          } else if (typeof t.scrollTop === "number") {
-            t.scrollTop = top;
-            t.scrollLeft = left;
+        closeDropdown();
+
+        const restoreOnce = () => {
+          if (editView) {
+            editView.classList.remove("hidden");
+            editView.style.setProperty("display", "flex", "important");
+            editView.style.setProperty("visibility", "visible", "important");
+            editView.style.setProperty("opacity", "1", "important");
+            editView.scrollTop = savedEditTop;
           }
-        } catch (_) {}
-      });
-    };
+          if (hostView) hostView.scrollTop = savedHostTop;
+          if (mainEl) mainEl.scrollTop = savedMainTop;
+          if (shellEl) shellEl.scrollTop = savedShellTop;
+          window.scrollTo(0, savedWinY);
+        };
 
-    const startedAt = Date.now();
-    const pinLoop = () => {
-      restoreAll();
-      if (Date.now() - startedAt < 450) {
-        requestAnimationFrame(pinLoop);
-      }
-    };
-
-    restoreAll();
-    requestAnimationFrame(pinLoop);
-    [60, 180, 350, 500].forEach((ms) => setTimeout(restoreAll, ms));
-  };
-});
+        restoreOnce();
+        requestAnimationFrame(restoreOnce);
+      };
+    });
 
     document.body.appendChild(menu);
     activeDropdown = menu;
