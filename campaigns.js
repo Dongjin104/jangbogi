@@ -4623,20 +4623,18 @@
       const idStr = String(c.id || "");
       const tsMatch = idStr.match(/1[6789]\d{11}/);
       if (tsMatch) return Number(tsMatch[0]);
-      return null;
+      return 0;
     };
 
-    const indexed = list.map((item, idx) => {
-      const created = getCreatedTime(item);
-      if (!item._peCreatedSeq) {
-        item._peCreatedSeq = created !== null ? created : Date.now() - (list.length - idx) * 1000;
-      }
-      return { item, idx, seq: item._peCreatedSeq };
-    });
+    const indexed = list.map((item, idx) => ({
+      item,
+      idx,
+      seq: getCreatedTime(item)
+    }));
 
     indexed.sort((a, b) => {
       if (b.seq !== a.seq) return b.seq - a.seq;
-      return b.idx - a.idx;
+      return a.idx - b.idx;
     });
 
     list.splice(0, list.length, ...indexed.map((x) => x.item));
@@ -6892,6 +6890,7 @@
             products: srcProds,
             createdAt: new Date(nowMs).toISOString()
           };
+          delete clonedCamp._peCreatedSeq;
 
           const store = window.CampaignsStore || window.FirestoreStore;
           if (!store || typeof store.saveCampaign !== "function") {
