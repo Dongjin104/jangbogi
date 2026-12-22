@@ -1586,11 +1586,22 @@ function submitDirectWithoutSecretGate(payload, isQuick = false) {
   return submitOrderToServer(nextPayload, isQuick);
 }
 
+function clearSecretGateError() {
+  const panel = document.getElementById("secretGateInputPanel");
+  const errEl = document.getElementById("secretGateErrorMsg");
+  if (panel) panel.classList.remove("has-error");
+  if (errEl) errEl.classList.remove("visible");
+}
+
 function openSecretCodeGateModal(payload, isQuick = false) {
   pendingSecretGatePayload = payload || null;
   pendingSecretGateIsQuick = Boolean(isQuick);
-  if (typeof showModal === "function") {
-    showModal("secretCodeModal");
+  clearSecretGateError();
+  const modalId = document.getElementById("secretCodeGateModal")
+    ? "secretCodeGateModal"
+    : "secretCodeModal";
+  if (typeof showModal === "function" && document.getElementById(modalId)) {
+    showModal(modalId);
   } else {
     submitDirectWithoutSecretGate(pendingSecretGatePayload, pendingSecretGateIsQuick);
   }
@@ -1599,7 +1610,9 @@ function openSecretCodeGateModal(payload, isQuick = false) {
 function closeSecretCodeGateModal() {
   pendingSecretGatePayload = null;
   pendingSecretGateIsQuick = false;
+  clearSecretGateError();
   if (typeof hideModal === "function") {
+    hideModal("secretCodeGateModal");
     hideModal("secretCodeModal");
   }
 }
@@ -1612,9 +1625,19 @@ function handleSecretGateNormalSubmit() {
 }
 
 function handleSecretGateDrawSubmit() {
-  const inputEl = document.getElementById("secretCodeInput");
+  const inputEl =
+    document.getElementById("secretGateInput") ||
+    document.getElementById("secretCodeInput");
   const entered = inputEl ? String(inputEl.value || "").trim() : "";
   const valid = Boolean(serverSecretCode && entered && entered === String(serverSecretCode).trim());
+  if (entered && !valid) {
+    const panel = document.getElementById("secretGateInputPanel");
+    const errEl = document.getElementById("secretGateErrorMsg");
+    if (panel) panel.classList.add("has-error");
+    if (errEl) errEl.classList.add("visible");
+    if (inputEl) inputEl.focus();
+    return;
+  }
   const payload = Object.assign({}, pendingSecretGatePayload || {}, {
     secretCode: entered,
     secretCodeValid: valid
@@ -1623,6 +1646,8 @@ function handleSecretGateDrawSubmit() {
   closeSecretCodeGateModal();
   if (payload) submitOrderToServer(payload, isQuick);
 }
+
+window.clearSecretGateError = clearSecretGateError;
 
 function formatPriceNumber(rawPrice) {
   if (typeof rawPrice === "number") return isNaN(rawPrice) ? 0 : rawPrice;

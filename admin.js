@@ -640,6 +640,17 @@ async function loadCampaignsView() {
       if (modEl) {
         host.appendChild(document.importNode(modEl, true));
       }
+
+      // campaigns-module 바깥에 있는 공용 모달/토스트 누락 방지 (중복 ID 제외)
+      ['quick-edit-modal', 'prod-add-modal', 'camp-dialog-modal', 'camp-toast'].forEach((id) => {
+        if (!document.getElementById(id)) {
+          const extraEl = doc.getElementById(id);
+          if (extraEl) {
+            document.body.appendChild(document.importNode(extraEl, true));
+          }
+        }
+      });
+
       window.__campaignsHtmlLoaded = true;
     }
 

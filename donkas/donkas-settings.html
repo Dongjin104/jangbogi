@@ -1043,6 +1043,16 @@
       }
     }
 
+    function parseBoolFlag(raw, fallback = false) {
+      if (raw === undefined || raw === null || raw === "") return fallback;
+      if (typeof raw === "boolean") return raw;
+      if (typeof raw === "number") return raw !== 0;
+      const s = String(raw).trim().toLowerCase();
+      if (s === "0" || s === "false" || s === "off" || s === "no") return false;
+      if (s === "1" || s === "true" || s === "on" || s === "yes") return true;
+      return fallback;
+    }
+
     function normalizeSettingsFromWorker(raw) {
       const d = raw && typeof raw === "object" ? raw : {};
       const menuParsed = parseJsonSafe(d.menuList ?? d.menu_list_json ?? d.menu_list, []);
@@ -1068,8 +1078,8 @@
         pickupCloseHour: d.pickupCloseHour ?? d.pickup_close_hour ?? 20,
         pickupCloseMin: d.pickupCloseMin ?? d.pickup_close_min ?? 0,
         prepMinutes: d.prepMinutes ?? d.prep_minutes ?? 20,
-        alarmEnabled: d.alarmEnabled ?? d.alarm_enabled ?? true,
-        isBlocked: Boolean(d.isBlocked ?? d.is_blocked),
+        alarmEnabled: parseBoolFlag(d.alarmEnabled ?? d.alarm_enabled, true),
+        isBlocked: parseBoolFlag(d.isBlocked ?? d.is_blocked, false),
         maintenanceCode: String(d.maintenanceCode ?? d.maintenance_code ?? ""),
         blockMessage: String(d.blockMessage ?? d.block_message ?? ""),
         accessLimitDays: d.accessLimitDays ?? d.access_limit_days ?? 30,
@@ -1212,11 +1222,6 @@
             if (parsed && parsed.adminId && parsed.status === "승인" && parsed.token) {
               return true;
             }
-            if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
-              return true;
-            }
-          } else {
-            return true;
           }
         } catch (e) {}
       }
@@ -1226,7 +1231,8 @@
       return false;
     }
 
-    if (!checkAdminSession()) {
+    const IS_ADMIN_AUTHORIZED = checkAdminSession();
+    if (!IS_ADMIN_AUTHORIZED) {
       (async () => {
         await showCustomAlert("관리자 로그인이 필요합니다.", {
           title: "접근 권한 안내",
@@ -1704,7 +1710,7 @@
 
       const overrides = {};
       const hasMenuInputs = document.querySelectorAll(".menu-name-inp, .sauce-name-inp").length > 0;
-      if (hasMenuInputs) {
+      if (currentActiveTab === "menu") {
         collectMenuAndSauceFromInputs();
         overrides.menuList = menuEditorList;
         overrides.sauceList = sauceEditorList;
@@ -2098,7 +2104,7 @@
         if (btn.dataset.photoDelBound === "1") return;
         btn.dataset.photoDelBound = "1";
         btn.addEventListener("click", async () => {
-          collectMenuAndSauceFromInputs();
+          // 빈 메뉴 행이 지워지며 인덱스가 밀리기 전에 삭제 대상을 먼저 확정
           const mIdx = Number(btn.getAttribute("data-del-menu-photo"));
           const pIdx = Number(btn.getAttribute("data-photo-idx"));
           const menuObj = menuEditorList[mIdx];
@@ -2121,6 +2127,7 @@
           );
           if (!ok) return;
 
+          collectMenuAndSauceFromInputs();
           btn.disabled = true;
           btn.textContent = "삭제중...";
 
@@ -2173,7 +2180,6 @@
         });
       });
     }
-
     function bindMenuTabEvents() {
       $("addMenuRowBtn")?.addEventListener("click", () => {
         collectMenuAndSauceFromInputs();
@@ -2257,16 +2263,19 @@
 
       bindMenuPhotoDeleteEvents();
 
-      $("dynamicTabView").addEventListener("focusout", (e) => {
-        if (!pendingLivePhotoRefresh || currentActiveTab !== "menu") return;
-        const target = e.target;
-        if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")) {
-          setTimeout(() => {
-            if (pendingLivePhotoRefresh) refreshMenuPhotoBlocksInPlace();
-          }, 80);
-        }
-      });
-
+      const tabViewEl = $("dynamicTabView");
+      if (tabViewEl && tabViewEl.dataset.focusoutBound !== "1") {
+        tabViewEl.dataset.focusoutBound = "1";
+        tabViewEl.addEventListener("focusout", (e) => {
+          if (!pendingLivePhotoRefresh || currentActiveTab !== "menu") return;
+          const target = e.target;
+          if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")) {
+            setTimeout(() => {
+              if (pendingLivePhotoRefresh) refreshMenuPhotoBlocksInPlace();
+            }, 80);
+          }
+        });
+      }
       document.querySelectorAll("[data-del-sauce]").forEach((btn) => {
         btn.addEventListener("click", () => {
           collectMenuAndSauceFromInputs();
@@ -2321,6 +2330,18 @@
         return;
       }
 
+      const ok = await showCustomConfirm(
+        `기본 데이터 ${items.length}건을 '${tabKey}' DB에 저장합니다. 같은 ID가 있으면 덮어쓰여집니다. 계속할까요?`,
+        {
+          title: "기본값 이관 확인",
+          badge: "DB 덮어쓰기 주의",
+          confirmText: "이관 실행",
+          cancelText: "취소",
+          danger: true
+        }
+      );
+      if (!ok) return;
+
       let count = 0;
       for (const item of items) {
         const { docId, ...rest } = item;
@@ -2339,7 +2360,6 @@
       showToast(`${count}건 데이터가 저장되었습니다!`);
       await renderTab(tabKey);
     }
-
     function parseWonAmount(raw) {
       if (typeof raw === "number") {
         return Number.isFinite(raw) ? raw : 0;
@@ -2395,9 +2415,11 @@
 
       if (triggerBtn) triggerBtn.disabled = true;
       try {
-        await workerRequest(`/api/admin/${encodeURIComponent(tabKey)}/${encodeURIComponent(String(docId))}`, {
-          method: "DELETE"
-        });
+        const deletePath =
+          tabKey === "feedback"
+            ? `/api/feedback/${encodeURIComponent(String(docId))}`
+            : `/api/admin/${encodeURIComponent(tabKey)}/${encodeURIComponent(String(docId))}`;
+        await workerRequest(deletePath, { method: "DELETE" });
         showToast("DB에서 삭제가 완료되었습니다.");
         await renderTab(tabKey);
       } catch (err) {
@@ -2406,7 +2428,6 @@
         if (triggerBtn) triggerBtn.disabled = false;
       }
     }
-
     function bindGenericTabDeleteButtons(tabKey) {
       document.querySelectorAll(`[data-tab-delete="${tabKey}"]`).forEach((btn) => {
         btn.addEventListener("click", async (e) => {
@@ -2852,6 +2873,8 @@
       });
 
       $("bulkAddFortuneBtn")?.addEventListener("click", async () => {
+        const btn = $("bulkAddFortuneBtn");
+        if (btn && btn.disabled) return;
         const rawText = String($("bulkFortuneTextarea")?.value || "");
         const lines = Array.from(
           new Set(
@@ -2866,6 +2889,7 @@
           return;
         }
 
+        if (btn) btn.disabled = true;
         const existingSet = new Set(
           rows.map((r) => String(r.message || r.text || "").trim()).filter(Boolean)
         );
@@ -2888,9 +2912,10 @@
         } catch (err) {
           console.error(err);
           showToast("일괄 저장 중 오류가 발생했습니다.");
+        } finally {
+          if (btn) btn.disabled = false;
         }
       });
-
       document.querySelectorAll("[data-del-fortune]").forEach((btn) => {
         btn.addEventListener("click", async () => {
           const id = btn.getAttribute("data-del-fortune");
@@ -2961,8 +2986,9 @@
           const id = btn.getAttribute("data-save-fb");
           const chk = document.querySelector(`.fb-ref-chk[data-id="${CSS.escape(id)}"]`);
           const inp = document.querySelector(`.fb-memo-inp[data-id="${CSS.escape(id)}"]`);
+          btn.disabled = true;
           try {
-            await workerRequest(`/api/admin/feedback/${encodeURIComponent(id)}`, {
+            await workerRequest(`/api/feedback/${encodeURIComponent(id)}`, {
               method: "PATCH",
               body: {
                 id,
@@ -2977,6 +3003,7 @@
           } catch (err) {
             console.error(err);
             showToast("저장에 실패했습니다.");
+            btn.disabled = false;
           }
         });
       });
@@ -3067,9 +3094,11 @@
 
     $("saveBtn").addEventListener("click", saveSettings);
 
-    loadSettings().then(() => {
-      startLiveMenuImagesInSettings();
-    });
+    if (IS_ADMIN_AUTHORIZED) {
+      loadSettings().then(() => {
+        startLiveMenuImagesInSettings();
+      });
+    }
 
     $("backToDashboardBtn")?.addEventListener("click", () => {
       const btn = $("backToDashboardBtn");

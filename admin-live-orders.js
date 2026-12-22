@@ -669,3 +669,7 @@ const AdminLiveOrders = (() => {
 
   return { init, setOrders, render, refresh: (opts) => refreshOrdersSilent({ force: true, ...(opts || {}) }) };
 })();
+
+if (typeof window !== 'undefined') {
+  window.AdminLiveOrders = AdminLiveOrders;
+}

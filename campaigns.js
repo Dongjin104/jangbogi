@@ -3608,6 +3608,7 @@
   }
 
   function peFillForm(camp, prod) {
+    const pickEl = (id1, id2) => peEl(id1) || peEl(id2);
     const promos = Array.isArray(prod.promos) && prod.promos.length
       ? [...prod.promos]
       : (prod.pitch ? [prod.pitch] : [""]);
@@ -3646,13 +3647,15 @@
     if (peEl("pe-tax-type")) peEl("pe-tax-type").value = prod.taxType || "TAXABLE";
 
     const hasPromo = Array.isArray(prod.promos) && prod.promos.filter(Boolean).length > 0;
-    if (peEl("pe-promo-enabled")) peEl("pe-promo-enabled").checked = hasPromo;
+    const promoChk = pickEl("pe-promo-enabled", "pe-use-pitch");
+    if (promoChk) promoChk.checked = hasPromo;
     if (peEl("btn-pe-promo-add")) peEl("btn-pe-promo-add").style.display = hasPromo ? "inline-flex" : "none";
     if (peEl("pe-promo-body")) peEl("pe-promo-body").style.display = hasPromo ? "block" : "none";
     peRenderPromos();
 
     const hasDisc = Array.isArray(prod.quantityDiscounts) && prod.quantityDiscounts.length > 0;
-    if (peEl("pe-qty-discount-enabled")) peEl("pe-qty-discount-enabled").checked = hasDisc;
+    const discChk = pickEl("pe-qty-discount-enabled", "pe-use-qty-discount");
+    if (discChk) discChk.checked = hasDisc;
     if (peEl("btn-pe-discount-add")) peEl("btn-pe-discount-add").style.display = hasDisc ? "inline-flex" : "none";
     if (peEl("pe-qty-discount-summary")) peEl("pe-qty-discount-summary").style.display = hasDisc ? "inline" : "none";
     if (peEl("pe-discount-body")) peEl("pe-discount-body").style.display = hasDisc ? "block" : "none";
@@ -3660,23 +3663,27 @@
 
     const hasOpt = (Array.isArray(prod.optionDetails) && prod.optionDetails.length > 0) ||
       (Array.isArray(prod.options) && prod.options.length > 0);
-    if (peEl("pe-option-enabled")) peEl("pe-option-enabled").checked = hasOpt;
+    const optChk = pickEl("pe-option-enabled", "pe-use-options");
+    if (optChk) optChk.checked = hasOpt;
     if (peEl("btn-pe-option-add")) peEl("btn-pe-option-add").style.display = hasOpt ? "inline-flex" : "none";
     if (peEl("pe-option-body")) peEl("pe-option-body").style.display = hasOpt ? "block" : "none";
     peRenderOptions();
 
     const hasMaxQty = prod.maxOrderQty !== null && prod.maxOrderQty !== undefined && Number(prod.maxOrderQty) > 0;
-    if (peEl("pe-max-qty-enabled")) peEl("pe-max-qty-enabled").checked = hasMaxQty;
+    const maxQtyChk = pickEl("pe-max-qty-enabled", "pe-use-max-qty");
+    if (maxQtyChk) maxQtyChk.checked = hasMaxQty;
     if (peEl("pe-max-qty-body")) peEl("pe-max-qty-body").style.display = hasMaxQty ? "block" : "none";
     if (peEl("pe-max-qty")) peEl("pe-max-qty").value = hasMaxQty ? prod.maxOrderQty : "";
 
     const hasMemo = Boolean(prod.memo && String(prod.memo).trim());
-    if (peEl("pe-memo-enabled")) peEl("pe-memo-enabled").checked = hasMemo;
+    const memoChk = pickEl("pe-memo-enabled", "pe-use-memo");
+    if (memoChk) memoChk.checked = hasMemo;
     if (peEl("pe-memo-body")) peEl("pe-memo-body").style.display = hasMemo ? "block" : "none";
     if (peEl("pe-memo")) peEl("pe-memo").value = prod.memo || "";
 
     const hasSched = Boolean(prod.scheduleAt && String(prod.scheduleAt).trim());
-    if (peEl("pe-schedule-enabled")) peEl("pe-schedule-enabled").checked = hasSched;
+    const schedChk = pickEl("pe-schedule-enabled", "pe-open-schedule");
+    if (schedChk) schedChk.checked = hasSched;
     if (peEl("pe-schedule-body")) peEl("pe-schedule-body").style.display = hasSched ? "block" : "none";
     if (peEl("pe-schedule-at")) peEl("pe-schedule-at").value = prod.scheduleAt || "";
     if (peEl("pe-schedule-action")) peEl("pe-schedule-action").value = prod.scheduleAction || "SHOW";
@@ -3689,138 +3696,167 @@
   }
 
   async function peSaveEdit() {
-  let camp = peCtx?.camp || null;
-  let prod = peCtx?.prod || null;
+    let camp = peCtx?.camp || null;
+    let prod = peCtx?.prod || null;
 
-  const campId = String(
-    camp?.id || camp?.campaignId || peCtx?.campId || peCtx?.campaignId || peCtx?.draft?.campaignId || ""
-  ).trim();
-  const prodId = String(
-    prod?.id || prod?.productId || peCtx?.prodId || peCtx?.productId || peCtx?.draft?.id || ""
-  ).trim();
+    const campId = String(
+      camp?.id || camp?.campaignId || peCtx?.campId || peCtx?.campaignId || peCtx?.draft?.campaignId || ""
+    ).trim();
+    const prodId = String(
+      prod?.id || prod?.productId || peCtx?.prodId || peCtx?.productId || peCtx?.draft?.id || ""
+    ).trim();
 
-  const campList =
-    (Array.isArray(window.campaigns) && window.campaigns) ||
-    (Array.isArray(peCtx?.campaigns) && peCtx.campaigns) ||
-    [];
+    const campList =
+      (Array.isArray(window.campaigns) && window.campaigns) ||
+      (Array.isArray(peCtx?.campaigns) && peCtx.campaigns) ||
+      [];
 
-  if (!camp && campId && campList.length) {
-    camp = campList.find((c) => String(c?.id || c?.campaignId || "").trim() === campId) || null;
+    if (!camp && campId && campList.length) {
+      camp = campList.find((c) => String(c?.id || c?.campaignId || "").trim() === campId) || null;
+    }
+    if (!prod && camp && Array.isArray(camp.products) && prodId) {
+      prod = camp.products.find((p) => String(p?.id || p?.productId || "").trim() === prodId) || null;
+    }
+    if (!prod && peCtx?.draft && typeof peCtx.draft === "object") {
+      prod = peCtx.draft;
+    }
+
+    if (!camp && !campId) {
+      peToast("행사 정보를 찾지 못했습니다.");
+      return;
+    }
+
+    const targetCampId = String(camp?.id || camp?.campaignId || campId).trim();
+    const targetProd = prod || { id: prodId || `p-${Date.now()}`, productId: prodId || `p-${Date.now()}` };
+
+    const name = String(peEl("pe-name")?.value || targetProd.name || "").trim();
+    const price = Number(peEl("pe-price")?.value || targetProd.price || 0);
+    const unlimitedStock = Boolean(peEl("pe-unlimited-stock")?.checked);
+    const stock = unlimitedStock ? 9999 : Math.max(0, Number(peEl("pe-stock")?.value || 0));
+
+    if (!name) {
+      peToast("상품명을 입력해 주세요.");
+      peEl("pe-name")?.focus();
+      return;
+    }
+    if (!price || price <= 0) {
+      peToast("가격을 입력해 주세요.");
+      peEl("pe-price")?.focus();
+      return;
+    }
+
+    const category = peEl("pe-category")?.value || targetProd.category || "오늘공구";
+    const taxType = peEl("pe-tax-type")?.value || targetProd.taxType || "TAXABLE";
+
+    const discountEnabled = Boolean(
+      peEl("pe-qty-discount-enabled")?.checked ?? peEl("pe-use-qty-discount")?.checked
+    );
+    const quantityDiscounts = discountEnabled && Array.isArray(peCtx?.draft?.discounts)
+      ? peCtx.draft.discounts
+          .map((d) => ({
+            minQty: Number(d?.minQty),
+            unitPrice: Number(d?.unitPrice)
+          }))
+          .filter((d) => Number.isFinite(d.minQty) && d.minQty >= 2 && Number.isFinite(d.unitPrice) && d.unitPrice > 0)
+          .sort((a, b) => a.minQty - b.minQty)
+      : [];
+
+    const optionEnabled = Boolean(
+      peEl("pe-option-enabled")?.checked ?? peEl("pe-use-options")?.checked
+    );
+
+    const normalizePriceAdj = (raw) => {
+      const s = String(raw ?? "").trim();
+      if (!s || s === "-" || s === "0" || s === "∞") return "0";
+      const num = Number(s.replace(/[,원\s]/g, ""));
+      if (!Number.isFinite(num)) return "0";
+      if (num > 0) return `+${num}`;
+      return String(num);
+    };
+
+    const prevDetails = Array.isArray(targetProd.optionDetails) ? targetProd.optionDetails : [];
+    const optionDetails = optionEnabled && Array.isArray(peCtx?.draft?.options)
+      ? peCtx.draft.options
+          .filter((o) => String(o?.label || "").trim())
+          .map((o, idx) => {
+            const label = String(o.label).trim().slice(0, 15);
+            const prev = prevDetails.find((p) => p.label === label) || prevDetails[idx] || {};
+            const rawStock = String(o?.stock ?? "").trim();
+            const optUnlimited = rawStock === "∞" || Boolean(o?.unlimitedStock);
+            const optStock = optUnlimited ? 9999 : Math.max(0, Number(rawStock.replace(/[^\d.-]/g, "")) || 0);
+            const sold = Math.max(0, Number(prev.sold ?? o?.sold ?? 0));
+            return {
+              label,
+              priceAdj: normalizePriceAdj(o.priceAdj),
+              stock: optStock,
+              unlimitedStock: optUnlimited,
+              sold,
+              locked: sold > 0 || Boolean(prev.locked)
+            };
+          })
+      : [];
+
+    const totalOptionStock = optionDetails.length
+      ? optionDetails.reduce((sum, o) => sum + (o.unlimitedStock ? 9999 : o.stock), 0)
+      : stock;
+
+    const totalOptionSold = optionDetails.length
+      ? optionDetails.reduce((sum, o) => sum + Number(o.sold || 0), 0)
+      : Number(targetProd.sold || 0);
+
+    const promoChk = peEl("pe-promo-enabled") || peEl("pe-use-pitch");
+    const maxQtyChk = peEl("pe-max-qty-enabled") || peEl("pe-use-max-qty");
+    const memoChk = peEl("pe-memo-enabled") || peEl("pe-use-memo");
+    const schedChk = peEl("pe-schedule-enabled") || peEl("pe-open-schedule");
+
+    if (peCtx?.draft?.image && peCtx.draft.image !== PE_DEFAULT_IMG) {
+      targetProd.image = peCtx.draft.image;
+    }
+    if (promoChk) {
+      targetProd.promos = promoChk.checked && Array.isArray(peCtx?.draft?.promos)
+        ? peCtx.draft.promos.map((s) => String(s || "").trim()).filter(Boolean)
+        : [];
+    }
+    if (maxQtyChk) {
+      const mq = Number(peEl("pe-max-qty")?.value || 0);
+      targetProd.maxOrderQty = maxQtyChk.checked && mq > 0 ? mq : null;
+    }
+    if (memoChk) {
+      targetProd.memo = memoChk.checked ? String(peEl("pe-memo")?.value || "").trim() : "";
+    }
+    if (schedChk && peEl("pe-schedule-at")) {
+      targetProd.scheduleAt = schedChk.checked ? String(peEl("pe-schedule-at").value || "").trim() : "";
+      targetProd.scheduleAction = peEl("pe-schedule-action")?.value || targetProd.scheduleAction || "SHOW";
+    }
+    const editorEl = peEl("pe-detail-editor");
+    if (editorEl) {
+      targetProd.detailHtml = editorEl.innerHTML;
+    }
+
+    targetProd.id = targetProd.id || prodId || `p-${Date.now()}`;
+    targetProd.productId = targetProd.productId || targetProd.id;
+    targetProd.campaignId = targetCampId;
+    targetProd.name = name;
+    targetProd.category = category;
+    targetProd.price = price;
+    targetProd.stock = optionDetails.length ? totalOptionStock : stock;
+    targetProd.unlimitedStock = optionDetails.length
+      ? optionDetails.some((o) => o.unlimitedStock)
+      : unlimitedStock;
+    targetProd.sold = totalOptionSold;
+    targetProd.taxType = taxType;
+    targetProd.quantityDiscounts = quantityDiscounts;
+    targetProd.optionDetails = optionDetails;
+    targetProd.options = optionDetails.map((o) => o.label);
+    targetProd.optionLocked = optionDetails.some((o) => o.locked);
+    targetProd.soldOut = !targetProd.unlimitedStock &&
+      Math.max(0, Number(targetProd.stock || 0) - Number(targetProd.sold || 0)) <= 0;
+
+    await peSaveProd(targetCampId, targetProd);
+
+    peToast("행사상품이 수정되었습니다.");
+    peHideView(peCtx?.returnView);
   }
-  if (!prod && camp && Array.isArray(camp.products) && prodId) {
-    prod = camp.products.find((p) => String(p?.id || p?.productId || "").trim() === prodId) || null;
-  }
-  if (!prod && peCtx?.draft && typeof peCtx.draft === "object") {
-    prod = peCtx.draft;
-  }
-
-  if (!camp && !campId) {
-    peToast("행사 정보를 찾지 못했습니다.");
-    return;
-  }
-
-  const targetCampId = String(camp?.id || camp?.campaignId || campId).trim();
-  const targetProd = prod || { id: prodId || `p-${Date.now()}`, productId: prodId || `p-${Date.now()}` };
-
-  const name = String(peEl("pe-name")?.value || targetProd.name || "").trim();
-  const price = Number(peEl("pe-price")?.value || targetProd.price || 0);
-  const unlimitedStock = Boolean(peEl("pe-unlimited-stock")?.checked);
-  const stock = unlimitedStock ? 9999 : Math.max(0, Number(peEl("pe-stock")?.value || 0));
-
-  if (!name) {
-    peToast("상품명을 입력해 주세요.");
-    peEl("pe-name")?.focus();
-    return;
-  }
-  if (!price || price <= 0) {
-    peToast("가격을 입력해 주세요.");
-    peEl("pe-price")?.focus();
-    return;
-  }
-
-  const category = peEl("pe-category")?.value || targetProd.category || "오늘공구";
-  const taxType = peEl("pe-tax-type")?.value || targetProd.taxType || "TAXABLE";
-
-  const discountEnabled = Boolean(
-    peEl("pe-qty-discount-enabled")?.checked ?? peEl("pe-use-qty-discount")?.checked
-  );
-  const quantityDiscounts = discountEnabled && Array.isArray(peCtx?.draft?.discounts)
-    ? peCtx.draft.discounts
-        .map((d) => ({
-          minQty: Number(d?.minQty),
-          unitPrice: Number(d?.unitPrice)
-        }))
-        .filter((d) => Number.isFinite(d.minQty) && d.minQty >= 2 && Number.isFinite(d.unitPrice) && d.unitPrice > 0)
-        .sort((a, b) => a.minQty - b.minQty)
-    : [];
-
-  const optionEnabled = Boolean(
-    peEl("pe-option-enabled")?.checked ?? peEl("pe-use-options")?.checked
-  );
-
-  const normalizePriceAdj = (raw) => {
-    const s = String(raw ?? "").trim();
-    if (!s || s === "-" || s === "0" || s === "∞") return "0";
-    const num = Number(s.replace(/[,원\s]/g, ""));
-    if (!Number.isFinite(num)) return "0";
-    if (num > 0) return `+${num}`;
-    return String(num);
-  };
-
-  const prevDetails = Array.isArray(targetProd.optionDetails) ? targetProd.optionDetails : [];
-  const optionDetails = optionEnabled && Array.isArray(peCtx?.draft?.options)
-    ? peCtx.draft.options
-        .filter((o) => String(o?.label || "").trim())
-        .map((o, idx) => {
-          const label = String(o.label).trim().slice(0, 15);
-          const prev = prevDetails.find((p) => p.label === label) || prevDetails[idx] || {};
-          const rawStock = String(o?.stock ?? "").trim();
-          const optUnlimited = rawStock === "∞" || Boolean(o?.unlimitedStock);
-          const optStock = optUnlimited ? 9999 : Math.max(0, Number(rawStock.replace(/[^\d.-]/g, "")) || 0);
-          const sold = Math.max(0, Number(prev.sold ?? o?.sold ?? 0));
-          return {
-            label,
-            priceAdj: normalizePriceAdj(o.priceAdj),
-            stock: optStock,
-            unlimitedStock: optUnlimited,
-            sold,
-            locked: sold > 0 || Boolean(prev.locked)
-          };
-        })
-    : [];
-
-  const totalOptionStock = optionDetails.length
-    ? optionDetails.reduce((sum, o) => sum + (o.unlimitedStock ? 9999 : o.stock), 0)
-    : stock;
-
-  const totalOptionSold = optionDetails.length
-    ? optionDetails.reduce((sum, o) => sum + Number(o.sold || 0), 0)
-    : Number(targetProd.sold || 0);
-
-  targetProd.id = targetProd.id || prodId || `p-${Date.now()}`;
-  targetProd.productId = targetProd.productId || targetProd.id;
-  targetProd.campaignId = targetCampId;
-  targetProd.name = name;
-  targetProd.category = category;
-  targetProd.price = price;
-  targetProd.stock = optionDetails.length ? totalOptionStock : stock;
-  targetProd.unlimitedStock = optionDetails.length
-    ? optionDetails.some((o) => o.unlimitedStock)
-    : unlimitedStock;
-  targetProd.sold = totalOptionSold;
-  targetProd.taxType = taxType;
-  targetProd.quantityDiscounts = quantityDiscounts;
-  targetProd.optionDetails = optionDetails;
-  targetProd.options = optionDetails.map((o) => o.label);
-  targetProd.optionLocked = optionDetails.some((o) => o.locked);
-  targetProd.soldOut = !targetProd.unlimitedStock &&
-    Math.max(0, Number(targetProd.stock || 0) - Number(targetProd.sold || 0)) <= 0;
-
-  await peSaveProd(targetCampId, targetProd);
-
-  peToast("행사상품이 수정되었습니다.");
-  peHideView(peCtx?.returnView);
-}
 
   function peDownloadImage() {
     const { prod } = peGetTarget();

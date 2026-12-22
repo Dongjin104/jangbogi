@@ -759,8 +759,9 @@
               <span class="cpe-thumb-placeholder">이미지 없음</span>
             </div>
             <div class="cpe-media-actions">
-              <button type="button" id="btn-pe-change-img" class="cpe-media-btn is-primary">이미지 변경</button>
-              <button type="button" id="btn-pe-copy-pitch" class="cpe-media-btn">판매문구</button>
+              <label for="pe-image-file" id="btn-pe-change-img" class="cpe-media-btn is-primary" style="display:flex;align-items:center;justify-content:center;cursor:pointer;">이미지 변경</label>
+              <input type="file" id="pe-image-file" accept="image/*" style="display:none;" />
+              <button type="button" id="btn-pe-open-pitch-modal" class="cpe-media-btn">판매문구</button>
               <button type="button" id="btn-pe-download-img" class="cpe-media-btn">이미지 다운로드</button>
             </div>
           </div>
@@ -821,7 +822,8 @@
             <button type="button" class="cpe-tool-btn" data-cmd="underline"><u>A</u></button>
             <button type="button" class="cpe-tool-btn" data-cmd="bold"><b>B</b></button>
             <button type="button" class="cpe-tool-btn" data-cmd="insertUnorderedList">•≡</button>
-            <button type="button" id="btn-pe-add-detail-img" class="cpe-tool-img-btn">이미지 추가</button>
+            <label for="pe-ed-img-file" id="btn-pe-add-detail-img" class="cpe-tool-img-btn" style="display:inline-flex;align-items:center;justify-content:center;cursor:pointer;">이미지 추가</label>
+            <input type="file" id="pe-ed-img-file" accept="image/*" style="display:none;" />
           </div>
           <div id="pe-detail-editor" class="cpe-editor-body" contenteditable="true" data-placeholder="상세 설명을 입력해 주세요."></div>
         </div>
@@ -860,13 +862,8 @@
           <div id="reserveListContainer"></div>
 
           <footer class="pr-page-footer">
-            <div>(주) 로지스트 통신판매의 당사자가 아니며, 상품·거래 정보 및 거래에 관한 책임은 판매자에게 있습니다.</div>
-            <div class="pr-footer-block">
-              <strong>우리동네주문서 제휴문의 : 1661-6515</strong><br />
-              <strong>(주) 로지스트 대표자 : 정동명</strong>
-            </div>
-            <div class="pr-footer-block">사업자 정보 &nbsp;개인정보 처리방침 &nbsp;서비스 이용약관</div>
-            <div>Copyright © 2024 로지스트 All Rights Reserved</div>
+            <div>장보기좋은날 동천점 · 판매문구 예약 관리</div>
+            <div>Copyright © 2026 All Rights Reserved.</div>
           </footer>
         </div>
       </section>
