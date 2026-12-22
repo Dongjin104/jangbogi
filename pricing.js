@@ -35,7 +35,6 @@ export function resolveOptionUnitPrice(basePrice, optionLike = {}) {
   const hasAdj = trimmedAdj !== '' && trimmedAdj !== '-';
   const adjNum = parseOptionPriceAdj(trimmedAdj);
 
-  // 차액(+3000, -500)이 명시된 경우 기본가 + 차액 우선
   if (hasAdj) {
     if (trimmedAdj.startsWith('+') || trimmedAdj.startsWith('-') || adjNum !== 0) {
       return Math.max(0, base + adjNum);
@@ -153,36 +152,57 @@ export function formatQtyDiscountBadge(qd, tiers = [], formatPriceFn = null) {
   return '';
 }
 
-export function calcDiscountedUnitPrice(baseUnitPrice, qty, qd, tiers = []) {
+export function buildProductQtyMap(items, isCanceledFn = null) {
+  const map = {};
+  (Array.isArray(items) ? items : []).forEach((it) => {
+    if (!it || typeof it !== 'object') return;
+    if (typeof isCanceledFn === 'function' && isCanceledFn(it)) return;
+    const pid = String(it.productId || it.id || '').trim();
+    if (!pid) return;
+    const q = Number(it.qty || 0);
+    if (!Number.isFinite(q) || q <= 0) return;
+    map[pid] = (map[pid] || 0) + q;
+  });
+  return map;
+}
+
+export function calcDiscountedUnitPrice(baseUnitPrice, qty, qd, tiers = [], options = {}) {
   const parsedBase = parseMoneyNumber(baseUnitPrice);
   const unitPrice = Number.isFinite(parsedBase) ? Math.max(0, parsedBase) : 0;
   const parsedQty = Number(qty || 0);
   const count = Number.isFinite(parsedQty) ? Math.max(0, parsedQty) : 0;
   if (count === 0) return unitPrice;
 
+  // 옵션 합산 수량(groupQty)이 넘어오면 그 수량으로 할인 구간 판정
+  const rawGroupQty = Number(options?.groupQty);
+  const effectiveQty = Number.isFinite(rawGroupQty) && rawGroupQty > 0 ? rawGroupQty : count;
+  const adjNum = parseOptionPriceAdj(options?.priceAdj);
+
   const normalizedTiers = normalizeQuantityDiscountsList(tiers);
   if (normalizedTiers.length > 0) {
     const matched = [...normalizedTiers]
-      .filter((t) => count >= t.minQty)
+      .filter((t) => effectiveQty >= t.minQty)
       .sort((a, b) => b.minQty - a.minQty || a.unitPrice - b.unitPrice)[0];
-    if (matched && matched.unitPrice < unitPrice) {
-      return matched.unitPrice;
+    if (matched) {
+      const candidate = Math.max(0, matched.unitPrice + adjNum);
+      return candidate < unitPrice ? candidate : unitPrice;
     }
     return unitPrice;
   }
 
   if (Array.isArray(qd) && qd.length > 0) {
     const matched = normalizeQuantityDiscountsList(qd)
-      .filter((t) => count >= t.minQty)
+      .filter((t) => effectiveQty >= t.minQty)
       .sort((a, b) => b.minQty - a.minQty || a.unitPrice - b.unitPrice)[0];
-    if (matched && matched.unitPrice < unitPrice) {
-      return matched.unitPrice;
+    if (matched) {
+      const candidate = Math.max(0, matched.unitPrice + adjNum);
+      return candidate < unitPrice ? candidate : unitPrice;
     }
     return unitPrice;
   }
 
   const parsedMinQty = Number(qd?.minQty || 0);
-  if (!qd || typeof qd !== 'object' || count < parsedMinQty) {
+  if (!qd || typeof qd !== 'object' || effectiveQty < parsedMinQty) {
     return unitPrice;
   }
 
@@ -192,21 +212,31 @@ export function calcDiscountedUnitPrice(baseUnitPrice, qty, qd, tiers = []) {
   const parsedDiscount = parseMoneyNumber(qd.unitDiscount);
 
   if (Number.isFinite(parsedUnitPrice) && parsedUnitPrice > 0) {
-    candidate = parsedUnitPrice;
+    candidate = Math.max(0, parsedUnitPrice + adjNum);
   } else if (Number.isFinite(parsedRate) && parsedRate > 0) {
     candidate = Math.max(0, Math.round(unitPrice * (1 - parsedRate / 100)));
   } else if (Number.isFinite(parsedDiscount) && parsedDiscount > 0) {
     candidate = Math.max(0, unitPrice - parsedDiscount);
   }
 
-  // 역전 방지: 할인 단가가 옵션 확정 단가 이상이면 원래 단가 유지
   return candidate < unitPrice ? candidate : unitPrice;
 }
 
-export function calcLineItemTotal(unitPrice, qty, qd, tiers = []) {
+export function calcLineItemTotal(unitPrice, qty, qd, tiers = [], options = {}) {
   const parsedQty = Number(qty || 0);
   const count = Number.isFinite(parsedQty) ? Math.max(0, parsedQty) : 0;
   if (count === 0) return 0;
-  const finalUnit = calcDiscountedUnitPrice(unitPrice, count, qd, tiers);
+  const finalUnit = calcDiscountedUnitPrice(unitPrice, count, qd, tiers, options);
   return finalUnit * count;
+}
+
+export function calcCartLineTotal(item, qtyMap = null) {
+  if (!item || typeof item !== 'object') return 0;
+  const pid = String(item.productId || item.id || '').trim();
+  const groupQty = qtyMap && pid && qtyMap[pid] ? qtyMap[pid] : item.qty;
+  const tiers = normalizeQuantityDiscountsList(item.quantityDiscounts || item.quantity_discounts);
+  return calcLineItemTotal(item.price, item.qty, item.qtyDiscount || null, tiers, {
+    groupQty,
+    priceAdj: item.priceAdj ?? item.price_adj ?? 0
+  });
 }

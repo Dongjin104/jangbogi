@@ -6,8 +6,8 @@ import {
   formatOrderSummary
 } from './firestore-store.js';
 import {
-  normalizeQuantityDiscountsList,
-  calcLineItemTotal
+  buildProductQtyMap,
+  calcCartLineTotal
 } from './pricing.js';
 
 const currentUser =
@@ -180,10 +180,13 @@ function formatOptionSuffix(item) {
   return cleanOpt ? ` [${cleanOpt}]` : '';
 }
 
-function getOrderItemLineTotal(item) {
+function getOrderItemLineTotal(item, allItems = null, order = null) {
   if (!item || typeof item !== 'object') return 0;
-  const tiers = normalizeQuantityDiscountsList(item.quantityDiscounts || item.quantity_discounts);
-  return calcLineItemTotal(item.price, item.qty, item.qtyDiscount || null, tiers);
+  if (isCanceledItemStatus(item, order)) return calcCartLineTotal(item, null);
+  const qtyMap = Array.isArray(allItems)
+    ? buildProductQtyMap(allItems, (it) => isCanceledItemStatus(it, order))
+    : null;
+  return calcCartLineTotal(item, qtyMap);
 }
 
 function isFullOrderCanceledStatus(status) {
@@ -331,7 +334,7 @@ function populateReceiptModal(order) {
     const items = Array.isArray(order.items) ? order.items : [];
     mypageEls.rcptItemsList.innerHTML = items.map((item) => {
       const itemCanceled = isCanceledItemStatus(item, order);
-      const itemPrice = getOrderItemLineTotal(item);
+      const itemPrice = getOrderItemLineTotal(item, items, order);
       const optionPart = formatOptionSuffix(item);
       const statusSuffix = itemCanceled ? ' (취소됨)' : '';
       return `
@@ -806,7 +809,10 @@ function mergeServerAndLocalOrders(serverOrders, localOrders) {
     });
 
     const activeItems = enrichedItems.filter((it) => !isCanceledItemStatus(it, {}));
-    const calcActiveSum = activeItems.reduce((sum, it) => sum + getOrderItemLineTotal(it), 0);
+    const calcActiveSum = activeItems.reduce(
+      (sum, it) => sum + getOrderItemLineTotal(it, activeItems),
+      0
+    );
 
     let resolvedStatus = sheetStatus || localMatch?.status || '접수';
     let resolvedTotalPrice =
@@ -1433,7 +1439,7 @@ function renderMyOrders(allOrders) {
 
     const itemsHtml = (order.items || []).map((item, idx) => {
       const itemCanceled = isCanceledItemStatus(item, order);
-      const itemPrice = getOrderItemLineTotal(item);
+      const itemPrice = getOrderItemLineTotal(item, order.items, order);
       const optionPart = formatOptionSuffix(item);
       const imgSrc = getOrderItemImageSrc(item);
       const safeTitle = escapeHtml(item.productTitle);
@@ -1626,7 +1632,10 @@ async function handlePartialCancel(orderId, itemIndex) {
   targetItem.cancelBy = '고객';
 
   const activeItems = order.items.filter((it) => !isCanceledItemStatus(it, {}));
-  order.totalPrice = activeItems.reduce((sum, it) => sum + getOrderItemLineTotal(it), 0);
+  order.totalPrice = activeItems.reduce(
+    (sum, it) => sum + getOrderItemLineTotal(it, activeItems),
+    0
+  );
   order.status = activeItems.length === 0 ? '전체취소' : '부분취소';
   if (activeItems.length === 0) {
     order.cancelBy = '고객';

@@ -126,7 +126,7 @@ window.AdminDashboard = (() => {
     return Number.isFinite(num) ? num : NaN;
   }
 
-  function getItemLineAmount(it) {
+  function getItemLineAmount(it, allItems = null) {
     if (!it || typeof it !== 'object') return 0;
     if (typeof it.lineTotal === 'number' && Number.isFinite(it.lineTotal)) return it.lineTotal;
     const parsedPrice = parseMoneySafe(it.price);
@@ -134,6 +134,21 @@ window.AdminDashboard = (() => {
     const parsedQty = Number(it.qty ?? 1);
     const count = Number.isFinite(parsedQty) ? Math.max(0, parsedQty) : 0;
     if (count === 0) return 0;
+
+    let effectiveQty = count;
+    if (!isItemCanceled(it) && Array.isArray(allItems)) {
+      const pid = String(it.productId || it.id || '').trim();
+      if (pid) {
+        const sumPid = allItems.reduce((s, x) => {
+          if (!x || isItemCanceled(x)) return s;
+          return String(x.productId || x.id || '').trim() === pid ? s + Number(x.qty || 0) : s;
+        }, 0);
+        if (sumPid > 0) effectiveQty = sumPid;
+      }
+    }
+
+    const adjNum = parseMoneySafe(it.priceAdj ?? it.price_adj);
+    const safeAdj = Number.isFinite(adjNum) ? adjNum : 0;
 
     let rawTiers = it.quantityDiscounts ?? it.quantity_discounts ?? [];
     if (typeof rawTiers === 'string' && rawTiers.trim()) {
@@ -145,19 +160,22 @@ window.AdminDashboard = (() => {
           minQty: parseMoneySafe(d?.minQty ?? d?.min_qty ?? d?.qty),
           unitPrice: parseMoneySafe(d?.unitPrice ?? d?.unit_price)
         }))
-        .filter((d) => Number.isFinite(d.minQty) && d.minQty >= 2 && Number.isFinite(d.unitPrice) && d.unitPrice > 0 && count >= d.minQty)
+        .filter((d) => Number.isFinite(d.minQty) && d.minQty >= 2 && Number.isFinite(d.unitPrice) && d.unitPrice > 0 && effectiveQty >= d.minQty)
         .sort((a, b) => b.minQty - a.minQty || a.unitPrice - b.unitPrice)[0];
-      if (matched && matched.unitPrice < unitPrice) return matched.unitPrice * count;
+      if (matched) {
+        const cand = Math.max(0, matched.unitPrice + safeAdj);
+        return (cand < unitPrice ? cand : unitPrice) * count;
+      }
       return unitPrice * count;
     }
 
     const qd = it.qtyDiscount;
-    if (qd && typeof qd === 'object' && count >= Number(qd.minQty || 0)) {
+    if (qd && typeof qd === 'object' && effectiveQty >= Number(qd.minQty || 0)) {
       let candidate = unitPrice;
       const uPrice = parseMoneySafe(qd.unitPrice);
       const rate = parseMoneySafe(qd.discountRate ?? qd.rate);
       const uDisc = parseMoneySafe(qd.unitDiscount ?? qd.discountPrice ?? qd.discountAmt);
-      if (Number.isFinite(uPrice) && uPrice > 0) candidate = uPrice;
+      if (Number.isFinite(uPrice) && uPrice > 0) candidate = Math.max(0, uPrice + safeAdj);
       else if (Number.isFinite(rate) && rate > 0) candidate = Math.max(0, Math.round(unitPrice * (1 - rate / 100)));
       else if (Number.isFinite(uDisc) && uDisc > 0) candidate = Math.max(0, unitPrice - uDisc);
       return (candidate < unitPrice ? candidate : unitPrice) * count;
@@ -188,7 +206,7 @@ window.AdminDashboard = (() => {
   function calcActiveTotal(items) {
     return items.reduce((sum, it) => {
       if (isItemCanceled(it)) return sum;
-      return sum + getItemLineAmount(it);
+      return sum + getItemLineAmount(it, items);
     }, 0);
   }
 
@@ -1865,7 +1883,7 @@ window.AdminDashboard = (() => {
       const paid = Object.prototype.hasOwnProperty.call(map, String(idx))
         ? Boolean(map[String(idx)])
         : Boolean(ord && (ord.prepaid || ord.isPaid));
-      return sum + (paid ? getItemLineAmount(it) : 0);
+      return sum + (paid ? getItemLineAmount(it, items) : 0);
     }, 0);
   }
 
@@ -2055,7 +2073,7 @@ window.AdminDashboard = (() => {
           const optPart = formatOptionSuffix(it.optionName);
           const opt = optPart ? escapeHtml(optPart) : '';
           const qty = Number(it.qty || 1);
-          const lineAmt = getItemLineAmount(it);
+          const lineAmt = getItemLineAmount(it, items);
           const cancelSourceLabel = canceledIt
             ? getCancelSourceLabel({ ...it, _itemIdx: itemIdx }, ord)
             : '';

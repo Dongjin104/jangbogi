@@ -5,7 +5,8 @@ import {
 } from './firestore-store.js';
 import {
   normalizeQuantityDiscountsList,
-  calcLineItemTotal
+  buildProductQtyMap,
+  calcCartLineTotal
 } from './pricing.js';
 
 const currentUser =
@@ -69,18 +70,10 @@ function formatWon(num) {
   return `${Number(num || 0).toLocaleString('ko-KR')}원`;
 }
 
-function getItemDiscountData(item) {
-  if (!item || typeof item !== 'object') return null;
-  const tiers = normalizeQuantityDiscountsList(item.quantityDiscounts || item.quantity_discounts);
-  if (tiers.length > 0) return tiers;
-  return item.qtyDiscount || null;
-}
-
 function getOrderTotalPrice(items) {
-  return (Array.isArray(items) ? items : []).reduce(
-    (sum, item) => sum + calcLineItemTotal(item.price, item.qty, getItemDiscountData(item)),
-    0
-  );
+  const list = Array.isArray(items) ? items : [];
+  const qtyMap = buildProductQtyMap(list);
+  return list.reduce((sum, item) => sum + calcCartLineTotal(item, qtyMap), 0);
 }
 
 function generateOrderId(now = new Date()) {
@@ -154,7 +147,6 @@ function saveOrderRecord(orderObj) {
       JSON.stringify(list.slice(0, MAX_LOCAL_ORDERS))
     );
   } catch (err) {
-    // 서버 주문 저장 이후 로컬 캐시 저장 실패가 주문을 실패로 오인시키지 않게 보호
     console.warn('[saveOrderRecord] 로컬 백업 저장 생략:', err);
   }
 }
@@ -178,8 +170,10 @@ function fillInitialUserInfo() {
 }
 
 function renderItemRowsHtml(items) {
-  return (Array.isArray(items) ? items : []).map((item) => {
-    const lineTotal = calcLineItemTotal(item.price, item.qty, getItemDiscountData(item));
+  const list = Array.isArray(items) ? items : [];
+  const qtyMap = buildProductQtyMap(list);
+  return list.map((item) => {
+    const lineTotal = calcCartLineTotal(item, qtyMap);
     const title = escapeHtml(item.productTitle || item.name || '상품');
     const opt = escapeHtml(item.optionName || '기본');
     const qty = Number(item.qty || 0);
@@ -221,14 +215,16 @@ function buildOrderSummaryText(order) {
   const deliveryLine = isDelivery
     ? `수령방식: 배송${order.address ? ` (${order.address})` : ''}`
     : `수령방식: 매장 직접 픽업`;
+  const itemsList = Array.isArray(order.items) ? order.items : [];
+  const qtyMap = buildProductQtyMap(itemsList);
 
   const lines = [
     `[우리동네 공동구매 주문완료]`,
     `주문번호: ${order.orderId}`,
     `주문자: ${order.customerName}${phonePart}`,
     deliveryLine,
-    ...(Array.isArray(order.items) ? order.items : []).map((it) => {
-      const lineTotal = calcLineItemTotal(it.price, it.qty, getItemDiscountData(it));
+    ...itemsList.map((it) => {
+      const lineTotal = calcCartLineTotal(it, qtyMap);
       const title = it.productTitle || it.name || '상품';
       const opt = it.optionName || '기본';
       const dateTag = it.dateId ? ` / 픽업: ${it.dateId}` : '';
@@ -320,7 +316,6 @@ async function handleSubmitOrder() {
   const customerName = inputName || currentUser.name || '카카오단골';
   const customerPhone = inputPhone || currentUser.phone || '';
 
-  // 기존 회원 프로필(특히 카카오 닉네임·뒷자리)을 임의로 덮어쓰지 않고 비어 있는 값만 채움
   if ((!currentUser.name && customerName) || (!currentUser.phone && customerPhone)) {
     if (typeof Auth !== 'undefined' && typeof Auth.setUser === 'function') {
       Auth.setUser({

@@ -3339,10 +3339,28 @@
     }
   }
 
+  function peParseKstMs(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return NaN;
+    if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(s)) {
+      const t = Date.parse(s);
+      return Number.isNaN(t) ? NaN : t;
+    }
+    const norm = s.replace(" ", "T");
+    const m = norm.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/);
+    if (m) {
+      const t = Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6] || "00"}+09:00`);
+      return Number.isNaN(t) ? NaN : t;
+    }
+    const fallback = Date.parse(s);
+    return Number.isNaN(fallback) ? NaN : fallback;
+  }
+
   function peSyncStockUI() {
     const unlimited = !!peEl("pe-unlimited-stock")?.checked;
     if (peEl("pe-unlimited-help")) peEl("pe-unlimited-help").style.display = unlimited ? "block" : "none";
-    if (peEl("pe-stock-wrap")) peEl("pe-stock-wrap").style.display = unlimited ? "none" : "block";
+    const stockBox = peEl("pe-stock-wrap") || peEl("pe-stock-box");
+    if (stockBox) stockBox.style.display = unlimited ? "none" : "block";
     if (peEl("pe-stock-unlimited-box")) peEl("pe-stock-unlimited-box").style.display = unlimited ? "block" : "none";
 
     const { prod } = peGetTarget();
@@ -3609,6 +3627,7 @@
 
   function peFillForm(camp, prod) {
     const pickEl = (id1, id2) => peEl(id1) || peEl(id2);
+    const isUnlimited = !!prod.unlimitedStock;
     const promos = Array.isArray(prod.promos) && prod.promos.length
       ? [...prod.promos]
       : (prod.pitch ? [prod.pitch] : [""]);
@@ -3616,17 +3635,32 @@
       ? prod.quantityDiscounts.map((d) => ({ minQty: d.minQty || 2, unitPrice: d.unitPrice ?? "" }))
       : [{ minQty: 2, unitPrice: "" }];
     const options = Array.isArray(prod.optionDetails) && prod.optionDetails.length
-      ? prod.optionDetails.map((o) => ({ label: o.label || "", priceAdj: o.priceAdj ?? "-", stock: o.stock ?? "" }))
+      ? prod.optionDetails.map((o) => ({
+          label: o.label || "",
+          priceAdj: o.priceAdj ?? "-",
+          stock: (isUnlimited || o.unlimitedStock) ? "" : (o.stock !== undefined && o.stock !== null ? String(o.stock) : ""),
+          unlimitedStock: Boolean(isUnlimited || o.unlimitedStock),
+          sold: Number(o.sold || 0),
+          locked: Boolean(o.locked)
+        }))
       : (Array.isArray(prod.options) && prod.options.length
-        ? prod.options.map((lbl) => ({ label: String(lbl), priceAdj: "-", stock: prod.stock ?? 0 }))
-        : [{ label: "", priceAdj: "-", stock: "" }]);
+        ? prod.options.map((lbl) => ({
+            label: String(lbl),
+            priceAdj: "-",
+            stock: isUnlimited ? "" : String(prod.stock ?? 0),
+            unlimitedStock: isUnlimited,
+            sold: 0,
+            locked: false
+          }))
+        : [{ label: "", priceAdj: "-", stock: "", unlimitedStock: isUnlimited, sold: 0, locked: false }]);
 
     peCtx.draft = {
       image: prod.image || PE_DEFAULT_IMG,
       pitch: prod.pitch || promos[0] || "",
       promos,
       discounts,
-      options
+      options,
+      unlimitedStock: isUnlimited
     };
 
     if (peEl("pe-page-title")) peEl("pe-page-title").textContent = "행사상품 수정";
@@ -3639,7 +3673,6 @@
     if (peEl("pe-name")) peEl("pe-name").value = prod.name || "";
     if (peEl("pe-price")) peEl("pe-price").value = prod.price ?? "";
 
-    const isUnlimited = !!prod.unlimitedStock;
     if (peEl("pe-unlimited-stock")) peEl("pe-unlimited-stock").checked = isUnlimited;
     if (peEl("pe-stock")) peEl("pe-stock").value = isUnlimited ? "" : (prod.stock ?? 0);
     peSyncStockUI();
@@ -3766,7 +3799,7 @@
     );
 
     const normalizePriceAdj = (raw) => {
-      const s = String(raw ?? "").trim();
+      const s = String(raw ?? "").trim().replace(/[−–]/g, "-");
       if (!s || s === "-" || s === "0" || s === "∞") return "0";
       const num = Number(s.replace(/[,원\s]/g, ""));
       if (!Number.isFinite(num)) return "0";
@@ -3775,29 +3808,43 @@
     };
 
     const prevDetails = Array.isArray(targetProd.optionDetails) ? targetProd.optionDetails : [];
-    const optionDetails = optionEnabled && Array.isArray(peCtx?.draft?.options)
-      ? peCtx.draft.options
-          .filter((o) => String(o?.label || "").trim())
-          .map((o, idx) => {
-            const label = String(o.label).trim().slice(0, 15);
-            const prev = prevDetails.find((p) => p.label === label) || prevDetails[idx] || {};
-            const rawStock = String(o?.stock ?? "").trim();
-            const optUnlimited = rawStock === "∞" || Boolean(o?.unlimitedStock);
-            const optStock = optUnlimited ? 9999 : Math.max(0, Number(rawStock.replace(/[^\d.-]/g, "")) || 0);
-            const sold = Math.max(0, Number(prev.sold ?? o?.sold ?? 0));
-            return {
-              label,
-              priceAdj: normalizePriceAdj(o.priceAdj),
-              stock: optStock,
-              unlimitedStock: optUnlimited,
-              sold,
-              locked: sold > 0 || Boolean(prev.locked)
-            };
-          })
-      : [];
+    const optionDetails = [];
+
+    if (optionEnabled && Array.isArray(peCtx?.draft?.options)) {
+      const activeOpts = peCtx.draft.options.filter((o) => String(o?.label || "").trim());
+      for (let idx = 0; idx < activeOpts.length; idx++) {
+        const o = activeOpts[idx];
+        const label = String(o.label).trim().slice(0, 15);
+        const prev = prevDetails.find((p) => p.label === label) || {};
+        const rawStock = String(o?.stock ?? "").trim();
+
+        // 상단 '재고 제한 없이 주문받기' 체크 하나를 단일 기준으로 사용
+        if (!unlimitedStock && rawStock === "" && rawStock !== "∞") {
+          peToast(`'${label}' 옵션의 판매재고를 입력하거나 '재고 제한 없이 주문받기'를 체크해 주세요.`);
+          return;
+        }
+        const optUnlimited = unlimitedStock || rawStock === "∞";
+        const parsedStockNum = Number(rawStock.replace(/[^\d]/g, ""));
+        if (!optUnlimited && !Number.isFinite(parsedStockNum)) {
+          peToast(`'${label}' 옵션의 판매재고를 숫자로 입력해 주세요.`);
+          return;
+        }
+
+        const optStock = optUnlimited ? 9999 : Math.max(0, parsedStockNum);
+        const sold = Math.max(0, Number(prev.sold ?? o?.sold ?? 0));
+        optionDetails.push({
+          label,
+          priceAdj: normalizePriceAdj(o.priceAdj),
+          stock: optStock,
+          unlimitedStock: optUnlimited,
+          sold,
+          locked: sold > 0 || Boolean(prev.locked)
+        });
+      }
+    }
 
     const totalOptionStock = optionDetails.length
-      ? optionDetails.reduce((sum, o) => sum + (o.unlimitedStock ? 9999 : o.stock), 0)
+      ? optionDetails.reduce((sum, o) => sum + (o.unlimitedStock ? 0 : o.stock), 0)
       : stock;
 
     const totalOptionSold = optionDetails.length
@@ -3825,8 +3872,26 @@
       targetProd.memo = memoChk.checked ? String(peEl("pe-memo")?.value || "").trim() : "";
     }
     if (schedChk && peEl("pe-schedule-at")) {
-      targetProd.scheduleAt = schedChk.checked ? String(peEl("pe-schedule-at").value || "").trim() : "";
-      targetProd.scheduleAction = peEl("pe-schedule-action")?.value || targetProd.scheduleAction || "SHOW";
+      const nextSchedAt = schedChk.checked ? String(peEl("pe-schedule-at").value || "").trim() : "";
+      const nextSchedAction = peEl("pe-schedule-action")?.value || "SHOW";
+      const prevSchedAt = String(targetProd.scheduleAt || "").trim();
+      const prevSchedAction = String(targetProd.scheduleAction || "SHOW").trim();
+
+      if (schedChk.checked && nextSchedAt) {
+        const isSchedChanged = nextSchedAt !== prevSchedAt || nextSchedAction !== prevSchedAction;
+        targetProd.scheduleAt = nextSchedAt;
+        targetProd.scheduleAction = nextSchedAction;
+        if (isSchedChanged) {
+          const targetMs = peParseKstMs(nextSchedAt);
+          if (Number.isFinite(targetMs) && targetMs > Date.now()) {
+            targetProd.hidden = nextSchedAction === "SHOW";
+            targetProd.hiddenAt = new Date().toISOString();
+          }
+        }
+      } else {
+        targetProd.scheduleAt = "";
+        targetProd.scheduleAction = "SHOW";
+      }
     }
     const editorEl = peEl("pe-detail-editor");
     if (editorEl) {
@@ -3839,23 +3904,27 @@
     targetProd.name = name;
     targetProd.category = category;
     targetProd.price = price;
-    targetProd.stock = optionDetails.length ? totalOptionStock : stock;
-    targetProd.unlimitedStock = optionDetails.length
-      ? optionDetails.some((o) => o.unlimitedStock)
-      : unlimitedStock;
+    targetProd.unlimitedStock = unlimitedStock;
+    targetProd.stock = unlimitedStock ? 9999 : (optionDetails.length ? totalOptionStock : stock);
     targetProd.sold = totalOptionSold;
     targetProd.taxType = taxType;
     targetProd.quantityDiscounts = quantityDiscounts;
     targetProd.optionDetails = optionDetails;
     targetProd.options = optionDetails.map((o) => o.label);
     targetProd.optionLocked = optionDetails.some((o) => o.locked);
-    targetProd.soldOut = !targetProd.unlimitedStock &&
-      Math.max(0, Number(targetProd.stock || 0) - Number(targetProd.sold || 0)) <= 0;
+    targetProd.soldOut = !unlimitedStock && (
+      optionDetails.length
+        ? optionDetails.every((o) => !o.unlimitedStock && Math.max(0, Number(o.stock || 0) - Number(o.sold || 0)) <= 0)
+        : Math.max(0, Number(targetProd.stock || 0) - Number(targetProd.sold || 0)) <= 0
+    );
 
-    await peSaveProd(targetCampId, targetProd);
-
-    peToast("행사상품이 수정되었습니다.");
-    peHideView(peCtx?.returnView);
+    try {
+      await peSaveProd(targetCampId, targetProd);
+      peToast("행사상품이 수정되었습니다.");
+      peHideView(peCtx?.returnView);
+    } catch (err) {
+      peToast(err?.message || "상품 저장 중 오류가 발생했습니다.");
+    }
   }
 
   function peDownloadImage() {
@@ -3945,6 +4014,7 @@
           okStyle: "amber",
           onConfirm: async () => {
             prod.hidden = willHide;
+            prod.hiddenAt = new Date().toISOString();
             await peSaveProd(camp.id, prod);
             peToast(willHide ? "상품이 숨김 처리되었습니다." : "상품이 노출 처리되었습니다.");
           }
@@ -4211,6 +4281,7 @@
     if (!Array.isArray(peCtx.draft.options) || peCtx.draft.options.length === 0) {
       peCtx.draft.options = [{ label: "", priceAdj: "-", stock: "" }];
     }
+    const isUnlimited = Boolean(peEl("pe-unlimited-stock")?.checked);
 
     const openOptionDeleteConfirm = (idx, onConfirmed) => {
       const optItem = peCtx.draft.options[idx] || {};
@@ -4277,18 +4348,18 @@
     body.innerHTML = peCtx.draft.options.map((opt, idx) => `
       <div style="display:flex; flex-direction:column; gap:8px; padding:10px; border:1px solid #e2e8f0; border-radius:10px; background:#f8fafc;">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-          <label style="font-size:11px; color:#64748b;">옵션값${idx + 1} <span style="color:#ef4444;">*</span></label>
+          <label style="font-size:11px; color:#64748b;">옵션값${idx + 1} <span style="color:#ef4444;">*</span>${Number(opt.sold || 0) > 0 ? ` · 판매 ${Number(opt.sold)}개` : ""}</label>
           ${peCtx.draft.options.length > 1 ? `<button type="button" data-opt-del="${idx}" style="padding:2px 6px; border:none; background:transparent; color:#f43f5e; font-size:12px; font-weight:600; cursor:pointer;">삭제</button>` : ""}
         </div>
         <input type="text" maxlength="15" data-opt-label="${idx}" value="${String(opt.label || "").replace(/"/g, "&quot;")}" placeholder="15자 이내" style="width:100%; padding:9px 12px;" />
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
           <div>
-            <label style="display:block; font-size:11px; color:#64748b; margin-bottom:3px;">옵션가</label>
+            <label style="display:block; font-size:11px; color:#64748b; margin-bottom:3px;">옵션가 (예: +3000)</label>
             <input type="text" data-opt-price="${idx}" value="${String(opt.priceAdj ?? "-")}" placeholder="-" style="width:100%; padding:9px 12px;" />
           </div>
           <div>
-            <label style="display:block; font-size:11px; color:#64748b; margin-bottom:3px;">판매재고 <span style="color:#ef4444;">*</span></label>
-            <input type="text" data-opt-stock="${idx}" value="${String(opt.stock ?? "")}" placeholder="∞" style="width:100%; padding:9px 12px;" />
+            <label style="display:block; font-size:11px; color:#64748b; margin-bottom:3px;">판매재고 ${isUnlimited ? "" : `<span style="color:#ef4444;">*</span>`}</label>
+            <input type="text" inputmode="numeric" data-opt-stock="${idx}" value="${isUnlimited ? "" : String(opt.stock ?? "")}" placeholder="${isUnlimited ? "제한 없음" : "예: 10 (0=품절)"}" ${isUnlimited ? "disabled" : ""} style="width:100%; padding:9px 12px;${isUnlimited ? "background:#f1f5f9;color:#94a3b8;" : ""}" />
           </div>
         </div>
       </div>
@@ -4311,7 +4382,9 @@
     body.querySelectorAll("input[data-opt-stock]").forEach((inp) => {
       inp.oninput = (e) => {
         const i = Number(e.target.dataset.optStock);
-        peCtx.draft.options[i].stock = e.target.value;
+        const clean = e.target.value.replace(/[^\d]/g, "");
+        if (e.target.value !== clean) e.target.value = clean;
+        peCtx.draft.options[i].stock = clean;
       };
     });
 
@@ -4354,6 +4427,9 @@
     }
     if (peCtx && peCtx.draft) {
       peCtx.draft.unlimitedStock = isUnlimited;
+    }
+    if (peEl("pe-use-options")?.checked || peEl("pe-option-enabled")?.checked) {
+      peRenderMultiOptions();
     }
     if (typeof peSyncStockUI === "function") {
       try { peSyncStockUI(); } catch (_) { }
@@ -4472,10 +4548,20 @@
         peToast("예약 시각을 선택해 주세요.");
         return;
       }
-      prod.scheduleAt = enabled ? scheduleAt : "";
-      prod.scheduleAction = scheduleAction;
+      if (enabled) {
+        prod.scheduleAt = scheduleAt;
+        prod.scheduleAction = scheduleAction;
+        const targetMs = peParseKstMs(scheduleAt);
+        if (Number.isFinite(targetMs) && targetMs > Date.now()) {
+          prod.hidden = scheduleAction === "SHOW";
+          prod.hiddenAt = new Date().toISOString();
+        }
+      } else {
+        prod.scheduleAt = "";
+        prod.scheduleAction = "SHOW";
+      }
       await peSaveProd(camp.id, prod);
-      peToast("오픈 시간 예약이 저장되었습니다.");
+      peToast(enabled ? "오픈 시간 예약이 저장되었습니다." : "오픈 시간 예약이 해제되었습니다.");
     });
 
     peBind("pe-image-file", "onchange", (e) => {
@@ -4618,8 +4704,36 @@
       if (!file || !peEl("pe-detail-editor")) return;
       const reader = new FileReader();
       reader.onload = (ev) => {
-        peApplyEditorCommand("insertImage", ev.target.result);
-        e.target.value = "";
+        const rawUrl = ev.target && ev.target.result ? String(ev.target.result) : "";
+        if (!rawUrl) return;
+        const img = new Image();
+        img.onload = () => {
+          const maxSide = 900;
+          let { width, height } = img;
+          if (width > maxSide || height > maxSide) {
+            if (width >= height) {
+              height = Math.max(1, Math.round((height * maxSide) / width));
+              width = maxSide;
+            } else {
+              width = Math.max(1, Math.round((width * maxSide) / height));
+              height = maxSide;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+          peApplyEditorCommand("insertImage", canvas.toDataURL("image/jpeg", 0.78));
+          e.target.value = "";
+        };
+        img.onerror = () => {
+          peApplyEditorCommand("insertImage", rawUrl);
+          e.target.value = "";
+        };
+        img.src = rawUrl;
       };
       reader.readAsDataURL(file);
     });

@@ -100,13 +100,28 @@ const AdminOrders = (() => {
     return Number.isFinite(num) ? num : NaN;
   }
 
-  function calcItemLineTotal(it) {
+  function calcItemLineTotal(it, allItems = null) {
     if (!it || typeof it !== 'object') return 0;
     const parsedPrice = parseMoneySafe(it.price);
     const unitPrice = Number.isFinite(parsedPrice) ? Math.max(0, parsedPrice) : 0;
     const parsedQty = Number(it.qty || 0);
     const count = Number.isFinite(parsedQty) ? Math.max(0, parsedQty) : 0;
     if (count === 0) return 0;
+
+    let effectiveQty = count;
+    if (!isItemCanceled(it) && Array.isArray(allItems)) {
+      const pid = String(it.productId || it.id || '').trim();
+      if (pid) {
+        const sumPid = allItems.reduce((s, x) => {
+          if (!x || isItemCanceled(x)) return s;
+          return String(x.productId || x.id || '').trim() === pid ? s + Number(x.qty || 0) : s;
+        }, 0);
+        if (sumPid > 0) effectiveQty = sumPid;
+      }
+    }
+
+    const adjNum = parseMoneySafe(it.priceAdj ?? it.price_adj);
+    const safeAdj = Number.isFinite(adjNum) ? adjNum : 0;
 
     let rawTiers = it.quantityDiscounts ?? it.quantity_discounts ?? [];
     if (typeof rawTiers === 'string' && rawTiers.trim()) {
@@ -118,19 +133,22 @@ const AdminOrders = (() => {
           minQty: parseMoneySafe(d?.minQty ?? d?.min_qty ?? d?.qty),
           unitPrice: parseMoneySafe(d?.unitPrice ?? d?.unit_price)
         }))
-        .filter((d) => Number.isFinite(d.minQty) && d.minQty >= 2 && Number.isFinite(d.unitPrice) && d.unitPrice > 0 && count >= d.minQty)
+        .filter((d) => Number.isFinite(d.minQty) && d.minQty >= 2 && Number.isFinite(d.unitPrice) && d.unitPrice > 0 && effectiveQty >= d.minQty)
         .sort((a, b) => b.minQty - a.minQty || a.unitPrice - b.unitPrice)[0];
-      if (matched && matched.unitPrice < unitPrice) return matched.unitPrice * count;
+      if (matched) {
+        const cand = Math.max(0, matched.unitPrice + safeAdj);
+        return (cand < unitPrice ? cand : unitPrice) * count;
+      }
       return unitPrice * count;
     }
 
     const qd = it.qtyDiscount;
-    if (qd && typeof qd === 'object' && count >= Number(qd.minQty || 0)) {
+    if (qd && typeof qd === 'object' && effectiveQty >= Number(qd.minQty || 0)) {
       let candidate = unitPrice;
       const uPrice = parseMoneySafe(qd.unitPrice);
       const rate = parseMoneySafe(qd.discountRate ?? qd.rate);
       const uDisc = parseMoneySafe(qd.unitDiscount ?? qd.discountPrice ?? qd.discountAmt);
-      if (Number.isFinite(uPrice) && uPrice > 0) candidate = uPrice;
+      if (Number.isFinite(uPrice) && uPrice > 0) candidate = Math.max(0, uPrice + safeAdj);
       else if (Number.isFinite(rate) && rate > 0) candidate = Math.max(0, Math.round(unitPrice * (1 - rate / 100)));
       else if (Number.isFinite(uDisc) && uDisc > 0) candidate = Math.max(0, unitPrice - uDisc);
       return (candidate < unitPrice ? candidate : unitPrice) * count;
@@ -1566,7 +1584,7 @@ const AdminOrders = (() => {
     if (getStageBucket(ord.status) === '취소') return 0;
     const activeItems = (ord.items || []).filter((it) => !isItemCanceled(it));
     if (activeItems.length > 0) {
-      return activeItems.reduce((sum, it) => sum + calcItemLineTotal(it), 0);
+      return activeItems.reduce((sum, it) => sum + calcItemLineTotal(it, activeItems), 0);
     }
     return Number(ord.totalPrice || 0);
   }
@@ -1612,7 +1630,7 @@ const AdminOrders = (() => {
       const itemIsStoreCancel = st === '매장취소' || ['매장취소', '매장', 'ADMIN', 'STORE', 'MANAGER'].includes(itemActorRaw);
       const itemCanceled = isItemCanceled(it) || Boolean(isCanceledOrder);
       const itemPicked = st === '픽업완료' || (Boolean(isCompletedOrder) && !itemCanceled);
-      const lineAmt = calcItemLineTotal(it);
+      const lineAmt = calcItemLineTotal(it, ord.items);
       const optPart = it.optionName ? ` [${it.optionName}]` : '';
       const strikeClass = itemCanceled ? 'ao-strike' : '';
 
@@ -1929,7 +1947,7 @@ const AdminOrders = (() => {
     const active = draft.items.filter((it) => !isItemCanceled(it));
     const calcTotal = getStageBucket(draft.status) === '취소'
       ? 0
-      : active.reduce((s, it) => s + calcItemLineTotal(it), 0);
+      : active.reduce((s, it) => s + calcItemLineTotal(it, active), 0);
 
     const updatedOrder = {
       ...sourceOrders[idx],
@@ -1989,12 +2007,12 @@ const AdminOrders = (() => {
       const totalQty = activeItems.reduce((sum, it) => sum + Number(it.qty || 0), 0);
       const totalAmt = getStageBucket(o.status) === '취소'
         ? 0
-        : activeItems.reduce((sum, it) => sum + calcItemLineTotal(it), 0);
+        : activeItems.reduce((sum, it) => sum + calcItemLineTotal(it, activeItems), 0);
 
       const itemRows = items.length > 0
         ? items.map((it) => {
             const canceled = isItemCanceled(it);
-            const lineAmt = canceled ? 0 : calcItemLineTotal(it);
+            const lineAmt = canceled ? 0 : calcItemLineTotal(it, activeItems);
             const label = `${it.productTitle || '상품'}${it.optionName ? ` [${it.optionName}]` : ''}${canceled ? ' (취소)' : ''}`;
             return `
               <tr>

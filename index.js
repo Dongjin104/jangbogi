@@ -7,8 +7,130 @@ import {
   normalizeQuantityDiscountsList,
   normalizeQtyDiscount,
   formatQtyDiscountBadge,
-  calcLineItemTotal
+  buildProductQtyMap,
+  calcCartLineTotal
 } from './pricing.js';
+
+function parseKstTimestamp(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return NaN;
+  if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(s)) {
+    const t = Date.parse(s);
+    return Number.isNaN(t) ? NaN : t;
+  }
+  const norm = s.replace(' ', 'T');
+  const m = norm.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/);
+  if (m) {
+    const t = Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6] || '00'}+09:00`);
+    return Number.isNaN(t) ? NaN : t;
+  }
+  const fallback = Date.parse(s);
+  return Number.isNaN(fallback) ? NaN : fallback;
+}
+
+function isProductEffectivelyHidden(p, nowMs = Date.now()) {
+  if (!p || typeof p !== 'object') return true;
+  const manualHidden = Boolean(p.hidden);
+  const hiddenAtMs = parseKstTimestamp(p.hiddenAt || '');
+  const schedMs = parseKstTimestamp(p.scheduleAt || '');
+  const action = String(p.scheduleAction || 'SHOW').trim().toUpperCase();
+
+  if (Number.isFinite(schedMs)) {
+    if (action === 'SHOW') {
+      if (nowMs < schedMs) return true;
+      if (manualHidden && Number.isFinite(hiddenAtMs) && hiddenAtMs >= schedMs) return true;
+      return false;
+    }
+    if (action === 'HIDE') {
+      if (nowMs >= schedMs) {
+        if (!manualHidden && Number.isFinite(hiddenAtMs) && hiddenAtMs >= schedMs) return false;
+        return true;
+      }
+      return manualHidden;
+    }
+  }
+  return manualHidden;
+}
+
+function sanitizeDetailHtml(rawHtml) {
+  const src = String(rawHtml || '').trim();
+  if (!src || src === '<p><br></p>' || src === '<p><br /></p>') return '';
+
+  const ALLOWED_TAGS = new Set([
+    'P', 'DIV', 'BR', 'B', 'STRONG', 'I', 'EM', 'U', 'S',
+    'SPAN', 'UL', 'OL', 'LI', 'H1', 'H2', 'H3', 'H4', 'IMG', 'BLOCKQUOTE'
+  ]);
+  const ALLOWED_STYLE_KEYS = new Set([
+    'font-size', 'font-weight', 'font-style', 'text-decoration',
+    'color', 'background-color', 'text-align', 'margin', 'padding',
+    'max-width', 'width', 'height', 'display', 'border-radius'
+  ]);
+
+  const doc = new DOMParser().parseFromString(`<div>${src}</div>`, 'text/html');
+  const root = doc.body.firstElementChild;
+  if (!root) return '';
+
+  const cleanNode = (node) => {
+    Array.from(node.childNodes).forEach((child) => {
+      if (child.nodeType === Node.COMMENT_NODE) {
+        child.remove();
+        return;
+      }
+      if (child.nodeType !== Node.ELEMENT_NODE) return;
+      if (!ALLOWED_TAGS.has(child.tagName)) {
+        const frag = doc.createDocumentFragment();
+        while (child.firstChild) frag.appendChild(child.firstChild);
+        child.replaceWith(frag);
+        cleanNode(node);
+        return;
+      }
+      Array.from(child.attributes).forEach((attr) => {
+        const name = attr.name.toLowerCase();
+        if (name === 'style') {
+          const safeRules = attr.value
+            .split(';')
+            .map((r) => r.trim())
+            .filter(Boolean)
+            .map((rule) => {
+              const colonIdx = rule.indexOf(':');
+              if (colonIdx === -1) return '';
+              const key = rule.slice(0, colonIdx).trim().toLowerCase();
+              const val = rule.slice(colonIdx + 1).trim();
+              if (!ALLOWED_STYLE_KEYS.has(key)) return '';
+              if (/url\s*\(|expression\s*\(|javascript:/i.test(val)) return '';
+              return `${key}: ${val}`;
+            })
+            .filter(Boolean)
+            .join('; ');
+          if (safeRules) child.setAttribute('style', safeRules);
+          else child.removeAttribute('style');
+          return;
+        }
+        if (child.tagName === 'IMG' && (name === 'src' || name === 'alt')) {
+          if (name === 'src') {
+            const v = attr.value.trim();
+            if (!/^(https?:\/\/|data:image\/)/i.test(v)) {
+              child.remove();
+            }
+          }
+          return;
+        }
+        child.removeAttribute(attr.name);
+      });
+      if (child.tagName === 'IMG') {
+        child.style.maxWidth = '100%';
+        child.style.height = 'auto';
+        child.style.display = 'block';
+        child.style.margin = '8px auto';
+        child.style.borderRadius = '10px';
+      }
+      cleanNode(child);
+    });
+  };
+
+  cleanNode(root);
+  return root.innerHTML.trim();
+}
 
 const currentUser =
   typeof Auth !== 'undefined' && typeof Auth.requireLogin === 'function'
@@ -278,14 +400,13 @@ function normalizeCampaignsData(rawCampaigns) {
 
     const campProducts = Array.isArray(camp.products) ? camp.products : [];
     campProducts.forEach((p, pIdx) => {
-      if (!p || p.hidden) return;
+      if (!p || isProductEffectivelyHidden(p, now)) return;
       const pid = String(p.id || p.productId || `${campId}-p-${pIdx}`);
       const basePrice = Number(p.price || 0);
       const unlimited = Boolean(p.unlimitedStock);
       const stockTotal = Number(p.stock || 0);
       const soldCount = Number(p.sold || 0);
       const remainStock = unlimited ? 9999 : Math.max(0, stockTotal - soldCount);
-      const isSoldOut = Boolean(p.soldOut) || (!unlimited && remainStock <= 0);
 
       const prodMaxQtyRaw = Number(p.maxQty ?? p.maxOrderQty ?? p.maxBuyQty ?? 0);
       const prodMaxQty = prodMaxQtyRaw > 0 ? prodMaxQtyRaw : 9999;
@@ -294,9 +415,16 @@ function normalizeCampaignsData(rawCampaigns) {
       const qtyDiscount =
         normalizeQtyDiscount(p.qtyDiscount ?? p.bulkDiscount ?? p.quantityDiscount) ||
         (quantityDiscounts.length > 0 ? { ...quantityDiscounts[0], unitDiscount: 0, discountRate: 0 } : null);
-      const promoText = String(
-        p.promoText ?? p.promoBanner ?? p.promo ?? campPromoText ?? ''
-      ).trim();
+
+      // 홍보 문구는 상품 자체 입력값(promos 배열 우선)만 표시하고 camp.notice는 상단 배너에만 둠
+      const rawPromosArr = Array.isArray(p.promos)
+        ? p.promos.map((s) => String(s || '').trim()).filter(Boolean)
+        : [];
+      const fallbackPromo = String(p.promoText ?? p.promoBanner ?? p.promo ?? '').trim();
+      const promoList = Array.from(new Set(rawPromosArr.length > 0 ? rawPromosArr : (fallbackPromo ? [fallbackPromo] : [])));
+      const promoText = promoList[0] || '';
+
+      // 내부 관리용 메모(p.memo)는 고객에게 절대 노출하지 않음
       const memoText = String(
         p.customerMemo ?? p.guideMemo ?? p.noticeMemo ?? campMemo ?? ''
       ).trim();
@@ -317,24 +445,27 @@ function normalizeCampaignsData(rawCampaigns) {
         return Math.max(0, Math.min(stockCap, prodMaxQty, optMax));
       };
 
+      const manualSoldOut = Boolean(p.soldOut);
       let options = [];
       if (Array.isArray(p.optionDetails) && p.optionDetails.length > 0) {
         options = p.optionDetails.map((od, oIdx) => {
-          const optUnlimited = Boolean(od.unlimitedStock || unlimited);
+          const optUnlimited = Boolean(unlimited || od.unlimitedStock);
           const optSold = Math.max(0, Number(od.sold || 0));
-          const optBaseStock = od.unlimitedStock
+          const optBaseStock = optUnlimited
             ? 9999
             : (od.stock !== undefined ? Math.max(0, Number(od.stock) - optSold) : remainStock);
-          const optStock = optUnlimited
-            ? 9999
-            : (unlimited ? optBaseStock : Math.min(optBaseStock, remainStock));
-          const rawStock = isSoldOut ? 0 : Math.max(0, optStock);
-          const maxQty = isSoldOut ? 0 : buildEffectiveMax(rawStock, optUnlimited, od.maxQty ?? od.maxOrderQty);
+          const rawStock = manualSoldOut ? 0 : Math.max(0, optBaseStock);
+          const resolvedPrice = resolveOptionUnitPrice(basePrice, od);
+          const effectiveAdj =
+            od.priceAdj !== undefined && od.priceAdj !== '' && od.priceAdj !== '-'
+              ? od.priceAdj
+              : (resolvedPrice !== basePrice ? String(resolvedPrice - basePrice) : '0');
+          const maxQty = manualSoldOut ? 0 : buildEffectiveMax(rawStock, optUnlimited, od.maxQty ?? od.maxOrderQty);
           return {
             id: `${pid}__opt${oIdx}`,
             name: String(od.name || od.label || '기본 옵션'),
-            price: resolveOptionUnitPrice(basePrice, od),
-            priceAdj: od.priceAdj ?? od.price_adj ?? '0',
+            price: resolvedPrice,
+            priceAdj: effectiveAdj,
             stock: rawStock,
             maxQty,
             unlimitedStock: optUnlimited
@@ -343,57 +474,59 @@ function normalizeCampaignsData(rawCampaigns) {
       } else if (Array.isArray(p.options) && p.options.length > 0) {
         options = p.options.map((opt, oIdx) => {
           if (typeof opt === 'object' && opt !== null) {
-            const optUnlimited = Boolean(opt.unlimitedStock || unlimited);
+            const optUnlimited = Boolean(unlimited || opt.unlimitedStock);
             const optSold = Math.max(0, Number(opt.sold || 0));
-            const optBaseStock = opt.unlimitedStock
+            const optBaseStock = optUnlimited
               ? 9999
               : (opt.stock !== undefined ? Math.max(0, Number(opt.stock) - optSold) : remainStock);
-            const cappedStock = optUnlimited
-              ? 9999
-              : (unlimited ? optBaseStock : Math.min(optBaseStock, remainStock));
-            const rawStock = isSoldOut ? 0 : Math.max(0, cappedStock);
-            const maxQty = isSoldOut ? 0 : buildEffectiveMax(rawStock, optUnlimited, opt.maxQty ?? opt.maxOrderQty);
+            const rawStock = manualSoldOut ? 0 : Math.max(0, optBaseStock);
+            const resolvedPrice = resolveOptionUnitPrice(basePrice, opt);
+            const effectiveAdj =
+              opt.priceAdj !== undefined && opt.priceAdj !== '' && opt.priceAdj !== '-'
+                ? opt.priceAdj
+                : (resolvedPrice !== basePrice ? String(resolvedPrice - basePrice) : '0');
+            const maxQty = manualSoldOut ? 0 : buildEffectiveMax(rawStock, optUnlimited, opt.maxQty ?? opt.maxOrderQty);
             return {
               id: `${pid}__opt${oIdx}`,
               name: String(opt.name || opt.label || '기본 옵션'),
-              price: resolveOptionUnitPrice(basePrice, opt),
-              priceAdj: opt.priceAdj ?? opt.price_adj ?? '0',
+              price: resolvedPrice,
+              priceAdj: effectiveAdj,
               stock: rawStock,
               maxQty,
               unlimitedStock: optUnlimited
             };
           }
-          const maxQty = isSoldOut ? 0 : buildEffectiveMax(remainStock, unlimited, 0);
+          const maxQty = manualSoldOut ? 0 : buildEffectiveMax(remainStock, unlimited, 0);
           return {
             id: `${pid}__opt${oIdx}`,
             name: String(opt),
             price: basePrice,
             priceAdj: '0',
-            stock: isSoldOut ? 0 : remainStock,
+            stock: manualSoldOut ? 0 : remainStock,
             maxQty,
             unlimitedStock: unlimited
           };
         });
       } else {
-        const maxQty = isSoldOut ? 0 : buildEffectiveMax(remainStock, unlimited, 0);
+        const maxQty = manualSoldOut ? 0 : buildEffectiveMax(remainStock, unlimited, 0);
         options = [{
           id: `${pid}__opt0`,
           name: '기본 구성',
           price: basePrice,
           priceAdj: '0',
-          stock: isSoldOut ? 0 : remainStock,
+          stock: manualSoldOut ? 0 : remainStock,
           maxQty,
           unlimitedStock: unlimited
         }];
       }
 
-      const rawDesc = String(p.detailHtml || p.memo || p.pitch || '');
-      const formattedDesc = rawDesc
-        .replace(/<br\s*\/?>/gi, '\n')
-        .replace(/<\/(div|p|li|tr|h[1-6])>/gi, '\n')
-        .replace(/<[^>]+>/g, '')
+      const isSoldOut =
+        manualSoldOut ||
+        (!unlimited && options.every((o) => !o.unlimitedStock && Number(o.stock || 0) <= 0));
+
+      const detailHtml = sanitizeDetailHtml(p.detailHtml || '');
+      const plainFallback = String(p.pitch || '')
         .replace(/\r\n/g, '\n')
-        .replace(/\n{3,}/g, '\n\n')
         .trim();
 
       products.push({
@@ -405,13 +538,16 @@ function normalizeCampaignsData(rawCampaigns) {
         category: String(p.category || '오늘공구').trim() || '오늘공구',
         title: String(p.name || p.title || '상품명 없음').trim(),
         image: String(p.image || '').trim() || 'https://via.placeholder.com/200x200?text=Gonggu',
-        desc: formattedDesc || `${campName} 공동구매 상품입니다.`,
+        basePrice,
+        detailHtml,
+        desc: plainFallback || `${campName} 공동구매 상품입니다.`,
         soldOut: isSoldOut,
         unlimitedStock: unlimited,
         maxQty: prodMaxQty < 9999 ? prodMaxQty : 0,
         qtyDiscount,
         quantityDiscounts,
         promoText,
+        promoList,
         memoText,
         isPreOrderLocked,
         openAtLabel,
@@ -760,7 +896,7 @@ function formatStockLabel(optOrProduct, totalStock, unlimited) {
   return `${totalStock}개 남았어요!`;
 }
 
-function renderProductTagBadges(product) {
+function renderProductTagBadges(product, showAllPromos = false) {
   const tags = [];
   if (product.isPreOrderLocked) {
     tags.push(`<span style="display:inline-block;padding:2px 7px;border-radius:6px;background:#fef3c7;color:#92400e;font-size:11px;font-weight:800;">${escapeHtml(product.openAtLabel || '오픈예약 대기')}</span>`);
@@ -774,8 +910,15 @@ function renderProductTagBadges(product) {
   if (product.maxQty > 0) {
     tags.push(`<span style="display:inline-block;padding:2px 7px;border-radius:6px;background:#f3f4f6;color:#374151;font-size:11px;font-weight:800;">최대 ${product.maxQty}개</span>`);
   }
-  if (product.promoText) {
-    tags.push(`<span style="display:inline-block;padding:2px 7px;border-radius:6px;background:#fff1f2;color:#be123c;font-size:11px;font-weight:800;">${escapeHtml(product.promoText)}</span>`);
+  const list = Array.isArray(product.promoList) && product.promoList.length > 0
+    ? product.promoList
+    : (product.promoText ? [product.promoText] : []);
+  const visiblePromos = showAllPromos ? list : list.slice(0, 2);
+  visiblePromos.forEach((txt) => {
+    tags.push(`<span style="display:inline-block;padding:2px 7px;border-radius:6px;background:#fff1f2;color:#be123c;font-size:11px;font-weight:800;">${escapeHtml(txt)}</span>`);
+  });
+  if (!showAllPromos && list.length > 2) {
+    tags.push(`<span style="display:inline-block;padding:2px 7px;border-radius:6px;background:#ffe4e6;color:#9f1239;font-size:11px;font-weight:800;">+${list.length - 2}</span>`);
   }
   if (!tags.length) return '';
   return `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:5px;">${tags.join('')}</div>`;
@@ -971,6 +1114,15 @@ function saveCartState() {
   } catch (e) { }
 }
 
+function getProductCartQtyExcluding(productId, excludeOptionId = '') {
+  const pid = String(productId || '').trim();
+  return Object.values(state.cart).reduce((sum, item) => {
+    if (!item || String(item.productId || '') !== pid) return sum;
+    if (excludeOptionId && String(item.optionId || '') === String(excludeOptionId)) return sum;
+    return sum + Number(item.qty || 0);
+  }, 0);
+}
+
 function setOptionQty(product, option, nextQty) {
   if (!product || !option) return;
   if (product.isPreOrderLocked && Number(nextQty || 0) > 0) {
@@ -982,8 +1134,22 @@ function setOptionQty(product, option, nextQty) {
     return;
   }
 
-  const maxStock = Number(option.maxQty ?? (option.unlimitedStock ? 9999 : Number(option.stock || 0)));
-  const clampedQty = Math.max(0, Math.min(Number(nextQty || 0), maxStock));
+  const optStockCap = option.unlimitedStock ? 9999 : Math.max(0, Number(option.stock || 0));
+  const otherOptsQty = getProductCartQtyExcluding(product.productId || product.id, option.id);
+  const prodLimitCap = product.maxQty > 0 ? Math.max(0, Number(product.maxQty) - otherOptsQty) : 9999;
+  const maxStock = Math.min(optStockCap, prodLimitCap);
+  const reqQty = Math.max(0, Number(nextQty || 0));
+
+  if (product.maxQty > 0 && reqQty > prodLimitCap && reqQty <= optStockCap) {
+    openCustomPopup({
+      title: '최대 주문 수량 안내',
+      message: `'${product.title}'은(는) 옵션 합산 최대 ${product.maxQty}개까지 주문할 수 있습니다.`,
+      confirmText: '확인'
+    });
+    return;
+  }
+
+  const clampedQty = Math.max(0, Math.min(reqQty, maxStock));
 
   if (clampedQty <= 0) {
     delete state.cart[option.id];
@@ -997,12 +1163,13 @@ function setOptionQty(product, option, nextQty) {
       dateId: product.dateId,
       optionId: option.id,
       optionName: option.name,
+      basePrice: Number(product.basePrice ?? option.price ?? 0),
       price: option.price,
       priceAdj: option.priceAdj ?? '0',
       qtyDiscount: product.qtyDiscount || null,
       quantityDiscounts: tiers,
       qty: clampedQty,
-      maxStock
+      maxStock: optStockCap
     };
   }
 
@@ -1101,12 +1268,10 @@ function syncViewToggleButton() {
 
 function getCartSummary() {
   const items = Object.values(state.cart);
-  const totalQty = items.reduce((sum, item) => sum + item.qty, 0);
-  const totalPrice = items.reduce(
-    (sum, item) => sum + calcLineItemTotal(item.price, item.qty, item.qtyDiscount, item.quantityDiscounts),
-    0
-  );
-  return { items, totalQty, totalPrice };
+  const qtyMap = buildProductQtyMap(items);
+  const totalQty = items.reduce((sum, item) => sum + Number(item.qty || 0), 0);
+  const totalPrice = items.reduce((sum, item) => sum + calcCartLineTotal(item, qtyMap), 0);
+  return { items, qtyMap, totalQty, totalPrice };
 }
 
 function loadCartState() {
@@ -1116,38 +1281,43 @@ function loadCartState() {
     if (!Array.isArray(parsed)) return;
 
     const restored = {};
+    const usedByPid = {};
     parsed.forEach((item) => {
       if (!item || !item.optionId) return;
       const product = findProductById(item.productId);
-
-      // 최신 행사/상품 목록을 다 불러온 뒤에도 없으면 삭제/숨김/종료된 상품이므로 장바구니에서 제외
       if (!product && !state.isLoadingCampaigns) return;
       if (product?.isPreOrderLocked) return;
 
       const option = product?.options.find((o) => o.id === item.optionId);
       if (product && !option) return;
 
-      const maxStock = option
-        ? Number(option.maxQty ?? (option.unlimitedStock ? 9999 : Number(option.stock || 0)))
+      const pid = String(product?.productId || item.productId || '');
+      const optStockCap = option
+        ? (option.unlimitedStock ? 9999 : Math.max(0, Number(option.stock || 0)))
         : Number(item.maxStock || item.qty || 0);
-      const safeQty = Math.min(Number(item.qty || 0), maxStock);
+      const prodRemainCap = product && product.maxQty > 0
+        ? Math.max(0, Number(product.maxQty) - (usedByPid[pid] || 0))
+        : 9999;
+      const safeQty = Math.min(Number(item.qty || 0), optStockCap, prodRemainCap);
       const tiers = normalizeQuantityDiscountsList(product?.quantityDiscounts || item.quantityDiscounts);
 
       if (safeQty > 0) {
+        usedByPid[pid] = (usedByPid[pid] || 0) + safeQty;
         restored[item.optionId] = {
-          productId: product?.productId || item.productId,
+          productId: pid,
           campaignId: product?.campaignId || item.campaignId || '',
           campaignName: product?.campaignName || item.campaignName || '',
           productTitle: product?.title || item.productTitle,
           dateId: product?.dateId || item.dateId,
           optionId: item.optionId,
           optionName: option?.name || item.optionName,
+          basePrice: Number(product?.basePrice ?? item.basePrice ?? option?.price ?? item.price ?? 0),
           price: Number(option?.price ?? item.price ?? 0),
           priceAdj: option?.priceAdj ?? item.priceAdj ?? '0',
           qtyDiscount: product?.qtyDiscount || item.qtyDiscount || null,
           quantityDiscounts: tiers,
           qty: safeQty,
-          maxStock
+          maxStock: optStockCap
         };
       }
     });
@@ -1188,8 +1358,10 @@ function renderDetailModalContent() {
   const eventLabel = dateObj?.subText || formatEventSubText(product.dateId) || dateObj?.fullText || '';
   const safeTitle = escapeHtml(product.title);
   const safeImg = escapeHtml(product.image);
-  const safeDesc = escapeHtml(product.desc);
-  const safeMemo = product.memoText ? `\n\n📌 ${escapeHtml(product.memoText)}` : '';
+  const safeDescHtml = product.detailHtml
+    ? product.detailHtml
+    : escapeHtml(product.desc).replace(/\n/g, '<br>');
+  const safeMemo = product.memoText ? `<div style="margin-top:10px;">📌 ${escapeHtml(product.memoText)}</div>` : '';
 
   const modalCard = els.detailModal.querySelector('.modal-card');
   if (!modalCard) return;
@@ -1213,13 +1385,13 @@ function renderDetailModalContent() {
             ${isSoldout ? '품절' : (hasUnlimited ? '예약 가능' : `재고 ${totalStock}개`)}
           </span>
         </div>
-        ${renderProductTagBadges(product)}
+        ${renderProductTagBadges(product, true)}
         ${eventLabel ? `<div class="vendor-event-date">${escapeHtml(eventLabel)}</div>` : ''}
       </div>
 
       <div class="vendor-desc-section">
         <div class="vendor-desc-heading">상세 정보</div>
-        <div class="vendor-desc-body">${safeDesc}${safeMemo}</div>
+        <div class="vendor-desc-body" style="white-space:normal;line-height:1.6;">${safeDescHtml}${safeMemo}</div>
       </div>
     </div>
 
@@ -1289,7 +1461,7 @@ function openDetailModal(productId) {
 }
 
 function renderCartModal() {
-  const { items, totalQty, totalPrice } = getCartSummary();
+  const { items, qtyMap, totalQty, totalPrice } = getCartSummary();
   els.cartItemCount.textContent = totalQty;
   els.cartModalTotal.textContent = formatWon(totalPrice);
 
@@ -1299,11 +1471,13 @@ function renderCartModal() {
   }
 
   els.cartBody.innerHTML = items.map((item) => {
-    const lineTotal = calcLineItemTotal(item.price, item.qty, item.qtyDiscount, item.quantityDiscounts);
-    const tiers = normalizeQuantityDiscountsList(item.quantityDiscounts);
-    const hasDiscount =
-      (tiers.length > 0 && tiers.some((t) => item.qty >= t.minQty)) ||
-      (item.qtyDiscount && item.qty >= item.qtyDiscount.minQty);
+    const lineTotal = calcCartLineTotal(item, qtyMap);
+    const regularTotal = Number(item.price || 0) * Number(item.qty || 0);
+    const hasDiscount = lineTotal < regularTotal;
+    const product = findProductById(item.productId);
+    const otherOptsQty = getProductCartQtyExcluding(item.productId, item.optionId);
+    const prodLimitCap = product && product.maxQty > 0 ? Math.max(0, Number(product.maxQty) - otherOptsQty) : 9999;
+    const maxPlusCap = Math.min(Number(item.maxStock || 9999), prodLimitCap);
     const safePid = escapeHtml(item.productId);
     const safeOid = escapeHtml(item.optionId);
     return `
@@ -1315,7 +1489,7 @@ function renderCartModal() {
         <div class="qty-control">
           <button type="button" class="qty-btn" data-action="minus" data-pid="${safePid}" data-oid="${safeOid}">-</button>
           <span class="qty-value">${item.qty}개</span>
-          <button type="button" class="qty-btn" data-action="plus" data-pid="${safePid}" data-oid="${safeOid}" ${item.qty >= item.maxStock ? 'disabled' : ''}>+</button>
+          <button type="button" class="qty-btn" data-action="plus" data-pid="${safePid}" data-oid="${safeOid}" ${item.qty >= maxPlusCap ? 'disabled' : ''}>+</button>
         </div>
       </div>
     `;
@@ -1499,6 +1673,7 @@ async function handleGoOrder() {
       dateId: product.dateId || prevItem.dateId || '',
       optionId: option.id,
       optionName: option.name,
+      basePrice: Number(product.basePrice ?? option.price ?? prevItem.price ?? 0),
       price: Number(option.price ?? prevItem.price ?? 0),
       priceAdj: option.priceAdj ?? prevItem.priceAdj ?? '0',
       qtyDiscount: product.qtyDiscount || prevItem.qtyDiscount || null,
@@ -1506,8 +1681,9 @@ async function handleGoOrder() {
       itemStatus: '주문접수'
     }));
 
+    const finalQtyMap = buildProductQtyMap(normalizedItems);
     const finalTotalPrice = normalizedItems.reduce(
-      (sum, item) => sum + calcLineItemTotal(item.price, item.qty, item.qtyDiscount, item.quantityDiscounts),
+      (sum, item) => sum + calcCartLineTotal(item, finalQtyMap),
       0
     );
 

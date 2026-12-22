@@ -817,11 +817,33 @@
         <button type="button" id="btn-pe-save" class="cpe-save-btn">저장</button>
 
         <div class="cpe-card cpe-editor-card">
-          <div class="cpe-editor-toolbar">
-            <span class="cpe-editor-badge">12px</span>
-            <button type="button" class="cpe-tool-btn" data-cmd="underline"><u>A</u></button>
-            <button type="button" class="cpe-tool-btn" data-cmd="bold"><b>B</b></button>
-            <button type="button" class="cpe-tool-btn" data-cmd="insertUnorderedList">•≡</button>
+          <div class="cpe-editor-toolbar" style="position:relative;flex-wrap:wrap;gap:6px;">
+            <select id="pe-ed-size" class="cpr-ed-select" aria-label="글자 크기" style="height:32px;padding:0 6px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-size:12px;font-weight:700;color:#334155;">
+              <option value="12px" selected>12px</option>
+              <option value="14px">14px</option>
+              <option value="16px">16px</option>
+              <option value="18px">18px</option>
+              <option value="20px">20px</option>
+              <option value="24px">24px</option>
+              <option value="32px">32px</option>
+            </select>
+            <div style="position:relative;">
+              <button type="button" id="btn-pe-ed-color" class="cpe-tool-btn" title="글자 색상">
+                <span id="pe-ed-color-indicator" style="display:inline-block;border-bottom:3px solid #111827;line-height:1.1;padding:0 2px;font-weight:800;">A</span>
+              </button>
+              <div id="pe-color-palette" class="cpr-color-palette" style="display:none;position:absolute;top:38px;left:0;z-index:99;grid-template-columns:repeat(7,22px);gap:5px;padding:8px;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 8px 24px rgba(15,23,42,0.16);"></div>
+            </div>
+            <button type="button" id="btn-pe-ed-bold" class="cpe-tool-btn" title="굵게"><b>B</b></button>
+            <button type="button" id="btn-pe-ed-list" class="cpe-tool-btn" title="글머리 기호">•≡</button>
+            <div style="position:relative;">
+              <button type="button" id="btn-pe-ed-align" class="cpe-tool-btn" title="정렬">☰</button>
+              <div id="pe-align-menu" class="cpr-align-menu" style="display:none;position:absolute;top:38px;left:0;z-index:99;flex-direction:column;gap:2px;padding:6px;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 8px 24px rgba(15,23,42,0.16);min-width:96px;">
+                <button type="button" data-align="justifyLeft" style="padding:6px 8px;border:none;background:transparent;text-align:left;font-size:12px;cursor:pointer;white-space:nowrap;">왼쪽 정렬</button>
+                <button type="button" data-align="justifyCenter" style="padding:6px 8px;border:none;background:transparent;text-align:left;font-size:12px;cursor:pointer;white-space:nowrap;">가운데 정렬</button>
+                <button type="button" data-align="justifyRight" style="padding:6px 8px;border:none;background:transparent;text-align:left;font-size:12px;cursor:pointer;white-space:nowrap;">오른쪽 정렬</button>
+                <button type="button" data-align="justifyFull" style="padding:6px 8px;border:none;background:transparent;text-align:left;font-size:12px;cursor:pointer;white-space:nowrap;">양쪽 정렬</button>
+              </div>
+            </div>
             <label for="pe-ed-img-file" id="btn-pe-add-detail-img" class="cpe-tool-img-btn" style="display:inline-flex;align-items:center;justify-content:center;cursor:pointer;">이미지 추가</label>
             <input type="file" id="pe-ed-img-file" accept="image/*" style="display:none;" />
           </div>
