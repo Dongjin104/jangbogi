@@ -563,6 +563,35 @@
     });
   }
 
+  function getCampaignCreatedTime(c) {
+    const raw = c?.createdAt || c?.created_at || c?.registeredAt || c?.regDate || c?.timestamp;
+    if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+    if (raw) {
+      const parsed = Date.parse(raw);
+      if (!Number.isNaN(parsed)) return parsed;
+    }
+    const idStr = String(c?.id || c?.campaignId || "");
+    const tsMatch = idStr.match(/1[6789]\d{11}/);
+    if (tsMatch) return Number(tsMatch[0]);
+    return 0;
+  }
+
+  function sortCampaignsForAdmin(list) {
+    return (Array.isArray(list) ? list : [])
+      .map((item, idx) => ({
+        item,
+        idx,
+        isEnded: String(item?.status || "ACTIVE").toUpperCase() === "ENDED" ? 1 : 0,
+        createdTs: getCampaignCreatedTime(item)
+      }))
+      .sort((a, b) => {
+        if (a.isEnded !== b.isEnded) return a.isEnded - b.isEnded;
+        if (b.createdTs !== a.createdTs) return b.createdTs - a.createdTs;
+        return a.idx - b.idx;
+      })
+      .map((x) => x.item);
+  }
+
   function getFilteredCampaigns() {
     const hasStart = Boolean(filterState.startDate);
     const hasEnd = Boolean(filterState.endDate);
@@ -572,7 +601,7 @@
     const qProd = (filterState.productName || "").trim().toLowerCase();
     const st = filterState.status || "ALL";
 
-    return campaigns.filter((c) => {
+    const filtered = campaigns.filter((c) => {
       const pDate = String(c.pickupDate || "").slice(0, 10);
 
       let inDate = true;
@@ -596,6 +625,8 @@
 
       return inDate && matchName && matchProd && matchStatus;
     });
+
+    return sortCampaignsForAdmin(filtered);
   }
 
   function renderCampaignList() {
@@ -1795,7 +1826,8 @@
             showSold: $("f-show-sold") ? $("f-show-sold").checked : false,
             notice: "",
             manualOrders: [],
-            products: []
+            products: [],
+            createdAt: new Date().toISOString()
           };
           campaigns.unshift(newCamp);
           await syncCampaignToFirestore(newCamp);
@@ -4614,13 +4646,13 @@
     if (!Array.isArray(list) || list.length < 2) return;
 
     const getCreatedTime = (c) => {
-      const raw = c.createdAt || c.created_at || c.registeredAt || c.regDate || c.timestamp;
-      if (typeof raw === "number" && !Number.isNaN(raw)) return raw;
+      const raw = c?.createdAt || c?.created_at || c?.registeredAt || c?.regDate || c?.timestamp;
+      if (typeof raw === "number" && Number.isFinite(raw)) return raw;
       if (raw) {
         const parsed = Date.parse(raw);
         if (!Number.isNaN(parsed)) return parsed;
       }
-      const idStr = String(c.id || "");
+      const idStr = String(c?.id || c?.campaignId || "");
       const tsMatch = idStr.match(/1[6789]\d{11}/);
       if (tsMatch) return Number(tsMatch[0]);
       return 0;
@@ -4629,11 +4661,13 @@
     const indexed = list.map((item, idx) => ({
       item,
       idx,
-      seq: getCreatedTime(item)
+      isEnded: String(item?.status || "ACTIVE").toUpperCase() === "ENDED" ? 1 : 0,
+      createdTs: getCreatedTime(item)
     }));
 
     indexed.sort((a, b) => {
-      if (b.seq !== a.seq) return b.seq - a.seq;
+      if (a.isEnded !== b.isEnded) return a.isEnded - b.isEnded;
+      if (b.createdTs !== a.createdTs) return b.createdTs - a.createdTs;
       return a.idx - b.idx;
     });
 
@@ -6891,6 +6925,7 @@
             createdAt: new Date(nowMs).toISOString()
           };
           delete clonedCamp._peCreatedSeq;
+          delete clonedCamp.created_at;
 
           const store = window.CampaignsStore || window.FirestoreStore;
           if (!store || typeof store.saveCampaign !== "function") {
